@@ -28,6 +28,20 @@ class Prefs(context: Context) {
         get() = TilingMode.valueOf(sp.getString("tiling", TilingMode.REGIONS.name)!!)
         set(v) = sp.edit().putString("tiling", v.name).apply()
 
+    /**
+     * Exposure-scale classifier on photo regions (docs/ml-modesty-plan.md section 4):
+     * 0 = off (NudeNet only), 2 = swimwear and revealing, 3 = also short sleeves / above the knee,
+     * 4 = every woman.
+     */
+    var modestyLevel: Int
+        get() = sp.getInt("modestyLevel", 2)
+        set(v) = sp.edit().putInt("modestyLevel", v).apply()
+
+    /** Also cover photos of men who are shirtless or in swimwear/underwear. */
+    var blockMen: Boolean
+        get() = sp.getBoolean("blockMen", false)
+        set(v) = sp.edit().putBoolean("blockMen", v).apply()
+
     /** Draw class names and scores on the rectangles (testing only). */
     var debugLabels: Boolean
         get() = sp.getBoolean("debugLabels", true)

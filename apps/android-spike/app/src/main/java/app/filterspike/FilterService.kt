@@ -39,6 +39,7 @@ class FilterService : AccessibilityService() {
     private lateinit var prefs: Prefs
     private lateinit var overlay: Overlay
     @Volatile private var detector: Detector? = null
+    @Volatile private var modesty: Modesty? = null
     private var scanReason = "start"
 
     private var currentPkg = ""
@@ -62,6 +63,8 @@ class FilterService : AccessibilityService() {
         overlay = Overlay(this) { onMotion("touch", TOUCH_DEBOUNCE_MS) }
         overlay.attach()
         worker.execute {
+            modesty = runCatching { Modesty.createBest(this) }
+                .onFailure { Log.e(TAG, "modesty model", it) }.getOrNull()
             detector = runCatching { Detector.createBest(this) }
                 .onSuccess { Log.i(TAG, "model loaded: ${it.shapeInfo}") }
                 .onFailure { Metrics.lastError = "המודל לא נטען: ${it.message}" ; Log.e(TAG, "model", it) }
@@ -74,7 +77,7 @@ class FilterService : AccessibilityService() {
         instance = null
         main.removeCallbacksAndMessages(null)
         if (::overlay.isInitialized) overlay.detach()
-        worker.execute { detector?.close() }
+        worker.execute { detector?.close(); modesty?.close() }
         worker.shutdown()
         treeWorker.shutdown()
         super.onDestroy()
@@ -254,6 +257,23 @@ class FilterService : AccessibilityService() {
                     "${it.label.name.lowercase()} ${(it.score * 100).toInt()}%" })
             } }
             det.dumpDir = null
+            // Exposure classifier on whole photo regions (largest first, at most 4).
+            val level = prefs.modestyLevel
+            val blockMen = prefs.blockMen
+            val mod = modesty
+            val modScores = if (mod == null || (level == 0 && !blockMen)) emptyList() else
+                regions.ifEmpty { tiles }.sortedByDescending { it.width() * it.height() }.take(4)
+                    .map { it to mod.classify(bmp, it) }
+            val modCovers = modScores.filter { (_, s) ->
+                (level >= 2 && s.reveal >= THR_REVEAL) || (level >= 3 && s.casual >= THR_CASUAL) ||
+                    (level >= 4 && s.woman >= THR_WOMAN) || (blockMen && s.manPartial >= THR_MAN)
+            }.map { (r, s) ->
+                CoverRect(Rect(r).apply { offset(off.left, off.top) },
+                    "modesty w%.2f c%.2f r%.2f m%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial))
+            }
+            if (modScores.isNotEmpty()) Log.d(TAG, "modesty: " + modScores.joinToString { (r, s) ->
+                "[${r.left},${r.top} ${r.width()}x${r.height()}] w%.2f c%.2f r%.2f m%.2f".format(
+                    java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial) } + " (${mod?.lastInvokeMs}ms)")
             val all = perTile.flatten().map { d ->
                 d.copy(box = android.graphics.RectF(d.box).apply { offset(off.left.toFloat(), off.top.toFloat()) })
             }
@@ -272,7 +292,7 @@ class FilterService : AccessibilityService() {
                         " [${b.left.toInt()},${b.top.toInt()} ${b.width().toInt()}x${b.height().toInt()}]"
                 })
             }
-            val rects = Rules.toCoverRects(kept, content, Overlay.dp(this, 72), Overlay.dp(this, 24))
+            val rects = Rules.toCoverRects(kept, content, Overlay.dp(this, 72), Overlay.dp(this, 24)) + modCovers
             if (dumping && dumpDir != null) runCatching {
                 // Coordinates are in screen pixels; the PC annotator halves them for screen.jpg.
                 fun r(b: android.graphics.RectF) = "[${b.left.toInt()},${b.top.toInt()},${b.right.toInt()},${b.bottom.toInt()}]"
@@ -284,6 +304,9 @@ class FilterService : AccessibilityService() {
                     append("\"detections\":[${merged.joinToString(",") { d ->
                         "{\"label\":\"${d.label.name.lowercase()}\",\"score\":${"%.2f".format(java.util.Locale.US, d.score)}," +
                             "\"box\":${r(d.box)},\"kept\":${kept.any { it === d }}}"
+                    }}],")
+                    append("\"modesty\":[${modScores.joinToString(",") { (rr, sc) ->
+                        "{\"region\":${r(Rect(rr).apply { offset(off.left, off.top) })},\"woman\":${sc.woman},\"casual\":${sc.casual},\"reveal\":${sc.reveal},\"man\":${sc.manPartial}}"
                     }}],")
                     append("\"synthetic\":[${kept.filter { it.synthetic }.joinToString(",") { r(it.box) }}],")
                     append("\"covers\":[${rects.joinToString(",") { r(it.rect) }}]}")
@@ -435,6 +458,11 @@ class FilterService : AccessibilityService() {
 
         const val SCROLL_DEBOUNCE_MS = 140L
         const val TOUCH_DEBOUNCE_MS = 220L
+        // Modesty thresholds, calibrated in ml/calibrate.py on the feed test set.
+        const val THR_REVEAL = 0.8f
+        const val THR_CASUAL = 0.8f
+        const val THR_WOMAN = 0.9f
+        const val THR_MAN = 0.9f
         const val WINDOW_DEBOUNCE_MS = 150L
         const val CONTENT_DEBOUNCE_MS = 250L
         const val CONTENT_QUIET_MS = 400L
