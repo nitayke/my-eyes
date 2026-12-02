@@ -5,6 +5,7 @@ import android.content.Context
 enum class VeilMode { OFF, SMART, ALWAYS }
 enum class CaptureMode { AUTO, DISPLAY_ONLY }
 enum class Level { BASIC, BALANCED }
+enum class TilingMode { REGIONS, FULL_SCREEN }
 
 /** Spike settings, shared by the activity and the service (same process). */
 class Prefs(context: Context) {
@@ -21,6 +22,11 @@ class Prefs(context: Context) {
     var level: Level
         get() = Level.valueOf(sp.getString("level", Level.BALANCED.name)!!)
         set(v) = sp.edit().putString("level", v.name).apply()
+
+    /** REGIONS: tile only photo-like areas (PhotoRegions). FULL_SCREEN: 2 full-width tiles. */
+    var tiling: TilingMode
+        get() = TilingMode.valueOf(sp.getString("tiling", TilingMode.REGIONS.name)!!)
+        set(v) = sp.edit().putString("tiling", v.name).apply()
 
     /** Draw class names and scores on the rectangles (testing only). */
     var debugLabels: Boolean

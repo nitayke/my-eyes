@@ -57,12 +57,18 @@ class MainActivity : Activity() {
             prefs.captureMode = CaptureMode.entries[it]
         })
 
+        title("אזורי סריקה")
+        col.addView(radio(TilingMode.entries.map { it.name }, prefs.tiling.ordinal,
+            listOf("רק אזורי תמונה (לפי מרקם)", "כל המסך ב-2 אריחים (להשוואה)")) {
+            prefs.tiling = TilingMode.entries[it]
+        })
+
         title("רמת סינון")
         col.addView(radio(Level.entries.map { it.name }, prefs.level.ordinal,
             listOf("בסיסי", "מאוזן")) { prefs.level = Level.entries[it] })
 
         col.addView(CheckBox(this).apply {
-            text = "הצג שם מחלקה וציון על המלבנים"
+            text = "דיבאג: שמות מחלקות על המלבנים ומסגרת סביב אזורי תמונה"
             isChecked = prefs.debugLabels
             setOnCheckedChangeListener { _, v -> prefs.debugLabels = v }
         })

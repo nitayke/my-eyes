@@ -8,6 +8,7 @@ import java.io.File
  * One scan, from trigger to overlay update. All times are SystemClock.uptimeMillis().
  *
  * - latencyMs: last motion (scroll/touch/window change) -> rectangles on screen.
+ * - convertMs: photo-region search and tiling (and nothing else).
  * - peekMs: how long content that needed covering was visible uncovered. 0 when the veil
  *   stayed up through the capture (window capture); only meaningful when rects > 0.
  */
@@ -24,6 +25,8 @@ data class ScanRecord(
     val detections: Int,
     val rects: Int,
     val mediaDense: Boolean,
+    val regions: Int = 0,
+    val tiles: Int = 0,
 )
 
 object Metrics {
@@ -54,7 +57,7 @@ object Metrics {
         runCatching {
             file?.appendText(
                 listOf(r.trigger, r.pkg, r.captureKind, r.veilAtCapture, r.captureMs, r.convertMs,
-                    r.inferMs, r.latencyMs, r.peekMs ?: "", r.detections, r.rects, r.mediaDense)
+                    r.inferMs, r.latencyMs, r.peekMs ?: "", r.detections, r.rects, r.mediaDense, r.regions, r.tiles)
                     .joinToString(",") + "\n"
             )
         }
@@ -79,8 +82,10 @@ object Metrics {
             sb.appendLine(line("זמן עד מלבן", rs.filter { it.rects > 0 }.map { it.latencyMs }))
             sb.appendLine(line("הצצה (כשהיה מה לכסות)", rs.filter { it.rects > 0 }.mapNotNull { it.peekMs }))
             sb.appendLine(line("צילום", rs.map { it.captureMs }))
-            sb.appendLine(line("המרת Bitmap", rs.map { it.convertMs }))
-            sb.appendLine(line("הסקה (2 אריחים)", rs.map { it.inferMs }))
+            sb.appendLine(line("איתור תמונות + חלוקה", rs.map { it.convertMs }))
+            sb.appendLine(line("הסקה", rs.map { it.inferMs }))
+            sb.appendLine("אריחים לסריקה: ממוצע ${"%.1f".format(rs.map { it.tiles }.average())} · " +
+                "סריקות בלי אף אריח: ${rs.count { it.tiles == 0 }}")
         }
         val total = records.sumOf { it.captureMs + it.convertMs + it.inferMs }
         sb.appendLine("סריקות: ${records.size} · זמן עיבוד מצטבר: ${total / 1000.0}s")

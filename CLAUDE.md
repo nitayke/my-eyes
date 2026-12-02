@@ -42,9 +42,12 @@ tiles, then NudeNet, then rules, then padded and merged rects. Every stage is ti
 | `FilterService.kt` | event handling, scheduling, capture (window vs display), pipeline |
 | `Overlay.kt` | 3 `TYPE_ACCESSIBILITY_OVERLAY` windows: rects, frosted veil, 1×1 touch watcher |
 | `Detector.kt` | LiteRT interpreter, NudeNet preprocessing, decode, NMS |
+| `PhotoRegions.kt` | finds photo-like regions by texture, adaptive tiling (spec 3.3.3.1) |
 | `Rules.kt` | thresholds, local male-context check, padding, min size, merging |
 | `Metrics.kt` | per-scan timing, summary, `metrics.csv` |
 | `tools/convert_nudenet.py` | ONNX to LiteRT FP16, verified against onnxruntime |
+| `tools/photo_regions.py` | Python twin of `PhotoRegions.kt`; tune it on screenshots, then port. Keep both identical |
+| `tools/tiling_experiment.py` | compares crop strategies on a screenshot with the ONNX model |
 
 ### Build (Windows, Git Bash)
 
@@ -97,6 +100,15 @@ PATH="$(pwd)/.venv-convert/Scripts:$PATH" .venv-convert/Scripts/python -m pip in
   pipeline ~124ms for 2 tiles). XNNPACK in LiteRT 1.0.1 ignored `setNumThreads` (329ms at 1 or 4
   threads); plain CPU kernels with 4–8 threads took 214–238ms. FP32 is no faster than FP16.
   `Detector.createBest()` tries the GPU first and falls back to CPU without XNNPACK.
+- **Object size in the model input is what matters.** Two full-width tiles (×0.26) detected nothing
+  in a group photo; cropping to the photo (×0.6) found every person. Don't reach for a new model
+  before checking the scale things arrive at (`tools/tiling_experiment.py`).
+- NudeNet scores swing a lot with tile framing (0.29 to 0.63 for the same figure). Before blaming
+  the backend, dump the model's actual inputs: `adb shell touch
+  /storage/emulated/0/Android/data/app.filterspike/files/dump_next`, scroll once, then pull `files/dump/`
+  and score the PNGs with ONNX on the PC. The GPU output already matched ONNX exactly.
+- Screenshots taken with `adb screencap` include our overlays. For clean test images, disable the
+  service for a moment (`settings put secure enabled_accessibility_services '""'`), then re-enable.
 - Never fill model input with per-element `FloatBuffer.put` (170ms). Fill a `FloatArray`, then do
   one bulk put (6ms). The same applies to reading outputs.
 - Accessibility-tree walks are IPC and can take over 1 s in Chrome. Never do them on the scan

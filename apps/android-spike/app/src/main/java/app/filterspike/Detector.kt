@@ -51,6 +51,10 @@ class Detector(
     var lastInvokeNs = 0L; private set
     var lastPostNs = 0L; private set
 
+    /** Debug: when set, each [detect] call saves its 320x320 input tile here as PNG. */
+    var dumpDir: java.io.File? = null
+    private var dumpIndex = 0
+
     private val interpreter: Interpreter
     private val nchw: Boolean
     private val input: ByteBuffer
@@ -124,6 +128,13 @@ class Detector(
             RectF(0f, 0f, region.width() * scale, region.height() * scale), paint
         )
         val tDraw = System.nanoTime()
+        dumpDir?.let { dir ->
+            runCatching {
+                java.io.File(dir, "tile_${dumpIndex++}.png").outputStream().use {
+                    tile.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+            }
+        }
         fillInput()
         val t1 = System.nanoTime()
 

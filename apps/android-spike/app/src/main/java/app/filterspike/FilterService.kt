@@ -217,16 +217,41 @@ class FilterService : AccessibilityService() {
                 offset(-off.left, -off.top)
                 if (!intersect(0, 0, bmp.width, bmp.height)) setEmpty()
             }
-            val tiles = tilesFor(local)
+            val regions: List<Rect>
+            val tiles: List<Rect>
+            if (prefs.tiling == TilingMode.REGIONS) {
+                regions = PhotoRegions.find(bmp, local)
+                tiles = when {
+                    regions.isNotEmpty() -> PhotoRegions.tiles(regions).first
+                    // A full-screen video frame can be too dark/flat to count as a "photo";
+                    // in video feeds fall back to the coarse full-screen tiles.
+                    VIDEO_FEED_PKGS.any { currentPkg.startsWith(it) } -> tilesFor(local)
+                    else -> emptyList()                  // text / UI only: no inference at all
+                }
+            } else {
+                regions = emptyList()
+                tiles = tilesFor(local)
+            }
             val t1 = SystemClock.uptimeMillis()
-            val all = tiles.flatMap { det.detect(bmp, it) }.map { d ->
+            // Debug: `adb shell touch <files dir>/dump_next` saves this scan's model inputs.
+            val dumpFlag = java.io.File(getExternalFilesDir(null), "dump_next")
+            if (dumpFlag.exists()) {
+                dumpFlag.delete()
+                det.dumpDir = java.io.File(getExternalFilesDir(null), "dump").apply { deleteRecursively(); mkdirs() }
+            }
+            val perTile = tiles.map { t -> det.detect(bmp, t).also { r ->
+                if (det.dumpDir != null) Log.d(TAG, "dump tile $t: " + r.joinToString {
+                    "${it.label.name.lowercase()} ${(it.score * 100).toInt()}%" })
+            } }
+            det.dumpDir = null
+            val all = perTile.flatten().map { d ->
                 d.copy(box = android.graphics.RectF(d.box).apply { offset(off.left.toFloat(), off.top.toFloat()) })
             }
             val merged = Detector.nms(all, 0.45f)   // the 16% overlap sees some objects twice
             val t2 = SystemClock.uptimeMillis()
             bmp.recycle()
 
-            val minSide = Overlay.dp(this, 12).toFloat()
+            val minSide = Overlay.dp(this, 6).toFloat()   // 12dp dropped real parts of small people in group photos
             val kept = Rules.decide(merged, prefs.level, minSide)
             if (Log.isLoggable(TAG, Log.DEBUG) || merged.isNotEmpty()) {
                 Log.d(TAG, "raw: " + merged.joinToString { d ->
@@ -252,6 +277,7 @@ class FilterService : AccessibilityService() {
                     } else {
                         overlay.setRects(rects)
                     }
+                    overlay.setDebugBoxes(regions.map { Rect(it).apply { offset(off.left, off.top) } })
                     overlay.hideVeil()
                     val shownAt = SystemClock.uptimeMillis()
                     if (rects.isNotEmpty()) lastDetectionAt = shownAt
@@ -266,6 +292,7 @@ class FilterService : AccessibilityService() {
                             else -> shownAt - motionAt
                         },
                         detections = merged.size, rects = rects.size, mediaDense = dense,
+                        regions = regions.size, tiles = tiles.size,
                     ))
                 }
                 if (scanPending) { scanPending = false; scheduleScan(0, "pending") }

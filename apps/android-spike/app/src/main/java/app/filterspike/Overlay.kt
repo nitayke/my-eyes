@@ -92,12 +92,26 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
     fun setRects(rects: List<CoverRect>) {
         rectView.showLabels = showLabels
         rectView.rects = rects
-        // GONE when empty, so the window costs nothing to composite.
-        rectView.visibility = if (rects.isEmpty()) View.GONE else View.VISIBLE
-        rectView.invalidate()
+        refresh()
     }
 
-    fun clearRects() = setRects(emptyList())
+    /** Thin outlines around detected photo regions; drawn only while debug labels are on. */
+    fun setDebugBoxes(boxes: List<Rect>) {
+        rectView.debugBoxes = if (showLabels) boxes else emptyList()
+        refresh()
+    }
+
+    fun clearRects() {
+        rectView.debugBoxes = emptyList()
+        setRects(emptyList())
+    }
+
+    private fun refresh() {
+        // GONE when empty, so the window costs nothing to composite.
+        val empty = rectView.rects.isEmpty() && rectView.debugBoxes.isEmpty()
+        rectView.visibility = if (empty) View.GONE else View.VISIBLE
+        rectView.invalidate()
+    }
 
     fun showVeil() {
         if (!attached || veilShown) return
@@ -138,6 +152,7 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
     /** Draws rounded matte rectangles. Coordinates are display coordinates (window at 0,0). */
     private class RectView(context: Context) : View(context) {
         var rects: List<CoverRect> = emptyList()
+        var debugBoxes: List<Rect> = emptyList()
         var showLabels = true
         private val d = context.resources.displayMetrics.density
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(214, 210, 204) }
@@ -145,11 +160,15 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
             color = Color.rgb(90, 86, 80); textSize = 11 * d
         }
         private val loc = IntArray(2)
+        private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 1.5f * d; color = Color.argb(200, 0, 170, 90)
+        }
 
         override fun onDraw(canvas: Canvas) {
             // If the window was placed below a cutout or similar, shift into display coordinates.
             getLocationOnScreen(loc)
             canvas.translate(-loc[0].toFloat(), -loc[1].toFloat())
+            for (b in debugBoxes) canvas.drawRect(RectF(b), outline)
             val r = 16 * d
             for (c in rects) {
                 canvas.drawRoundRect(RectF(c.rect), r, r, fill)

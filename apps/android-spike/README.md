@@ -64,7 +64,8 @@ cd apps/android-spike
 |---|---|
 | `FilterService.kt` | הלולאה: תנועה ← כיסוי ← השהיה ← צילום ← אריחים ← מודל ← מלבנים |
 | `Overlay.kt` | שלושה חלונות נגישות: מלבנים, כיסוי חלבי, וחלון 1×1 לזיהוי מגע |
-| `Detector.kt` | NudeNet 320n על LiteRT, עיבוד מקדים כמו של NudeNet עצמה, ו-NMS |
+| `Detector.kt` | NudeNet 320n על LiteRT (GPU, עם fallback ל-CPU), עיבוד מקדים כמו של NudeNet עצמה, ו-NMS |
+| `PhotoRegions.kt` | איתור אזורי תמונה לפי מרקם וחלוקה אדפטיבית לאריחים |
 | `Rules.kt` | ספים, הקשר גברי מקומי, ריפוד, גודל מינימלי ואיחוד מלבנים |
 | `Metrics.kt` | מדידת זמנים, סיכום ו-CSV |
 | `tools/convert_nudenet.py` | המרה מ-ONNX ל-LiteRT FP16 ובדיקה מול onnxruntime |
