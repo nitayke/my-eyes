@@ -10,6 +10,32 @@ matte or frosted overlays cover what it finds. No image ever leaves the device i
 - **Working name only:** "My Eyes" is NOT the final name (spec 8.1). Keep identifiers neutral
   (`app.filterspike`); don't bake the name into packages, bundle ids or UI strings.
 
+## Current status (Dec 2026) and next steps
+
+**Where things stand**
+- `apps/android-spike` runs on the user's Redmi 13 (Android 14, HyperOS) over wireless adb.
+  Pipeline: GPU NudeNet; photo-region tiling (≤4 tiles at ≥0.6 scale); photo context in a
+  chain; a support rule for explicit detections; frosted veil with window capture (peek 0).
+- Instagram review (32 screens, spec 3.3.6.2): no remaining FP pattern. **Main gap: NudeNet
+  can't measure modesty** (a deep-V dress scored lower than a T-shirt).
+- **Decided:** build a modesty *attribute classifier* on body crops below female faces, keeping
+  NudeNet for explicit content. Data comes from public sources labeled with Gemini; no data from
+  the app. Full plan: [docs/ml-modesty-plan.md](docs/ml-modesty-plan.md). Target release: 0.6.
+  Meanwhile 0.5 goes to 1–2 friends.
+
+**Next steps, in order**
+1. Verify facts the plan relies on (from memory only so far): Open Images clothing labels and
+   license, Gemini API terms for training on its output, Gemini Flash pricing. Use web search.
+2. Build `ml/` per plan section 7: fetch sources, make crops (same geometry as
+   `Rules.bodyFromFace`), label with Gemini (`GEMINI_API_KEY` env var set by the user; never
+   ask for it in chat), golden-set tool, train, export to LiteRT, eval.
+3. Integrate the classifier into the spike behind a setting, then compare on the stored
+   Instagram dumps.
+- Spike open items: ~200ms of unexplained latency on Instagram (suspect: screenshot rate limit or
+  waiting on an in-flight scan; check `Metrics.throttled`), battery measurement, short video,
+  an Android 11–13 device.
+- Map of attributes to levels needs the user's sign-off (spec 8.5).
+
 ## Talking to the user
 - The user writes in Hebrew. Answer in Hebrew; code, identifiers and commit messages in English.
 - The spec and user-facing docs are Hebrew. Code comments and this file are English.
@@ -19,6 +45,7 @@ matte or frosted overlays cover what it finds. No image ever leaves the device i
 ```
 docs/
   spec.md              product spec, roadmap, KPIs, open questions (keep it updated)
+  ml-modesty-plan.md   decided plan for the 0.6 modesty classifier (data, Gemini labeling, training)
   archive/spec-v1.pdf  original exported spec, do not edit
 apps/
   android-spike/       week-1 technical spike (spec 7.1.0), plain Views, not the real app
@@ -26,7 +53,7 @@ apps/
   # android/           the real 0.5+ app (Kotlin + Compose, Gradle flavors: collector / prod)
   # web/               Next.js accountability-partner / parent dashboard (spec 5.1.6, 5.2.4)
 supabase/              # planned: schema, edge functions (spec 4.3.4)
-ml/                    # planned: dedup / labeling / tree-model training scripts (spec 6)
+ml/                    # planned: modesty classifier pipeline (docs/ml-modesty-plan.md), later spec 6
 ```
 
 Put new components in these locations. Each app owns its own build and README.
@@ -82,6 +109,12 @@ PATH="$(pwd)/.venv-convert/Scripts:$PATH" .venv-convert/Scripts/python -m pip in
 - Chrome on a fresh emulator stops at a first-run terms screen. Don't accept terms on the user's
   behalf; scroll the launcher or another app instead.
 - Emulator inference is ~1 s per scan (x86, no acceleration). Real timings only come from a phone.
+
+## Phone access (wireless adb)
+- Pairing to the Redmi 13 persists, but the connect port changes whenever developer options change.
+  Find it with `adb mdns services` (address `192.168.2.38:<port>`), then `adb connect`.
+- Ask the user before scrolling their own feeds. They allowed it for the Instagram review, but
+  that permission doesn't automatically carry over to new sessions.
 
 ## Hard-won facts (don't rediscover these)
 - **onnx2tf scrambles the YOLOv8 box decode.** The converter removes the head's final Concat
