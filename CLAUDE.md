@@ -48,6 +48,8 @@ tiles, then NudeNet, then rules, then padded and merged rects. Every stage is ti
 | `tools/convert_nudenet.py` | ONNX to LiteRT FP16, verified against onnxruntime |
 | `tools/photo_regions.py` | Python twin of `PhotoRegions.kt`; tune it on screenshots, then port. Keep both identical |
 | `tools/tiling_experiment.py` | compares crop strategies on a screenshot with the ONNX model |
+| `tools/sample_feed.sh` | scrolls the phone and pulls a clean-frame dump + decisions per screen |
+| `tools/annotate_dump.py` | draws a dump (regions, tiles, kept/dropped detections, covers) for FP/FN review |
 
 ### Build (Windows, Git Bash)
 
@@ -107,6 +109,13 @@ PATH="$(pwd)/.venv-convert/Scripts:$PATH" .venv-convert/Scripts/python -m pip in
   the backend, dump the model's actual inputs: `adb shell touch
   /storage/emulated/0/Android/data/app.filterspike/files/dump_next`, scroll once, then pull `files/dump/`
   and score the PNGs with ONNX on the PC. The GPU output already matched ONNX exactly.
+- **FP/FN review loop:** `bash tools/sample_feed.sh tools/build/exp/<name> 12 <adb serial>`, then
+  `python tools/annotate_dump.py tools/build/exp/<name>/* --sheet sheet.png`. Each dump has the
+  clean window capture (our overlays excluded) and `scan.json` with every decision. Dumps are the
+  user's screen: keep them under `tools/build/` (gitignored), never commit them.
+- Replay rule changes on stored `scan.json` detections in Python before porting to Kotlin.
+- NudeNet does not measure modesty (a deep-V dress scored breast_covered 0.24, a plain T-shirt
+  0.37). Don't try to fix modesty FNs with thresholds; see spec 3.3.6.2 / 8.2.
 - Screenshots taken with `adb screencap` include our overlays. For clean test images, disable the
   service for a moment (`settings put secure enabled_accessibility_services '""'`), then re-enable.
 - Never fill model input with per-element `FloatBuffer.put` (170ms). Fill a `FloatArray`, then do

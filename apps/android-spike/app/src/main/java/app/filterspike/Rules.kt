@@ -34,6 +34,21 @@ object Rules {
         Label.BELLY_EXPOSED to 0.45f,
     )
 
+    /**
+     * An explicit detection with nothing around it (no torso part, no face of the matching
+     * gender) is usually an object: food, fingers, furniture. It must pass this instead of
+     * its normal low threshold. Found on Instagram: a brown elongated object at 0.64/0.77.
+     */
+    private const val UNSUPPORTED_EXPLICIT_THRESHOLD = 0.80f
+    private const val SUPPORT_REACH = 1.0f
+    private const val SUPPORT_MIN_SCORE = 0.35f
+    private val torso = setOf(
+        Label.FEMALE_BREAST_EXPOSED, Label.FEMALE_BREAST_COVERED, Label.MALE_BREAST_EXPOSED,
+        Label.BELLY_EXPOSED, Label.BELLY_COVERED, Label.BUTTOCKS_EXPOSED, Label.BUTTOCKS_COVERED,
+        Label.FEMALE_GENITALIA_EXPOSED, Label.FEMALE_GENITALIA_COVERED, Label.MALE_GENITALIA_EXPOSED,
+        Label.ANUS_EXPOSED, Label.ANUS_COVERED,
+    )
+
     /** Weak detections are trusted once the same photo has a confident one. */
     private const val CONTEXT_THRESHOLD = 0.20f
     /** Female faces that pull in an estimated body area in a "confirmed" photo. */
@@ -55,8 +70,21 @@ object Rules {
         val faces = dets.filter { it.label == Label.FACE_MALE || it.label == Label.FACE_FEMALE }
         fun thresholdFor(label: Label): Float? =
             explicit[label] ?: (if (level == Level.BALANCED) revealing[label] else null)
+        fun supported(d: Detection): Boolean {
+            val reach = SUPPORT_REACH * max(d.box.width(), d.box.height())
+            return dets.any { o ->
+                if (o === d || gap(d.box, o.box) > reach) return@any false
+                when (o.label) {
+                    Label.FACE_MALE -> d.label == Label.MALE_GENITALIA_EXPOSED || d.label == Label.BUTTOCKS_EXPOSED || d.label == Label.ANUS_EXPOSED
+                    Label.FACE_FEMALE -> d.label != Label.MALE_GENITALIA_EXPOSED
+                    in torso -> o.score >= SUPPORT_MIN_SCORE
+                    else -> false
+                }
+            }
+        }
         fun passes(d: Detection, thr: Float): Boolean {
-            if (d.score < thr) return false
+            val need = if (d.label in explicit && !supported(d)) max(thr, UNSUPPORTED_EXPLICIT_THRESHOLD) else thr
+            if (d.score < need) return false
             if (d.box.width() < minSidePx && d.box.height() < minSidePx) return false
             // Local male context: an exposed belly next to a male face (and no female face
             // nearby) is a man. Checked only around this box, never for the whole tile.
@@ -90,7 +118,12 @@ object Rules {
                     if (gap(c.box, d.box) > reach) continue
                     it.remove()
                     confirmed += d                              // chains from the face/box itself
-                    if (d.label == Label.FACE_FEMALE) bodyFromFace(d, region)?.let { kept += it } else kept += d
+                    if (d.label == Label.FACE_FEMALE) {
+                        // NudeNet sometimes calls a man's face female; if it also called this face
+                        // male, don't guess a body for it.
+                        val alsoMale = faces.any { it.label == Label.FACE_MALE && it.score >= 0.3f && Detector.iou(it.box, d.box) > 0.3f }
+                        if (!alsoMale) bodyFromFace(d, region)?.let { kept += it }
+                    } else kept += d
                 }
             }
         }

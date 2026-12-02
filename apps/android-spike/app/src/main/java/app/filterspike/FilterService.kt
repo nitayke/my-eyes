@@ -235,10 +235,20 @@ class FilterService : AccessibilityService() {
             val t1 = SystemClock.uptimeMillis()
             // Debug: `adb shell touch <files dir>/dump_next` saves this scan's model inputs.
             val dumpFlag = java.io.File(getExternalFilesDir(null), "dump_next")
-            if (dumpFlag.exists()) {
+            val dumping = dumpFlag.exists()
+            if (dumping) {
                 dumpFlag.delete()
                 det.dumpDir = java.io.File(getExternalFilesDir(null), "dump").apply { deleteRecursively(); mkdirs() }
+                // The clean frame (window capture has no overlays), half size, for FP/FN review.
+                runCatching {
+                    val half = Bitmap.createScaledBitmap(bmp, bmp.width / 2, bmp.height / 2, true)
+                    java.io.File(det.dumpDir, "screen.jpg").outputStream().use {
+                        half.compress(Bitmap.CompressFormat.JPEG, 85, it)
+                    }
+                    half.recycle()
+                }
             }
+            val dumpDir = det.dumpDir
             val perTile = tiles.map { t -> det.detect(bmp, t).also { r ->
                 if (det.dumpDir != null) Log.d(TAG, "dump tile $t: " + r.joinToString {
                     "${it.label.name.lowercase()} ${(it.score * 100).toInt()}%" })
@@ -263,6 +273,22 @@ class FilterService : AccessibilityService() {
                 })
             }
             val rects = Rules.toCoverRects(kept, content, Overlay.dp(this, 72), Overlay.dp(this, 24))
+            if (dumping && dumpDir != null) runCatching {
+                // Coordinates are in screen pixels; the PC annotator halves them for screen.jpg.
+                fun r(b: android.graphics.RectF) = "[${b.left.toInt()},${b.top.toInt()},${b.right.toInt()},${b.bottom.toInt()}]"
+                fun r(b: Rect) = "[${b.left},${b.top},${b.right},${b.bottom}]"
+                java.io.File(dumpDir, "scan.json").writeText(buildString {
+                    append("{\"pkg\":\"$currentPkg\",\"offset\":[${off.left},${off.top}],")
+                    append("\"regions\":[${screenRegions.joinToString(",") { r(it) }}],")
+                    append("\"tiles\":[${tiles.joinToString(",") { r(Rect(it).apply { offset(off.left, off.top) }) }}],")
+                    append("\"detections\":[${merged.joinToString(",") { d ->
+                        "{\"label\":\"${d.label.name.lowercase()}\",\"score\":${"%.2f".format(java.util.Locale.US, d.score)}," +
+                            "\"box\":${r(d.box)},\"kept\":${kept.any { it === d }}}"
+                    }}],")
+                    append("\"synthetic\":[${kept.filter { it.synthetic }.joinToString(",") { r(it.box) }}],")
+                    append("\"covers\":[${rects.joinToString(",") { r(it.rect) }}]}")
+                })
+            }
 
             main.post {
                 scanInFlight = false

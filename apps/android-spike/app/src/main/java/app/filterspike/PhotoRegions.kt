@@ -20,12 +20,12 @@ object PhotoRegions {
 
     const val SAMPLE = 8          // sample every 8th screen pixel (nearest: keeps text crisp)
     const val CELL = 4            // a cell is 4x4 samples = 32x32 screen px
-    private const val MIN_CELLS_W = 3   // smaller than 3x3 cells (96px): icons/avatars, skip
-    private const val MIN_CELLS_H = 3
+    private const val MIN_CELLS_W = 4   // smaller than 4x4 cells (128px): icons, avatars, UI strips
+    private const val MIN_CELLS_H = 4
     private const val MIN_CELL_COUNT = 6
     private const val MERGE_GAP = 1
     const val MIN_SCALE = 0.6f    // objects should reach the model at >= 0.6x
-    const val MAX_TILES = 6       // per screen; beyond that tiles grow and the scale drops
+    const val MAX_TILES = 4       // per screen; beyond that tiles grow and the scale drops (6 cost ~780ms on Instagram)
     private const val TILE_OVERLAP = 0.15f
 
     /** Photo regions inside [content] (bitmap coordinates), in bitmap coordinates. */
@@ -115,11 +115,15 @@ object PhotoRegions {
         }
     }
 
-    /** Colorful texture, or many gray levels (black & white photos). Text and flat UI fail. */
+    /**
+     * Colorful texture, or smooth mid-tones (black & white photos are smooth, not textured;
+     * text is nearly all black or white). Text and flat UI fail both.
+     */
     private fun isPhotoCell(px: IntArray): Boolean {
         val colorBits = LongArray(8)     // 512 bins: 3 bits per channel
         var grayBits = 0                 // 16 luma levels
         var sum = 0.0; var sumSq = 0.0; var sat = 0.0
+        var midtones = 0
         for (p in px) {
             val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
             val luma = (299 * r + 587 * g + 114 * b) / 1000
@@ -128,6 +132,7 @@ object PhotoRegions {
             val bin = ((r shr 5) shl 6) or ((g shr 5) shl 3) or (b shr 5)
             colorBits[bin shr 6] = colorBits[bin shr 6] or (1L shl (bin and 63))
             grayBits = grayBits or (1 shl (luma shr 4))
+            if (luma in 41..214) midtones++
         }
         val n = px.size
         val mean = sum / n
@@ -135,8 +140,8 @@ object PhotoRegions {
         val colors = colorBits.sumOf { java.lang.Long.bitCount(it) }
         val grays = Integer.bitCount(grayBits)
         val colorful = colors >= 5 && sat / n > 0.08 && lstd > 6
-        val richGray = grays >= 9 && lstd > 12
-        return colorful || richGray
+        val smoothGray = midtones >= 12 && grays >= 3
+        return colorful || smoothGray
     }
 
     /**

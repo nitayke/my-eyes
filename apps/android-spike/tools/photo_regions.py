@@ -22,12 +22,12 @@ from PIL import Image, ImageDraw
 # ---- constants shared with PhotoRegions.kt -------------------------------------------
 SAMPLE = 8            # sample every 8th screen pixel (nearest, no blur: keeps text crisp)
 CELL = 4              # a cell is 4x4 samples = 32x32 screen px
-MIN_CELLS_W = 3       # regions smaller than 3x3 cells (96 px) are icons/avatars: skip
-MIN_CELLS_H = 3
+MIN_CELLS_W = 4       # regions smaller than 4x4 cells (128 px): icons, avatars, UI strips
+MIN_CELLS_H = 4
 MIN_CELL_COUNT = 6
 MERGE_GAP = 1         # merge regions closer than 1 cell
 MIN_SCALE = 0.6       # objects should reach the model at >= 0.6x
-MAX_TILES = 6         # per screen; beyond that, tiles grow (scale drops)
+MAX_TILES = 4         # per screen; beyond that, tiles grow (scale drops). 6 cost ~780ms on Instagram
 TILE_OVERLAP = 0.15
 MODEL = 320
 
@@ -43,14 +43,18 @@ def is_photo_cell(px: np.ndarray) -> bool:
     colors = len(set(zip(r >> 5, g >> 5, b >> 5)))      # 3 bits per channel
     grays = len(set(luma >> 4))                          # 16 luma levels
     colorful = colors >= 5 and sat > 0.08 and lstd > 6
-    rich_gray = grays >= 9 and lstd > 12                 # black & white photos
-    return colorful or rich_gray
+    # Black & white photos are smooth, not textured: what separates them from text and UI
+    # is that most samples are mid-tones (text is nearly all black or white).
+    midtones = int(((luma > 40) & (luma < 215)).sum())
+    smooth_gray = midtones >= 12 and grays >= 3
+    return colorful or smooth_gray
 
 
-def find_regions(img: np.ndarray, content: tuple[int, int, int, int]) -> list[tuple[int, int, int, int]]:
-    """img: HxWx3 uint8. content: (x0, y0, x1, y1). Returns regions in screen coords."""
+def find_regions(img: np.ndarray, content: tuple[int, int, int, int], sample: int = SAMPLE) -> list[tuple[int, int, int, int]]:
+    """img: HxWx3 uint8. content: (x0, y0, x1, y1). Returns regions in image coords.
+    `sample` is SAMPLE for full-size screenshots and SAMPLE/2 for half-size dumps."""
     x0, y0, x1, y1 = content
-    s = img[y0:y1:SAMPLE, x0:x1:SAMPLE]
+    s = img[y0:y1:sample, x0:x1:sample]
     gh, gw = s.shape[0] // CELL, s.shape[1] // CELL
     mask = np.zeros((gh, gw), bool)
     for cy in range(gh):
@@ -98,7 +102,7 @@ def find_regions(img: np.ndarray, content: tuple[int, int, int, int]) -> list[tu
                 out.append(b)
         boxes = out
 
-    px = SAMPLE * CELL
+    px = sample * CELL
     return [(max(x0, x0 + b[0] * px), max(y0, y0 + b[1] * px),
              min(x1, x0 + b[2] * px), min(y1, y0 + b[3] * px)) for b in boxes]
 
