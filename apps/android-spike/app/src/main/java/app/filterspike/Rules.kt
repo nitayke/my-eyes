@@ -4,6 +4,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** A rectangle to cover on screen, with the detection that caused it (for debug labels). */
@@ -37,13 +38,16 @@ object Rules {
     private const val CONTEXT_THRESHOLD = 0.20f
     /** Female faces that pull in an estimated body area in a "confirmed" photo. */
     private const val CONTEXT_FACE_THRESHOLD = 0.50f
+    /** Context reaches this many box-sizes from an already confirmed box (chained). */
+    private const val CONTEXT_REACH = 2.0f
 
     /**
      * Per-box decision, plus photo context: inside a photo region that already has a
      * confident detection, weaker detections of the same kinds are kept too, and (balanced
      * level) each confident female face adds the body area below it. Group photos are the
      * motivating case: NudeNet is confident about one person and unsure about the rest.
-     * Context never crosses photo regions, the same way the male-context check stays local.
+     * Context never crosses photo regions, and inside a region it only spreads to neighbours
+     * of confirmed boxes (so adjacent thumbnails merged into one region don't infect each other).
      */
     fun decide(
         dets: List<Detection>, level: Level, minSidePx: Float, regions: List<Rect> = emptyList(),
@@ -64,28 +68,48 @@ object Rules {
 
         for (region in regions) {
             fun inRegion(d: Detection) = region.contains(d.box.centerX().toInt(), d.box.centerY().toInt())
-            if (kept.none(::inRegion)) continue
-            // 1. Weaker detections of the kinds this level covers.
-            for (d in dets) {
-                if (d !in kept && inRegion(d) && thresholdFor(d.label) != null && passes(d, CONTEXT_THRESHOLD)) {
-                    kept += d
-                }
-            }
-            // 2. Female faces imply a body below them, even where the model saw none.
-            if (level == Level.BALANCED) {
-                for (f in faces) {
-                    if (f.label != Label.FACE_FEMALE || f.score < CONTEXT_FACE_THRESHOLD || !inRegion(f)) continue
-                    val b = f.box
-                    val body = RectF(
-                        b.centerX() - 1.6f * b.width(), b.bottom,
-                        b.centerX() + 1.6f * b.width(), b.top + 7f * b.height(),
+            // Seeds: detections that passed on their own in this photo region.
+            val confirmed = kept.filter(::inRegion).toMutableList()
+            if (confirmed.isEmpty()) continue
+            // Candidates: weaker detections of covered kinds, and confident female faces.
+            val candidates = dets.filter { d ->
+                d !in kept && inRegion(d) && (
+                    (thresholdFor(d.label) != null && passes(d, CONTEXT_THRESHOLD)) ||
+                        (level == Level.BALANCED && d.label == Label.FACE_FEMALE && d.score >= CONTEXT_FACE_THRESHOLD)
                     )
-                    if (!body.intersect(RectF(region))) continue
-                    kept += Detection(Label.FACE_FEMALE, f.score, body, synthetic = true)
+            }.toMutableList()
+            // Context spreads as a chain, only to things near something already confirmed:
+            // neighbours in a group photo are reached, separate thumbnails far apart are not.
+            var i = 0
+            while (i < confirmed.size && candidates.isNotEmpty()) {
+                val c = confirmed[i++]
+                val reach = CONTEXT_REACH * max(c.box.width(), c.box.height())
+                val it = candidates.iterator()
+                while (it.hasNext()) {
+                    val d = it.next()
+                    if (gap(c.box, d.box) > reach) continue
+                    it.remove()
+                    confirmed += d                              // chains from the face/box itself
+                    if (d.label == Label.FACE_FEMALE) bodyFromFace(d, region)?.let { kept += it } else kept += d
                 }
             }
         }
         return kept
+    }
+
+    /** Body area below a female face: 3.2x face width, down to 7x face height, inside [region]. */
+    private fun bodyFromFace(f: Detection, region: Rect): Detection? {
+        val b = f.box
+        val body = RectF(b.centerX() - 1.6f * b.width(), b.bottom, b.centerX() + 1.6f * b.width(), b.top + 7f * b.height())
+        if (!body.intersect(RectF(region))) return null
+        return Detection(Label.FACE_FEMALE, f.score, body, synthetic = true)
+    }
+
+    /** Edge-to-edge distance between two boxes (0 when they overlap). */
+    private fun gap(a: RectF, b: RectF): Float {
+        val dx = max(0f, max(a.left, b.left) - min(a.right, b.right))
+        val dy = max(0f, max(a.top, b.top) - min(a.bottom, b.bottom))
+        return hypot(dx, dy)
     }
 
     private fun nearestFace(box: RectF, faces: List<Detection>): Label? {
