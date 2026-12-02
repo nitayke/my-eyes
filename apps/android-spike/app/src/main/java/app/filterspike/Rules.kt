@@ -33,21 +33,59 @@ object Rules {
         Label.BELLY_EXPOSED to 0.45f,
     )
 
-    fun decide(dets: List<Detection>, level: Level, minSidePx: Float): List<Detection> {
+    /** Weak detections are trusted once the same photo has a confident one. */
+    private const val CONTEXT_THRESHOLD = 0.20f
+    /** Female faces that pull in an estimated body area in a "confirmed" photo. */
+    private const val CONTEXT_FACE_THRESHOLD = 0.50f
+
+    /**
+     * Per-box decision, plus photo context: inside a photo region that already has a
+     * confident detection, weaker detections of the same kinds are kept too, and (balanced
+     * level) each confident female face adds the body area below it. Group photos are the
+     * motivating case: NudeNet is confident about one person and unsure about the rest.
+     * Context never crosses photo regions, the same way the male-context check stays local.
+     */
+    fun decide(
+        dets: List<Detection>, level: Level, minSidePx: Float, regions: List<Rect> = emptyList(),
+    ): List<Detection> {
         val faces = dets.filter { it.label == Label.FACE_MALE || it.label == Label.FACE_FEMALE }
-        return dets.filter { d ->
-            val thr = explicit[d.label]
-                ?: (if (level == Level.BALANCED) revealing[d.label] else null)
-                ?: return@filter false
-            if (d.score < thr) return@filter false
-            if (d.box.width() < minSidePx && d.box.height() < minSidePx) return@filter false
+        fun thresholdFor(label: Label): Float? =
+            explicit[label] ?: (if (level == Level.BALANCED) revealing[label] else null)
+        fun passes(d: Detection, thr: Float): Boolean {
+            if (d.score < thr) return false
+            if (d.box.width() < minSidePx && d.box.height() < minSidePx) return false
             // Local male context: an exposed belly next to a male face (and no female face
             // nearby) is a man. Checked only around this box, never for the whole tile.
-            if (d.label == Label.BELLY_EXPOSED && nearestFace(d.box, faces) == Label.FACE_MALE) {
-                return@filter false
-            }
-            true
+            if (d.label == Label.BELLY_EXPOSED && nearestFace(d.box, faces) == Label.FACE_MALE) return false
+            return true
         }
+
+        val kept = dets.filter { d -> thresholdFor(d.label)?.let { passes(d, it) } ?: false }.toMutableList()
+
+        for (region in regions) {
+            fun inRegion(d: Detection) = region.contains(d.box.centerX().toInt(), d.box.centerY().toInt())
+            if (kept.none(::inRegion)) continue
+            // 1. Weaker detections of the kinds this level covers.
+            for (d in dets) {
+                if (d !in kept && inRegion(d) && thresholdFor(d.label) != null && passes(d, CONTEXT_THRESHOLD)) {
+                    kept += d
+                }
+            }
+            // 2. Female faces imply a body below them, even where the model saw none.
+            if (level == Level.BALANCED) {
+                for (f in faces) {
+                    if (f.label != Label.FACE_FEMALE || f.score < CONTEXT_FACE_THRESHOLD || !inRegion(f)) continue
+                    val b = f.box
+                    val body = RectF(
+                        b.centerX() - 1.6f * b.width(), b.bottom,
+                        b.centerX() + 1.6f * b.width(), b.top + 7f * b.height(),
+                    )
+                    if (!body.intersect(RectF(region))) continue
+                    kept += Detection(Label.FACE_FEMALE, f.score, body, synthetic = true)
+                }
+            }
+        }
+        return kept
     }
 
     private fun nearestFace(box: RectF, faces: List<Detection>): Label? {
@@ -66,13 +104,17 @@ object Rules {
     fun toCoverRects(dets: List<Detection>, content: Rect, minSizePx: Int, gapPx: Int): List<CoverRect> {
         var rects = dets.map { d ->
             val b = d.box
-            val w = max(b.width() * 1.40f, minSizePx.toFloat())
-            val h = max(b.height() * 1.45f, minSizePx.toFloat())
+            // Estimated body areas are already generous; don't pad them again.
+            val padW = if (d.synthetic) 1f else 1.40f
+            val padH = if (d.synthetic) 1f else 1.45f
+            val w = max(b.width() * padW, minSizePx.toFloat())
+            val h = max(b.height() * padH, minSizePx.toFloat())
             val r = Rect(
                 (b.centerX() - w / 2).roundToInt(), (b.centerY() - h / 2).roundToInt(),
                 (b.centerX() + w / 2).roundToInt(), (b.centerY() + h / 2).roundToInt()
             )
-            CoverRect(r, "${d.label.name.lowercase()} ${(d.score * 100).roundToInt()}%")
+            val name = if (d.synthetic) "body from face" else d.label.name.lowercase()
+            CoverRect(r, "$name ${(d.score * 100).roundToInt()}%")
         }.mapNotNull { c -> if (c.rect.intersect(content)) c else null }
 
         var merged = true

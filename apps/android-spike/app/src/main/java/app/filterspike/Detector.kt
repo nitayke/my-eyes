@@ -26,7 +26,13 @@ enum class Label {
 }
 
 /** One detection, in the coordinates of the bitmap passed to [Detector.detect]. */
-data class Detection(val label: Label, val score: Float, val box: RectF)
+data class Detection(
+    val label: Label,
+    val score: Float,
+    val box: RectF,
+    /** Not from the model: a body area estimated from a face by [Rules] (photo context). */
+    val synthetic: Boolean = false,
+)
 
 /**
  * Runs NudeNet v3 (320n, YOLOv8n) on one tile with LiteRT on CPU (XNNPACK).

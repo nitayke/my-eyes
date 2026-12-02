@@ -43,7 +43,7 @@ tiles, then NudeNet, then rules, then padded and merged rects. Every stage is ti
 | `Overlay.kt` | 3 `TYPE_ACCESSIBILITY_OVERLAY` windows: rects, frosted veil, 1×1 touch watcher |
 | `Detector.kt` | LiteRT interpreter, NudeNet preprocessing, decode, NMS |
 | `PhotoRegions.kt` | finds photo-like regions by texture, adaptive tiling (spec 3.3.3.1) |
-| `Rules.kt` | thresholds, local male-context check, padding, min size, merging |
+| `Rules.kt` | thresholds, local male-context check, photo context (spec 3.3.6.1), padding, min size, merging |
 | `Metrics.kt` | per-scan timing, summary, `metrics.csv` |
 | `tools/convert_nudenet.py` | ONNX to LiteRT FP16, verified against onnxruntime |
 | `tools/photo_regions.py` | Python twin of `PhotoRegions.kt`; tune it on screenshots, then port. Keep both identical |

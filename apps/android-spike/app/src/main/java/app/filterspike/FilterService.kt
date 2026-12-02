@@ -252,12 +252,13 @@ class FilterService : AccessibilityService() {
             bmp.recycle()
 
             val minSide = Overlay.dp(this, 6).toFloat()   // 12dp dropped real parts of small people in group photos
-            val kept = Rules.decide(merged, prefs.level, minSide)
+            val screenRegions = regions.map { Rect(it).apply { offset(off.left, off.top) } }
+            val kept = Rules.decide(merged, prefs.level, minSide, screenRegions)
             if (Log.isLoggable(TAG, Log.DEBUG) || merged.isNotEmpty()) {
                 Log.d(TAG, "raw: " + merged.joinToString { d ->
                     val b = d.box
                     "${d.label.name.lowercase()} ${(d.score * 100).toInt()}%" +
-                        (if (d in kept) "*" else "") +
+                        (if (kept.any { it === d }) "*" else "") +
                         " [${b.left.toInt()},${b.top.toInt()} ${b.width().toInt()}x${b.height().toInt()}]"
                 })
             }
