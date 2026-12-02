@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+tools/build/
+.venv-convert/
+app/src/main/assets/*.tflite
+tools/convert.log

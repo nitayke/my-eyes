@@ -1,0 +1,112 @@
+# CLAUDE.md
+
+On-device (Edge AI) image filtering for Android, aimed at the Israeli religious / self-control
+audience. Screenshots are taken through an AccessibilityService, NudeNet runs locally, and
+matte or frosted overlays cover what it finds. No image ever leaves the device in user builds.
+
+- **Product spec (source of truth):** [docs/spec.md](docs/spec.md) (Hebrew). Section numbers are
+  stable; refer to them ("spec 3.3.10"). Sections marked 🆕 were added after the original PDF.
+- **Open decisions:** spec chapter 8 (product name, strictness level, AGPL, Play Store).
+- **Working name only:** "My Eyes" is NOT the final name (spec 8.1). Keep identifiers neutral
+  (`app.filterspike`); don't bake the name into packages, bundle ids or UI strings.
+
+## Talking to the user
+- The user writes in Hebrew. Answer in Hebrew; code, identifiers and commit messages in English.
+- The spec and user-facing docs are Hebrew. Code comments and this file are English.
+
+## Repository layout
+
+```
+docs/
+  spec.md              product spec, roadmap, KPIs, open questions (keep it updated)
+  archive/spec-v1.pdf  original exported spec, do not edit
+apps/
+  android-spike/       week-1 technical spike (spec 7.1.0), plain Views, not the real app
+  # planned:
+  # android/           the real 0.5+ app (Kotlin + Compose, Gradle flavors: collector / prod)
+  # web/               Next.js accountability-partner / parent dashboard (spec 5.1.6, 5.2.4)
+supabase/              # planned: schema, edge functions (spec 4.3.4)
+ml/                    # planned: dedup / labeling / tree-model training scripts (spec 6)
+```
+
+Put new components in these locations. Each app owns its own build and README.
+
+## android-spike
+
+What it is: the full loop in one AccessibilityService. Motion (finger-down / scroll / window
+change), then drop rects and maybe show a veil, then debounce, then capture, then 2 overlapping
+tiles, then NudeNet, then rules, then padded and merged rects. Every stage is timed into `Metrics`.
+
+| File | Role |
+|---|---|
+| `FilterService.kt` | event handling, scheduling, capture (window vs display), pipeline |
+| `Overlay.kt` | 3 `TYPE_ACCESSIBILITY_OVERLAY` windows: rects, frosted veil, 1×1 touch watcher |
+| `Detector.kt` | LiteRT interpreter, NudeNet preprocessing, decode, NMS |
+| `Rules.kt` | thresholds, local male-context check, padding, min size, merging |
+| `Metrics.kt` | per-scan timing, summary, `metrics.csv` |
+| `tools/convert_nudenet.py` | ONNX to LiteRT FP16, verified against onnxruntime |
+
+### Build (Windows, Git Bash)
+
+There is no system JDK. Use the local Temurin 17:
+
+```bash
+export JAVA_HOME="/c/Users/user/.jdks/jdk-17.0.21.1+2"
+cd apps/android-spike && ./gradlew assembleDebug
+```
+
+The model `app/src/main/assets/nudenet_320n.tflite` is gitignored (AGPL weights, 6 MB). Its
+sidecar `nudenet_320n.json` is committed. Regenerate both with Python 3.12 (TensorFlow has no
+wheels for 3.13+):
+
+```bash
+cd apps/android-spike
+py -3.12 -m venv .venv-convert
+.venv-convert/Scripts/python -m pip install cmake
+PATH="$(pwd)/.venv-convert/Scripts:$PATH" .venv-convert/Scripts/python -m pip install -r tools/requirements-convert.txt
+.venv-convert/Scripts/python tools/convert_nudenet.py
+```
+
+### Testing on the emulator
+- AVD `spike36` (API 36, x86_64, Play image) exists in `~/.android/avd`. Start it with
+  `emulator -avd spike36 -no-snapshot -no-boot-anim -gpu swiftshader_indirect`.
+- Enable the service without UI:
+  `adb shell settings put secure enabled_accessibility_services app.filterspike/app.filterspike.FilterService`
+- Logs: `adb logcat -s FilterSpike`. In Git Bash set `MSYS_NO_PATHCONV=1` before `adb shell` commands
+  that contain `/sdcard/...` paths.
+- Chrome on a fresh emulator stops at a first-run terms screen. Don't accept terms on the user's
+  behalf; scroll the launcher or another app instead.
+- Emulator inference is ~1 s per scan (x86, no acceleration). Real timings only come from a phone.
+
+## Hard-won facts (don't rediscover these)
+- **onnx2tf scrambles the YOLOv8 box decode.** The converter removes the head's final Concat
+  (boxes and scores become separate outputs), detects the box layout against onnxruntime, and writes
+  `nudenet_320n.json` (`{"boxLayout": "halfwh_doublec"}` = `[w/2, h/2, 2cx, 2cy]`). `Detector`
+  reads it. Always ship the `.json` next to the `.tflite`.
+- onnx2tf downloads a pickled sample `.npy` unless one exists in its cwd. The converter writes a
+  local random one. Never enable `allow_pickle` for downloaded data.
+- The shipped `320n.onnx` has dynamic H/W. The converter fixes it to 1×3×320×320 and runs onnxsim.
+- NudeNet v3 label order is the `Label` enum in `Detector.kt`. Preprocessing: keep aspect, black
+  pad right/bottom, RGB 0..1.
+- All overlays must be `TYPE_ACCESSIBILITY_OVERLAY`. Those are trusted, so touches pass through even
+  when opaque. `TYPE_APPLICATION_OVERLAY` above 80% opacity blocks touches on Android 12+.
+- `takeScreenshotOfWindow` (API 34+) excludes our overlays, which is what makes "veil stays up
+  during capture" possible. `takeScreenshot` (display) includes them, so on API 30–33 the veil must
+  come down first, and a display capture may add rects but never remove them (spec 3.3.8).
+- Verified on the API 36 emulator: blur-behind works on an accessibility overlay (it also blurs the
+  status bar); window capture under the veil gives `peekMs=0`; `ACTION_OUTSIDE` arrives.
+- Not yet verified: real detections/rects on content, phone timings, screenshot rate limits,
+  `ACTION_OUTSIDE` across manufacturers.
+
+## Product rules that code must respect
+- **Privacy:** user/beta builds never upload images. Image upload code exists only in a separate
+  `collector` Gradle flavor and must not be compiled into other flavors (spec 6.2.2).
+- No overlay at all in banking, payment, HMO and government apps (tapjacking, spec 3.2.4).
+- Rects never chase scrolling content. In motion: no rects, optional fixed veil (spec 3.3.10).
+- No on-device online learning; thresholds change only through reviewed batches (spec 3.3.9).
+- Self-control (1.0) never fights the user; hermetic lock-down is 2.0 only (spec 1.2.3).
+
+## Keeping docs current
+- When a decision changes or something is verified on a device, update `docs/spec.md` in the same
+  commit: the relevant section, the KPI table (2.3.1) and the open questions (8).
+- When you learn a non-obvious build or tooling fact, add it under "Hard-won facts" above.

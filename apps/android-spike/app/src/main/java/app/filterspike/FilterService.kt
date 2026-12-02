@@ -1,0 +1,383 @@
+package app.filterspike
+
+import android.accessibilityservice.AccessibilityService
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import android.view.Display
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import java.util.concurrent.Executors
+
+/**
+ * The spike's whole loop:
+ *
+ *  motion (finger-down / scroll / window change)
+ *    -> drop rects, show veil if the screen is "risky"
+ *    -> debounce
+ *    -> capture: the app window only (API 34+, veil stays up) or the whole display
+ *       (veil must come down first, so content is exposed until rects appear)
+ *    -> 2 overlapping tiles -> NudeNet -> rules -> padded, merged rects
+ *    -> show rects, drop veil
+ *
+ * Every stage is timed into [Metrics].
+ */
+class FilterService : AccessibilityService() {
+
+    private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor()
+    private lateinit var prefs: Prefs
+    private lateinit var overlay: Overlay
+    @Volatile private var detector: Detector? = null
+    private var scanReason = "start"
+
+    private var currentPkg = ""
+    private var excluded = false
+    private var lastMotionAt = 0L
+    private var lastMotionKind = "start"
+    private var lastDetectionAt = 0L
+    private var mediaDense = false
+    private var lastContentScanAt = 0L
+
+    /** Bumped on every motion; results of scans started before it are thrown away. */
+    private var generation = 0
+    private var scanInFlight = false
+    private var scanPending = false
+
+    private val scanRunnable = Runnable { startScan() }
+
+    override fun onServiceConnected() {
+        prefs = Prefs(this)
+        Metrics.init(this)
+        overlay = Overlay(this) { onMotion("touch", TOUCH_DEBOUNCE_MS) }
+        overlay.attach()
+        worker.execute {
+            detector = runCatching { Detector(this) }
+                .onSuccess { Log.i(TAG, "model loaded: ${it.shapeInfo}") }
+                .onFailure { Metrics.lastError = "המודל לא נטען: ${it.message}" ; Log.e(TAG, "model", it) }
+                .getOrNull()
+        }
+        instance = this
+    }
+
+    override fun onDestroy() {
+        instance = null
+        main.removeCallbacksAndMessages(null)
+        if (::overlay.isInitialized) overlay.detach()
+        worker.execute { detector?.close() }
+        worker.shutdown()
+        super.onDestroy()
+    }
+
+    override fun onInterrupt() {}
+
+    override fun onAccessibilityEvent(e: AccessibilityEvent) {
+        val pkg = e.packageName?.toString() ?: return
+        if (pkg == packageName || pkg == "com.android.systemui") return
+
+        when (e.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                if (pkg != currentPkg) onAppChanged(pkg)
+                onMotion("window", WINDOW_DEBOUNCE_MS)
+            }
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> onMotion("scroll", SCROLL_DEBOUNCE_MS)
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
+                // Content changing without motion (carousels, lazy-loaded images). Rate-limited.
+                val now = SystemClock.uptimeMillis()
+                if (now - lastMotionAt > CONTENT_QUIET_MS && now - lastContentScanAt > CONTENT_MIN_GAP_MS) {
+                    lastContentScanAt = now
+                    scheduleScan(CONTENT_DEBOUNCE_MS, "content")
+                }
+            }
+        }
+    }
+
+    private fun onAppChanged(pkg: String) {
+        currentPkg = pkg
+        mediaDense = false
+        val wasExcluded = excluded
+        excluded = isExcluded(pkg)
+        if (excluded) {
+            main.removeCallbacks(scanRunnable)
+            generation++
+            overlay.detach()
+        } else if (wasExcluded) {
+            overlay.attach()
+        }
+    }
+
+    /** Applies the user's settings that the overlay reads directly. */
+    private fun syncPrefs() {
+        overlay.showLabels = prefs.debugLabels
+        overlay.touchEnabled = prefs.touchTrigger
+    }
+
+    private fun onMotion(kind: String, debounceMs: Long) {
+        if (excluded || !overlay.isAttached) return
+        syncPrefs()
+        lastMotionAt = SystemClock.uptimeMillis()
+        lastMotionKind = kind
+        generation++
+        // System trigger: rects never follow moving content, they just go.
+        overlay.clearRects()
+        if (shouldVeil()) overlay.showVeil()
+        scheduleScan(debounceMs, kind)
+    }
+
+    private fun shouldVeil(): Boolean = when (prefs.veilMode) {
+        VeilMode.OFF -> false
+        VeilMode.ALWAYS -> true
+        VeilMode.SMART ->
+            SystemClock.uptimeMillis() - lastDetectionAt < RECENT_DETECTION_MS ||
+                mediaDense || VIDEO_FEED_PKGS.any { currentPkg.startsWith(it) }
+    }
+
+    private fun scheduleScan(delayMs: Long, reason: String) {
+        // A motion-triggered scan must not be downgraded to "content" by a later content event.
+        if (reason != "content" || !main.hasCallbacks(scanRunnable)) scanReason = reason
+        main.removeCallbacks(scanRunnable)
+        main.postDelayed(scanRunnable, delayMs)
+    }
+
+    private fun startScan() {
+        if (excluded || !overlay.isAttached || detector == null) {
+            Log.d(TAG, "scan skipped: excluded=$excluded attached=${overlay.isAttached} model=${detector != null}")
+            overlay.hideVeil(); return
+        }
+        Log.d(TAG, "scan start: reason=$scanReason pkg=$currentPkg veil=${overlay.veilShown}")
+        if (scanInFlight) { scanPending = true; return }
+        scanInFlight = true
+        val gen = generation
+        val reason = scanReason
+        val trigger = if (reason == "content") "content" else lastMotionKind
+        val motionAt = lastMotionAt
+        val scanStart = SystemClock.uptimeMillis()
+
+        val window = if (Build.VERSION.SDK_INT >= 34 && prefs.captureMode == CaptureMode.AUTO)
+            activeAppWindow() else null
+
+        if (window != null) {
+            // Window capture excludes our own overlays: the veil stays up, nothing is exposed.
+            val bounds = Rect().also { window.getBoundsInScreen(it) }
+            captureWindow(window.id) { bmp, err ->
+                onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart)
+            }
+        } else {
+            // Display capture would photograph the veil, so it has to come down first.
+            val veilWasUp = overlay.veilShown
+            overlay.hideVeil()
+            val exposedAt = SystemClock.uptimeMillis()
+            main.postDelayed({
+                captureDisplay { bmp, err ->
+                    onCaptured(bmp, err, null, "display", false, if (veilWasUp) exposedAt else null,
+                        gen, reason, trigger, motionAt, scanStart)
+                }
+            }, if (veilWasUp) VEIL_DOWN_SETTLE_MS else 0)
+        }
+    }
+
+    private fun onCaptured(
+        bmp: Bitmap?, err: String?, windowBounds: Rect?, kind: String, veilAtCapture: Boolean,
+        exposedAt: Long?, gen: Int, reason: String, trigger: String, motionAt: Long, scanStart: Long,
+    ) {
+        val capturedAt = SystemClock.uptimeMillis()
+        if (bmp == null) {
+            scanInFlight = false
+            if (err == "throttled") {
+                Metrics.throttled++
+                main.postDelayed(scanRunnable, THROTTLE_RETRY_MS)
+            } else {
+                Log.w(TAG, "capture failed ($kind): $err")
+                Metrics.lastError = err
+                overlay.hideVeil()
+            }
+            return
+        }
+        val display = displayBounds()
+        val content = contentRect(display)
+        worker.execute {
+            val t0 = SystemClock.uptimeMillis()
+            val dense = countMediaDense(display)
+            val det = detector!!
+            // Window bitmaps are in window coordinates; shift the content area into them.
+            val off = windowBounds ?: Rect(0, 0, 0, 0)
+            val local = Rect(content).apply {
+                offset(-off.left, -off.top)
+                if (!intersect(0, 0, bmp.width, bmp.height)) setEmpty()
+            }
+            val tiles = tilesFor(local)
+            val t1 = SystemClock.uptimeMillis()
+            val all = tiles.flatMap { det.detect(bmp, it) }.map { d ->
+                d.copy(box = android.graphics.RectF(d.box).apply { offset(off.left.toFloat(), off.top.toFloat()) })
+            }
+            val merged = Detector.nms(all, 0.45f)   // the 16% overlap sees some objects twice
+            val t2 = SystemClock.uptimeMillis()
+            bmp.recycle()
+
+            val minSide = Overlay.dp(this, 12).toFloat()
+            val kept = Rules.decide(merged, prefs.level, minSide)
+            val rects = Rules.toCoverRects(kept, content, Overlay.dp(this, 72), Overlay.dp(this, 24))
+
+            main.post {
+                scanInFlight = false
+                mediaDense = dense
+                if (gen != generation) {
+                    Log.d(TAG, "scan discarded: motion during scan")
+                    Metrics.discarded++
+                } else {
+                    if (kind == "display" && reason == "content") {
+                        // Self-capture guard (spec 3.3.8): with no motion since the last scan the
+                        // rects are still up, and a display capture sees them as plain matte
+                        // boxes. Such a scan may add rects but never remove them.
+                        overlay.setRects(overlay.currentRects + rects)
+                    } else {
+                        overlay.setRects(rects)
+                    }
+                    overlay.hideVeil()
+                    val shownAt = SystemClock.uptimeMillis()
+                    if (rects.isNotEmpty()) lastDetectionAt = shownAt
+                    Metrics.add(ScanRecord(
+                        trigger = trigger, pkg = currentPkg, captureKind = kind,
+                        veilAtCapture = veilAtCapture,
+                        captureMs = capturedAt - scanStart, convertMs = t1 - t0, inferMs = t2 - t1,
+                        latencyMs = shownAt - motionAt,
+                        peekMs = when {
+                            veilAtCapture -> 0
+                            exposedAt != null -> shownAt - exposedAt
+                            else -> shownAt - motionAt
+                        },
+                        detections = merged.size, rects = rects.size, mediaDense = dense,
+                    ))
+                }
+                if (scanPending) { scanPending = false; scheduleScan(0, "pending") }
+            }
+        }
+    }
+
+    /** Splits the content area into 2 tiles overlapping by ~16% (spec 3.3.3). */
+    private fun tilesFor(c: Rect): List<Rect> {
+        if (c.isEmpty) return emptyList()
+        if (c.height() <= c.width() * 1.2f) return listOf(c)   // landscape / short: one tile
+        val tileH = (c.height() * (1 + TILE_OVERLAP) / 2).toInt()
+        return listOf(
+            Rect(c.left, c.top, c.right, c.top + tileH),
+            Rect(c.left, c.bottom - tileH, c.right, c.bottom),
+        )
+    }
+
+    // ---- capture ----------------------------------------------------------------------
+
+    private fun captureDisplay(done: (Bitmap?, String?) -> Unit) {
+        takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, screenshotCallback(done))
+    }
+
+    private fun captureWindow(windowId: Int, done: (Bitmap?, String?) -> Unit) {
+        if (Build.VERSION.SDK_INT < 34) return done(null, "API < 34")
+        takeScreenshotOfWindow(windowId, mainExecutor, screenshotCallback(done))
+    }
+
+    private fun screenshotCallback(done: (Bitmap?, String?) -> Unit) = object : TakeScreenshotCallback {
+        override fun onSuccess(result: ScreenshotResult) {
+            val hb = result.hardwareBuffer
+            // HARDWARE bitmaps can't be read on the CPU; the copy is part of the measured cost.
+            val bmp = Bitmap.wrapHardwareBuffer(hb, result.colorSpace)
+                ?.let { hw -> hw.copy(Bitmap.Config.ARGB_8888, false).also { hw.recycle() } }
+            hb.close()
+            done(bmp, if (bmp == null) "wrapHardwareBuffer failed" else null)
+        }
+
+        override fun onFailure(errorCode: Int) {
+            done(null, if (errorCode == ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) "throttled"
+                       else "screenshot error $errorCode")
+        }
+    }
+
+    private fun activeAppWindow(): AccessibilityWindowInfo? {
+        val all = windows
+        val pick = all.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            .let { apps -> apps.firstOrNull { it.isActive } ?: apps.firstOrNull() }
+        if (pick == null) Log.d(TAG, "no app window in ${all.map { "${it.type}/${it.title}/active=${it.isActive}" }}")
+        return pick
+    }
+
+    // ---- screen geometry and context ----------------------------------------------------
+
+    private fun displayBounds(): Rect =
+        getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+
+    /** Display minus status and navigation bars. */
+    private fun contentRect(display: Rect): Rect {
+        val insets = runCatching {
+            getSystemService(WindowManager::class.java).maximumWindowMetrics.windowInsets
+                .getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
+        }.getOrNull()
+        return if (insets != null && (insets.top > 0 || insets.bottom > 0)) {
+            Rect(display.left + insets.left, display.top + insets.top,
+                display.right - insets.right, display.bottom - insets.bottom)
+        } else Overlay.contentRectFallback(this, display)
+    }
+
+    /**
+     * Cheap "is this screen full of media?" signal from the accessibility tree (not the DOM):
+     * counts large image nodes. Drives the SMART veil.
+     */
+    private fun countMediaDense(display: Rect): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val screenArea = display.width().toLong() * display.height()
+        var count = 0
+        var area = 0L
+        var visited = 0
+        val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+        val r = Rect()
+        while (queue.isNotEmpty() && visited < MAX_NODES) {
+            val n = queue.removeFirst(); visited++
+            val cls = n.className?.toString() ?: ""
+            if (cls.contains("Image") || cls.contains("Video") || cls.contains("Surface")) {
+                n.getBoundsInScreen(r)
+                val a = r.width().toLong() * r.height()
+                if (a > screenArea / 50) { count++; area += a }
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
+        }
+        return count >= 2 || area > screenArea / 4
+    }
+
+    private fun isExcluded(pkg: String): Boolean =
+        pkg == "com.android.settings" || EXCLUDE_KEYWORDS.any { pkg.contains(it) }
+
+    companion object {
+        private const val TAG = "FilterSpike"
+        @Volatile var instance: FilterService? = null
+
+        const val SCROLL_DEBOUNCE_MS = 140L
+        const val TOUCH_DEBOUNCE_MS = 220L
+        const val WINDOW_DEBOUNCE_MS = 150L
+        const val CONTENT_DEBOUNCE_MS = 250L
+        const val CONTENT_QUIET_MS = 400L
+        const val CONTENT_MIN_GAP_MS = 800L
+        const val THROTTLE_RETRY_MS = 120L
+        const val VEIL_DOWN_SETTLE_MS = 34L     // ~2 frames for the veil to leave the screen
+        const val RECENT_DETECTION_MS = 5000L
+        const val TILE_OVERLAP = 0.16f
+        const val MAX_NODES = 400
+
+        val VIDEO_FEED_PKGS = listOf(
+            "com.instagram.android", "com.zhiliaoapp.musically", "com.ss.android.ugc",
+            "com.google.android.youtube", "com.facebook.katana", "com.twitter.android",
+            "com.snapchat.android", "com.reddit.frontpage",
+        )
+
+        /** Banks, payments, HMOs and government: no overlay at all (tapjacking protection). */
+        val EXCLUDE_KEYWORDS = listOf(
+            "bank", "hapoalim", "leumi", "mizrahi", "tefahot", "discount", "fibi", "otsar",
+            "bnhp", "paybox", "pepper", "maccabi", "clalit", "meuhedet", "leumit", "gov.il",
+        )
+    }
+}

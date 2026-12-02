@@ -1,0 +1,91 @@
+package app.filterspike
+
+import android.content.Context
+import android.util.Log
+import java.io.File
+
+/**
+ * One scan, from trigger to overlay update. All times are SystemClock.uptimeMillis().
+ *
+ * - latencyMs: last motion (scroll/touch/window change) -> rectangles on screen.
+ * - peekMs: how long content that needed covering was visible uncovered. 0 when the veil
+ *   stayed up through the capture (window capture); only meaningful when rects > 0.
+ */
+data class ScanRecord(
+    val trigger: String,
+    val pkg: String,
+    val captureKind: String,     // "window" | "display"
+    val veilAtCapture: Boolean,
+    val captureMs: Long,
+    val convertMs: Long,
+    val inferMs: Long,
+    val latencyMs: Long,
+    val peekMs: Long?,
+    val detections: Int,
+    val rects: Int,
+    val mediaDense: Boolean,
+)
+
+object Metrics {
+    private const val TAG = "FilterSpike"
+    private const val MAX = 500
+    private val records = ArrayDeque<ScanRecord>()
+    private var file: File? = null
+
+    @Volatile var throttled = 0
+    @Volatile var discarded = 0
+    @Volatile var lastError: String? = null
+
+    fun init(context: Context) {
+        file = File(context.getExternalFilesDir(null) ?: context.filesDir, "metrics.csv").also {
+            if (!it.exists()) it.writeText(
+                "trigger,pkg,capture,veil,captureMs,convertMs,inferMs,latencyMs,peekMs,detections,rects,mediaDense\n"
+            )
+        }
+    }
+
+    val filePath: String? get() = file?.absolutePath
+
+    @Synchronized
+    fun add(r: ScanRecord) {
+        records.addLast(r)
+        if (records.size > MAX) records.removeFirst()
+        Log.i(TAG, r.toString())
+        runCatching {
+            file?.appendText(
+                listOf(r.trigger, r.pkg, r.captureKind, r.veilAtCapture, r.captureMs, r.convertMs,
+                    r.inferMs, r.latencyMs, r.peekMs ?: "", r.detections, r.rects, r.mediaDense)
+                    .joinToString(",") + "\n"
+            )
+        }
+    }
+
+    @Synchronized
+    fun reset() {
+        records.clear(); throttled = 0; discarded = 0; lastError = null
+    }
+
+    @Synchronized
+    fun summary(): String {
+        if (records.isEmpty()) return "אין עדיין סריקות. הפעל את השירות וגלול באינסטגרם או בדפדפן."
+        fun pct(xs: List<Long>, p: Double): Long =
+            if (xs.isEmpty()) -1 else xs.sorted()[((xs.size - 1) * p).toInt()]
+        fun line(name: String, xs: List<Long>) =
+            if (xs.isEmpty()) "$name: —" else "$name: חציון ${pct(xs, 0.5)}ms · p90 ${pct(xs, 0.9)}ms (n=${xs.size})"
+
+        val sb = StringBuilder()
+        for ((kind, rs) in records.groupBy { it.captureKind }) {
+            sb.appendLine("— צילום $kind —")
+            sb.appendLine(line("זמן עד מלבן", rs.filter { it.rects > 0 }.map { it.latencyMs }))
+            sb.appendLine(line("הצצה (כשהיה מה לכסות)", rs.filter { it.rects > 0 }.mapNotNull { it.peekMs }))
+            sb.appendLine(line("צילום", rs.map { it.captureMs }))
+            sb.appendLine(line("המרת Bitmap", rs.map { it.convertMs }))
+            sb.appendLine(line("הסקה (2 אריחים)", rs.map { it.inferMs }))
+        }
+        val total = records.sumOf { it.captureMs + it.convertMs + it.inferMs }
+        sb.appendLine("סריקות: ${records.size} · זמן עיבוד מצטבר: ${total / 1000.0}s")
+        sb.appendLine("נדחו בגלל הגבלת קצב: $throttled · נזרקו (תנועה באמצע): $discarded")
+        lastError?.let { sb.appendLine("שגיאה אחרונה: $it") }
+        return sb.toString()
+    }
+}

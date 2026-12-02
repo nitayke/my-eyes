@@ -1,0 +1,189 @@
+package app.filterspike
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import org.tensorflow.lite.Interpreter
+import java.io.FileInputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.channels.FileChannel
+import kotlin.math.max
+import kotlin.math.min
+
+/** NudeNet v3 labels, in the model's output order. */
+enum class Label {
+    FEMALE_GENITALIA_COVERED, FACE_FEMALE, BUTTOCKS_EXPOSED, FEMALE_BREAST_EXPOSED,
+    FEMALE_GENITALIA_EXPOSED, MALE_BREAST_EXPOSED, ANUS_EXPOSED, FEET_EXPOSED,
+    BELLY_COVERED, FEET_COVERED, ARMPITS_COVERED, ARMPITS_EXPOSED, FACE_MALE,
+    BELLY_EXPOSED, MALE_GENITALIA_EXPOSED, ANUS_COVERED, FEMALE_BREAST_COVERED,
+    BUTTOCKS_COVERED
+}
+
+/** One detection, in the coordinates of the bitmap passed to [Detector.detect]. */
+data class Detection(val label: Label, val score: Float, val box: RectF)
+
+/**
+ * Runs NudeNet v3 (320n, YOLOv8n) on one tile with LiteRT on CPU (XNNPACK).
+ *
+ * Preprocessing matches NudeNet's own pipeline: resize keeping aspect ratio so the
+ * long side is 320, pad black on the right and bottom, RGB scaled to 0..1.
+ * Not thread-safe: call from one thread.
+ */
+class Detector(context: Context, assetName: String = MODEL_ASSET) : AutoCloseable {
+
+    private val interpreter: Interpreter
+    private val nchw: Boolean
+    private val input: ByteBuffer
+    private val boxesOut: Head
+    private val scoresOut: Head
+    private val numAnchors: Int
+    /** See tools/convert_nudenet.py: the converter records how boxes came out. */
+    private val boxLayout: String
+
+    /** One output tensor, [1,C,N] (channelsFirst) or [1,N,C]. */
+    private class Head(val index: Int, val shape: IntArray, val channels: Int) {
+        val channelsFirst = shape[1] == channels
+        val anchors = if (channelsFirst) shape[2] else shape[1]
+        val buffer: ByteBuffer = ByteBuffer.allocateDirect(4 * shape.fold(1) { a, b -> a * b })
+            .order(ByteOrder.nativeOrder())
+        fun at(c: Int, i: Int): Float =
+            if (channelsFirst) buffer.getFloat(4 * (c * anchors + i)) else buffer.getFloat(4 * (i * channels + c))
+    }
+
+    private val tile = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+    private val tileCanvas = Canvas(tile)
+    private val pixels = IntArray(SIZE * SIZE)
+    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    init {
+        val fd = context.assets.openFd(assetName)
+        val model = FileInputStream(fd.fileDescriptor).channel
+            .map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength)
+        interpreter = Interpreter(model, Interpreter.Options().setNumThreads(4))
+
+        val inShape = interpreter.getInputTensor(0).shape()   // [1,320,320,3] or [1,3,320,320]
+        nchw = inShape.size == 4 && inShape[1] == 3
+        input = ByteBuffer.allocateDirect(4 * SIZE * SIZE * 3).order(ByteOrder.nativeOrder())
+
+        // The converter splits the head into boxes [1,4,N] and scores [1,18,N] (either layout).
+        val shapes = (0 until interpreter.outputTensorCount).map { interpreter.getOutputTensor(it).shape() }
+        fun find(ch: Int) = shapes.indexOfFirst { it.size == 3 && (it[1] == ch || it[2] == ch) }
+            .also { require(it >= 0) { "no output with $ch channels in ${shapes.map { s -> s.contentToString() }}" } }
+        boxesOut = find(4).let { Head(it, shapes[it], 4) }
+        scoresOut = find(NUM_CLASSES).let { Head(it, shapes[it], NUM_CLASSES) }
+        numAnchors = scoresOut.anchors
+
+        boxLayout = runCatching {
+            context.assets.open(assetName.removeSuffix(".tflite") + ".json").bufferedReader().readText()
+        }.getOrNull()?.let { Regex("\"boxLayout\"\\s*:\\s*\"(\\w+)\"").find(it)?.groupValues?.get(1) }
+            ?: "cxcywh"
+    }
+
+    val shapeInfo: String
+        get() = "in=${interpreter.getInputTensor(0).shape().contentToString()} " +
+            "boxes=${boxesOut.shape.contentToString()} scores=${scoresOut.shape.contentToString()} " +
+            "layout=$boxLayout"
+
+    /** Detects in [region] of [src]; returned boxes are in [src] coordinates. */
+    fun detect(src: Bitmap, region: Rect, minScore: Float = 0.2f): List<Detection> {
+        val scale = SIZE.toFloat() / max(region.width(), region.height())
+        tileCanvas.drawColor(Color.BLACK)
+        tileCanvas.drawBitmap(
+            src, region,
+            RectF(0f, 0f, region.width() * scale, region.height() * scale), paint
+        )
+        fillInput()
+
+        boxesOut.buffer.rewind(); scoresOut.buffer.rewind()
+        interpreter.runForMultipleInputsOutputs(
+            arrayOf(input),
+            mapOf(boxesOut.index to boxesOut.buffer, scoresOut.index to scoresOut.buffer)
+        )
+
+        val raw = ArrayList<Detection>()
+        var maxCoord = 0f
+        for (i in 0 until numAnchors) {
+            var best = -1
+            var bestScore = minScore
+            for (c in 0 until NUM_CLASSES) {
+                val s = scoresOut.at(c, i)
+                if (s > bestScore) { bestScore = s; best = c }
+            }
+            if (best < 0) continue
+            val b0 = boxesOut.at(0, i); val b1 = boxesOut.at(1, i)
+            val b2 = boxesOut.at(2, i); val b3 = boxesOut.at(3, i)
+            val cx: Float; val cy: Float; val w: Float; val h: Float
+            if (boxLayout == "halfwh_doublec") {
+                cx = b2 / 2; cy = b3 / 2; w = b0 * 2; h = b1 * 2
+            } else {
+                cx = b0; cy = b1; w = b2; h = b3
+            }
+            maxCoord = max(maxCoord, max(cx, cy))
+            raw += Detection(Label.entries[best], bestScore,
+                RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2))
+        }
+        // Some exports emit normalised (0..1) boxes instead of pixels.
+        val norm = if (raw.isNotEmpty() && maxCoord <= 1.5f) SIZE.toFloat() else 1f
+
+        val mapped = raw.map { d ->
+            val b = d.box
+            d.copy(box = RectF(
+                region.left + b.left * norm / scale, region.top + b.top * norm / scale,
+                region.left + b.right * norm / scale, region.top + b.bottom * norm / scale
+            ))
+        }
+        return nms(mapped, 0.45f)
+    }
+
+    private fun fillInput() {
+        tile.getPixels(pixels, 0, SIZE, 0, 0, SIZE, SIZE)
+        input.rewind()
+        val f = input.asFloatBuffer()
+        if (nchw) {
+            val plane = SIZE * SIZE
+            for (i in 0 until plane) {
+                val p = pixels[i]
+                f.put(i, ((p shr 16) and 0xFF) / 255f)
+                f.put(plane + i, ((p shr 8) and 0xFF) / 255f)
+                f.put(2 * plane + i, (p and 0xFF) / 255f)
+            }
+        } else {
+            for (i in pixels.indices) {
+                val p = pixels[i]
+                f.put(((p shr 16) and 0xFF) / 255f)
+                f.put(((p shr 8) and 0xFF) / 255f)
+                f.put((p and 0xFF) / 255f)
+            }
+        }
+    }
+
+    override fun close() = interpreter.close()
+
+    companion object {
+        const val MODEL_ASSET = "nudenet_320n.tflite"
+        const val SIZE = 320
+        const val NUM_CLASSES = 18
+
+        fun iou(a: RectF, b: RectF): Float {
+            val iw = min(a.right, b.right) - max(a.left, b.left)
+            val ih = min(a.bottom, b.bottom) - max(a.top, b.top)
+            if (iw <= 0 || ih <= 0) return 0f
+            val inter = iw * ih
+            return inter / (a.width() * a.height() + b.width() * b.height() - inter)
+        }
+
+        /** Per-class non-maximum suppression. Also used to merge results of overlapping tiles. */
+        fun nms(dets: List<Detection>, iouThr: Float): List<Detection> {
+            val keep = ArrayList<Detection>()
+            for (d in dets.sortedByDescending { it.score }) {
+                if (keep.none { it.label == d.label && iou(it.box, d.box) > iouThr }) keep += d
+            }
+            return keep
+        }
+    }
+}

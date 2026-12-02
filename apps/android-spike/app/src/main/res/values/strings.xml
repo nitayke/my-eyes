@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Filter Spike</string>
+    <string name="service_label">Filter Spike – סינון תמונות</string>
+    <string name="service_description">ניסוי טכני: מצלם את המסך באופן מקומי, מזהה תוכן חשוף בעזרת מודל על המכשיר ומכסה אותו. שום תמונה לא יוצאת מהמכשיר.</string>
+</resources>
