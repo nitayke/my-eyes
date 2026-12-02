@@ -18,19 +18,31 @@ matte or frosted overlays cover what it finds. No image ever leaves the device i
   chain; a support rule for explicit detections; frosted veil with window capture (peek 0).
 - Instagram review (32 screens, spec 3.3.6.2): no remaining FP pattern. **Main gap: NudeNet
   can't measure modesty** (a deep-V dress scored lower than a T-shirt).
-- **Decided:** build a modesty *attribute classifier* on body crops below female faces, keeping
-  NudeNet for explicit content. Data comes from public sources labeled with Gemini; no data from
-  the app. Full plan: [docs/ml-modesty-plan.md](docs/ml-modesty-plan.md). Target release: 0.6.
-  Meanwhile 0.5 goes to 1–2 friends.
+- **Decided (updated Dec 2026):** one own "exposure scale" classifier (sleeves … nudity) that runs
+  on whole photo regions/tiles, with no face or person detector: immodest photos often have no face.
+  It later replaces NudeNet, which removes AGPL from the APK. Must be fast on weak phones: INT8,
+  256–320px input, ≤60ms CPU-only on the G85. Stage 0 (SigLIP on stored crops, PC only): AUC 0.94
+  zero-shot, 0.97–0.99 linear probe on 23 labeled body crops. Stage 0b on 369 public images
+  labeled by Gemini: whole-image zero-shot is weak (0.58–0.67), a trained probe works (SigLIP 0.84–0.87),
+  and MobileNetV3-Small needs 320px (frozen 0.75–0.78 vs 0.58–0.67 at 160). Next: stage 1 (plan §5).
+  `GEMINI_API_KEY` is set and works. The developer allowed sending their OWN phone dumps to Gemini
+  (labeling and training); user builds still never upload. Stage 0c: probes trained on Open Images
+  transfer poorly to the feed (level 2 AUC 0.64), and two Gemini models agree 93% at level 2, so
+  stage 1 needs feed data and consensus labels. Data: public sources plus the developer's own feed
+  dumps, labeled with Gemini; never data from other users.
+  Full plan: [docs/ml-modesty-plan.md](docs/ml-modesty-plan.md). Meanwhile 0.5 goes to 1–2 friends.
 
 **Next steps, in order**
-1. Verify facts the plan relies on (from memory only so far): Open Images clothing labels and
-   license, Gemini API terms for training on its output, Gemini Flash pricing. Use web search.
-2. Build `ml/` per plan section 7: fetch sources, make crops (same geometry as
-   `Rules.bodyFromFace`), label with Gemini (`GEMINI_API_KEY` env var set by the user; never
-   ask for it in chat), golden-set tool, train, export to LiteRT, eval.
-3. Integrate the classifier into the spike behind a setting, then compare on the stored
-   Instagram dumps.
+1. Build training data without the phone (plan §6): Fashionpedia (commercial-OK image licenses only;
+   map human attributes to the v2 visible-skin questions), Open Images train (swimwear/underwear),
+   fake feed screenshots with label-independent placement. No Gemini image generation (developer's
+   decision). Gemini labels with prompt v2 (`--prompt-version 2`) where human labels are missing.
+   Phone dumps: test set only (a few hundred). The user is short on Claude usage: work lean.
+2. Stage 1 per plan §5: Open Images train + Fashionpedia + feed tiles, screenshot augmentations,
+   fine-tune a student at 320 with SigLIP distillation, compare student sizes, export LiteRT INT8,
+   measure on the phone. Hold out a feed eval set that is never trained on.
+3. Integrate the classifier into the spike behind a setting, then compare on the stored dumps.
+   `ml/` scripts so far: `fetch_sources.py`, `label_gemini.py`, `exp0_*.py` (see `ml/README.md`).
 - Spike open items: ~200ms of unexplained latency on Instagram (suspect: screenshot rate limit or
   waiting on an in-flight scan; check `Metrics.throttled`), battery measurement, short video,
   an Android 11–13 device.
