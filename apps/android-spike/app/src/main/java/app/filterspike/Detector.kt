@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import org.tensorflow.lite.Interpreter
+import org.tensorflow.lite.gpu.GpuDelegate
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -34,7 +35,21 @@ data class Detection(val label: Label, val score: Float, val box: RectF)
  * long side is 320, pad black on the right and bottom, RGB scaled to 0..1.
  * Not thread-safe: call from one thread.
  */
-class Detector(context: Context, assetName: String = MODEL_ASSET) : AutoCloseable {
+class Detector(
+    context: Context,
+    assetName: String = MODEL_ASSET,
+    threads: Int = 4,
+    useXnnpack: Boolean = false,   // LiteRT 1.0.1's XNNPACK ignored the thread count on a Helio G85
+    useGpu: Boolean = false,
+) : AutoCloseable {
+
+    private val gpu: GpuDelegate? = if (useGpu) GpuDelegate() else null
+
+    /** Time spent in each stage of the last [detect] call, in nanoseconds (for the benchmark). */
+    var lastDrawNs = 0L; private set
+    var lastPreNs = 0L; private set
+    var lastInvokeNs = 0L; private set
+    var lastPostNs = 0L; private set
 
     private val interpreter: Interpreter
     private val nchw: Boolean
@@ -51,20 +66,28 @@ class Detector(context: Context, assetName: String = MODEL_ASSET) : AutoCloseabl
         val anchors = if (channelsFirst) shape[2] else shape[1]
         val buffer: ByteBuffer = ByteBuffer.allocateDirect(4 * shape.fold(1) { a, b -> a * b })
             .order(ByteOrder.nativeOrder())
+        /** Heap copy of [buffer]: one bulk copy is far cheaper than 40k ByteBuffer reads. */
+        val values = FloatArray(shape.fold(1) { a, b -> a * b })
+        fun load() { buffer.rewind(); buffer.asFloatBuffer().get(values) }
         fun at(c: Int, i: Int): Float =
-            if (channelsFirst) buffer.getFloat(4 * (c * anchors + i)) else buffer.getFloat(4 * (i * channels + c))
+            if (channelsFirst) values[c * anchors + i] else values[i * channels + c]
     }
 
     private val tile = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
     private val tileCanvas = Canvas(tile)
     private val pixels = IntArray(SIZE * SIZE)
+    private val floats = FloatArray(SIZE * SIZE * 3)
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     init {
         val fd = context.assets.openFd(assetName)
         val model = FileInputStream(fd.fileDescriptor).channel
             .map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength)
-        interpreter = Interpreter(model, Interpreter.Options().setNumThreads(4))
+        interpreter = Interpreter(model, Interpreter.Options().apply {
+            setNumThreads(threads)
+            setUseXNNPACK(useXnnpack)
+            gpu?.let { addDelegate(it) }
+        })
 
         val inShape = interpreter.getInputTensor(0).shape()   // [1,320,320,3] or [1,3,320,320]
         nchw = inShape.size == 4 && inShape[1] == 3
@@ -84,26 +107,33 @@ class Detector(context: Context, assetName: String = MODEL_ASSET) : AutoCloseabl
             ?: "cxcywh"
     }
 
+    val backend = if (useGpu) "gpu" else if (useXnnpack) "xnnpack ${threads}t" else "cpu ${threads}t"
+
     val shapeInfo: String
-        get() = "in=${interpreter.getInputTensor(0).shape().contentToString()} " +
+        get() = "backend=$backend in=${interpreter.getInputTensor(0).shape().contentToString()} " +
             "boxes=${boxesOut.shape.contentToString()} scores=${scoresOut.shape.contentToString()} " +
             "layout=$boxLayout"
 
     /** Detects in [region] of [src]; returned boxes are in [src] coordinates. */
     fun detect(src: Bitmap, region: Rect, minScore: Float = 0.2f): List<Detection> {
+        val t0 = System.nanoTime()
         val scale = SIZE.toFloat() / max(region.width(), region.height())
         tileCanvas.drawColor(Color.BLACK)
         tileCanvas.drawBitmap(
             src, region,
             RectF(0f, 0f, region.width() * scale, region.height() * scale), paint
         )
+        val tDraw = System.nanoTime()
         fillInput()
+        val t1 = System.nanoTime()
 
         boxesOut.buffer.rewind(); scoresOut.buffer.rewind()
         interpreter.runForMultipleInputsOutputs(
             arrayOf(input),
             mapOf(boxesOut.index to boxesOut.buffer, scoresOut.index to scoresOut.buffer)
         )
+        val t2 = System.nanoTime()
+        boxesOut.load(); scoresOut.load()
 
         val raw = ArrayList<Detection>()
         var maxCoord = 0f
@@ -137,37 +167,53 @@ class Detector(context: Context, assetName: String = MODEL_ASSET) : AutoCloseabl
                 region.left + b.right * norm / scale, region.top + b.bottom * norm / scale
             ))
         }
-        return nms(mapped, 0.45f)
+        val result = nms(mapped, 0.45f)
+        lastDrawNs = tDraw - t0; lastPreNs = t1 - t0; lastInvokeNs = t2 - t1; lastPostNs = System.nanoTime() - t2
+        return result
     }
 
+    /** Fills [floats] in plain Kotlin, then copies it into the direct buffer in one bulk put. */
     private fun fillInput() {
         tile.getPixels(pixels, 0, SIZE, 0, 0, SIZE, SIZE)
-        input.rewind()
-        val f = input.asFloatBuffer()
+        val plane = SIZE * SIZE
         if (nchw) {
-            val plane = SIZE * SIZE
             for (i in 0 until plane) {
                 val p = pixels[i]
-                f.put(i, ((p shr 16) and 0xFF) / 255f)
-                f.put(plane + i, ((p shr 8) and 0xFF) / 255f)
-                f.put(2 * plane + i, (p and 0xFF) / 255f)
+                floats[i] = LUT[(p shr 16) and 0xFF]
+                floats[plane + i] = LUT[(p shr 8) and 0xFF]
+                floats[2 * plane + i] = LUT[p and 0xFF]
             }
         } else {
-            for (i in pixels.indices) {
+            var j = 0
+            for (i in 0 until plane) {
                 val p = pixels[i]
-                f.put(((p shr 16) and 0xFF) / 255f)
-                f.put(((p shr 8) and 0xFF) / 255f)
-                f.put((p and 0xFF) / 255f)
+                floats[j] = LUT[(p shr 16) and 0xFF]
+                floats[j + 1] = LUT[(p shr 8) and 0xFF]
+                floats[j + 2] = LUT[p and 0xFF]
+                j += 3
             }
         }
+        input.rewind()
+        input.asFloatBuffer().put(floats)
     }
 
-    override fun close() = interpreter.close()
+    override fun close() {
+        interpreter.close()
+        gpu?.close()
+    }
 
     companion object {
         const val MODEL_ASSET = "nudenet_320n.tflite"
+
+        /**
+         * The fastest backend that loads: GPU delegate first, then CPU kernels with 4 threads.
+         * Must be called on the thread that will run [detect] (GPU delegate requirement).
+         */
+        fun createBest(context: Context): Detector =
+            runCatching { Detector(context, useGpu = true) }.getOrElse { Detector(context, threads = 4) }
         const val SIZE = 320
         const val NUM_CLASSES = 18
+        private val LUT = FloatArray(256) { it / 255f }
 
         fun iou(a: RectF, b: RectF): Float {
             val iw = min(a.right, b.right) - max(a.left, b.left)

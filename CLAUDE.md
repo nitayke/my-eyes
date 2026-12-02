@@ -93,6 +93,19 @@ PATH="$(pwd)/.venv-convert/Scripts:$PATH" .venv-convert/Scripts/python -m pip in
 - `takeScreenshotOfWindow` (API 34+) excludes our overlays, which is what makes "veil stays up
   during capture" possible. `takeScreenshot` (display) includes them, so on API 30–33 the veil must
   come down first, and a display capture may add rects but never remove them (spec 3.3.8).
+- **Performance on a real phone (Redmi 13, Helio G85).** The GPU delegate is fastest (model 92ms,
+  pipeline ~124ms for 2 tiles). XNNPACK in LiteRT 1.0.1 ignored `setNumThreads` (329ms at 1 or 4
+  threads); plain CPU kernels with 4–8 threads took 214–238ms. FP32 is no faster than FP16.
+  `Detector.createBest()` tries the GPU first and falls back to CPU without XNNPACK.
+- Never fill model input with per-element `FloatBuffer.put` (170ms). Fill a `FloatArray`, then do
+  one bulk put (6ms). The same applies to reading outputs.
+- Accessibility-tree walks are IPC and can take over 1 s in Chrome. Never do them on the scan
+  path; `refreshMediaDense` runs them on `treeWorker` with a 40ms budget.
+- Phone testing over wireless adb works. Xiaomi/HyperOS additionally needs "Install via USB" and
+  "USB debugging (Security settings)" turned on, or installs and `input`/`settings put` are refused.
+  The wireless port changes when developer options change; find it with `adb mdns services`.
+- Don't take screenshots of the user's own feeds (Instagram etc.). Test with public pages
+  (Wikipedia) and read timings from logcat (`ScanRecord`, `raw:` lines).
 - Verified on the API 36 emulator: blur-behind works on an accessibility overlay (it also blurs the
   status bar); window capture under the veil gives `peekMs=0`; `ACTION_OUTSIDE` arrives.
 - Not yet verified: real detections/rects on content, phone timings, screenshot rate limits,

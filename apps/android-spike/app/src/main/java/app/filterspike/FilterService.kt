@@ -33,6 +33,9 @@ class FilterService : AccessibilityService() {
 
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
+    /** Accessibility-tree reads are IPC to the app (slow in Chrome); kept off the scan path. */
+    private val treeWorker = Executors.newSingleThreadExecutor()
+    @Volatile private var treeBusy = false
     private lateinit var prefs: Prefs
     private lateinit var overlay: Overlay
     @Volatile private var detector: Detector? = null
@@ -43,7 +46,7 @@ class FilterService : AccessibilityService() {
     private var lastMotionAt = 0L
     private var lastMotionKind = "start"
     private var lastDetectionAt = 0L
-    private var mediaDense = false
+    @Volatile private var mediaDense = false
     private var lastContentScanAt = 0L
 
     /** Bumped on every motion; results of scans started before it are thrown away. */
@@ -59,7 +62,7 @@ class FilterService : AccessibilityService() {
         overlay = Overlay(this) { onMotion("touch", TOUCH_DEBOUNCE_MS) }
         overlay.attach()
         worker.execute {
-            detector = runCatching { Detector(this) }
+            detector = runCatching { Detector.createBest(this) }
                 .onSuccess { Log.i(TAG, "model loaded: ${it.shapeInfo}") }
                 .onFailure { Metrics.lastError = "המודל לא נטען: ${it.message}" ; Log.e(TAG, "model", it) }
                 .getOrNull()
@@ -73,6 +76,7 @@ class FilterService : AccessibilityService() {
         if (::overlay.isInitialized) overlay.detach()
         worker.execute { detector?.close() }
         worker.shutdown()
+        treeWorker.shutdown()
         super.onDestroy()
     }
 
@@ -204,7 +208,8 @@ class FilterService : AccessibilityService() {
         val content = contentRect(display)
         worker.execute {
             val t0 = SystemClock.uptimeMillis()
-            val dense = countMediaDense(display)
+            val dense = mediaDense
+            refreshMediaDense(display)
             val det = detector!!
             // Window bitmaps are in window coordinates; shift the content area into them.
             val off = windowBounds ?: Rect(0, 0, 0, 0)
@@ -223,11 +228,18 @@ class FilterService : AccessibilityService() {
 
             val minSide = Overlay.dp(this, 12).toFloat()
             val kept = Rules.decide(merged, prefs.level, minSide)
+            if (Log.isLoggable(TAG, Log.DEBUG) || merged.isNotEmpty()) {
+                Log.d(TAG, "raw: " + merged.joinToString { d ->
+                    val b = d.box
+                    "${d.label.name.lowercase()} ${(d.score * 100).toInt()}%" +
+                        (if (d in kept) "*" else "") +
+                        " [${b.left.toInt()},${b.top.toInt()} ${b.width().toInt()}x${b.height().toInt()}]"
+                })
+            }
             val rects = Rules.toCoverRects(kept, content, Overlay.dp(this, 72), Overlay.dp(this, 24))
 
             main.post {
                 scanInFlight = false
-                mediaDense = dense
                 if (gen != generation) {
                     Log.d(TAG, "scan discarded: motion during scan")
                     Metrics.discarded++
@@ -328,7 +340,18 @@ class FilterService : AccessibilityService() {
      * Cheap "is this screen full of media?" signal from the accessibility tree (not the DOM):
      * counts large image nodes. Drives the SMART veil.
      */
+    /** Updates [mediaDense] in the background; the result drives the next motion's veil. */
+    private fun refreshMediaDense(display: Rect) {
+        if (treeBusy) return
+        treeBusy = true
+        treeWorker.execute {
+            val dense = runCatching { countMediaDense(display) }.getOrDefault(false)
+            main.post { mediaDense = dense; treeBusy = false }
+        }
+    }
+
     private fun countMediaDense(display: Rect): Boolean {
+        val deadline = SystemClock.uptimeMillis() + TREE_BUDGET_MS
         val root = rootInActiveWindow ?: return false
         val screenArea = display.width().toLong() * display.height()
         var count = 0
@@ -336,7 +359,7 @@ class FilterService : AccessibilityService() {
         var visited = 0
         val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
         val r = Rect()
-        while (queue.isNotEmpty() && visited < MAX_NODES) {
+        while (queue.isNotEmpty() && visited < MAX_NODES && SystemClock.uptimeMillis() < deadline) {
             val n = queue.removeFirst(); visited++
             val cls = n.className?.toString() ?: ""
             if (cls.contains("Image") || cls.contains("Video") || cls.contains("Surface")) {
@@ -366,7 +389,8 @@ class FilterService : AccessibilityService() {
         const val VEIL_DOWN_SETTLE_MS = 34L     // ~2 frames for the veil to leave the screen
         const val RECENT_DETECTION_MS = 5000L
         const val TILE_OVERLAP = 0.16f
-        const val MAX_NODES = 400
+        const val MAX_NODES = 300
+        const val TREE_BUDGET_MS = 40L
 
         val VIDEO_FEED_PKGS = listOf(
             "com.instagram.android", "com.zhiliaoapp.musically", "com.ss.android.ugc",
