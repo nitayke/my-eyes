@@ -18,7 +18,7 @@ root = next(r for r in [base] + glob.glob("/kaggle/input/**/", recursive=True)
             if os.path.isdir(os.path.join(r, "ml", "data")))
 print("image root:", root, flush=True)
 os.chdir(root)
-# Big-teacher labels (kernel modesty-teacher-big) cover the Open Images shards too (modesty-oi-fetch).
+# Teacher soft labels (kernel modesty-ft-label: fine-tuned SigLIP, max over tiles) cover the Open Images shards too (modesty-oi-fetch).
 labels = os.path.join(base, "soft_labels.json")
 big = glob.glob("/kaggle/input/**/soft_labels_big.json", recursive=True)
 if big:
@@ -29,7 +29,7 @@ if big:
             tf.extractall("/kaggle/tmp")
     print("big labels:", labels, flush=True)
 # Edit before each push (the kernel takes no CLI arguments).
-args = ["--epochs", "14", "--bs", "96", "--workers", "4", "--lr", "3e-3", "--max-per-epoch", "40000"]
+args = ["--epochs", "14", "--bs", "96", "--workers", "4", "--lr", "3e-3", "--max-per-epoch", "40000", "--soft-weight", "1.0"]
 print("args:", args, flush=True)
 subprocess.run([sys.executable, os.path.join(base, "train_student.py"), "--arch", "small",
                 "--labels", labels,

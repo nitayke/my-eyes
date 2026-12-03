@@ -7,12 +7,13 @@
   "is_private": true,
   "enable_gpu": true,
   "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
   "dataset_sources": [
     "nitayke/modesty-train-data"
   ],
   "competition_sources": [],
   "kernel_sources": [
-    "nitayke/modesty-teacher-big",
+    "nitayke/modesty-ft-label",
     "nitayke/modesty-oi-fetch"
   ]
 }

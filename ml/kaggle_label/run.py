@@ -1,0 +1,159 @@
+"""Kaggle GPU job: soft labels from the FINE-TUNED teacher(s) for every training image.
+
+Inputs: dataset modesty-train-data, kernel modesty-oi-fetch (Open Images shards), and one or more
+fine-tuned teachers (kernel outputs of modesty-teacher-ft / modesty-teacher-ft-large, ft_last.pt).
+Each image is scored like the teacher was evaluated: max(whole region, 4 corner tiles), averaged
+over the teachers present. Untrusted rows whose SigLIP-base zero-shot child probability is >= 0.3
+are dropped (same gate as ml/kaggle_teacher). Writes soft_labels_big.json in the format the student
+kernel (ml/kaggle_kernel) already reads, plus label_stats.json.
+"""
+import glob
+import json
+import os
+import tarfile
+from collections import Counter
+
+import numpy as np
+import torch
+import torchvision.transforms as T
+from PIL import Image
+
+TARGETS = ["t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude"]
+OI_DIR = "/kaggle/tmp/oi"
+OUT = "/kaggle/working"
+NORM = T.Normalize([0.5] * 3, [0.5] * 3)
+TF = T.Compose([T.Resize((224, 224)), T.ToTensor(), NORM])
+BACKBONES = {"modesty-teacher-ft-large": "google/siglip-so400m-patch14-224",
+             "modesty-teacher-ft": "google/siglip-base-patch16-224"}
+
+
+def find_root():
+    lab = glob.glob("/kaggle/input/**/soft_labels.json", recursive=True)[0]
+    base = os.path.dirname(lab)
+    root = next(r for r in [base] + glob.glob("/kaggle/input/**/", recursive=True)
+                if os.path.isdir(os.path.join(r, "ml", "data")))
+    return base, root
+
+
+class Net(torch.nn.Module):
+    def __init__(self, model):
+        super().__init__()
+        from transformers import SiglipVisionModel
+        self.enc = SiglipVisionModel.from_pretrained(model)
+        self.head = torch.nn.Linear(self.enc.config.hidden_size, len(TARGETS))
+
+    def forward(self, x):
+        return self.head(self.enc(pixel_values=x).pooler_output)
+
+
+class DS(torch.utils.data.Dataset):
+    def __init__(self, paths):
+        self.paths = paths
+
+    def __len__(self):
+        return len(self.paths)
+
+    def __getitem__(self, i):
+        try:
+            im = Image.open(self.paths[i]).convert("RGB")
+            ok = 1
+        except Exception:  # noqa: BLE001
+            im, ok = Image.new("RGB", (224, 224)), 0
+        W, H = im.size
+        w, h = int(W * .6), int(H * .6)
+        crops = [im] + [im.crop((x, y, x + w, y + h)) for x in (0, W - w) for y in (0, H - h)]
+        return torch.stack([TF(c) for c in crops]), ok
+
+
+def teachers():
+    out = []
+    for p in glob.glob("/kaggle/input/**/ft_last.pt", recursive=True):
+        name = next((k for k in BACKBONES if f"/{k}/" in p or p.split("/")[-2] == k), None)
+        if name is None:  # fall back on the folder name containing "large"
+            name = "modesty-teacher-ft-large" if "large" in p else "modesty-teacher-ft"
+        net = Net(BACKBONES[name])
+        net.load_state_dict(torch.load(p, map_location="cpu"))
+        out.append((name, net.cuda().half().eval()))
+        print("teacher", name, p, flush=True)
+    assert out, "no ft_last.pt in inputs"
+    return out
+
+
+def score(nets, paths, bs=24):
+    dl = torch.utils.data.DataLoader(DS(paths), batch_size=bs, num_workers=4)
+    P, OK = [], []
+    with torch.no_grad():
+        for k, (x, ok) in enumerate(dl):
+            b = x.shape[0]
+            xx = x.flatten(0, 1).cuda().half()
+            ps = [torch.sigmoid(n(xx).float()).view(b, 5, -1) for _, n in nets]
+            p = torch.stack(ps).mean(0)  # average teachers, per crop
+            P.append(torch.maximum(p[:, 0], p[:, 1:].max(1).values).cpu().numpy())
+            OK.append(ok.numpy())
+            if k % 200 == 0:
+                print("score", k * bs, "/", len(paths), flush=True)
+    return np.concatenate(P), np.concatenate(OK).astype(bool)
+
+
+def child_probs(paths):
+    from transformers import AutoModel, AutoProcessor
+    name = "google/siglip-base-patch16-224"
+    model, proc = AutoModel.from_pretrained(name, torch_dtype=torch.float16).cuda().eval(), AutoProcessor.from_pretrained(name)
+    feats = lambda o: o if isinstance(o, torch.Tensor) else o.pooler_output  # noqa: E731
+    prompts = ["This is a photo of a child.", "This is a photo of an adult.", "This is a photo with no people."]
+    with torch.no_grad():
+        t = feats(model.get_text_features(**{k: v.cuda() for k, v in proc(
+            text=prompts, padding="max_length", max_length=64, return_tensors="pt").items()})).float()
+        t = t / t.norm(dim=-1, keepdim=True)
+        scale = float(model.logit_scale.exp())
+        out = []
+        for k in range(0, len(paths), 128):
+            ims = []
+            for p in paths[k:k + 128]:
+                try:
+                    ims.append(Image.open(p).convert("RGB"))
+                except Exception:  # noqa: BLE001
+                    ims.append(Image.new("RGB", (64, 64)))
+            e = feats(model.get_image_features(**{k2: v.cuda().half() for k2, v in proc(images=ims, return_tensors="pt").items()})).float()
+            e = e / e.norm(dim=-1, keepdim=True)
+            out.append(torch.softmax(e @ t.T * scale, -1)[:, 0].cpu().numpy())
+    return np.concatenate(out)
+
+
+def main():
+    base, root = find_root()
+    os.chdir(root)
+    rows = json.load(open(os.path.join(base, "soft_labels.json")))
+    os.makedirs(OI_DIR, exist_ok=True)
+    for t in sorted(glob.glob("/kaggle/input/**/oi_*.tar", recursive=True)):
+        with tarfile.open(t) as tf:
+            tf.extractall(os.path.dirname(OI_DIR))
+    meta = [json.loads(l) for p in glob.glob("/kaggle/input/**/oi_meta.jsonl", recursive=True) for l in open(p)]
+    for m in meta:
+        p = f"{OI_DIR}/{m['id']}.jpg"
+        if os.path.exists(p):
+            neg = m["group"] == "neg"
+            rows.append(dict(path=p, src="oi_big_" + m["group"], trusted=neg, **{t: (0 if neg else None) for t in TARGETS}))
+    print("rows", len(rows), flush=True)
+    paths = [r["path"] for r in rows]
+    pc = child_probs(paths)
+    nets = teachers()
+    P, ok = score(nets, paths)
+    keep = []
+    for i, r in enumerate(rows):
+        r["p_child"] = round(float(pc[i]), 4)
+        if not ok[i] or (not r.get("trusted") and pc[i] >= 0.3):
+            continue
+        for j, t in enumerate(TARGETS):
+            r["soft_" + t] = round(float(P[i, j]), 4)
+        keep.append(r)
+    dropped = Counter(r["src"] for i, r in enumerate(rows) if ok[i] and not r.get("trusted") and pc[i] >= 0.3)
+    stats = dict(rows=len(rows), kept=len(keep), unreadable=int((~ok).sum()), child_dropped=dict(dropped),
+                 teachers=[n for n, _ in nets],
+                 mean_soft={t: float(np.mean([r["soft_" + t] for r in keep])) for t in TARGETS})
+    print(json.dumps(stats), flush=True)
+    json.dump(keep, open(f"{OUT}/soft_labels_big.json", "w"))
+    json.dump(stats, open(f"{OUT}/label_stats.json", "w"))
+
+
+main()

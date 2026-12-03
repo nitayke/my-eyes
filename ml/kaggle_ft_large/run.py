@@ -1,0 +1,163 @@
+"""Kaggle GPU experiment: does FINE-TUNING the teacher beat linear heads on a frozen SigLIP?
+
+Fine-tunes SigLIP-base (the same backbone as the local teacher, ml/teacher.py) end to end on the
+hard labels only (missing targets are masked), with random-resized-crop augmentation, and the
+"no person" negatives capped at 10% of the samples (CLAUDE.md lesson). After each epoch it scores
+the test set on the whole region and on 4 corner tiles (60%x60%), and saves the scores so the
+comparison with the local linear teacher is paired on the same rows (ml/vlm_eval.py).
+Output: ft_scores_e{k}.json {path: {"whole": [5], "tiles": [[5] x4]}}, ft_best.pt
+"""
+import glob
+import json
+import os
+import time
+
+import numpy as np
+import torch
+import torchvision.transforms as T
+from PIL import Image
+
+MODEL = os.environ.get("BACKBONE", "google/siglip-so400m-patch14-224")
+TARGETS = ["t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude"]
+NOPEOPLE = ("oi_neg", "oi_big_neg")
+OUT = "/kaggle/working"
+EPOCHS, PER_EPOCH, BS = 5, 24000, 32
+NORM = T.Normalize([0.5] * 3, [0.5] * 3)
+TRAIN_TF = T.Compose([T.RandomResizedCrop(224, scale=(0.3, 1.0), ratio=(0.5, 2.0)), T.RandomHorizontalFlip(),
+                      T.ColorJitter(0.2, 0.2, 0.2), T.ToTensor(), NORM])
+EVAL_TF = T.Compose([T.Resize((224, 224)), T.ToTensor(), NORM])
+
+
+def find_root():
+    lab = glob.glob("/kaggle/input/**/soft_labels.json", recursive=True)[0]
+    base = os.path.dirname(lab)
+    root = next(r for r in [base] + glob.glob("/kaggle/input/**/", recursive=True)
+                if os.path.isdir(os.path.join(r, "ml", "data")))
+    return base, root
+
+
+class TrainDS(torch.utils.data.Dataset):
+    def __init__(self, rows):
+        self.rows = rows
+
+    def __len__(self):
+        return len(self.rows)
+
+    def __getitem__(self, i):
+        r = self.rows[i]
+        try:
+            im = Image.open(r["path"]).convert("RGB")
+        except Exception:  # noqa: BLE001
+            im = Image.new("RGB", (224, 224))
+        y = torch.tensor([-1.0 if r.get(t) is None else float(r[t]) for t in TARGETS])
+        return TRAIN_TF(im), y
+
+
+class EvalDS(torch.utils.data.Dataset):
+    def __init__(self, rows):
+        self.rows = rows
+
+    def __len__(self):
+        return len(self.rows)
+
+    def __getitem__(self, i):
+        im = Image.open(self.rows[i]["path"]).convert("RGB")
+        W, H = im.size
+        w, h = int(W * .6), int(H * .6)
+        crops = [im] + [im.crop((x, y, x + w, y + h)) for x in (0, W - w) for y in (0, H - h)]
+        return torch.stack([EVAL_TF(c) for c in crops])
+
+
+class Net(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        from transformers import SiglipVisionModel
+        self.enc = SiglipVisionModel.from_pretrained(MODEL)
+        self.enc.gradient_checkpointing_enable()
+        self.head = torch.nn.Linear(self.enc.config.hidden_size, len(TARGETS))
+
+    def forward(self, x):
+        return self.head(self.enc(pixel_values=x).pooler_output)
+
+
+def auc(s, y):
+    y = np.asarray(y, bool)
+    if y.sum() == 0 or (~y).sum() == 0:
+        return float("nan")
+    r = np.empty(len(s))
+    r[np.argsort(s)] = np.arange(1, len(s) + 1)
+    return float((r[y].sum() - y.sum() * (y.sum() + 1) / 2) / (y.sum() * (~y).sum()))
+
+
+def evaluate(net, test):
+    dl = torch.utils.data.DataLoader(EvalDS(test), batch_size=12, num_workers=4)
+    outs = []
+    net.eval()
+    with torch.no_grad(), torch.autocast("cuda", torch.float16):
+        for x in dl:
+            b = x.shape[0]
+            outs.append(torch.sigmoid(net(x.flatten(0, 1).cuda()).float()).view(b, 5, -1).cpu().numpy())
+    p = np.concatenate(outs)  # [n, 5 crops, 5 targets]
+    net.train()
+    return p
+
+
+def report(p, test, ep):
+    s_whole, s_max = p[:, 0], np.maximum(p[:, 0], p[:, 1:].max(1))
+    nt = np.array(["/nude_test/" in r["path"] for r in test])
+    g = lambda t: np.array([np.nan if r.get(t) is None else r[t] for r in test], float)  # noqa: E731
+    y2 = np.fmax(g("t_reveal"), g("t_nude"))
+    m = ~np.isnan(y2) & ~nt
+    line = [f"epoch {ep}"]
+    for name, s in (("whole", s_whole), ("tiles", s_max)):
+        l2 = np.maximum(s[:, 2], s[:, 4])
+        line.append(f"{name}: L2 AUC {auc(l2[m], y2[m]):.3f} | " + " ".join(
+            f"{t[2:]} {auc(s[~np.isnan(g(t)), j], g(t)[~np.isnan(g(t))]):.3f}" for j, t in enumerate(TARGETS)))
+    print(" || ".join(line), flush=True)
+
+
+def main():
+    base, root = find_root()
+    os.chdir(root)
+    rows = json.load(open(os.path.join(base, "soft_labels.json")))
+    test = json.load(open(os.path.join(base, "test_public.json")))
+    rows = [r for r in rows if any(r.get(t) is not None for t in TARGETS)]
+    nop = np.array([r.get("src") in NOPEOPLE for r in rows])
+    w = np.where(nop, 0.10 / max(nop.sum(), 1), 0.90 / max((~nop).sum(), 1))
+    print("hard-labeled rows", len(rows), "no-person", int(nop.sum()), "test", len(test), flush=True)
+    Y = np.array([[np.nan if r.get(t) is None else r[t] for t in TARGETS] for r in rows], float)
+    pos = np.nansum(Y, 0)
+    neg = np.sum(~np.isnan(Y), 0) - pos
+    pw = torch.tensor(np.clip(neg / np.maximum(pos, 1), 1, 10), dtype=torch.float32).cuda()
+    print("pos", pos.tolist(), "neg", neg.tolist(), flush=True)
+    sampler = torch.utils.data.WeightedRandomSampler(w, PER_EPOCH, replacement=True)
+    dl = torch.utils.data.DataLoader(TrainDS(rows), batch_size=BS, sampler=sampler, num_workers=4, drop_last=True)
+    net = Net().cuda()
+    opt = torch.optim.AdamW([{"params": net.enc.parameters(), "lr": 1e-5},
+                             {"params": net.head.parameters(), "lr": 1e-3}], weight_decay=0.05)
+    steps = EPOCHS * (PER_EPOCH // BS)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=[1e-5, 1e-3], total_steps=steps, pct_start=0.1)
+    scaler = torch.cuda.amp.GradScaler()
+    bce = torch.nn.BCEWithLogitsLoss(pos_weight=pw, reduction="none")
+    t0 = time.time()
+    for ep in range(1, EPOCHS + 1):
+        for x, y in dl:
+            x, y = x.cuda(non_blocking=True), y.cuda(non_blocking=True)
+            mask = (y >= 0).float()
+            with torch.autocast("cuda", torch.float16):
+                z = net(x).float()
+            loss = (bce(z, y.clamp(min=0)) * mask).sum() / mask.sum().clamp(min=1)
+            opt.zero_grad()
+            scaler.scale(loss).backward()
+            scaler.step(opt)
+            scaler.update()
+            sched.step()
+        p = evaluate(net, test)
+        report(p, test, ep)
+        json.dump({r["path"]: {"whole": p[i, 0].round(4).tolist(), "tiles": p[i, 1:].round(4).tolist()}
+                   for i, r in enumerate(test)}, open(f"{OUT}/ft_scores_e{ep}.json", "w"))
+        print(f"epoch {ep} done {time.time() - t0:.0f}s loss {loss.item():.3f}", flush=True)
+    torch.save(net.state_dict(), f"{OUT}/ft_last.pt")
+
+
+main()

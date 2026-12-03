@@ -316,16 +316,28 @@ class FilterService : AccessibilityService() {
                     "${it.label.name.lowercase()} ${(it.score * 100).toInt()}%" })
             } }
             det?.dumpDir = null
-            // Exposure classifier on whole photo regions (largest first, at most 4).
+            // Exposure classifier on every photo region, largest first. A region that is never
+            // classified must not stay visible (cover before classify, spec 4.5.1): past
+            // [MAX_CLASSIFY] regions or [CLASSIFY_BUDGET_MS], the rest are covered unclassified.
+            // (The old cap of 4 left 5 of 9 grid thumbnails visible and unchecked.)
             val level = prefs.modestyLevel
             // A model without a nudity output (v1) cannot do level 1 on its own: without NudeNet,
             // level 1 falls back to the "revealing" output (recall first: also covers swimwear).
             val nudeByReveal = det == null && modesty?.hasNude == false
             val blockMen = prefs.blockMen
             val mod = modesty
-            val modScores = if (mod == null || (level == 0 && !blockMen)) emptyList() else
-                regions.ifEmpty { tiles }.sortedByDescending { it.width() * it.height() }.take(4)
-                    .map { it to mod.classify(bmp, it) }
+            val modScores = ArrayList<Pair<Rect, Modesty.Scores>>()
+            val unclassified = ArrayList<Rect>()
+            if (mod != null && (level > 0 || blockMen)) {
+                val classifyStart = SystemClock.uptimeMillis()
+                for (r in regions.ifEmpty { tiles }.sortedByDescending { it.width() * it.height() }) {
+                    if (modScores.size >= MAX_CLASSIFY ||
+                        SystemClock.uptimeMillis() - classifyStart > CLASSIFY_BUDGET_MS) unclassified += r
+                    else modScores += r to mod.classify(bmp, r)
+                }
+                if (unclassified.isNotEmpty()) Log.d(TAG, "unclassified: ${unclassified.size} of " +
+                    "${unclassified.size + modScores.size} regions covered without a score")
+            }
             val modCovers = modScores.filter { (_, s) ->
                 // Missing a revealing photo is worse than an extra cover (spec 2.3.3): level 2 also
                 // covers confident level-3 scores, since 2-vs-3 confusion is acceptable.
@@ -336,7 +348,7 @@ class FilterService : AccessibilityService() {
             }.map { (r, s) ->
                 CoverRect(Rect(r).apply { offset(off.left, off.top) },
                     "modesty w%.2f c%.2f r%.2f m%.2f n%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude))
-            }
+            } + unclassified.map { CoverRect(Rect(it).apply { offset(off.left, off.top) }, "unclassified") }
             if (modScores.isNotEmpty()) Log.d(TAG, "modesty: " + modScores.joinToString { (r, s) ->
                 "[${r.left},${r.top} ${r.width()}x${r.height()}] w%.2f c%.2f r%.2f m%.2f n%.2f".format(
                     java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude) } + " (${mod?.lastInvokeMs}ms)")
@@ -532,6 +544,10 @@ class FilterService : AccessibilityService() {
         const val THR_WOMAN = 0.6f
         const val THR_MAN = 0.9f
         const val THR_NUDE = 0.3f
+        /** Regions classified per scan; a 3x3 grid fits (user budget: 9 thumbnails < 1 s). */
+        const val MAX_CLASSIFY = 12
+        /** Stop classifying after this long; the remaining regions are covered unclassified. */
+        const val CLASSIFY_BUDGET_MS = 800L
         const val WINDOW_DEBOUNCE_MS = 150L
         const val CONTENT_DEBOUNCE_MS = 250L
         const val CONTENT_QUIET_MS = 400L

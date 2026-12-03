@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dataset import build, feed_test  # noqa: E402
 
 OUT = "ml/out/kaggle"
-NEW_DIRS = ("ml/data/web_train2/", "ml/data/web_train3/", "ml/data/active3/", "ml/data/commons/")
+NEW_DIRS = ("ml/data/web_train2/", "ml/data/web_train3/", "ml/data/active3/", "ml/data/active4/", "ml/data/commons/")
 TEST_ONLY = ("ml/data/feed/", "ml/data/feed2/", "ml/data/web_test/", "ml/data/web_test2/", "ml/data/nude_test/")
 
 

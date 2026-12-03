@@ -20,7 +20,15 @@ URL = "https://open-images-dataset.s3.amazonaws.com/train/{}.jpg"
 
 
 def main(labels, n, out):
-    rows = [r for r in json.load(open(labels)) if r["src"] in ("oi_big_people", "oi_big_skin")]
+    # Skip images Gemini already labeled (earlier active rounds) and, before sending anything to
+    # Gemini, anything with even a small child score (Gemini also marks minors; this saves money).
+    have = set()
+    for d in ("ml/data/active3", "ml/data/active4"):
+        if os.path.isdir(f"{d}/img"):
+            have |= {f.rsplit(".", 1)[0] for f in os.listdir(f"{d}/img")}
+    rows = [r for r in json.load(open(labels)) if r["src"] in ("oi_big_people", "oi_big_skin")
+            and r.get("p_child", 0) < 0.1 and os.path.basename(r["path"]).rsplit(".", 1)[0] not in have]
+    print("candidates", len(rows), flush=True)
     unc = sorted(rows, key=lambda r: min(abs(r["soft_t_reveal"] - 0.5), abs(r["soft_t_casual"] - 0.5),
                                          abs(r["soft_t_woman"] - 0.5)))
     random.seed(0)

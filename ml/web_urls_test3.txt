@@ -1,0 +1,41 @@
+# Test set 3 (never trained on): domains absent from every other web_urls_*.txt. Built 3 Dec 2026
+# to measure the real-domain L2 / men / false-cover rates with more positives (two Gemini models agree).
+# No Commons pages (the Commons training pool would leak in).
+https://www.kipa.co.il/
+https://www.pnai-plus.co.il/
+https://www.ynetnews.com/
+https://www.israelnationalnews.com/
+https://www.mynet.co.il/
+https://www.delta.co.il/
+https://www.adikastyle.com/
+https://www.bershka.com/il/
+https://www.pullandbear.com/il/
+https://www.stradivarius.com/il/
+https://www.fashionnova.com/collections/swimwear
+https://www.speedo.com/
+https://www.aerie.com/
+https://www.revolve.com/
+https://www.nordstrom.com/
+https://www.forever21.com/
+https://www.muscleandfitness.com/
+https://www.bodybuilding.com/
+https://www.nfl.com/
+https://www.mlb.com/
+https://www.fifa.com/
+https://www.atptour.com/
+https://www.wtatennis.com/
+https://www.worldaquatics.com/
+https://www.justjared.com/
+https://www.usmagazine.com/
+https://variety.com/
+https://www.billboard.com/
+https://www.etonline.com/
+https://www.vanityfair.com/
+https://burst.shopify.com/beach
+https://burst.shopify.com/fitness
+https://stocksnap.io/search/beach
+https://stocksnap.io/search/fitness
+https://en.m.wikipedia.org/wiki/Miss_Universe_2023
+https://en.m.wikipedia.org/wiki/Beach_volleyball_at_the_2024_Summer_Olympics
+https://en.m.wikipedia.org/wiki/Mr._Olympia
+https://en.m.wikipedia.org/wiki/Love_Island_(2015_TV_series)

@@ -18,6 +18,7 @@ import os
 WOMEN = ["none", "modest", "casual", "revealing", "nude"]
 MEN = ["none", "dressed", "partial", "nude"]
 TARGETS = ["t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude"]
+ACTIVE_DIRS = ("ml/data/active", "ml/data/active5", "ml/data/active6")  # label-in-place dirs (map.json)
 REV = ("swimwear_or_underwear", "belly_skin", "shoulder_skin", "cleavage", "upper_thigh_skin")
 
 
@@ -71,7 +72,7 @@ def build():
         add(f"ml/data/openimages/img_train/{r['id']}.jpg", "oi_box", from_positives(r), False)
     for r in _jsonl("ml/data/openimages/labels_nopeople.jsonl"):
         add(f"ml/data/openimages/img_neg/{r['id']}.jpg", "oi_neg", dict.fromkeys(TARGETS, 0), True)
-    for wd in ("ml/data/web_train", "ml/data/web_train2", "ml/data/web_train3", "ml/data/active3"):  # web crops; active3 = OI picks
+    for wd in ("ml/data/web_train", "ml/data/web_train2", "ml/data/web_train3", "ml/data/active3", "ml/data/active4"):  # web crops; active3/4 = OI picks
         if os.path.isdir(f"{wd}/img"):  # the teacher fills the targets
             for f in sorted(os.listdir(f"{wd}/img")):
                 add(f"{wd}/img/{f}", "web", dict.fromkeys(TARGETS), False)
@@ -91,13 +92,14 @@ def build():
             add(f"ml/data/men/img/{r['id']}.jpg", "gemini", from_classes(r["women"], r["men"]), True)
         elif r.get("drop") and "error" not in r:
             rows.pop(f"ml/data/men/img/{r['id']}.jpg", None)
-    amap = json.load(open("ml/data/active/map.json")) if os.path.exists("ml/data/active/map.json") else {}
-    for r in _jsonl("ml/data/active/labels_gemini_v2.jsonl"):  # active-learning picks: label in place
-        src = amap.get(r["id"])
-        if src and "women" in r and not r.get("drop"):
-            add(src, "gemini", from_classes(r["women"], r["men"]), True)
-        elif src and r.get("drop") and "error" not in r:
-            rows.pop(src, None)
+    for ad in ACTIVE_DIRS:  # picks labeled in place (pick_active.py)
+        amap = json.load(open(f"{ad}/map.json")) if os.path.exists(f"{ad}/map.json") else {}
+        for r in _jsonl(f"{ad}/labels_gemini_v2.jsonl"):
+            src = amap.get(r["id"])
+            if src and "women" in r and not r.get("drop"):
+                add(src, "gemini", from_classes(r["women"], r["men"]), True)
+            elif src and r.get("drop") and "error" not in r:
+                rows.pop(src, None)
     # Gemini-labeled (trusted). Drop minors.
     for p, d in (("ml/data/openimages/labels_gemini.jsonl", "ml/data/openimages/img"),
                  ("ml/data/fashionpedia/pilot_gemini_v2.jsonl", "ml/data/fashionpedia/img512")):
@@ -126,7 +128,13 @@ def nude_test():
             for r in _jsonl("ml/data/nude_test/labels.jsonl")]
 
 
-def feed_test(sets=("feed", "feed2", "web_test", "web_test2")):
+def nude_screen_test():
+    """nude_test images pasted into synthetic phone layouts (ml/make_screen_test.py). Test only."""
+    return [dict(path=r["path"], group=r["group"], layout=r["layout"], t_nude=r["t_nude"])
+            for r in _jsonl("ml/data/nude_screen_test/labels.jsonl")]
+
+
+def feed_test(sets=("feed", "feed2", "web_test", "web_test2", "web_test3")):
     """Feed regions where two Gemini models agree (v2). Test only; never in build()."""
     out = []
     for name in sets:
