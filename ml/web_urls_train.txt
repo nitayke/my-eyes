@@ -1,0 +1,27 @@
+# Public pages for TRAINING crops (different sites/categories than urls_test.txt).
+https://www.maariv.co.il/
+https://www.israelhayom.co.il/
+https://www.kan.org.il/
+https://www.haaretz.co.il/
+https://www.calcalist.co.il/
+https://www.ynet.co.il/health
+https://www.ynet.co.il/fashion
+https://www.mako.co.il/home-family
+https://commons.m.wikimedia.org/wiki/Category:Fashion_shows
+https://commons.m.wikimedia.org/wiki/Category:Beaches_of_Tel_Aviv
+https://commons.m.wikimedia.org/wiki/Category:Marathons
+https://commons.m.wikimedia.org/wiki/Category:Yoga
+https://commons.m.wikimedia.org/wiki/Category:Concerts
+https://commons.m.wikimedia.org/wiki/Category:Swimwear_fashion_shows
+https://commons.m.wikimedia.org/wiki/Category:Women_athletes
+https://commons.m.wikimedia.org/wiki/Category:Gymnastics
+https://commons.m.wikimedia.org/wiki/Category:Cheerleaders
+https://commons.m.wikimedia.org/wiki/Category:Men_in_swimwear
+https://commons.m.wikimedia.org/wiki/Category:Selfies
+https://commons.m.wikimedia.org/wiki/Category:Portrait_photographs_of_women
+https://commons.m.wikimedia.org/wiki/Category:Families
+https://commons.m.wikimedia.org/wiki/Category:Restaurants
+https://en.m.wikipedia.org/wiki/Miss_World_2023
+https://en.m.wikipedia.org/wiki/Bikini
+https://en.m.wikipedia.org/wiki/Fashion_week
+https://en.m.wikipedia.org/wiki/Beach_volleyball

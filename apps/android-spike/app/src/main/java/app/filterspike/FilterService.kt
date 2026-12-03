@@ -265,15 +265,19 @@ class FilterService : AccessibilityService() {
                 regions.ifEmpty { tiles }.sortedByDescending { it.width() * it.height() }.take(4)
                     .map { it to mod.classify(bmp, it) }
             val modCovers = modScores.filter { (_, s) ->
-                (level >= 2 && s.reveal >= THR_REVEAL) || (level >= 3 && s.casual >= THR_CASUAL) ||
+                // Missing a revealing photo is worse than an extra cover (spec 2.3.3): level 2 also
+                // covers confident level-3 scores, since 2-vs-3 confusion is acceptable.
+                (level >= 1 && s.nude >= THR_NUDE) ||
+                    (level >= 2 && (s.reveal >= THR_REVEAL || s.casual >= THR_CASUAL_AT_L2)) ||
+                    (level >= 3 && s.casual >= THR_CASUAL) ||
                     (level >= 4 && s.woman >= THR_WOMAN) || (blockMen && s.manPartial >= THR_MAN)
             }.map { (r, s) ->
                 CoverRect(Rect(r).apply { offset(off.left, off.top) },
-                    "modesty w%.2f c%.2f r%.2f m%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial))
+                    "modesty w%.2f c%.2f r%.2f m%.2f n%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude))
             }
             if (modScores.isNotEmpty()) Log.d(TAG, "modesty: " + modScores.joinToString { (r, s) ->
-                "[${r.left},${r.top} ${r.width()}x${r.height()}] w%.2f c%.2f r%.2f m%.2f".format(
-                    java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial) } + " (${mod?.lastInvokeMs}ms)")
+                "[${r.left},${r.top} ${r.width()}x${r.height()}] w%.2f c%.2f r%.2f m%.2f n%.2f".format(
+                    java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude) } + " (${mod?.lastInvokeMs}ms)")
             val all = perTile.flatten().map { d ->
                 d.copy(box = android.graphics.RectF(d.box).apply { offset(off.left.toFloat(), off.top.toFloat()) })
             }
@@ -306,7 +310,7 @@ class FilterService : AccessibilityService() {
                             "\"box\":${r(d.box)},\"kept\":${kept.any { it === d }}}"
                     }}],")
                     append("\"modesty\":[${modScores.joinToString(",") { (rr, sc) ->
-                        "{\"region\":${r(Rect(rr).apply { offset(off.left, off.top) })},\"woman\":${sc.woman},\"casual\":${sc.casual},\"reveal\":${sc.reveal},\"man\":${sc.manPartial}}"
+                        "{\"region\":${r(Rect(rr).apply { offset(off.left, off.top) })},\"woman\":${sc.woman},\"casual\":${sc.casual},\"reveal\":${sc.reveal},\"man\":${sc.manPartial},\"nude\":${sc.nude}}"
                     }}],")
                     append("\"synthetic\":[${kept.filter { it.synthetic }.joinToString(",") { r(it.box) }}],")
                     append("\"covers\":[${rects.joinToString(",") { r(it.rect) }}]}")
@@ -459,10 +463,13 @@ class FilterService : AccessibilityService() {
         const val SCROLL_DEBOUNCE_MS = 140L
         const val TOUCH_DEBOUNCE_MS = 220L
         // Modesty thresholds, calibrated in ml/calibrate.py on the feed test set.
-        const val THR_REVEAL = 0.8f
-        const val THR_CASUAL = 0.8f
-        const val THR_WOMAN = 0.9f
+        // Recall-first (feed test, v1 student): reveal 0.4 caught 12/12 revealing regions.
+        const val THR_REVEAL = 0.4f
+        const val THR_CASUAL_AT_L2 = 0.7f
+        const val THR_CASUAL = 0.5f
+        const val THR_WOMAN = 0.6f
         const val THR_MAN = 0.9f
+        const val THR_NUDE = 0.3f
         const val WINDOW_DEBOUNCE_MS = 150L
         const val CONTENT_DEBOUNCE_MS = 250L
         const val CONTENT_QUIET_MS = 400L

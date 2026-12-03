@@ -22,8 +22,11 @@ import kotlin.math.max
  */
 class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : AutoCloseable {
 
-    /** P(a woman is visible), P(women >= casual), P(women >= revealing), P(man partly dressed). */
-    data class Scores(val woman: Float, val casual: Float, val reveal: Float, val manPartial: Float)
+    /**
+     * P(a woman is visible), P(women >= casual), P(women >= revealing), P(man partly dressed),
+     * P(explicit nudity, any gender). Older 4-output models report nude = 0.
+     */
+    data class Scores(val woman: Float, val casual: Float, val reveal: Float, val manPartial: Float, val nude: Float)
 
     private val gpu: GpuDelegate? = if (useGpu) GpuDelegate() else null
     private val interpreter: Interpreter
@@ -31,7 +34,7 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
     private val input = ByteBuffer.allocateDirect(4 * 3 * SIZE * SIZE).order(ByteOrder.nativeOrder())
     private val floats = FloatArray(3 * SIZE * SIZE)
     private val pixels = IntArray(SIZE * SIZE)
-    private val out = Array(1) { FloatArray(4) }
+    private val out: Array<FloatArray>
     private val tile = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
     private val canvas = Canvas(tile)
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -47,6 +50,7 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
         interpreter = Interpreter(model, opts)
         val shape = interpreter.getInputTensor(0).shape()
         nchw = shape.size == 4 && shape[1] == 3
+        out = Array(1) { FloatArray(interpreter.getOutputTensor(0).shape().last()) }
     }
 
     fun classify(src: Bitmap, region: Rect): Scores {
@@ -79,7 +83,7 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
         interpreter.run(input, out)
         lastInvokeMs = (System.nanoTime() - t) / 1_000_000
         val o = out[0]
-        return Scores(o[0], o[1], o[2], o[3])
+        return Scores(o[0], o[1], o[2], o[3], if (o.size > 4) o[4] else 0f)
     }
 
     override fun close() {

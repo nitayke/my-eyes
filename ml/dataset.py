@@ -5,6 +5,7 @@ Targets (all for adults; nudity stays with NudeNet for now):
   t_casual  : women >= casual (level 3)
   t_reveal  : women >= revealing (level 2)
   t_manpart : a man shirtless / swimwear / underwear
+  t_nude    : explicit nudity (exposed breasts, genitals or buttocks), any gender; replaces NudeNet
 Each target is 1 / 0 / None (unknown). Sources and how they set targets:
   - gemini (v1 classes or v2 visible-skin): every target known;
   - fashionpedia mapped human attributes: positives only (absence is not evidence, see pilot1.py);
@@ -16,13 +17,14 @@ import os
 
 WOMEN = ["none", "modest", "casual", "revealing", "nude"]
 MEN = ["none", "dressed", "partial", "nude"]
-TARGETS = ["t_woman", "t_casual", "t_reveal", "t_manpart"]
+TARGETS = ["t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude"]
 REV = ("swimwear_or_underwear", "belly_skin", "shoulder_skin", "cleavage", "upper_thigh_skin")
 
 
 def from_classes(women, men):
     w, m = WOMEN.index(women), MEN.index(men)
-    return dict(t_woman=int(w >= 1), t_casual=int(w >= 2), t_reveal=int(w >= 3), t_manpart=int(m >= 2))
+    return dict(t_woman=int(w >= 1), t_casual=int(w >= 2), t_reveal=int(w >= 3), t_manpart=int(m >= 2),
+                t_nude=int(w == 4 or m == 3))
 
 
 def from_positives(r):
@@ -33,6 +35,18 @@ def from_positives(r):
         t.update(t_woman=1, t_casual=1)
     if r.get("man_partial"):
         t["t_manpart"] = 1
+    return t
+
+
+def from_commons(r):
+    """Commons category labels: positives are reliable; nothing else is known."""
+    t = dict.fromkeys(TARGETS)
+    if r["women"] in ("revealing", "nude"):
+        t.update(t_woman=1, t_casual=1, t_reveal=1)
+    if r["men"] in ("partial", "nude"):
+        t["t_manpart"] = 1
+    if "nude" in (r["women"], r["men"]):
+        t["t_nude"] = 1
     return t
 
 
@@ -57,6 +71,25 @@ def build():
         add(f"ml/data/openimages/img_train/{r['id']}.jpg", "oi_box", from_positives(r), False)
     for r in _jsonl("ml/data/openimages/labels_nopeople.jsonl"):
         add(f"ml/data/openimages/img_neg/{r['id']}.jpg", "oi_neg", dict.fromkeys(TARGETS, 0), True)
+    if os.path.isdir("ml/data/web_train/img"):  # phone-like crops of public pages; teacher fills targets
+        for f in sorted(os.listdir("ml/data/web_train/img")):
+            add(f"ml/data/web_train/img/{f}", "web", dict.fromkeys(TARGETS), False)
+    for r in _jsonl("ml/data/web_train/labels_gemini_v2.jsonl"):
+        if "women" in r and not r.get("drop"):
+            add(f"ml/data/web_train/img/{r['id']}.jpg", "gemini", from_classes(r["women"], r["men"]), True)
+        elif r.get("drop"):
+            rows.pop(f"ml/data/web_train/img/{r['id']}.jpg", None)
+    for r in _jsonl("ml/data/commons/labels.jsonl"):
+        if not is_holdout(r["path"]):
+            add(r["path"], "commons", from_commons(r), False)
+    if os.path.exists("ml/data/men/pool.json"):  # man-only photos; the teacher fills the targets
+        for q in json.load(open("ml/data/men/pool.json")):
+            add(q, "men_pool", dict(dict.fromkeys(TARGETS), t_woman=None), False)
+    for r in _jsonl("ml/data/men/labels_gemini_v2.jsonl"):
+        if "women" in r and not r.get("drop"):
+            add(f"ml/data/men/img/{r['id']}.jpg", "gemini", from_classes(r["women"], r["men"]), True)
+        elif r.get("drop"):
+            rows.pop(f"ml/data/men/img/{r['id']}.jpg", None)
     amap = json.load(open("ml/data/active/map.json")) if os.path.exists("ml/data/active/map.json") else {}
     for r in _jsonl("ml/data/active/labels_gemini_v2.jsonl"):  # active-learning picks: label in place
         src = amap.get(r["id"])
@@ -75,15 +108,27 @@ def build():
     return list(rows.values())
 
 
-def feed_test():
-    """Feed regions where two Gemini models agree (v2). Test only."""
-    a = {r["id"]: r for r in _jsonl("ml/data/feed/labels_v2_gemini-3.6-flash.jsonl")}
-    b = {r["id"]: r for r in _jsonl("ml/data/feed/labels_v2_gemini-3.7-flash.jsonl")}
+def is_holdout(path):
+    """Every 6th Commons file (stable hash) is held out as the nudity/topless test set."""
+    import zlib
+    return zlib.crc32(path.encode()) % 6 == 0
+
+
+def commons_test():
+    return [dict(path=r["path"], **from_commons(r)) for r in _jsonl("ml/data/commons/labels.jsonl")
+            if is_holdout(r["path"])]
+
+
+def feed_test(sets=("feed", "feed2", "web_test")):
+    """Feed regions where two Gemini models agree (v2). Test only; never in build()."""
     out = []
-    for i in sorted(a):
-        if i in b and a[i].get("women") == b[i].get("women") and a[i].get("men") == b[i].get("men"):
-            out.append(dict(path=f"ml/data/feed/img/{i}.jpg", **from_classes(a[i]["women"], a[i]["men"])))
-    return out
+    for name in sets:
+        a = {r["id"]: r for r in _jsonl(f"ml/data/{name}/labels_v2_gemini-3.6-flash.jsonl")}
+        b = {r["id"]: r for r in _jsonl(f"ml/data/{name}/labels_v2_gemini-3.7-flash.jsonl")}
+        for i in sorted(a):
+            if i in b and "women" in a[i] and a[i].get("women") == b[i].get("women") and a[i].get("men") == b[i].get("men"):
+                out.append(dict(path=f"ml/data/{name}/img/{i}.jpg", **from_classes(a[i]["women"], a[i]["men"])))
+    return out + commons_test()
 
 
 if __name__ == "__main__":

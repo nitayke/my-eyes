@@ -66,8 +66,8 @@ class MainActivity : Activity() {
         title("רמת סינון")
         col.addView(radio(Level.entries.map { it.name }, prefs.level.ordinal,
             listOf("בסיסי", "מאוזן")) { prefs.level = Level.entries[it] })
-        col.addView(radio(listOf("0", "2", "3", "4"), listOf(0, 2, 3, 4).indexOf(prefs.modestyLevel).coerceAtLeast(0),
-            listOf("צניעות: כבוי", "רמה 2", "רמה 3", "רמה 4")) { prefs.modestyLevel = listOf(0, 2, 3, 4)[it] })
+        col.addView(radio(listOf("0", "1", "2", "3", "4"), prefs.modestyLevel.coerceIn(0, 4),
+            listOf("צניעות: כבוי", "1", "2", "3", "4")) { prefs.modestyLevel = it })
 
         col.addView(CheckBox(this).apply {
             text = "דיבאג: שמות מחלקות על המלבנים ומסגרת סביב אזורי תמונה"

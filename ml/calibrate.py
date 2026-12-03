@@ -21,11 +21,13 @@ rows = feed_test()
 res, p = evaluate(net, rows)
 best = {}
 for j, t in enumerate(TARGETS):
-    y = np.array([r[t] for r in rows], dtype=bool)
+    m = np.array([r.get(t) is not None for r in rows])
+    y = np.array([r[t] for r in rows if r.get(t) is not None], dtype=bool)
+    pj = p[m, j]
     line = []
     cands = []
     for thr in (0.3, 0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95):
-        pred = p[:, j] >= thr
+        pred = pj >= thr
         tpr = (pred & y).sum() / max(y.sum(), 1)
         fpr = (pred & ~y).sum() / max((~y).sum(), 1)
         line.append(f"{thr:.1f}: TPR {tpr:.0%} FPR {fpr:.0%}")

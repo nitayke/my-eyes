@@ -105,8 +105,9 @@ def main():
     if cmd == "fit":
         pt = predict(heads, xt)
         for t in TARGETS:
-            y = np.array([r[t] for r in test], dtype=float)
-            print(f"teacher feed AUC {t:10s} {auc(pt[t], y):.3f}  (pos {int(y.sum())}/{len(y)})")
+            m = np.array([r.get(t) is not None for r in test])
+            y = np.array([r[t] for r in test if r.get(t) is not None], dtype=float)
+            print(f"teacher test AUC {t:10s} {auc(pt[t][m], y):.3f}  (pos {int(y.sum())}/{len(y)})")
         p = predict(heads, x)
         with open("ml/out/soft_labels.jsonl", "w") as f:
             for i, r in enumerate(rows):

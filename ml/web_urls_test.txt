@@ -1,0 +1,17 @@
+# Public pages with people photos, mobile layout. Test set: never trained on.
+https://www.ynet.co.il/entertainment
+https://www.mako.co.il/news-entertainment
+https://www.walla.co.il/
+https://www.ynet.co.il/sport
+https://commons.m.wikimedia.org/wiki/Category:Beach_volleyball_players
+https://commons.m.wikimedia.org/wiki/Category:Street_fashion
+https://commons.m.wikimedia.org/wiki/Category:Female_models
+https://commons.m.wikimedia.org/wiki/Category:Bikinis
+https://commons.m.wikimedia.org/wiki/Category:Swimsuits
+https://commons.m.wikimedia.org/wiki/Category:Shirtless_men
+https://commons.m.wikimedia.org/wiki/Category:Female_fitness_competitors
+https://commons.m.wikimedia.org/wiki/Category:Red_carpet
+https://commons.m.wikimedia.org/wiki/Category:Weddings
+https://commons.m.wikimedia.org/wiki/Category:Food_photography
+https://en.m.wikipedia.org/wiki/Miss_Universe_2023
+https://en.m.wikipedia.org/wiki/Swimsuit

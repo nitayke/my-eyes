@@ -30,8 +30,9 @@ class Prefs(context: Context) {
 
     /**
      * Exposure-scale classifier on photo regions (docs/ml-modesty-plan.md section 4):
-     * 0 = off (NudeNet only), 2 = swimwear and revealing, 3 = also short sleeves / above the knee,
-     * 4 = every woman.
+     * 0 = off (NudeNet only), 1 = explicit nudity only, 2 = swimwear and revealing,
+     * 3 = also short sleeves / above the knee, 4 = every woman. NudeNet still runs as a safety net
+     * until the classifier's nudity recall is shown to match it (docs/ml-modesty-plan.md).
      */
     var modestyLevel: Int
         get() = sp.getInt("modestyLevel", 2)

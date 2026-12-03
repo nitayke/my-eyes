@@ -26,6 +26,7 @@ from dataset import TARGETS, feed_test  # noqa: E402
 from exp0_eval import auc  # noqa: E402
 
 SIZE = 320
+DEV = "cuda" if torch.cuda.is_available() else "cpu"
 MEAN = torch.tensor([0.485, 0.456, 0.406]).view(3, 1, 1)
 STD = torch.tensor([0.229, 0.224, 0.225]).view(3, 1, 1)
 try:
@@ -139,12 +140,13 @@ def evaluate(net, rows, bs=64):
     with torch.no_grad():
         for k in range(0, len(rows), bs):
             x = torch.stack([to_tensor(letterbox(Image.open(r["path"]).convert("RGB"))) for r in rows[k:k + bs]])
-            ps.append(net(x).numpy())
+            ps.append(net(x.to(DEV)).cpu().numpy())
     p = np.concatenate(ps)
     out = {}
     for j, t in enumerate(TARGETS):
-        y = np.array([r[t] for r in rows], dtype=float)
-        out[t] = auc(p[:, j], y)
+        m = np.array([r.get(t) is not None for r in rows])
+        y = np.array([r[t] for r in rows if r.get(t) is not None], dtype=float)
+        out[t] = auc(p[m, j], y)
     return out, p
 
 
@@ -169,13 +171,21 @@ def main():
     ap.add_argument("--bs", type=int, default=48)
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--soft-weight", type=float, default=0.5)
+    ap.add_argument("--pos-weight", default="1,1.5,3,2,4",
+                    help="extra loss weight on positives per target (recall first: missing a revealing photo is worse)")
+    ap.add_argument("--init", default="", help="start from this checkpoint")
     ap.add_argument("--max-per-epoch", type=int, default=0, help="subsample each epoch (pilots)")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--labels", default="ml/out/soft_labels.jsonl", help=".jsonl or .json list of rows")
+    ap.add_argument("--test-json", default="", help="test rows as json (remote runs); default: dataset.feed_test()")
+    ap.add_argument("--workers", type=int, default=6)
     args = ap.parse_args()
     torch.set_num_threads(8)
     os.makedirs(args.out, exist_ok=True)
-    rows = [json.loads(l) for l in open("ml/out/soft_labels.jsonl")]
-    test, crops = feed_test(), human_crops()
+    rows = (json.load(open(args.labels)) if args.labels.endswith(".json")
+            else [json.loads(l) for l in open(args.labels)])
+    test = json.load(open(args.test_json)) if args.test_json else feed_test()
+    crops = human_crops()
     # Rebalance: oversample positives of the rare targets.
     w = np.ones(len(rows))
     for i, r in enumerate(rows):
@@ -183,11 +193,16 @@ def main():
             w[i] = 2.0
         if r.get("t_manpart") == 1 or r.get("soft_t_manpart", 0) > 0.7:
             w[i] = 3.0
+        if r.get("t_nude") == 1 or r.get("soft_t_nude", 0) > 0.7:
+            w[i] = 3.0
     n = args.max_per_epoch or len(rows)
     sampler = torch.utils.data.WeightedRandomSampler(w, n, replacement=True)
-    dl = torch.utils.data.DataLoader(DS(rows, True), batch_size=args.bs, sampler=sampler, num_workers=6,
+    dl = torch.utils.data.DataLoader(DS(rows, True), batch_size=args.bs, sampler=sampler, num_workers=args.workers,
                                      persistent_workers=True, drop_last=True)
-    net = Net(args.arch)
+    net = Net(args.arch).to(DEV)
+    if args.init:
+        net.load_state_dict(torch.load(args.init, map_location="cpu"))
+    pw = torch.tensor([float(v) for v in args.pos_weight.split(",")]).to(DEV)
     opt = torch.optim.AdamW(net.parameters(), lr=args.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, args.lr, total_steps=args.epochs * len(dl), pct_start=0.15)
     bce = nn.BCEWithLogitsLoss(reduction="none")
@@ -196,8 +211,9 @@ def main():
         net.train()
         t0, tot = time.time(), 0.0
         for x, y, hard in dl:
+            x, y, hard = x.to(DEV), y.to(DEV), hard.to(DEV)
             z = net(x, logits=True)
-            l = bce(z, y) * (hard + (1 - hard) * args.soft_weight)
+            l = bce(z, y) * (hard + (1 - hard) * args.soft_weight) * (1 + (pw - 1) * y)
             loss = l.mean()
             opt.zero_grad()
             loss.backward()
@@ -211,11 +227,11 @@ def main():
             line["crops_reveal"] = round(auc(evaluate_one(net, crops), np.array([c["t_reveal"] for c in crops], float)), 3)
         print(json.dumps(line), flush=True)
         log.append(line)
-        score = np.nanmean([res["t_casual"], res["t_reveal"]])
-        torch.save(net.state_dict(), os.path.join(args.out, "last.pt"))
+        score = np.nanmean([res["t_casual"], res["t_reveal"], res.get("t_nude", np.nan)])
+        torch.save({k: v.cpu() for k, v in net.state_dict().items()}, os.path.join(args.out, "last.pt"))
         if score > best:
             best = score
-            torch.save(net.state_dict(), os.path.join(args.out, "best.pt"))
+            torch.save({k: v.cpu() for k, v in net.state_dict().items()}, os.path.join(args.out, "best.pt"))
     json.dump(dict(args=vars(args), log=log), open(os.path.join(args.out, "log.json"), "w"), indent=1)
 
 
@@ -223,7 +239,7 @@ def evaluate_one(net, rows):
     net.eval()
     with torch.no_grad():
         x = torch.stack([to_tensor(letterbox(Image.open(r["path"]).convert("RGB"))) for r in rows])
-        return net(x).numpy()[:, TARGETS.index("t_reveal")]
+        return net(x.to(DEV)).cpu().numpy()[:, TARGETS.index("t_reveal")]
 
 
 if __name__ == "__main__":

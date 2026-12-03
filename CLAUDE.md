@@ -10,43 +10,68 @@ matte or frosted overlays cover what it finds. No image ever leaves the device i
 - **Working name only:** "My Eyes" is NOT the final name (spec 8.1). Keep identifiers neutral
   (`app.filterspike`); don't bake the name into packages, bundle ids or UI strings.
 
-## Current status (Dec 2026) and next steps
+## Current status (3 Dec 2026) and next steps
 
 **Where things stand**
 - `apps/android-spike` runs on the user's Redmi 13 (Android 14, HyperOS) over wireless adb.
-  Pipeline: GPU NudeNet; photo-region tiling (≤4 tiles at ≥0.6 scale); photo context in a
-  chain; a support rule for explicit detections; frosted veil with window capture (peek 0).
-- Instagram review (32 screens, spec 3.3.6.2): no remaining FP pattern. **Main gap: NudeNet
-  can't measure modesty** (a deep-V dress scored lower than a T-shirt).
-- **Decided (updated Dec 2026):** one own "exposure scale" classifier (sleeves … nudity) that runs
-  on whole photo regions/tiles, with no face or person detector: immodest photos often have no face.
-  It later replaces NudeNet, which removes AGPL from the APK. Must be fast on weak phones: INT8,
-  256–320px input, ≤60ms CPU-only on the G85. Stage 0 (SigLIP on stored crops, PC only): AUC 0.94
-  zero-shot, 0.97–0.99 linear probe on 23 labeled body crops. Stage 0b on 369 public images
-  labeled by Gemini: whole-image zero-shot is weak (0.58–0.67), a trained probe works (SigLIP 0.84–0.87),
-  and MobileNetV3-Small needs 320px (frozen 0.75–0.78 vs 0.58–0.67 at 160). Next: stage 1 (plan §5).
-  `GEMINI_API_KEY` is set and works. The developer allowed sending their OWN phone dumps to Gemini
-  (labeling and training); user builds still never upload. Stage 0c: probes trained on Open Images
-  transfer poorly to the feed (level 2 AUC 0.64), and two Gemini models agree 93% at level 2, so
-  stage 1 needs feed data and consensus labels. Data: public sources plus the developer's own feed
-  dumps, labeled with Gemini; never data from other users.
-  Full plan: [docs/ml-modesty-plan.md](docs/ml-modesty-plan.md). Meanwhile 0.5 goes to 1–2 friends.
+  Pipeline: GPU NudeNet + **our own exposure classifier** (`Modesty.kt`) on every photo region
+  (largest 4). Settings: modesty level 0-4 (0 off, 1 nudity, 2 revealing/swimwear, 3 also short
+  sleeves/above knee, 4 every woman) + "block men" toggle (off). NudeNet stays as a safety net until
+  our nudity recall is shown to match it; the goal is to remove it (AGPL, user's explicit wish).
+- **Classifier (plan: [docs/ml-modesty-plan.md](docs/ml-modesty-plan.md)):** MobileNetV3-Small,
+  320px letterbox, 5 sigmoid outputs `t_woman, t_casual, t_reveal, t_manpart, t_nude`
+  (`ml/dataset.py` TARGETS). Levels are defined by VISIBLE SKIN (approved, plan section 4).
+  Classification only, the whole region is covered; no detector. Phone: 30-56ms/region, FP32 LiteRT 4.8MB.
+- **User priority: recall first.** Missing a revealing/nude photo is unacceptable; extra covers are
+  OK; confusing level 2 with 3 is OK. App thresholds (`FilterService.THR_*`) are recall-first:
+  reveal 0.4, level 2 also covers casual >= 0.7, nude 0.3. v1 on the 274-region test: level 2 recall
+  98% but 36% false covers. Reducing false covers at ~98% recall is the main open problem.
+- Installed on the phone: v1 (4 outputs). The user wants the phone left alone until a model trained
+  on much more diverse data is ready: do not scroll their feeds or install without asking.
 
-**Next steps, in order**
-1. Build training data without the phone (plan §6): Fashionpedia (commercial-OK image licenses only;
-   map human attributes to the v2 visible-skin questions), Open Images train (swimwear/underwear),
-   fake feed screenshots with label-independent placement. No Gemini image generation (developer's
-   decision). Gemini labels with prompt v2 (`--prompt-version 2`) where human labels are missing.
-   Phone dumps: test set only (a few hundred). The user is short on Claude usage: work lean.
-2. Stage 1 per plan §5: Open Images train + Fashionpedia + feed tiles, screenshot augmentations,
-   fine-tune a student at 320 with SigLIP distillation, compare student sizes, export LiteRT INT8,
-   measure on the phone. Hold out a feed eval set that is never trained on.
-3. Integrate the classifier into the spike behind a setting, then compare on the stored dumps.
-   `ml/` scripts so far: `fetch_sources.py`, `label_gemini.py`, `exp0_*.py` (see `ml/README.md`).
-- Spike open items: ~200ms of unexplained latency on Instagram (suspect: screenshot rate limit or
-  waiting on an in-flight scan; check `Metrics.throttled`), battery measurement, short video,
-  an Android 11–13 device.
-- Map of attributes to levels needs the user's sign-off (spec 8.5).
+**Training pipeline (all in `ml/`, commands in `ml/README.md`)**
+- Data (~26k public images, ~1.5GB under `ml/data/`, gitignored): Fashionpedia commercial-license
+  images (`extract_fashionpedia.py`; human attributes used as POSITIVES only, absence is not
+  evidence), Open Images labels + boxes (`build_openimages.py`, `build_oi_boxes.py`), no-people
+  negatives (`fetch_negatives.py`), man-only photos (`fetch_men.py`), Wikimedia Commons by category
+  incl. adult nudity (`fetch_commons.py`: blocked subcategory words + strict SigLIP child gate,
+  photos only, never viewed by the assistant), phone-sized screenshots of public sites
+  (`web_shots.py`, Playwright). No porn datasets (no consent, minor risk): the user agreed.
+- Teacher: SigLIP-base embeddings (cache `ml/out/emb_siglip.npz`) + linear heads (`teacher.py
+  embed|fit|pick N`); writes `ml/out/soft_labels.jsonl`. Child gate drops untrusted p_child > 0.3.
+- Student: `train_student.py` (hard labels where known, teacher soft labels elsewhere; positive
+  loss weights `--pos-weight 1,1.5,3,2,4`; label-independent fake-screenshot augmentation;
+  runs on CUDA when available). `calibrate.py` sweeps thresholds; `export_tflite.py onnx|tflite`
+  (FP32, verified vs torch).
+- **Test set (never trained on):** `dataset.feed_test()` = feed + feed2 (61 + 59 regions from the
+  user's phone dumps, LOCAL ONLY) + `web_test` (168 public-site crops) + every 6th Commons file
+  (`is_holdout`). Labels = two Gemini models agreeing (prompt v2).
+- **Gemini budget:** ~$4.5 spent in total. The user wants it minimal: only test labels and small
+  active-learning batches, prefer `gemini-3.5-flash-lite`; categories/teacher otherwise.
+  Never generate images with Gemini (user's decision).
+- **Kaggle GPU (free T4):** user `nitayke`; token in `~/.kaggle/access_token` (never print it; it
+  was pasted in chat once, suggest rotating). Private dataset `nitayke/modesty-train-data` = the
+  `ml/kaggle_pack.py` output (public data only, NEVER the phone dumps). Job
+  `nitayke/modesty-student-train` (`ml/kaggle_kernel/`: `kaggle kernels push -p .`; results:
+  `kaggle kernels output nitayke/modesty-student-train -p ml/out/kaggle_out`). Evaluate the
+  downloaded weights locally with `calibrate.py` so the feed set stays on the PC.
+- Results so far (test AUC): teacher v2 reveal 0.923, casual 0.905, nude 0.978, manpart 0.972.
+  Student v1 (4 outputs) reveal 0.914 on 274 regions. Student v2 (5 outputs) was training on CPU
+  (`ml/out/train_v2.log`, `ml/out/student_v2/`) and on Kaggle (version 1) when this was written.
+
+**Next steps, in order (agreed with the user)**
+1. Finish the Kaggle run, evaluate locally, pick the best of CPU v2 / Kaggle, export, build APK.
+2. On Kaggle: 50-100k diverse Open Images train photos (everyday, not catalog), pseudo-labeled by
+   a stronger teacher (SigLIP so400m on GPU), downloaded inside Kaggle (PC disk is tight); retrain
+   the student there. Save the free GPU quota (~30 h/week): download in a CPU-only session, run the
+   big teacher ONCE on GPU and save its embeddings/soft labels as a Kaggle dataset, then reuse them
+   for every student run (~30-60 min GPU each).
+3. Train also on FULL phone-sized screenshots (not only region crops), and in the app classify the
+   whole screen (2 tiles) when PhotoRegions finds no region but the screen looks photographic.
+- Then: INT8 + speed on the phone; a nudity check against NudeNet in real use (log disagreements,
+  never images); remove NudeNet when recall matches.
+- Spike open items: the veil keeps re-appearing on Instagram `reason=content` events (autoplay)
+  even without scrolling (probably veil only on scroll); ~200ms unexplained latency; battery.
 
 ## Talking to the user
 - The user writes in Hebrew. Answer in Hebrew; code, identifiers and commit messages in English.
@@ -159,6 +184,17 @@ PATH="$(pwd)/.venv-convert/Scripts:$PATH" .venv-convert/Scripts/python -m pip in
   clean window capture (our overlays excluded) and `scan.json` with every decision. Dumps are the
   user's screen: keep them under `tools/build/` (gitignored), never commit them.
 - Replay rule changes on stored `scan.json` detections in Python before porting to Kotlin.
+- ML on this PC: no CUDA (i7-8550U, UHD 620). A student epoch of 12-14k images at 320 takes
+  15-20 min on CPU; SigLIP-base embedding about 5 img/s. Use Kaggle for heavy work. Disk is tight
+  (~20GB free): store images at max side 512 and delete archives after extraction.
+- Kaggle CLI 2.x on Windows: `datasets create -p <relative path>` breaks (mixed separators); run it
+  from inside the folder with `-p .`. It needs the `six` package. New tokens are `KGAT_...` in
+  `~/.kaggle/access_token`.
+- transformers 5: `get_image_features`/`get_text_features` return an output object; use
+  `.pooler_output` (`exp0_zero_shot.feats`). SigLIP text needs `padding="max_length"`.
+- Python `open(p, "w")` on Windows writes CRLF; pass `newline="\n"` when rewriting repo files.
+- Gemini API: Flash about $0.0017/image, Flash-Lite about $0.0008/image (~1,450 input tokens per
+  image). Two Gemini models disagree ~7% on garment categories but ~2% with the visible-skin prompt v2.
 - NudeNet does not measure modesty (a deep-V dress scored breast_covered 0.24, a plain T-shirt
   0.37). Don't try to fix modesty FNs with thresholds; see spec 3.3.6.2 / 8.2.
 - Screenshots taken with `adb screencap` include our overlays. For clean test images, disable the
