@@ -8,6 +8,10 @@ splits them into tiles so objects reach the model at a usable scale, runs NudeNe
 (ONNX) on the tiles, and writes <name>_regions.png with regions (green), tiles (blue)
 and detections (red) drawn on it.
 
+Regions: texture cells -> dilate -> components -> merge -> grow edges to the page background -> XY-cut at
+gutters (flat lines) and seams (photos glued with no gutter), so one region = one photo. Benchmark:
+ml/region_bench.py; tests: tools/test_photo_regions.py; Kotlin parity: tools/regions_parity.py.
+
 Keep the constants and the logic identical to PhotoRegions.kt.
 """
 from __future__ import annotations
@@ -30,6 +34,15 @@ MIN_SCALE = 0.6       # objects should reach the model at >= 0.6x
 MAX_TILES = 4         # per screen; beyond that, tiles grow (scale drops). 6 cost ~780ms on Instagram
 TILE_OVERLAP = 0.15
 MODEL = 320
+# Splitting merged regions at gutters (one region = one photo; grids glue photos together).
+SPLIT_TOL = 12        # a gutter line: every sample within 12 levels per channel (flat page background)
+MIN_PIECE = 128       # px, like the smallest region; thinner pieces are merged back into a neighbour
+MIN_PIECE_CELLS = 6   # a piece needs >= 6 photo cells (text lines and margins have fewer)
+MIN_ALONG = 8         # a line needs >= 8 samples along it to be trusted
+MAX_SPLIT_DEPTH = 4   # XY-cut recursion depth
+GROW = 32             # px: push each region edge outward until a flat line (page background)
+SEAM_FRAC = 85        # % of samples: photos touching with no gutter split where >= 85% of a line jumps
+SEAM_DIFF = 40        # a jump: > 40 levels in some channel between the lines on either side
 
 
 def is_photo_cell(px: np.ndarray) -> bool:
@@ -54,7 +67,8 @@ def find_regions(img: np.ndarray, content: tuple[int, int, int, int], sample: in
     """img: HxWx3 uint8. content: (x0, y0, x1, y1). Returns regions in image coords.
     `sample` is SAMPLE for full-size screenshots and SAMPLE/2 for half-size dumps."""
     x0, y0, x1, y1 = content
-    s = img[y0:y1:sample, x0:x1:sample]
+    # floor, like the Kotlin sampling (content.height() / SAMPLE rows)
+    s = img[y0:y0 + (y1 - y0) // sample * sample:sample, x0:x0 + (x1 - x0) // sample * sample:sample]
     gh, gw = s.shape[0] // CELL, s.shape[1] // CELL
     mask = np.zeros((gh, gw), bool)
     for cy in range(gh):
@@ -103,8 +117,152 @@ def find_regions(img: np.ndarray, content: tuple[int, int, int, int], sample: in
         boxes = out
 
     px = sample * CELL
-    return [(max(x0, x0 + b[0] * px), max(y0, y0 + b[1] * px),
-             min(x1, x0 + b[2] * px), min(y1, y0 + b[3] * px)) for b in boxes]
+    # A box in the last row/column of cells reaches the content edge: the < 1 cell remainder (24 px on a
+    # 1080 px screen) used to be left uncovered.
+    rects = [(x0 + b[0] * px, y0 + b[1] * px,
+              x1 if b[2] == gw else x0 + b[2] * px, y1 if b[3] == gh else y0 + b[3] * px) for b in boxes]
+    out = []
+    for r in rects:
+        if GROW:
+            r = _grow(img, r, content, sample)
+        out += _split(img, r, content, mask, sample, 0)
+    return out
+
+
+
+def _flat(v) -> bool:
+    v = v.astype(np.int16)
+    return bool(((v.max(0) - v.min(0)) <= SPLIT_TOL).all())
+
+
+def _grow(img, r, content, sample):
+    """Pushes each edge outward (<= GROW px) until a flat line (page background). Merged regions are
+    >= 2 cells apart, so grown regions never overlap."""
+    x0, y0, x1, y1 = r
+    cx0, cy0, cx1, cy1 = content
+    cols = lambda a, b: [cx0 + k * sample for k in range((cx1 - cx0) // sample) if a <= cx0 + k * sample < b]
+    rows = lambda a, b: [cy0 + k * sample for k in range((cy1 - cy0) // sample) if a <= cy0 + k * sample < b]
+    c = cols(x0, x1)
+    for y in range(y1, min(cy1, y1 + GROW)):
+        if _flat(img[y, c]):
+            break
+        y1 = y + 1
+    for y in range(y0 - 1, max(cy0, y0 - GROW) - 1, -1):
+        if _flat(img[y, c]):
+            break
+        y0 = y
+    rr = rows(y0, y1)
+    for x in range(x1, min(cx1, x1 + GROW)):
+        if _flat(img[rr, x]):
+            break
+        x1 = x + 1
+    for x in range(x0 - 1, max(cx0, x0 - GROW) - 1, -1):
+        if _flat(img[rr, x]):
+            break
+        x0 = x
+    return (x0, y0, x1, y1)
+
+
+def _ceil_div(a: int, b: int) -> int:
+    return -(-a // b)
+
+
+def _photo_cells(mask, content, sample, r) -> int:
+    """Photo cells (not dilated) whose centre lies inside r."""
+    px = sample * CELL
+    gh, gw = mask.shape
+    ox, oy = content[0] + px // 2, content[1] + px // 2
+    ca, cb = (min(gw, max(0, _ceil_div(v - ox, px))) for v in (r[0], r[2]))
+    ra, rb = (min(gh, max(0, _ceil_div(v - oy, px))) for v in (r[1], r[3]))
+    return int(mask[ra:rb, ca:cb].sum()) if ca < cb and ra < rb else 0
+
+
+def _gutter_cuts(flags: np.ndarray, lo: int) -> list[int]:
+    """flags[i]: line lo+i is uniform. Returns the middles of internal runs (not touching an end)."""
+    cuts, n, i = [], len(flags), 0
+    while i < n:
+        if not flags[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and flags[j]:
+            j += 1
+        if i > 0 and j < n:
+            cuts.append(lo + (i + j) // 2)
+        i = j
+    return cuts
+
+
+def _seam_cuts(v: np.ndarray, flags: np.ndarray, lo: int) -> list[int]:
+    """Seams: photos glued with no gutter (0 px grids, a photo on a photo background). Line i is a seam if
+    lines i-1 and i+1 differ by > SEAM_DIFF (some channel) on >= SEAM_FRAC % of the samples (skipping line i
+    itself, which may be a blend of both). Keeps local maxima, never next to a flat line (gutters are cut
+    at their middle instead). v: (lines, samples, 3) int16."""
+    n = v.shape[1]
+    cnt = (np.abs(v[2:] - v[:-2]).max(-1) > SEAM_DIFF).sum(1)          # cnt[i - 1] is line i
+    ok = cnt * 100 >= SEAM_FRAC * n
+    cnt = np.where(ok, cnt, -1)
+    cuts, L = [], len(flags)
+    for i in range(1, L - 1):
+        c = cnt[i - 1]
+        if c < 0 or flags[i - 1] or flags[i] or flags[i + 1]:
+            continue
+        if (i >= 2 and cnt[i - 2] > c) or (i < L - 2 and cnt[i] >= c):
+            continue
+        cuts.append(lo + i)
+    return cuts
+
+
+def _split(img, r, content, mask, sample, depth):
+    """XY-cut: partitions region r at full-length flat lines (gutters between grid photos) and seams.
+    The pieces always tile r exactly (coverage never shrinks; recall first). Lines are tested at full
+    resolution across them, on the sampled rows/columns (every `sample` px) along them."""
+    x0, y0, x1, y1 = r
+    if depth >= MAX_SPLIT_DEPTH:
+        return [r]
+    cx0, cy0 = content[0], content[1]
+    for horizontal in (True, False):
+        if horizontal:   # rows y in [y0, y1), samples on columns cx0 + k*sample
+            cols = [cx0 + k * sample for k in range((content[2] - cx0) // sample) if x0 <= cx0 + k * sample < x1]
+            if len(cols) < MIN_ALONG:
+                continue
+            v = img[y0:y1][:, cols].astype(np.int16)          # (h, n, 3)
+            lo, hi = y0, y1
+        else:            # columns x in [x0, x1), samples on rows cy0 + k*sample
+            rows = [cy0 + k * sample for k in range((content[3] - cy0) // sample) if y0 <= cy0 + k * sample < y1]
+            if len(rows) < MIN_ALONG:
+                continue
+            v = img[rows][:, x0:x1].astype(np.int16).transpose(1, 0, 2)   # (w, n, 3)
+            lo, hi = x0, x1
+        flags = ((v.max(1) - v.min(1)) <= SPLIT_TOL).all(-1)
+        cuts = _gutter_cuts(flags, lo) + _seam_cuts(v, flags, lo)
+        cuts.sort()
+        if not cuts:
+            continue
+
+        def piece(a, b):
+            return (x0, a, x1, b) if horizontal else (a, y0, b, y1)
+
+        # Merge away pieces that are too thin or hold too few photo cells (text, margins, a flat band).
+        while cuts:
+            edges = [lo] + cuts + [hi]
+            bad = -1
+            for i in range(len(edges) - 1):
+                a, b = edges[i], edges[i + 1]
+                if b - a < MIN_PIECE or _photo_cells(mask, content, sample, piece(a, b)) < MIN_PIECE_CELLS:
+                    bad = i
+                    break
+            if bad < 0:
+                break
+            del cuts[bad if bad < len(cuts) else bad - 1]
+        if not cuts:
+            continue
+        edges = [lo] + cuts + [hi]
+        out = []
+        for i in range(len(edges) - 1):
+            out += _split(img, piece(edges[i], edges[i + 1]), content, mask, sample, depth + 1)
+        return out
+    return [r]
 
 
 def tiles_for(regions, max_tiles=MAX_TILES):

@@ -1,0 +1,119 @@
+"""Regression tests for photo-region detection (photo_regions.py, the twin of PhotoRegions.kt).
+
+    python tools/test_photo_regions.py            # synthetic cases, a few seconds
+    python tools/test_photo_regions.py --bench    # + the full ground-truth benchmark (~10 min on the PC)
+
+The benchmark lives in ml/data/region_bench (gitignored; build it with ml/region_bench.py collect and
+ml/region_synth.py). Its floors are the 3 Dec 2026 results minus a small margin (spec 3.3.3.1). Kotlin parity:
+tools/regions_parity.py.
+"""
+from __future__ import annotations
+
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import photo_regions as pr  # noqa: E402
+
+W, H = 1080, 2400
+
+
+def _iou(a, b):
+    ix = max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+    return ix / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - ix)
+
+
+def _grid(gap: int, seed: int, bg=(255, 255, 255)):
+    """A 3-column grid of textured "photos" (distinct saturated base colours + noise), like an Instagram
+    profile, starting below a text-free header. Returns the image and the true photo rects."""
+    rng = np.random.default_rng(seed)
+    img = np.empty((H, W, 3), np.uint8)
+    img[:] = bg
+    side = (W - 2 * gap) // 3
+    photos = []
+    y = 300
+    k = 0
+    while y + side <= H:
+        for c in range(3):
+            x = c * (side + gap)
+            base = np.array([(k * 97) % 200 + 30, (k * 53 + 120) % 200 + 30, (k * 151 + 60) % 200 + 30])
+            noise = rng.integers(-30, 31, (side, side, 3))
+            img[y:y + side, x:x + side] = np.clip(base + noise, 0, 255)
+            photos.append((x, y, x + side, y + side))
+            k += 1
+        y += side + gap
+    return img, photos
+
+
+def test_grids():
+    """One region per photo for 0, 3 and 8 px gutters (0 px: seams), none merged, all covered."""
+    for gap in (0, 3, 8):
+        for bg in ((255, 255, 255), (0, 0, 0)):
+            img, photos = _grid(gap, seed=gap, bg=bg)
+            regs = pr.find_regions(img, (0, 0, W, H))
+            for p in photos:
+                best = max(_iou(p, r) for r in regs)
+                assert best >= 0.8, f"gap {gap} bg {bg}: photo {p} best IoU {best:.2f}, regions {regs}"
+            for r in regs:
+                inside = sum(_iou(p, r) > 0 and
+                             (min(p[2], r[2]) - max(p[0], r[0])) * (min(p[3], r[3]) - max(p[1], r[1]))
+                             >= 0.5 * (p[2] - p[0]) * (p[3] - p[1]) for p in photos)
+                assert inside <= 1, f"gap {gap} bg {bg}: region {r} holds {inside} photos"
+
+
+def test_partition_and_edges():
+    """Regions never overlap, stay inside the content, and reach the content edge (no 24 px strip)."""
+    img, photos = _grid(0, seed=1)
+    content = (0, 0, W, H)
+    regs = pr.find_regions(img, content)
+    for i, a in enumerate(regs):
+        assert 0 <= a[0] < a[2] <= W and 0 <= a[1] < a[3] <= H
+        for b in regs[i + 1:]:
+            assert min(a[2], b[2]) <= max(a[0], b[0]) or min(a[3], b[3]) <= max(a[1], b[1]), (a, b)
+    assert max(r[2] for r in regs) == W, "the right edge (last partial cell) must be covered"
+
+
+def test_text_not_shredded():
+    """White text on a coloured banner must not split into dozens of word/line regions."""
+    rng = np.random.default_rng(3)
+    img = np.full((H, W, 3), 255, np.uint8)
+    img[1500:2100] = (20, 80, 200)
+    for line in range(8):                                  # "words": white blocks with gaps
+        y = 1530 + line * 70
+        x = 40
+        while x < W - 120:
+            wlen = int(rng.integers(60, 200))
+            img[y:y + 34, x:x + wlen] = 255
+            img[y + 8:y + 26:4, x:x + wlen:3] = (20, 80, 200)
+            x += wlen + int(rng.integers(20, 40))
+    regs = pr.find_regions(img, (0, 0, W, H))
+    assert len(regs) <= 3, f"{len(regs)} regions on a text banner"
+
+
+BENCH_FLOORS = {"iou>=0.7": 0.64, "merged": 0.11, "area_covered": 0.975, "missed(<50%)": 0.012}
+
+
+def test_bench():
+    root = os.path.join(os.path.dirname(__file__), "..", "..", "..", "ml", "data", "region_bench")
+    if not os.path.exists(os.path.join(root, "rects.jsonl")):
+        print("  (no ml/data/region_bench: skipped)")
+        return
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", "ml"))
+    import region_bench as rb
+    m = rb.evaluate(root)
+    print("  " + ", ".join(f"{k} {m[k]:.3f}" for k in BENCH_FLOORS))
+    assert m["iou>=0.7"] >= BENCH_FLOORS["iou>=0.7"], m
+    assert m["merged"] <= BENCH_FLOORS["merged"], m
+    assert m["area_covered"] >= BENCH_FLOORS["area_covered"], m
+    assert m["missed(<50%)"] <= BENCH_FLOORS["missed(<50%)"], m
+
+
+if __name__ == "__main__":
+    tests = [test_grids, test_partition_and_edges, test_text_not_shredded]
+    if "--bench" in sys.argv:
+        tests.append(test_bench)
+    for t in tests:
+        t()
+        print("ok", t.__name__)

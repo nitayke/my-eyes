@@ -2,6 +2,7 @@ package app.filterspike
 
 import android.graphics.Bitmap
 import android.graphics.Rect
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -27,6 +28,15 @@ object PhotoRegions {
     const val MIN_SCALE = 0.6f    // objects should reach the model at >= 0.6x
     const val MAX_TILES = 4       // per screen; beyond that tiles grow and the scale drops (6 cost ~780ms on Instagram)
     private const val TILE_OVERLAP = 0.15f
+    // Splitting merged regions at gutters (one region = one photo; grids glue photos together).
+    private const val SPLIT_TOL = 12        // a gutter line: every sample within 12 levels per channel
+    private const val MIN_PIECE = 128       // px, like the smallest region; thinner pieces are merged back
+    private const val MIN_PIECE_CELLS = 6   // a piece needs >= 6 photo cells (text lines and margins have fewer)
+    private const val MIN_ALONG = 8         // a line needs >= 8 samples along it to be trusted
+    private const val MAX_SPLIT_DEPTH = 4   // XY-cut recursion depth
+    private const val GROW = 32             // px: push each region edge outward until a flat line (page background)
+    private const val SEAM_FRAC = 85        // % of samples: photos touching with no gutter split where >= 85% of a line jumps
+    private const val SEAM_DIFF = 40        // a jump: > 40 levels in some channel between the lines on either side
 
     /** Photo regions inside [content] (bitmap coordinates), in bitmap coordinates. */
     fun find(bmp: Bitmap, content: Rect): List<Rect> {
@@ -107,12 +117,223 @@ object PhotoRegions {
         }
 
         val px = SAMPLE * CELL
-        return boxes.map { b ->
-            Rect(
-                content.left + b[0] * px, content.top + b[1] * px,
-                min(content.right, content.left + b[2] * px), min(content.bottom, content.top + b[3] * px)
-            )
+        // Integral image of the photo cells: photo-cell counts of any piece in O(1).
+        val cum = IntArray((gh + 1) * (gw + 1))
+        for (y in 0 until gh) for (x in 0 until gw) {
+            cum[(y + 1) * (gw + 1) + x + 1] = (if (mask[y * gw + x]) 1 else 0) +
+                cum[y * (gw + 1) + x + 1] + cum[(y + 1) * (gw + 1) + x] - cum[y * (gw + 1) + x]
         }
+        val out = ArrayList<Rect>()
+        for (b in boxes) {
+            // A box in the last row/column of cells reaches the content edge: the < 1 cell remainder
+            // (24 px on a 1080 px screen) used to be left uncovered.
+            val r = Rect(
+                content.left + b[0] * px, content.top + b[1] * px,
+                if (b[2] == gw) content.right else content.left + b[2] * px,
+                if (b[3] == gh) content.bottom else content.top + b[3] * px
+            )
+            val g = Grid(bmp, content, Rect(max(content.left, r.left - GROW), max(content.top, r.top - GROW),
+                min(content.right, r.right + GROW), min(content.bottom, r.bottom + GROW)), cum, gw, gh)
+            grow(g, r)
+            split(g, r.left, r.top, r.right, r.bottom, 0, out)
+        }
+        return out
+    }
+
+    /** Reused between scans (find() runs on one worker thread): a full screen region is ~10 MB. */
+    private var regionBuf = IntArray(0)
+
+    /**
+     * Pixels of one region (plus GROW around it) at full resolution, read with ONE getPixels call (a rect read costs ~2.6 ms
+     * for a full screen on the emulator; 135 one-pixel-wide column reads cost 16 ms).
+     */
+    private class Grid(bmp: Bitmap, val content: Rect, r: Rect, val cum: IntArray, val gw: Int, val gh: Int) {
+        val left = r.left
+        val top = r.top
+        val w = r.width()
+        val buf: IntArray
+        val bases = IntArray(max(r.width(), r.height()) / SAMPLE + 1)
+        init {
+            if (regionBuf.size < w * r.height()) regionBuf = IntArray(w * r.height())
+            buf = regionBuf
+            bmp.getPixels(buf, 0, w, left, top, w, r.height())
+        }
+    }
+
+    private fun ceilDiv(a: Int, b: Int) = Math.floorDiv(a + b - 1, b)
+
+    /** Photo cells (not dilated) whose centre lies inside the rect. */
+    private fun photoCells(g: Grid, x0: Int, y0: Int, x1: Int, y1: Int): Int {
+        val px = SAMPLE * CELL
+        val ox = g.content.left + px / 2; val oy = g.content.top + px / 2
+        val ca = ceilDiv(x0 - ox, px).coerceIn(0, g.gw); val cb = ceilDiv(x1 - ox, px).coerceIn(0, g.gw)
+        val ra = ceilDiv(y0 - oy, px).coerceIn(0, g.gh); val rb = ceilDiv(y1 - oy, px).coerceIn(0, g.gh)
+        if (ca >= cb || ra >= rb) return 0
+        val w = g.gw + 1
+        return g.cum[rb * w + cb] - g.cum[ra * w + cb] - g.cum[rb * w + ca] + g.cum[ra * w + ca]
+    }
+
+    /**
+     * A line is flat if every sample buf[bases[j] + o] (j < n) is within SPLIT_TOL per channel.
+     * Lines through a photo usually fail on the 2nd or 3rd sample.
+     */
+    private fun lineFlat(buf: IntArray, bases: IntArray, n: Int, o: Int): Boolean {
+        val p0 = buf[bases[0] + o]
+        var rl = (p0 shr 16) and 0xFF; var rh = rl
+        var gl = (p0 shr 8) and 0xFF; var gh = gl
+        var bl = p0 and 0xFF; var bh = bl
+        for (j in 1 until n) {
+            val p = buf[bases[j] + o]
+            val r = (p shr 16) and 0xFF; val gg = (p shr 8) and 0xFF; val b = p and 0xFF
+            if (r < rl) rl = r else if (r > rh) rh = r
+            if (gg < gl) gl = gg else if (gg > gh) gh = gg
+            if (b < bl) bl = b else if (b > bh) bh = b
+            if (rh - rl > SPLIT_TOL || gh - gl > SPLIT_TOL || bh - bl > SPLIT_TOL) return false
+        }
+        return true
+    }
+
+    private fun flatLines(buf: IntArray, bases: IntArray, n: Int, off0: Int, step: Int, len: Int) =
+        BooleanArray(len) { lineFlat(buf, bases, n, off0 + it * step) }
+
+    /**
+     * Seams: photos glued with no gutter (0 px grids, a photo on a photo background). Line i is a seam if
+     * lines i-1 and i+1 differ by > SEAM_DIFF (some channel) on >= SEAM_FRAC % of the samples (skipping
+     * line i, which may be a blend of both). Keeps local maxima, never next to a flat line (gutters are
+     * cut at their middle). A line stops counting once it cannot reach the threshold (cnt = -1).
+     */
+    private fun seamCuts(buf: IntArray, bases: IntArray, n: Int, off0: Int, step: Int, flags: BooleanArray,
+                         lo: Int, cuts: ArrayList<Int>) {
+        val len = flags.size
+        if (len < 3) return
+        val need = (SEAM_FRAC * n + 99) / 100                 // smallest count with count * 100 >= SEAM_FRAC * n
+        val cnt = IntArray(len)                                // cnt[i]: line i (0 and len-1 unused)
+        for (i in 1 until len - 1) {
+            val a = off0 + (i - 1) * step; val b = off0 + (i + 1) * step
+            var c = 0; var miss = 0
+            for (j in 0 until n) {
+                val p = buf[bases[j] + a]; val q = buf[bases[j] + b]
+                val d = max(abs(((p shr 16) and 0xFF) - ((q shr 16) and 0xFF)),
+                    max(abs(((p shr 8) and 0xFF) - ((q shr 8) and 0xFF)), abs((p and 0xFF) - (q and 0xFF))))
+                if (d > SEAM_DIFF) c++ else if (++miss > n - need) break
+            }
+            cnt[i] = if (c >= need) c else -1
+        }
+        for (i in 1 until len - 1) {
+            val c = cnt[i]
+            if (c < 0 || flags[i - 1] || flags[i] || flags[i + 1]) continue
+            if ((i >= 2 && cnt[i - 1] > c) || (i < len - 2 && cnt[i + 1] >= c)) continue
+            cuts += lo + i
+        }
+        cuts.sort()
+    }
+
+    /** Offsets of the sampled columns inside [x0, x1) (for horizontal lines); returns their count. */
+    private fun colBases(g: Grid, x0: Int, x1: Int): Int {
+        var n = 0
+        var x = g.content.left + ceilDiv(x0 - g.content.left, SAMPLE) * SAMPLE
+        val xEnd = min(x1, g.content.left + g.content.width() / SAMPLE * SAMPLE)
+        while (x < xEnd) { g.bases[n++] = x - g.left; x += SAMPLE }
+        return n
+    }
+
+    /** Offsets of the sampled rows inside [y0, y1) (for vertical lines); returns their count. */
+    private fun rowBases(g: Grid, y0: Int, y1: Int): Int {
+        var n = 0
+        var y = g.content.top + ceilDiv(y0 - g.content.top, SAMPLE) * SAMPLE
+        val yEnd = min(y1, g.content.top + g.content.height() / SAMPLE * SAMPLE)
+        while (y < yEnd) { g.bases[n++] = (y - g.top) * g.w; y += SAMPLE }
+        return n
+    }
+
+    /**
+     * Pushes each edge of r outward (<= GROW px) until a flat line (page background). Recovers photo
+     * edges whose cells looked flat (dark or white borders). Merged regions are >= 2 cells apart, so
+     * grown regions never overlap.
+     */
+    private fun grow(g: Grid, r: Rect) {
+        var n = colBases(g, r.left, r.right)
+        if (n > 0) {
+            var y = r.bottom
+            while (y < min(g.content.bottom, r.bottom + GROW) && !lineFlat(g.buf, g.bases, n, (y - g.top) * g.w)) y++
+            val bottom = y
+            y = r.top - 1
+            while (y >= max(g.content.top, r.top - GROW) && !lineFlat(g.buf, g.bases, n, (y - g.top) * g.w)) y--
+            r.top = y + 1; r.bottom = bottom
+        }
+        n = rowBases(g, r.top, r.bottom)
+        if (n > 0) {
+            var x = r.right
+            while (x < min(g.content.right, r.right + GROW) && !lineFlat(g.buf, g.bases, n, x - g.left)) x++
+            val right = x
+            x = r.left - 1
+            while (x >= max(g.content.left, r.left - GROW) && !lineFlat(g.buf, g.bases, n, x - g.left)) x--
+            r.left = x + 1; r.right = right
+        }
+    }
+
+    /** Middles of internal runs of flat lines (runs touching either end are not gutters). */
+    private fun gutterCuts(flags: BooleanArray, lo: Int): ArrayList<Int> {
+        val cuts = ArrayList<Int>()
+        val n = flags.size
+        var i = 0
+        while (i < n) {
+            if (!flags[i]) { i++; continue }
+            var j = i
+            while (j < n && flags[j]) j++
+            if (i > 0 && j < n) cuts += lo + (i + j) / 2
+            i = j
+        }
+        return cuts
+    }
+
+    /**
+     * XY-cut: partitions a region at full-length flat lines (gutters between grid photos) and seams. The
+     * pieces always tile the region exactly (coverage never shrinks; recall first). Lines are tested
+     * at full resolution across them, on the sampled rows/columns (every SAMPLE px) along them.
+     */
+    private fun split(g: Grid, x0: Int, y0: Int, x1: Int, y1: Int, depth: Int, out: MutableList<Rect>) {
+        if (depth >= MAX_SPLIT_DEPTH) { out += Rect(x0, y0, x1, y1); return }
+        for (horizontal in booleanArrayOf(true, false)) {
+            val lo: Int; val hi: Int
+            val flags: BooleanArray
+            var n = 0
+            if (horizontal) {      // rows y in [y0, y1), samples on the sampled columns inside [x0, x1)
+                n = colBases(g, x0, x1)
+                if (n < MIN_ALONG) continue
+                lo = y0; hi = y1
+                flags = flatLines(g.buf, g.bases, n, (y0 - g.top) * g.w, g.w, y1 - y0)
+            } else {               // columns x in [x0, x1), samples on the sampled rows inside [y0, y1)
+                n = rowBases(g, y0, y1)
+                if (n < MIN_ALONG) continue
+                lo = x0; hi = x1
+                flags = flatLines(g.buf, g.bases, n, x0 - g.left, 1, x1 - x0)
+            }
+            val cuts = gutterCuts(flags, lo)
+            if (horizontal) seamCuts(g.buf, g.bases, n, (y0 - g.top) * g.w, g.w, flags, lo, cuts)
+            else seamCuts(g.buf, g.bases, n, x0 - g.left, 1, flags, lo, cuts)
+            if (cuts.isEmpty()) continue
+            // Merge away pieces that are too thin or hold too few photo cells (text, margins, a flat band).
+            while (cuts.isNotEmpty()) {
+                var bad = -1
+                for (i in 0..cuts.size) {
+                    val a = if (i == 0) lo else cuts[i - 1]
+                    val b = if (i == cuts.size) hi else cuts[i]
+                    val cells = if (horizontal) photoCells(g, x0, a, x1, b) else photoCells(g, a, y0, b, y1)
+                    if (b - a < MIN_PIECE || cells < MIN_PIECE_CELLS) { bad = i; break }
+                }
+                if (bad < 0) break
+                cuts.removeAt(if (bad < cuts.size) bad else bad - 1)
+            }
+            if (cuts.isEmpty()) continue
+            for (i in 0..cuts.size) {
+                val a = if (i == 0) lo else cuts[i - 1]
+                val b = if (i == cuts.size) hi else cuts[i]
+                if (horizontal) split(g, x0, a, x1, b, depth + 1, out) else split(g, a, y0, b, y1, depth + 1, out)
+            }
+            return
+        }
+        out += Rect(x0, y0, x1, y1)
     }
 
     /**
