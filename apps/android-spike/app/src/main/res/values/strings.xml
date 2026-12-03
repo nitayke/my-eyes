@@ -60,8 +60,8 @@
     <string name="home_veil_smart">חכם</string>
     <string name="home_veil_always">תמיד</string>
     <string name="veil_note_off">המסך לא מכוסה בזמן תנועה. תמונה יכולה להופיע לרגע לפני שהיא מתכסה.</string>
-    <string name="veil_note_smart">מסך מט מכסה את המסך בזמן גלילה, רק במסכים עמוסי תמונות ובאפליקציות וידאו.</string>
-    <string name="veil_note_always">מסך מט מכסה את המסך בכל גלילה, עד שהבדיקה מסתיימת.</string>
+    <string name="veil_note_smart">בזמן גלילה המסך מכוסה לרגע, רק במסכים עמוסי תמונות ובאפליקציות וידאו.</string>
+    <string name="veil_note_always">בכל גלילה המסך מכוסה לרגע, עד שהבדיקה מסתיימת.</string>
 
     <!-- Home: privacy, beta, footer -->
     <string name="home_privacy_title">פרטיות</string>
@@ -72,7 +72,7 @@
     <string name="home_beta_note">זו גרסת בטא סגורה וחינמית. המודל עדיין משתפר ויתעדכן דרך עדכוני אפליקציה רגילים. יכולים להיות כיסויים מיותרים, ולפעמים גם פספוסים. משוב שולחים בקבוצת הבודקים או דרך דף הבדיקה ב-Google Play.</string>
     <string name="home_withdraw">ביטול ההסכמה (הסינון נעצר מיד)</string>
     <string name="home_licenses_title">רישיונות קוד פתוח</string>
-    <string name="home_licenses_note">LiteRT (Google AI Edge), kotlinx.coroutines ו-Material Components for Android, ברישיון Apache 2.0.</string>
+    <string name="home_licenses_note">LiteRT (Google AI Edge), kotlinx.coroutines, Material Components for Android ו-Material Icons, ברישיון Apache 2.0.</string>
     <string name="home_spike_panel">פאנל ניסויים (spike)</string>
     <string name="home_version">גרסה %1$s</string>
     <string name="ok">סגירה</string>

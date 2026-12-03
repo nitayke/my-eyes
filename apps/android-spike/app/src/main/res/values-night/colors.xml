@@ -12,4 +12,9 @@
     <color name="on_accent_soft">#C5E8DC</color>
     <color name="status_off">#6E716C</color>
     <color name="status_wait">#E0B15A</color>
+    <!-- Overlays: the scroll curtain and the photo covers (spec 3.3.10). Opaque, calm. -->
+    <color name="curtain">#161D1A</color>
+    <color name="curtain_mark">#7FAF9F</color>
+    <color name="cover">#232B27</color>
+    <color name="cover_mark">#7FA196</color>
 </resources>

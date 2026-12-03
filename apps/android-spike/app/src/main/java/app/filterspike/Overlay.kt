@@ -20,9 +20,10 @@ import android.view.WindowManager.LayoutParams as LP
  * so touches pass through them even when they are opaque (unlike TYPE_APPLICATION_OVERLAY
  * on Android 12+).
  *
- * - rects: the matte rectangles over detections. Never touchable.
- * - veil: one fixed full-content "frosted glass" layer shown while the screen moves.
- *   Uses compositor blur-behind (API 31+) when the device allows it, else an opaque matte.
+ * - rects: the covers over photos (opaque, rounded, a small "hidden" mark). Never touchable.
+ * - veil: one fixed full-screen opaque "curtain" shown while the screen moves, in the app's
+ *   calm theme color (follows light/dark), with a short fade. Replaced the frosted blur-behind,
+ *   which looked washed-out and broken (user, 3 Dec 2026).
  * - touch: a 1x1 window with FLAG_WATCH_OUTSIDE_TOUCH that reports finger-down anywhere
  *   (ACTION_OUTSIDE, no coordinates) before the first scroll event arrives.
  *
@@ -34,7 +35,7 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
     private val density = context.resources.displayMetrics.density
 
     private val rectView = RectView(context)
-    private val veilView = View(context)
+    private val veilView = CurtainView(context)
     private val touchView = View(context)
 
     private val rectParams = fullScreenParams(LP.FLAG_NOT_TOUCHABLE)
@@ -50,9 +51,6 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         private set
     var showLabels = true
     var touchEnabled = true
-
-    val blurSupported: Boolean
-        get() = Build.VERSION.SDK_INT >= 31 && wm.isCrossWindowBlurEnabled
 
     val currentRects: List<CoverRect> get() = rectView.rects
 
@@ -84,6 +82,7 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         runCatching { wm.removeView(touchView) }
         attached = false
         veilShown = false
+        veilView.animate().cancel()
         rectView.rects = emptyList()
     }
 
@@ -113,30 +112,30 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         rectView.invalidate()
     }
 
+    /** Curtain up: a quick fade in (content was already on screen before the motion). */
     fun showVeil() {
         if (!attached || veilShown) return
-        val blur = blurSupported
-        if (Build.VERSION.SDK_INT >= 31 && blur) {
-            veilParams.flags = veilParams.flags or LP.FLAG_BLUR_BEHIND
-            veilParams.blurBehindRadius = (28 * density).toInt()
-            veilView.setBackgroundColor(Color.argb(110, 236, 232, 226))
-        } else {
-            veilView.setBackgroundColor(Color.argb(240, 214, 210, 204))
-        }
-        veilView.visibility = View.VISIBLE
-        wm.updateViewLayout(veilView, veilParams)
         veilShown = true
+        veilView.animate().cancel()
+        if (veilView.visibility != View.VISIBLE) { veilView.alpha = 0f; veilView.visibility = View.VISIBLE }
+        veilView.animate().alpha(1f).setDuration(FADE_IN_MS).start()
     }
 
-    fun hideVeil() {
+    /**
+     * Curtain down with a short fade, after the covers are in place. [immediate] for the
+     * display-capture path (API 30-33), where the curtain must be gone before the screenshot.
+     */
+    fun hideVeil(immediate: Boolean = false) {
         if (!attached || !veilShown) return
-        if (Build.VERSION.SDK_INT >= 31) {
-            veilParams.flags = veilParams.flags and LP.FLAG_BLUR_BEHIND.inv()
-            veilParams.blurBehindRadius = 0
-        }
-        veilView.visibility = View.INVISIBLE
-        wm.updateViewLayout(veilView, veilParams)
         veilShown = false
+        veilView.animate().cancel()
+        if (immediate) {
+            veilView.alpha = 0f
+            veilView.visibility = View.INVISIBLE
+        } else {
+            veilView.animate().alpha(0f).setDuration(FADE_OUT_MS)
+                .withEndAction { if (!veilShown) veilView.visibility = View.INVISIBLE }.start()
+        }
     }
 
     private fun fullScreenParams(extraFlags: Int) = LP(
@@ -149,13 +148,36 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         layoutInDisplayCutoutMode = LP.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
     }
 
-    /** Draws rounded matte rectangles. Coordinates are display coordinates (window at 0,0). */
+    /** Opaque theme-colored curtain with a small centered "hidden" mark. */
+    private class CurtainView(context: Context) : View(context) {
+        private val d = context.resources.displayMetrics.density
+        private val mark = context.getDrawable(R.drawable.ic_eye_off)!!.mutate().apply {
+            setTint(context.getColor(R.color.curtain_mark))
+        }
+
+        init { setBackgroundColor(context.getColor(R.color.curtain)) }
+
+        override fun onDraw(canvas: Canvas) {
+            val s = (28 * d).toInt()
+            val cx = width / 2; val cy = height / 2
+            mark.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
+            mark.draw(canvas)
+        }
+    }
+
+    /**
+     * Draws the photo covers: rounded, opaque, the curtain's palette, and a small "hidden" mark
+     * when the cover is big enough. Coordinates are display coordinates (window at 0,0).
+     */
     private class RectView(context: Context) : View(context) {
         var rects: List<CoverRect> = emptyList()
         var debugBoxes: List<Rect> = emptyList()
         var showLabels = true
         private val d = context.resources.displayMetrics.density
-        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(214, 210, 204) }
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.cover) }
+        private val mark = context.getDrawable(R.drawable.ic_eye_off)!!.mutate().apply {
+            setTint(context.getColor(R.color.cover_mark))
+        }
         private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(90, 86, 80); textSize = 11 * d
         }
@@ -169,9 +191,15 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
             getLocationOnScreen(loc)
             canvas.translate(-loc[0].toFloat(), -loc[1].toFloat())
             for (b in debugBoxes) canvas.drawRect(RectF(b), outline)
-            val r = 16 * d
+            val r = 12 * d
             for (c in rects) {
                 canvas.drawRoundRect(RectF(c.rect), r, r, fill)
+                val s = (if (minOf(c.rect.width(), c.rect.height()) >= 120 * d) 24 * d else 18 * d).toInt()
+                if (minOf(c.rect.width(), c.rect.height()) >= 40 * d) {
+                    val cx = c.rect.centerX(); val cy = c.rect.centerY()
+                    mark.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
+                    mark.draw(canvas)
+                }
                 if (showLabels) {
                     var y = c.rect.top + 16 * d
                     for (line in c.reason.lines()) {
@@ -183,6 +211,9 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
     }
 
     companion object {
+        const val FADE_IN_MS = 90L
+        const val FADE_OUT_MS = 140L
+
         fun dp(context: Context, v: Int) = (v * context.resources.displayMetrics.density).toInt()
         fun contentRectFallback(context: Context, display: Rect): Rect {
             val res = context.resources

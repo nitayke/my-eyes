@@ -53,6 +53,7 @@ class FilterService : AccessibilityService() {
     /** Bumped on every motion; results of scans started before it are thrown away. */
     private var generation = 0
     private var scanInFlight = false
+    private var scanStartedAt = 0L
     private var scanPending = false
 
     private val scanRunnable = Runnable { startScan() }
@@ -176,7 +177,14 @@ class FilterService : AccessibilityService() {
         scheduleScan(debounceMs, kind)
     }
 
-    private fun shouldVeil(): Boolean = when (prefs.veilMode) {
+    /**
+     * Watchdog: a scan that never finishes must not leave the screen covered. Past
+     * [SCAN_STUCK_MS] the veil comes down and is not raised again until a scan completes.
+     */
+    private fun scanStuck(): Boolean =
+        scanInFlight && SystemClock.uptimeMillis() - scanStartedAt > SCAN_STUCK_MS
+
+    private fun shouldVeil(): Boolean = if (scanStuck()) false else when (prefs.veilMode) {
         VeilMode.OFF -> false
         VeilMode.ALWAYS -> true
         VeilMode.SMART ->
@@ -198,8 +206,19 @@ class FilterService : AccessibilityService() {
             overlay.hideVeil(); return
         }
         Log.d(TAG, "scan start: reason=$scanReason pkg=$currentPkg veil=${overlay.veilShown}")
-        if (scanInFlight) { scanPending = true; return }
+        if (scanInFlight) {
+            scanPending = true
+            if (scanStuck()) {
+                Log.w(TAG, "scan stuck for ${SystemClock.uptimeMillis() - scanStartedAt}ms, veil down")
+                Metrics.lastError = "scan stuck"
+                overlay.hideVeil()
+            }
+            return
+        }
         scanInFlight = true
+        scanStartedAt = SystemClock.uptimeMillis()
+        // Also fires when no further event arrives to notice a stuck scan.
+        main.postDelayed({ if (scanStuck()) overlay.hideVeil() }, SCAN_STUCK_MS + 50)
         val gen = generation
         val reason = scanReason
         val trigger = if (reason == "content") "content" else lastMotionKind
@@ -216,9 +235,9 @@ class FilterService : AccessibilityService() {
                 onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart)
             }
         } else {
-            // Display capture would photograph the veil, so it has to come down first.
+            // Display capture would photograph the veil, so it has to come down first (no fade).
             val veilWasUp = overlay.veilShown
-            overlay.hideVeil()
+            overlay.hideVeil(immediate = true)
             val exposedAt = SystemClock.uptimeMillis()
             main.postDelayed({
                 captureDisplay { bmp, err ->
@@ -518,6 +537,7 @@ class FilterService : AccessibilityService() {
         const val CONTENT_QUIET_MS = 400L
         const val CONTENT_MIN_GAP_MS = 800L
         const val THROTTLE_RETRY_MS = 120L
+        const val SCAN_STUCK_MS = 3000L
         const val VEIL_DOWN_SETTLE_MS = 34L     // ~2 frames for the veil to leave the screen
         const val RECENT_DETECTION_MS = 5000L
         const val TILE_OVERLAP = 0.16f

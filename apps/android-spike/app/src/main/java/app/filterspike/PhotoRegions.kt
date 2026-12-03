@@ -147,8 +147,13 @@ object PhotoRegions {
     /**
      * Splits each region into overlapping tiles no larger than 320/MIN_SCALE px, growing the
      * tile size until the total fits [maxTiles]. Returns the tiles and the scale they give.
+     * Every region gives at least one tile, so with more regions than [maxTiles] only the
+     * largest ones are tiled. (Without that cap the loop never ended: a home screen full of
+     * icons hung the scan and left the veil up.)
      */
     fun tiles(regions: List<Rect>, maxTiles: Int = MAX_TILES): Pair<List<Rect>, Float> {
+        val regions = regions.sortedByDescending { it.width().toLong() * it.height() }.take(maxTiles)
+        if (regions.isEmpty()) return emptyList<Rect>() to 1f
         var side = Detector.SIZE / MIN_SCALE
         while (true) {
             val out = ArrayList<Rect>()

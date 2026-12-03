@@ -109,7 +109,11 @@ def find_regions(img: np.ndarray, content: tuple[int, int, int, int], sample: in
 
 def tiles_for(regions, max_tiles=MAX_TILES):
     """Splits each region into overlapping tiles of side <= `side`; grows `side` until the
-    total fits the budget. Returns (tiles, side)."""
+    total fits the budget. Returns (tiles, side). With more regions than the budget only the
+    largest are tiled (every region gives at least one tile, so the loop would never end)."""
+    regions = sorted(regions, key=lambda r: (r[2] - r[0]) * (r[3] - r[1]), reverse=True)[:max_tiles]
+    if not regions:
+        return [], MODEL
     side = MODEL / MIN_SCALE
     while True:
         tiles = []
