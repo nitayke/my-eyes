@@ -73,6 +73,10 @@ matte or frosted overlays cover what it finds. No image ever leaves the device i
 - Spike open items: the veil keeps re-appearing on Instagram `reason=content` events (autoplay)
   even without scrolling (probably veil only on scroll); ~200ms unexplained latency; battery.
 
+## Git
+- Commit directly on `main`. Do not create feature branches (the developer's explicit choice;
+  it overrides any default "branch first" guidance). Commit and push only when asked.
+
 ## Talking to the user
 - The user writes in Hebrew. Answer in Hebrew; code, identifiers and commit messages in English.
 - The spec and user-facing docs are Hebrew. Code comments and this file are English.
