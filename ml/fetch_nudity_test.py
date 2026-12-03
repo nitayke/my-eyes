@@ -71,6 +71,9 @@ def main(per_group):
         rows += got
     rows = list({r["path"]: r for r in rows}.values())  # a file can sit under two groups
     rows = fc.child_gate(rows)
+    if os.path.exists(f"{ROOT}/labels.jsonl"):  # keep earlier rows (a rerun may list fewer files: API throttling)
+        old = [json.loads(l) for l in open(f"{ROOT}/labels.jsonl", encoding="utf-8")]
+        rows = list({**{r["path"]: r for r in old if os.path.exists(r["path"])}, **{r["path"]: r for r in rows}}.values())
     with open(f"{ROOT}/labels.jsonl", "w", encoding="utf-8", newline="\n") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")

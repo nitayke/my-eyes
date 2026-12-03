@@ -44,11 +44,22 @@ leaves the device in user builds.
      "bare shoulders only"), labels from existing Gemini v2 attributes (plan section 4); VLM labels on the
      ~12k hard images (`ml/kaggle_vlm_label`, <= 100 GPU-min per T4). Teacher: fine-tuned SigLIP (`ml/kaggle_ft`)
      beats linear heads; score = max(whole region, 4 corner tiles) for large regions.
-  2. Data gaps (in progress): `fetch_nudity_test.py 600` (labels backup `ml/out/nude_test_labels_v1_backup.jsonl`;
-     rerun skips downloaded files), then `make_screen_test.py` and `nude_eval.py` (teacher vs NudeNet in phone
-     layouts); `ml/data/web_test3` from `web_urls_test3.txt`, labeled by gemini-3.6-flash AND gemini-3.7-flash
-     (`labels_v2_<model>.jsonl`), added to `feed_test`; more Commons nudity for training (`fetch_commons.py`,
-     backup `ml/out/commons_labels_v2_backup.jsonl`); `pick_active.py hard ml/data/active6 1500`.
+  2. Data gaps (3 Dec, in progress). Done: `active5` = 1,500 Flash-Lite labels on swimwear/lingerie/shirtless
+     images (`pick_active.py nude_neg`, labels applied in place via `map.json` / `dataset.ACTIVE_DIRS`):
+     bikini false covers at 98% nude recall 54% -> 20% (`ablate_active.py`). `web_test3` (514 agreed crops,
+     +134 L2 positives; only 7 men-partial, 0 nude) is in `feed_test`. `nude_test` = 220 nude / 414 hard
+     negatives (Commons lists fewer files on reruns: the script now merges labels). `nude_screen_test` (same
+     photos in phone layouts, `make_screen_test.py`) + `nude_eval.py`: teacher-tiles nude AUC 0.968 clean vs
+     0.90 in layouts (NudeNet 0.89 / 0.75); in layouts, 98% recall costs 68-83% false covers: small nudity
+     inside grids is the open L1 problem. `ml/data/openverse` (`fetch_openverse.py`, 2,382 CC photos in gap
+     buckets incl. 303 nude-query, Flash-Lite labeled): no measurable change for the base linear heads (all
+     metrics inside the CI, `ml/out/ablate_openverse.log`); judge it with the fine-tuned teacher before
+     buying more. Final nude report (220 pos): clean teacher-tiles 0.974 [0.960-0.984] vs NudeNet 0.869;
+     in layouts 0.880 [0.852-0.907] vs 0.773, weakest = 3x3 grids, so region splitting is the main L1 lever. Gemini
+     spent from the $10: ~$5. Second test-label model is now gemini-3.5-flash-lite (user, cost).
+     Left: `pick_active.py hard ml/data/active6 1500`; more Commons nudity for training (`fetch_commons.py`,
+     backup `ml/out/commons_labels_v2_backup.jsonl`). Region splitting (PhotoRegions) runs in its own session;
+     after it lands, re-crop web_test* and add re-cropped training crops.
   3. Per-use-case test slices (spec 4.5.3) before buying more data.
   4. On Kaggle (agreed earlier): 50-100k diverse everyday Open Images photos, downloaded inside Kaggle (PC disk
      is tight), pseudo-labeled by the stronger teacher; retrain the student there.
@@ -66,7 +77,7 @@ leaves the device in user builds.
   (spec 6.2.7): never upload crops the model suspects are nude; chats are never collected.
 - **Test set (never trained on):** `dataset.feed_test()` = feed + feed2 (user's phone dumps, LOCAL ONLY) +
   web_test + every 6th Commons file (`is_holdout`). Labels = two Gemini models agreeing (prompt v2).
-- **Gemini:** user allowance on 3 Dec: up to $10 more (~$1.2 spent), batches of ~1,500 with a fast-loop check
+- **Gemini:** user allowance on 3 Dec: up to $10 more (~$5 spent by 16:00), batches of ~1,500 with a fast-loop check
   after each; stop a source when it stops helping. Flash-Lite for training labels; test labels need two models
   agreeing. **Never generate images with Gemini.** Gemini may refuse nude images: nudity labels come from
   Commons categories. Don't spend on re-labeling (label noise is not the bottleneck) or on more plain web crops.
@@ -93,6 +104,14 @@ leaves the device in user builds.
 - **Kaggle:** at most 2 GPU sessions at once (a queued kernel holds a slot); P100 is retired (use T4); cancel
   stuck runs in the web UI. `datasets status` says "ready" for the OLD version while a new one processes:
   wait for the new lastUpdated in `datasets list --mine` and check row counts in the kernel log.
+  Then wait ~15 min more: a kernel started 3 min after lastUpdated changed crashed on a missing test image
+  (files still unpacking). A QUEUED kernel can stay stuck for hours while new pushes start at once: ask the
+  user to Stop Session (reCAPTCHA; the CLI has no cancel), then push under a new slug.
+  A dataset version with ~33k loose files (`--dir-mode zip`) was only partly unpacked (half the files
+  missing, upload reported success): images now ship as tar shards (`kaggle_pack.py`), and every kernel
+  calls `kaggle_data.materialize()`, which unpacks them and fails fast if any test image is missing.
+- The Qwen2.5-VL KV-cache shortcut in `ml/kaggle_vlm_label` fails (attention-mask size mismatch) and falls
+  back to ~4 s/image per T4: 100 GPU-min gave ~2.9k labels. Gemini Batch is cheaper per useful label.
 
 ## Repository layout
 ```

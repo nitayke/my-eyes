@@ -72,7 +72,8 @@ def build():
         add(f"ml/data/openimages/img_train/{r['id']}.jpg", "oi_box", from_positives(r), False)
     for r in _jsonl("ml/data/openimages/labels_nopeople.jsonl"):
         add(f"ml/data/openimages/img_neg/{r['id']}.jpg", "oi_neg", dict.fromkeys(TARGETS, 0), True)
-    for wd in ("ml/data/web_train", "ml/data/web_train2", "ml/data/web_train3", "ml/data/active3", "ml/data/active4"):  # web crops; active3/4 = OI picks
+    for wd in ("ml/data/web_train", "ml/data/web_train2", "ml/data/web_train3", "ml/data/active3", "ml/data/active4",
+               "ml/data/openverse"):  # web crops; active3/4 = OI picks; openverse = fetch_openverse.py
         if os.path.isdir(f"{wd}/img"):  # the teacher fills the targets
             for f in sorted(os.listdir(f"{wd}/img")):
                 add(f"{wd}/img/{f}", "web", dict.fromkeys(TARGETS), False)
@@ -135,11 +136,14 @@ def nude_screen_test():
 
 
 def feed_test(sets=("feed", "feed2", "web_test", "web_test2", "web_test3")):
-    """Feed regions where two Gemini models agree (v2). Test only; never in build()."""
+    """Feed regions where two Gemini models agree (v2). Test only; never in build().
+    First model gemini-3.6-flash; second gemini-3.7-flash (sets up to web_test3) or, from 3 Dec 2026 on
+    (user's cost decision), gemini-3.5-flash-lite."""
     out = []
     for name in sets:
         a = {r["id"]: r for r in _jsonl(f"ml/data/{name}/labels_v2_gemini-3.6-flash.jsonl")}
-        b = {r["id"]: r for r in _jsonl(f"ml/data/{name}/labels_v2_gemini-3.7-flash.jsonl")}
+        b = {r["id"]: r for r in _jsonl(f"ml/data/{name}/labels_v2_gemini-3.7-flash.jsonl")
+             or _jsonl(f"ml/data/{name}/labels_v2_gemini-3.5-flash-lite.jsonl")}
         for i in sorted(a):
             if i in b and "women" in a[i] and a[i].get("women") == b[i].get("women") and a[i].get("men") == b[i].get("men"):
                 out.append(dict(path=f"ml/data/{name}/img/{i}.jpg", **from_classes(a[i]["women"], a[i]["men"])))

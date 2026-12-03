@@ -21,6 +21,8 @@ NEW = {
     "active3": lambda r: r["path"].startswith("ml/data/active3/"),
     "web_train2": lambda r: r["path"].startswith("ml/data/web_train2/"),
     "web_train3": lambda r: r["path"].startswith("ml/data/web_train3/"),
+    "openverse": lambda r: r["path"].startswith("ml/data/openverse/"),
+    "active4": lambda r: r["path"].startswith("ml/data/active4/"),
 }
 OLD_COMMONS = set()
 

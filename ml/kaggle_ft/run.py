@@ -29,11 +29,11 @@ EVAL_TF = T.Compose([T.Resize((224, 224)), T.ToTensor(), NORM])
 
 
 def find_root():
-    lab = glob.glob("/kaggle/input/**/soft_labels.json", recursive=True)[0]
-    base = os.path.dirname(lab)
-    root = next(r for r in [base] + glob.glob("/kaggle/input/**/", recursive=True)
-                if os.path.isdir(os.path.join(r, "ml", "data")))
-    return base, root
+    import sys
+    base = os.path.dirname(glob.glob("/kaggle/input/**/soft_labels.json", recursive=True)[0])
+    sys.path.insert(0, base)
+    from kaggle_data import materialize  # unpacks the image shards, fails fast on missing files
+    return materialize()
 
 
 class TrainDS(torch.utils.data.Dataset):

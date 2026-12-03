@@ -53,8 +53,12 @@ def embed(paths):
 
 
 def save(cache):
+    """Merge with what is on disk (another process may have added rows) and replace atomically."""
     os.makedirs(os.path.dirname(CACHE), exist_ok=True)
-    np.savez(CACHE, paths=np.array(list(cache)), emb=np.stack(list(cache.values())))
+    merged = {**load_cache(), **cache}
+    tmp = CACHE + f".{os.getpid()}.tmp.npz"
+    np.savez(tmp, paths=np.array(list(merged)), emb=np.stack(list(merged.values())))
+    os.replace(tmp, CACHE)
 
 
 def child_gate(rows, x, thr=0.3):

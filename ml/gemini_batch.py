@@ -4,7 +4,7 @@ Same prompt, schema and output format as ml/label_gemini.py (labels_gemini_v2.js
 folder's parent), so dataset.build() reads the results unchanged. Public images only, never the
 developer's phone crops. The key comes from GEMINI_API_KEY and is sent as a header, never in a URL.
 
-    ml/.venv/Scripts/python -I ml/gemini_batch.py submit ml/data/active4/img --max-usd 6.5
+    ml/.venv/Scripts/python -I ml/gemini_batch.py submit ml/data/active4/img --limit 2000 --max-usd 1
     ml/.venv/Scripts/python -I ml/gemini_batch.py status ml/data/active4/img
     ml/.venv/Scripts/python -I ml/gemini_batch.py collect ml/data/active4/img
 
@@ -62,7 +62,7 @@ def state_path(img_dir):
     return os.path.join(os.path.dirname(os.path.abspath(img_dir)), "batch_state.json")
 
 
-def submit(img_dir, max_usd):
+def submit(img_dir, max_usd, limit=0):
     prompt, schema = PROMPTS[2]
     paths = sorted(glob.glob(os.path.join(img_dir, "*.jpg")))
     st = json.load(open(state_path(img_dir))) if os.path.exists(state_path(img_dir)) else {"chunks": []}
@@ -71,6 +71,8 @@ def submit(img_dir, max_usd):
     if os.path.exists(out_f):
         sent |= {json.loads(l)["id"] for l in open(out_f, encoding="utf-8") if "error" not in json.loads(l)}
     todo = [p for p in paths if os.path.splitext(os.path.basename(p))[0] not in sent]
+    if limit:  # a round of `limit` images (ids are random hex, so this is a random subset)
+        todo = todo[:limit]
     est = len(todo) * USD_PER_IMAGE
     print(f"{len(paths)} images, {len(todo)} to send with {MODEL}; estimated ${est:.2f} (cap ${max_usd})")
     if est > max_usd:
@@ -164,7 +166,8 @@ def collect(img_dir):
 if __name__ == "__main__":
     cmd, d = sys.argv[1], sys.argv[2]
     if cmd == "submit":
-        submit(d, float(sys.argv[sys.argv.index("--max-usd") + 1]) if "--max-usd" in sys.argv else 6.5)
+        submit(d, float(sys.argv[sys.argv.index("--max-usd") + 1]) if "--max-usd" in sys.argv else 6.5,
+               int(sys.argv[sys.argv.index("--limit") + 1]) if "--limit" in sys.argv else 0)
     elif cmd == "status":
         status(d)
     elif cmd == "collect":

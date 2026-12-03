@@ -5,18 +5,11 @@ import os
 import subprocess
 import sys
 
-base = None
-for p in glob.glob("/kaggle/input/**/soft_labels.json", recursive=True):
-    d = os.path.dirname(p)
-    for cand in (d, os.path.dirname(d)):
-        if glob.glob(os.path.join(cand, "**", "fashionpedia"), recursive=True):
-            base = d
-            break
-print("labels dir:", base, flush=True)
-# Image paths in the json are relative ("ml/data/..."); find the root that contains them.
-root = next(r for r in [base] + glob.glob("/kaggle/input/**/", recursive=True)
-            if os.path.isdir(os.path.join(r, "ml", "data")))
-print("image root:", root, flush=True)
+base = os.path.dirname(glob.glob("/kaggle/input/**/soft_labels.json", recursive=True)[0])
+sys.path.insert(0, base)
+from kaggle_data import materialize  # noqa: E402  (unpacks the image shards, fails fast on missing files)
+base, root = materialize()
+print("labels dir:", base, "image root:", root, flush=True)
 os.chdir(root)
 # Teacher soft labels (kernel modesty-ft-label: fine-tuned SigLIP, max over tiles) cover the Open Images shards too (modesty-oi-fetch).
 labels = os.path.join(base, "soft_labels.json")
