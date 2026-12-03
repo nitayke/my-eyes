@@ -35,8 +35,17 @@ class Prefs(context: Context) {
      * until the classifier's nudity recall is shown to match it (docs/ml-modesty-plan.md).
      */
     var modestyLevel: Int
-        get() = sp.getInt("modestyLevel", 2)
+        // Without NudeNet (play flavor) level 0 would filter nothing at all, so it starts at 1.
+        get() = sp.getInt("modestyLevel", 2).coerceAtLeast(if (BuildConfig.DEBUG_TOOLS) 0 else 1)
         set(v) = sp.edit().putInt("modestyLevel", v).apply()
+
+    /**
+     * The user accepted the prominent disclosure (spec 8.4.2). Until then the service does
+     * nothing. The spike flavor (internal testing) does not ask.
+     */
+    var consented: Boolean
+        get() = !BuildConfig.REQUIRE_CONSENT || sp.getBoolean("consented", false)
+        set(v) = sp.edit().putBoolean("consented", v).putLong("consentedAt", System.currentTimeMillis()).apply()
 
     /** Also cover photos of men who are shirtless or in swimwear/underwear. */
     var blockMen: Boolean
@@ -45,7 +54,7 @@ class Prefs(context: Context) {
 
     /** Draw class names and scores on the rectangles (testing only). */
     var debugLabels: Boolean
-        get() = sp.getBoolean("debugLabels", true)
+        get() = BuildConfig.DEBUG_TOOLS && sp.getBoolean("debugLabels", true)
         set(v) = sp.edit().putBoolean("debugLabels", v).apply()
 
     /** React to finger-down (ACTION_OUTSIDE) before the first scroll event arrives. */

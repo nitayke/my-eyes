@@ -7,7 +7,7 @@ Run with Python 3.10-3.12 (TensorFlow has no wheels for newer versions):
     .venv-convert\\Scripts\\python -m pip install -r tools\\requirements-convert.txt
     .venv-convert\\Scripts\\python tools\\convert_nudenet.py
 
-Output: app/src/main/assets/nudenet_320n.tflite and nudenet_320n.json (box layout, see below)
+Output: app/src/spike/assets/nudenet_320n.tflite and nudenet_320n.json (box layout, see below)
 
 Notes
 - The NudeNet weights are AGPL-3.0 (they come from an Ultralytics YOLOv8n). Fine for an
@@ -28,7 +28,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "tools" / "build"
-ASSET = ROOT / "app" / "src" / "main" / "assets" / "nudenet_320n.tflite"
+ASSET = ROOT / "app" / "src" / "spike" / "assets" / "nudenet_320n.tflite"
 
 
 def find_onnx() -> Path:

@@ -1,0 +1,162 @@
+# טיוטות ל-Play Console (closed testing)
+
+כל מה שמדביקים ב-Play Console לבטא הסגורה. הרקע וההחלטות ב-[spec 8.4](../spec.md). מה שרק
+המפתח יכול לעשות: [checklist.md](checklist.md).
+
+עקרונות לכל הטקסטים:
+- אותו ניסוח על שירות הנגישות בכל מקום: מסך הגילוי באפליקציה (`disclosure_body` ב-
+  `apps/android-spike/app/src/main/res/values/strings.xml`), דף החנות, מדיניות הפרטיות וטופס ההצהרה.
+- בלי שום תוכן או תמונה מינית בדף החנות ובצילומי המסך. מנסחים כ"סינון ושמירת עיניים".
+- "מסנן תמונות" הוא שם עבודה (spec 8.1). שם האפליקציה ב-Play אפשר לשנות בכל עדכון, את ה-package
+  (`app.imagefilter`) לא.
+
+---
+
+## 1. פרטי האפליקציה (Create app)
+
+| שדה | ערך |
+|---|---|
+| App name | מסנן תמונות (בטא) |
+| Default language | Hebrew – iw-IL |
+| App or game | App |
+| Free or paid | Free (הבטא חינמית. **שימו לב:** אפליקציה שסומנה Free לא יכולה להפוך ל-Paid, אבל מנוי בתוך האפליקציה מותר. זה המודל של spec 1.4, אז Free נכון) |
+| Category | Tools (או Productivity) |
+| Contact email | [מייל ייעודי לאפליקציה, לא האישי] |
+| Package | `app.imagefilter` (נקבע בהעלאה הראשונה, לתמיד) |
+
+## 2. דף החנות
+
+**שם (עד 30 תווים):** מסנן תמונות (בטא)
+
+**תיאור קצר (עד 80 תווים):**
+> מכסה תמונות לא צנועות על המסך. הכול רץ על הטלפון, ושום תמונה לא יוצאת ממנו.
+
+**תיאור מלא:**
+> מסנן תמונות עוזר לשמור על העיניים בלי לוותר על הטלפון. האפליקציה בודקת את התמונות שמופיעות
+> על המסך, ומכסה את מה שבחרתם לא לראות. אינסטגרם, כרום ווואטסאפ ממשיכים לעבוד כרגיל, ורק
+> התמונה הבעייתית מכוסה.
+>
+> ✓ הכול על הטלפון: מודל בינה מלאכותית שרץ על המכשיר עצמו. בלי VPN, בלי תעודת הצפנה ובלי שרת.
+> ✓ פרטיות מלאה: שום צילום מסך, תמונה או מידע לא נשמרים ולא יוצאים מהטלפון. לאפליקציה אין בכלל
+> הרשאת אינטרנט.
+> ✓ ארבע רמות סינון: עירום בלבד; גם בגדי ים ולבוש חושפני; גם שרוול קצר ומעל הברך; או כל תמונה של
+> אישה. ובנוסף אפשרות לכסות גברים בלבוש חלקי.
+> ✓ בלי כיסויים בבנקים: באפליקציות בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.
+> ✓ בשליטה שלכם: אפשר לכבות את הסינון בכל רגע בהגדרות הנגישות, ולהסיר את האפליקציה כרגיל.
+>
+> **שימוש בשירות הנגישות (AccessibilityService API):**
+> כדי לראות מה מוצג על המסך ולכסות תמונות בזמן אמת, האפליקציה משתמשת ב-API של שירותי הנגישות
+> של אנדרואיד. השירות מצלם את האפליקציה הפתוחה כשהמסך משתנה, וקורא את רשימת החלונות ואת מבנה
+> החלון (איפה יש תמונות). הצילום נבדק על הטלפון ונמחק מיד. שום דבר לא נשמר, לא נשלח ולא משותף.
+> לפני ההפעלה מוצג באפליקציה הסבר מלא, והשירות לא פועל בלי אישור שלכם.
+>
+> זו גרסת בטא סגורה. המודל עדיין משתפר ויתעדכן דרך עדכוני אפליקציה. יכולים להיות כיסויים
+> מיותרים, ולפעמים גם פספוסים. נשמח לכל משוב.
+
+**גרפיקה (חובה):**
+- אייקון 512×512 PNG. כרגע אין אייקון (האפליקציה משתמשת באייקון ברירת המחדל של אנדרואיד). צריך
+  אחד נייטרלי, בלי מיתוג של שם (spec 8.1). מגן או עין מסוגננת.
+- Feature graphic 1024×500.
+- לפחות 2 צילומי מסך של הטלפון: מסך הבית, מסך הגילוי, ודף ויקיפדיה ציבורי עם כיסוי מט (בלי
+  תוכן מיני גם מתחת לכיסוי). לא לצלם פיד אישי.
+
+## 3. App content (הצהרות)
+
+### 3.1 Privacy policy
+כתובת ציבורית של [privacy-policy.md](privacy-policy.md) אחרי שמעלים אותה.
+
+### 3.2 App access
+"All functionality is available without special access" אין התחברות. כדאי בכל זאת להוסיף הוראות
+לבודק (Other instructions), באנגלית:
+> No account or login. Open the app, tap "הפעלת הסינון" (Enable filtering), read the disclosure
+> and tap "אני מסכים/ה" (I agree). Android opens Settings > Accessibility: enable "מסנן תמונות"
+> (Image Filter). Then open any app with photos, e.g. a public Wikipedia article about swimwear in
+> Chrome, and scroll: photos that match the chosen level are covered with a matte box. Level 2 is
+> the default. The service can be turned off at any time in Settings > Accessibility.
+
+### 3.3 Ads
+No.
+
+### 3.4 Content rating
+שאלון IARC. קטגוריה: Utility / Productivity / Communication / Other. התשובות: אין אלימות, אין מין
+או עירום *מוצגים על ידי האפליקציה*, אין הימורים, אין תוכן של משתמשים שמשותף, אין רכישות דיגיטליות
+בבטא, אין שיתוף מיקום. האפליקציה מכסה תוכן ולא מציגה אותו.
+
+### 3.5 Target audience and content
+- גיל יעד: **18 ומעלה בלבד.** לא לסמן גילאים צעירים: זה מכניס לדרישות Families, ובקרת הורים
+  נדחית ל-2.0 (spec 8.4.2 סעיף 7).
+- "Appeals to children": No.
+
+### 3.6 Data safety
+| שאלה | תשובה |
+|---|---|
+| Does your app collect or share any of the required user data types? | **No** |
+| (אם נשאל) Is all of the user data collected by your app encrypted in transit? | לא רלוונטי, אין איסוף |
+| Do you provide a way for users to request that their data is deleted? | לא רלוונטי, אין איסוף |
+
+**למה "No" נכון:** ב-Play, "collected" פירושו מידע שיוצא מהמכשיר. עיבוד על המכשיר בלבד לא נחשב
+איסוף. לאפליקציה אין הרשאת `INTERNET` (נבדק במניפסט הממוזג של ה-AAB). **כשמוסיפים שליחה של
+משהו** (דיווח FP/FN, Supabase, חברותא), חייבים לעדכן את התשובות **לפני** העדכון.
+
+### 3.7 Government apps / Financial features / Health / News
+None / No.
+
+### 3.8 Advertising ID
+No (אין שימוש). אם Play שואל על `AD_ID`: האפליקציה לא מצהירה על ההרשאה.
+
+### 3.9 Sensitive permissions and APIs → Accessibility API
+טופס ההצהרה (Permissions declaration). טיוטת תשובות באנגלית:
+
+**Is your app an accessibility tool (isAccessibilityTool)?** No. The flag is set to `false`.
+
+**Describe your app's core functionality that uses the AccessibilityService API:**
+> The app is a self-chosen, on-device image filter for adults who want to avoid seeing immodest
+> images (a "guard your eyes" tool for religious users). The AccessibilityService is the core
+> feature: it takes a screenshot of the foreground app window (takeScreenshotOfWindow /
+> takeScreenshot) when the screen changes, runs an on-device image classifier on the photo regions,
+> and draws opaque cover overlays (TYPE_ACCESSIBILITY_OVERLAY) over images that match the filter
+> level the user chose. The window list and the foreground package name are used only to capture
+> the right window and to show no overlay at all in banking, payment, health and government apps.
+> Screenshots are processed in memory and discarded immediately. Nothing is stored, transmitted
+> or shared: the app has no INTERNET permission. The service does not perform gestures or global
+> actions, does not read typed text, and never prevents the user from disabling the service or
+> uninstalling the app.
+
+**Why can't a narrower API (MediaProjection) do this?** (אם נשאל, או בתיאור)
+> MediaProjection requires a fresh consent dialog on every start (Android 14+) and shows a
+> persistent recording indicator, so a filter that must run all day is not usable. Its capture
+> includes our own cover overlays, so content under a cover can never be re-checked. Non-
+> accessibility overlays above 80% opacity block touches on Android 12+, so covers that hide an
+> image would break normal phone use. Only the AccessibilityService provides window capture that
+> excludes our overlays and trusted overlays that let touches through.
+
+**Prominent disclosure:** in-app, shown before the user is sent to accessibility settings; the
+service stays idle until the user taps "I agree" (`DisclosureActivity`). Consent can be withdrawn
+in the app.
+
+**Video link:** [קישור YouTube לא רשום, ראו סעיף 4]
+
+## 4. תסריט לסרטון ההדגמה (30–90 שניות)
+מקליטים את מסך הטלפון (מקליט המסך המובנה), מעלים ל-YouTube כ-**Unlisted**, ומדביקים את הקישור
+בטופס. בלי תוכן מיני, גם לא מתחת לכיסוי. לא מצלמים פיד אישי.
+1. פתיחת האפליקציה ממגירת האפליקציות. מסך הבית: "הסינון כבוי".
+2. לחיצה על "הפעלת הסינון". **גוללים לאט על כל מסך הגילוי** (הבודקים מחפשים אותו).
+3. "אני מסכים/ה". אנדרואיד פותח את הגדרות הנגישות. הפעלת השירות ואישור.
+4. חזרה לאפליקציה: "הסינון פעיל". מראים את רמות הסינון.
+5. כרום → ערך ויקיפדיה ציבורי על בגדי ים. גלילה: התמונות מתכסות במלבן מט.
+6. פתיחת אפליקציית בנק (בלי להתחבר): אין שום כיסוי.
+7. הגדרות → נגישות → כיבוי השירות. חזרה לכרום: אין כיסויים. האפליקציה לא מונעת כלום.
+
+## 5. הזמנה לבודקים (טיוטה)
+> היי! אני בונה אפליקציה לשמירת עיניים: היא מכסה תמונות לא צנועות על המסך, והכול רץ על הטלפון
+> (שום תמונה לא יוצאת ממנו, ואין לה בכלל הרשאת אינטרנט). מחפש בודקים לבטא סגורה וחינמית ב-Google Play.
+>
+> **מה צריך:** אנדרואיד 11 ומעלה, להישאר מצטרפים לבדיקה לפחות 14 יום ברצף (זו דרישה של גוגל לפני
+> שמותר לי לפרסם), ולהשאיר את האפליקציה מותקנת. משוב מתקבל בשמחה.
+> **מה מקבלים:** בזמן הבטא כל הרמות פתוחות. אחרי ההשקה: 3 חודשי פרימיום חינם, ואחריהם מחיר מייסדים
+> נעול (9.90 ש"ח לחודש). רמה 1 (עירום) תישאר חינם לתמיד.
+>
+> **איך מצטרפים:** 1) שלחו לי את כתובת ה-Gmail שמחוברת ל-Play בטלפון. 2) כשאאשר, תקבלו קישור:
+> פותחים אותו, לוחצים "Become a tester", ומתקינים מהחנות.
+
+(התנאים לקוחים מ-spec 1.4.2.1. לבדוק שהם עדיין נכונים לפני השליחה.)

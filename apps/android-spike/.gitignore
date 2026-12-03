@@ -5,5 +5,8 @@ local.properties
 *.iml
 tools/build/
 .venv-convert/
-app/src/main/assets/*.tflite
+app/src/*/assets/*.tflite
+keystore.properties
+*.jks
+*.keystore
 tools/convert.log

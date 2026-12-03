@@ -1,25 +1,80 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
+// Release signing (upload key for Play App Signing). The keystore and its passwords never enter
+// git: they come from keystore.properties next to settings.gradle.kts (gitignored), or from the
+// environment. Without them, bundleRelease still builds, but the AAB is unsigned.
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use(::load)
+}
+fun signingValue(key: String, env: String): String? =
+    keystoreProps.getProperty(key) ?: System.getenv(env)
+
 android {
-    namespace = "app.filterspike"
-    compileSdk = 35
+    namespace = "app.filterspike"   // code namespace only; users never see it
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.filterspike"
+        // Permanent: the Play listing is bound to it. Neutral on purpose (spec 8.1).
+        applicationId = "app.imagefilter"
         minSdk = 30          // takeScreenshot() requires API 30 (Android 11)
-        targetSdk = 35
+        targetSdk = 36       // Play: new apps and updates must target API 36 from 31 Aug 2026
+        // Every upload to Play needs a higher versionCode. Bump both by hand per release.
         versionCode = 1
-        versionName = "0.0.1-spike"
+        versionName = "0.5.0-beta1"
+    }
+
+    flavorDimensions += "dist"
+    productFlavors {
+        // Internal technical spike: NudeNet, debug tools, no consent gate. Keeps the old
+        // applicationId so it installs next to the Play build without replacing it.
+        create("spike") {
+            dimension = "dist"
+            applicationId = "app.filterspike"
+            versionNameSuffix = "-spike"
+            buildConfigField("boolean", "DEBUG_TOOLS", "true")
+            buildConfigField("boolean", "REQUIRE_CONSENT", "false")
+        }
+        // Google Play closed testing. No NudeNet (AGPL, spec 8.3), no debug dumps or metrics
+        // files, prominent disclosure + consent before the service does anything (spec 8.4.2).
+        create("play") {
+            dimension = "dist"
+            buildConfigField("boolean", "DEBUG_TOOLS", "false")
+            buildConfigField("boolean", "REQUIRE_CONSENT", "true")
+        }
+    }
+
+    signingConfigs {
+        create("upload") {
+            val store = signingValue("storeFile", "UPLOAD_STORE_FILE")
+            if (store != null) {
+                storeFile = file(store)
+                storePassword = signingValue("storePassword", "UPLOAD_STORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "UPLOAD_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "UPLOAD_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
+            // R8 stays off until the release build is checked on a phone (LiteRT uses JNI).
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            // x86_64 LiteRT libs are 4 KB aligned and would fail Play's 16 KB page-size check.
+            // Debug builds keep every ABI for the emulator.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+            val upload = signingConfigs.getByName("upload")
+            signingConfig = if (upload.storeFile != null) upload else null
         }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {
@@ -33,6 +88,9 @@ android {
     // The model is loaded with a memory map, so it must stay uncompressed in the APK.
     androidResources {
         noCompress += "tflite"
+        // Hebrew is the default (values/); each values-xx folder added later shows up in
+        // Android's per-app language setting automatically (res/resources.properties).
+        generateLocaleConfig = true
     }
 }
 
@@ -41,4 +99,5 @@ dependencies {
     implementation("com.google.ai.edge.litert:litert-gpu:1.0.1")
     implementation("com.google.ai.edge.litert:litert-gpu-api:1.0.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("com.google.android.material:material:1.12.0")   // Material 3 views (+ appcompat)
 }

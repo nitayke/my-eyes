@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- canRetrieveWindowContent: needed for the window list (takeScreenshotOfWindow) and
-     for counting image nodes. canTakeScreenshot: takeScreenshot / takeScreenshotOfWindow. -->
+<!-- Kept as narrow as the pipeline allows (spec 8.4.2):
+     canRetrieveWindowContent + flagRetrieveInteractiveWindows: the window list
+     (takeScreenshotOfWindow) and counting image nodes. canTakeScreenshot: takeScreenshot /
+     takeScreenshotOfWindow. No gestures, no global actions, no view ids, no text events.
+     isAccessibilityTool="false": the flag is reserved for apps that support people with
+     disabilities (spec 8.4.1); we declare the API use in Play Console instead. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeViewScrolled|typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagReportViewIds"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows"
     android:canRetrieveWindowContent="true"
     android:canTakeScreenshot="true"
     android:description="@string/service_description"
+    android:isAccessibilityTool="false"
     android:notificationTimeout="0" />

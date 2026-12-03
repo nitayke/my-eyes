@@ -173,10 +173,17 @@ There is no system JDK. Use the local Temurin 17:
 
 ```bash
 export JAVA_HOME="/c/Users/user/.jdks/jdk-17.0.21.1+2"
-cd apps/android-spike && ./gradlew assembleDebug
+cd apps/android-spike && ./gradlew assembleSpikeDebug     # internal spike (NudeNet, debug tools)
+./gradlew assemblePlayDebug bundlePlayRelease             # Play closed-testing build
 ```
 
-The model `app/src/main/assets/nudenet_320n.tflite` is gitignored (AGPL weights, 6 MB). Its
+Two flavors (spec 8.4.4): `spike` (`app.filterspike`, NudeNet, dumps, no consent gate) and `play`
+(`app.imagefilter`, permanent Play id, no NudeNet, disclosure + consent before the service does
+anything, no permissions at all). Release signing reads `keystore.properties` (gitignored); Play
+drafts and the user's checklist are in `docs/play/`. UI text lives only in `res/values/strings.xml`
+(Hebrew default); a new language is a `values-xx` folder.
+
+The model `app/src/spike/assets/nudenet_320n.tflite` is gitignored (AGPL weights, 6 MB). Its
 sidecar `nudenet_320n.json` is committed. Regenerate both with Python 3.12 (TensorFlow has no
 wheels for 3.13+):
 
@@ -236,6 +243,18 @@ PATH="$(pwd)/.venv-convert/Scripts:$PATH" .venv-convert/Scripts/python -m pip in
   clean window capture (our overlays excluded) and `scan.json` with every decision. Dumps are the
   user's screen: keep them under `tools/build/` (gitignored), never commit them.
 - Replay rule changes on stored `scan.json` detections in Python before porting to Kotlin.
+- **litert-gpu-api 1.0.1 has a manifest without targetSdk**, so the merger silently adds
+  `READ_PHONE_STATE` and storage permissions. The main manifest strips them with
+  `tools:node="remove"`; check `merged_manifest/playRelease` after any dependency change (the Play
+  build must stay permission-free: Data safety "No data collected" relies on it).
+- LiteRT 1.0.1 arm64 `.so` files are 16 KB aligned, x86_64 ones are 4 KB (Play rejects that for
+  targetSdk 35+). Release builds ship ARM ABIs only; debug keeps x86_64 for the emulator.
+- `Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS` is not in the public SDK; the hidden action
+  string works on AOSP but HyperOS falls back to the general accessibility list (verified 3 Dec).
+- Hebrew in a string resource: real newlines collapse to spaces; use `
+`. Latin text inside an RTL
+  sentence (version names) needs `BidiFormatter.unicodeWrap`.
+- AGP downloads a missing SDK platform (36) by itself when the license file exists; no sdkmanager.
 - ML on this PC: no CUDA (i7-8550U, UHD 620). A student epoch of 12-14k images at 320 takes
   15-20 min on CPU; SigLIP-base embedding about 5 img/s. Use Kaggle for heavy work. Disk is tight
   (~20GB free): store images at max side 512 and delete archives after extraction.

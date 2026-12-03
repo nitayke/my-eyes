@@ -57,20 +57,57 @@ class FilterService : AccessibilityService() {
 
     private val scanRunnable = Runnable { startScan() }
 
+    /** False until the user has accepted the prominent disclosure (spec 8.4.2): no capture before. */
+    private var started = false
+
     override fun onServiceConnected() {
         prefs = Prefs(this)
+        instance = this
+        ensureStarted()
+    }
+
+    /**
+     * Starts the overlay and loads the models, but only after consent. The service can be
+     * switched on in Android settings without opening the app; it then stays idle (no capture,
+     * no overlay) until the disclosure is accepted, and picks up consent on the next event.
+     */
+    private fun ensureStarted(): Boolean {
+        if (started) return true
+        if (!prefs.consented) return false
+        started = true
         Metrics.init(this)
         overlay = Overlay(this) { onMotion("touch", TOUCH_DEBOUNCE_MS) }
         overlay.attach()
         worker.execute {
             modesty = runCatching { Modesty.createBest(this) }
-                .onFailure { Log.e(TAG, "modesty model", it) }.getOrNull()
-            detector = runCatching { Detector.createBest(this) }
+                .onSuccess { Log.i(TAG, "modesty model loaded, nudity output: ${it.hasNude}") }
+                .onFailure { Metrics.lastError = "מודל הצניעות לא נטען: ${it.message}"; Log.e(TAG, "modesty model", it) }
+                .getOrNull()
+            // NudeNet ships only in the internal spike flavor (AGPL, spec 8.3).
+            if (BuildConfig.DEBUG_TOOLS) detector = runCatching { Detector.createBest(this) }
                 .onSuccess { Log.i(TAG, "model loaded: ${it.shapeInfo}") }
                 .onFailure { Metrics.lastError = "המודל לא נטען: ${it.message}" ; Log.e(TAG, "model", it) }
                 .getOrNull()
         }
-        instance = this
+        return true
+    }
+
+    /** Called on the main thread when the user accepts or withdraws consent in the app. */
+    fun onConsentChanged() {
+        if (prefs.consented) ensureStarted() else stopFiltering()
+    }
+
+    /** Consent withdrawn in the app: remove every overlay and stop capturing at once. */
+    private fun stopFiltering() {
+        if (!started) return
+        started = false
+        main.removeCallbacks(scanRunnable)
+        generation++
+        overlay.detach()
+        worker.execute {
+            detector?.close(); detector = null
+            modesty?.close(); modesty = null
+        }
     }
 
     override fun onDestroy() {
@@ -86,6 +123,7 @@ class FilterService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
+        if (!ensureStarted()) return
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName || pkg == "com.android.systemui") return
 
@@ -154,8 +192,9 @@ class FilterService : AccessibilityService() {
     }
 
     private fun startScan() {
-        if (excluded || !overlay.isAttached || detector == null) {
-            Log.d(TAG, "scan skipped: excluded=$excluded attached=${overlay.isAttached} model=${detector != null}")
+        if (excluded || !overlay.isAttached || (detector == null && modesty == null)) {
+            Log.d(TAG, "scan skipped: excluded=$excluded attached=${overlay.isAttached} " +
+                "nudenet=${detector != null} modesty=${modesty != null}")
             overlay.hideVeil(); return
         }
         Log.d(TAG, "scan start: reason=$scanReason pkg=$currentPkg veil=${overlay.veilShown}")
@@ -213,7 +252,7 @@ class FilterService : AccessibilityService() {
             val t0 = SystemClock.uptimeMillis()
             val dense = mediaDense
             refreshMediaDense(display)
-            val det = detector!!
+            val det = detector   // null in the play flavor: the exposure classifier alone
             // Window bitmaps are in window coordinates; shift the content area into them.
             val off = windowBounds ?: Rect(0, 0, 0, 0)
             val local = Rect(content).apply {
@@ -236,10 +275,11 @@ class FilterService : AccessibilityService() {
                 tiles = tilesFor(local)
             }
             val t1 = SystemClock.uptimeMillis()
-            // Debug: `adb shell touch <files dir>/dump_next` saves this scan's model inputs.
+            // Debug (spike flavor only): `adb shell touch <files dir>/dump_next` saves this scan's
+            // model inputs. Never compiled into behavior of the play flavor.
             val dumpFlag = java.io.File(getExternalFilesDir(null), "dump_next")
-            val dumping = dumpFlag.exists()
-            if (dumping) {
+            val dumping = BuildConfig.DEBUG_TOOLS && det != null && dumpFlag.exists()
+            if (dumping && det != null) {
                 dumpFlag.delete()
                 det.dumpDir = java.io.File(getExternalFilesDir(null), "dump").apply { deleteRecursively(); mkdirs() }
                 // The clean frame (window capture has no overlays), half size, for FP/FN review.
@@ -251,14 +291,17 @@ class FilterService : AccessibilityService() {
                     half.recycle()
                 }
             }
-            val dumpDir = det.dumpDir
-            val perTile = tiles.map { t -> det.detect(bmp, t).also { r ->
+            val dumpDir = det?.dumpDir
+            val perTile = if (det == null) emptyList() else tiles.map { t -> det.detect(bmp, t).also { r ->
                 if (det.dumpDir != null) Log.d(TAG, "dump tile $t: " + r.joinToString {
                     "${it.label.name.lowercase()} ${(it.score * 100).toInt()}%" })
             } }
-            det.dumpDir = null
+            det?.dumpDir = null
             // Exposure classifier on whole photo regions (largest first, at most 4).
             val level = prefs.modestyLevel
+            // A model without a nudity output (v1) cannot do level 1 on its own: without NudeNet,
+            // level 1 falls back to the "revealing" output (recall first: also covers swimwear).
+            val nudeByReveal = det == null && modesty?.hasNude == false
             val blockMen = prefs.blockMen
             val mod = modesty
             val modScores = if (mod == null || (level == 0 && !blockMen)) emptyList() else
@@ -267,7 +310,7 @@ class FilterService : AccessibilityService() {
             val modCovers = modScores.filter { (_, s) ->
                 // Missing a revealing photo is worse than an extra cover (spec 2.3.3): level 2 also
                 // covers confident level-3 scores, since 2-vs-3 confusion is acceptable.
-                (level >= 1 && s.nude >= THR_NUDE) ||
+                (level >= 1 && (s.nude >= THR_NUDE || (nudeByReveal && s.reveal >= THR_REVEAL))) ||
                     (level >= 2 && (s.reveal >= THR_REVEAL || s.casual >= THR_CASUAL_AT_L2)) ||
                     (level >= 3 && s.casual >= THR_CASUAL) ||
                     (level >= 4 && s.woman >= THR_WOMAN) || (blockMen && s.manPartial >= THR_MAN)
@@ -454,7 +497,7 @@ class FilterService : AccessibilityService() {
     }
 
     private fun isExcluded(pkg: String): Boolean =
-        pkg == "com.android.settings" || EXCLUDE_KEYWORDS.any { pkg.contains(it) }
+        pkg in EXCLUDE_PACKAGES || EXCLUDE_KEYWORDS.any { pkg.contains(it) }
 
     companion object {
         private const val TAG = "FilterSpike"
@@ -491,6 +534,14 @@ class FilterService : AccessibilityService() {
         val EXCLUDE_KEYWORDS = listOf(
             "bank", "hapoalim", "leumi", "mizrahi", "tefahot", "discount", "fibi", "otsar",
             "bnhp", "paybox", "pepper", "maccabi", "clalit", "meuhedet", "leumit", "gov.il",
+            "isracard", "leumicard", "wallet", "payment", "creditcard",
+        )
+
+        /** System screens where an overlay has no business: settings, installers, permissions. */
+        val EXCLUDE_PACKAGES = setOf(
+            "com.android.settings", "com.android.vending", "com.google.android.packageinstaller",
+            "com.android.packageinstaller", "com.google.android.permissioncontroller",
+            "com.android.permissioncontroller",
         )
     }
 }

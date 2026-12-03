@@ -25,14 +25,27 @@ cd apps/android-spike
 ```
 
 ```bash
-./gradlew assembleDebug
+./gradlew assembleSpikeDebug
 ```
 
-ה-APK נוצר ב-`app/build/outputs/apk/debug/app-debug.apk`.
+ה-APK נוצר ב-`app/build/outputs/apk/spike/debug/app-spike-debug.apk`.
+
+### שני flavors (3 בדצמבר 2026, spec 8.4.4)
+| | `spike` | `play` |
+|---|---|---|
+| package | `app.filterspike` | `app.imagefilter` (קבוע ב-Play) |
+| NudeNet | כן (`src/spike/assets`) | לא |
+| מסך גילוי + הסכמה | לא נדרש | חובה לפני שהשירות עושה משהו |
+| dump / metrics.csv / פאנל ניסויים | כן | לא |
+| ABI ב-release | ARM בלבד | ARM בלבד |
+
+- בדיקה של גרסת ה-Play: `./gradlew assemblePlayDebug` (מותקנת ליד ה-spike, לא במקומו).
+- AAB ל-Play: `./gradlew bundlePlayRelease`. החתימה מגיעה מ-`keystore.properties` (מחוץ ל-git, ראו [docs/play/checklist.md](../../docs/play/checklist.md)). בלעדיו ה-AAB נבנה לא חתום.
+- הממשק בעברית, וכל הטקסטים ב-`res/values/strings.xml`. שפה נוספת = תיקיית `values-xx` עם אותם שמות.
 
 ## התקנה על הטלפון
 
-1. להתקין את ה-APK (`adb install -r app-debug.apk`, או להעביר את הקובץ לטלפון).
+1. להתקין את ה-APK (`adb install -r app-spike-debug.apk`, או להעביר את הקובץ לטלפון).
 2. **אנדרואיד 13 ומעלה:** הגדרות ← אפליקציות ← Filter Spike ← תפריט ⋮ ← "Allow restricted settings". בלי השלב הזה אי אפשר להפעיל את שירות הנגישות.
 3. לפתוח את האפליקציה, ללחוץ על "פתח הגדרות נגישות" ולהפעיל את Filter Spike.
 4. לחזור לאפליקציה וללחוץ "בנצ'מרק מודל". התוצאה היא זמן ההסקה הנקי לשני אריחים.

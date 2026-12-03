@@ -40,6 +40,9 @@ object Metrics {
     @Volatile var lastError: String? = null
 
     fun init(context: Context) {
+        // The CSV (package names + timings) is a spike measurement tool; Play builds keep
+        // metrics in memory only.
+        if (!BuildConfig.DEBUG_TOOLS) return
         file = File(context.getExternalFilesDir(null) ?: context.filesDir, "metrics.csv").also {
             if (!it.exists()) it.writeText(
                 "trigger,pkg,capture,veil,captureMs,convertMs,inferMs,latencyMs,peekMs,detections,rects,mediaDense\n"

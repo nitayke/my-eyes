@@ -87,7 +87,7 @@ class MainActivity : Activity() {
         row.addView(Button(this).apply { text = "אפס"; setOnClickListener { Metrics.reset(); refresh() } })
         row.addView(Button(this).apply { text = "בנצ'מרק מודל"; setOnClickListener { benchmark() } })
 
-        setContentView(ScrollView(this).apply { addView(col) })
+        setContentView(ScrollView(this).apply { addView(col); Ui.padForSystemBars(this) })
     }
 
     override fun onResume() {
@@ -105,6 +105,7 @@ class MainActivity : Activity() {
             appendLine("צילום חלון בלבד (API 34+): ${if (Build.VERSION.SDK_INT >= 34) "זמין" else "לא זמין"}")
             appendLine("טשטוש חלונות (blur-behind): ${if (blur) "זמין" else "לא זמין (גוון מט)"}")
             appendLine("מודל: ${if (modelOk) "נמצא" else "חסר! הרץ את tools/convert_nudenet.py"}")
+            appendLine("גרסה: ${BuildConfig.APPLICATION_ID} ${BuildConfig.VERSION_NAME}")
             Metrics.filePath?.let { append("קובץ מדידות: $it") }
         }
         stats.text = Metrics.summary()

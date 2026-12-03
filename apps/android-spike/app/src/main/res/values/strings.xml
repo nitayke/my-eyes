@@ -1,6 +1,79 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Hebrew is the default language (values/). Another language = a values-xx folder with the
+     same names; nothing in code is language-specific. Working name only (spec 8.1): the product
+     name is not decided, so the beta uses a descriptive label. The spike flavor overrides the
+     first three strings in src/spike/res. -->
 <resources>
-    <string name="app_name">Filter Spike</string>
-    <string name="service_label">Filter Spike – סינון תמונות</string>
-    <string name="service_description">ניסוי טכני: מצלם את המסך באופן מקומי, מזהה תוכן חשוף בעזרת מודל על המכשיר ומכסה אותו. שום תמונה לא יוצאת מהמכשיר.</string>
+    <!-- Language of this values folder (BCP 47). Screens take their layout direction from it, so
+         Hebrew stays right-to-left even on a phone set to English. -->
+    <string name="ui_language" translatable="false">iw</string>
+
+    <string name="app_name">מסנן תמונות (בטא)</string>
+    <string name="service_label">מסנן תמונות</string>
+    <!-- Shown by Android on the service's page in Settings > Accessibility. -->
+    <string name="service_description">מכסה תמונות לא צנועות על המסך, לפי רמת הסינון שבחרת. השירות מצלם את האפליקציה הפתוחה, ומודל שרץ על הטלפון בודק את התמונות שבה. שום צילום מסך, תמונה או מידע לא נשמרים ולא יוצאים מהטלפון. לאפליקציה אין הרשאת אינטרנט. אפשר לכבות את השירות כאן בכל רגע.</string>
+
+    <!-- Prominent disclosure (Play User Data policy, AccessibilityService API). Keep the same
+         wording in docs/play/privacy-policy.md and docs/play/play-console.md. -->
+    <string name="disclosure_title">לפני ההפעלה: איך האפליקציה משתמשת בשירות הנגישות</string>
+    <string name="disclosure_intro">האפליקציה משתמשת ב-API של שירותי הנגישות של אנדרואיד (AccessibilityService). זו הדרך היחידה שבה היא יכולה לראות מה מוצג על המסך ולכסות תמונות בזמן אמת, בכל אפליקציה.</string>
+    <string name="disclosure_collect_title">מה השירות אוסף</string>
+    <string name="disclosure_collect_body">• צילומי מסך של האפליקציה הפתוחה, בכל פעם שהמסך משתנה (גלילה, מעבר בין מסכים).\n• רשימת החלונות שעל המסך ושם החבילה של האפליקציה הפתוחה, כדי לצלם רק אותה ולדעת מתי לא להציג כיסוי.\n• מבנה החלון (איפה יש תמונות וסרטונים), כדי לדעת מתי המסך עמוס בתמונות.</string>
+    <string name="disclosure_use_title">מה הוא עושה עם זה</string>
+    <string name="disclosure_use_body">מודל בינה מלאכותית שרץ על הטלפון עצמו בודק את אזורי התמונה, ומכסה תמונות לפי רמת הסינון שבחרת. צילום המסך נמחק מהזיכרון מיד אחרי הבדיקה.</string>
+    <string name="disclosure_not_title">מה לא קורה</string>
+    <string name="disclosure_not_body">• שום צילום מסך, תמונה, טקסט או מידע על השימוש שלך לא נשמר ולא יוצא מהטלפון, ולא מועבר לאף אחד. לאפליקציה אין בכלל הרשאת אינטרנט.\n• השירות לא קורא את מה שמקלידים, לא לוחץ בשמך ולא משנה הגדרות.\n• באפליקציות בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.</string>
+    <string name="disclosure_off_title">כיבוי והסרה</string>
+    <string name="disclosure_off_body">אפשר לכבות את השירות בכל רגע בהגדרות > נגישות, ולהסיר את האפליקציה כרגיל. האפליקציה לא מונעת כיבוי או הסרה.</string>
+    <string name="disclosure_agree">אני מסכים/ה, להמשך להפעלה</string>
+    <string name="disclosure_decline">לא עכשיו</string>
+
+    <!-- Home: status -->
+    <string name="status_no_consent_title">הסינון כבוי</string>
+    <string name="status_no_consent">כדי להפעיל אותו, צריך לאשר את השימוש בשירות הנגישות.</string>
+    <string name="action_enable">הפעלת הסינון</string>
+    <string name="status_service_off_title">עוד צעד אחד</string>
+    <string name="enable_steps">בהגדרות הנגישות בחרו ב\"%1$s\" (לפעמים תחת \"אפליקציות שהורדו\"), הפעילו את המתג ואשרו.</string>
+    <string name="action_open_settings">פתיחת הגדרות הנגישות</string>
+    <string name="status_on_title">הסינון פעיל</string>
+    <string name="status_on">תמונות מתכסות לפי הרמה שבחרת. אפשר לכבות בכל רגע.</string>
+    <string name="action_turn_off">כיבוי בהגדרות הנגישות</string>
+
+    <!-- Home: level -->
+    <string name="home_level_title">רמת סינון</string>
+    <string name="level_recommended">מומלץ</string>
+    <string name="level_0_title">כבוי</string>
+    <string name="level_0_desc">NudeNet בלבד (גרסת ניסוי)</string>
+    <string name="level_1_title">עירום</string>
+    <string name="level_1_desc">רק עירום. רשת ביטחון מינימלית.</string>
+    <string name="level_2_title">לבוש חושפני</string>
+    <string name="level_2_desc">גם בגדי ים, הלבשה תחתונה, גופיות ומחשוף עמוק.</string>
+    <string name="level_3_title">צניעות מלאה</string>
+    <string name="level_3_desc">גם שרוול קצר, וחצאית או מכנסיים מעל הברך.</string>
+    <string name="level_4_title">כל אישה</string>
+    <string name="level_4_desc">כל תמונה שיש בה אישה, בלי קשר ללבוש.</string>
+    <string name="home_block_men">לכסות גם גברים בלבוש חלקי</string>
+
+    <!-- Home: veil -->
+    <string name="home_veil_title">כיסוי בזמן גלילה</string>
+    <string name="home_veil_off">כבוי</string>
+    <string name="home_veil_smart">חכם</string>
+    <string name="home_veil_always">תמיד</string>
+    <string name="veil_note_off">המסך לא מכוסה בזמן תנועה. תמונה יכולה להופיע לרגע לפני שהיא מתכסה.</string>
+    <string name="veil_note_smart">מסך מט מכסה את המסך בזמן גלילה, רק במסכים עמוסי תמונות ובאפליקציות וידאו.</string>
+    <string name="veil_note_always">מסך מט מכסה את המסך בכל גלילה, עד שהבדיקה מסתיימת.</string>
+
+    <!-- Home: privacy, beta, footer -->
+    <string name="home_privacy_title">פרטיות</string>
+    <string name="home_privacy_headline">שום דבר לא יוצא מהטלפון</string>
+    <string name="home_privacy_note">כל הבדיקה נעשית על הטלפון. צילומי מסך ותמונות לא נשמרים ולא נשלחים, ולאפליקציה אין הרשאת אינטרנט. בבנקים, תשלומים, קופות חולים וממשלה לא מוצג שום כיסוי.</string>
+    <string name="home_privacy_policy">מדיניות הפרטיות המלאה</string>
+    <string name="home_beta_title">בטא</string>
+    <string name="home_beta_note">זו גרסת בטא סגורה וחינמית. המודל עדיין משתפר ויתעדכן דרך עדכוני אפליקציה רגילים. יכולים להיות כיסויים מיותרים, ולפעמים גם פספוסים. משוב שולחים בקבוצת הבודקים או דרך דף הבדיקה ב-Google Play.</string>
+    <string name="home_withdraw">ביטול ההסכמה (הסינון נעצר מיד)</string>
+    <string name="home_licenses_title">רישיונות קוד פתוח</string>
+    <string name="home_licenses_note">LiteRT (Google AI Edge), kotlinx.coroutines ו-Material Components for Android, ברישיון Apache 2.0.</string>
+    <string name="home_spike_panel">פאנל ניסויים (spike)</string>
+    <string name="home_version">גרסה %1$s</string>
+    <string name="ok">סגירה</string>
 </resources>

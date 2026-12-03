@@ -39,6 +39,8 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
     private val canvas = Canvas(tile)
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     var lastInvokeMs = 0L; private set
+    /** True for models with the 5th (explicit nudity) output; v1 has only four. */
+    val hasNude: Boolean
 
     init {
         val fd = context.assets.openFd(MODEL_ASSET)
@@ -51,6 +53,7 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
         val shape = interpreter.getInputTensor(0).shape()
         nchw = shape.size == 4 && shape[1] == 3
         out = Array(1) { FloatArray(interpreter.getOutputTensor(0).shape().last()) }
+        hasNude = out[0].size > 4
     }
 
     fun classify(src: Bitmap, region: Rect): Scores {
