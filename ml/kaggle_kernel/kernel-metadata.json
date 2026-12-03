@@ -7,7 +7,12 @@
   "is_private": true,
   "enable_gpu": true,
   "enable_internet": true,
-  "dataset_sources": ["nitayke/modesty-train-data"],
+  "dataset_sources": [
+    "nitayke/modesty-train-data"
+  ],
   "competition_sources": [],
-  "kernel_sources": []
+  "kernel_sources": [
+    "nitayke/modesty-teacher-big",
+    "nitayke/modesty-oi-fetch"
+  ]
 }

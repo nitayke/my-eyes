@@ -14,8 +14,8 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from dataset import TARGETS, build, feed_test  # noqa: E402
-from exp0_eval import auc, logreg  # noqa: E402
+from dataset import TARGETS, build, feed_test, nude_test  # noqa: E402
+from exp0_eval import auc, auc_ci, logreg_fast  # noqa: E402
 
 MODEL = "google/siglip-base-patch16-224"
 CACHE = "ml/out/emb_siglip.npz"
@@ -82,7 +82,7 @@ def fit(rows, x):
         idx = [i for i, r in enumerate(rows) if r[t] is not None]
         y = np.array([rows[i][t] for i in idx], dtype=float)
         mu, sd = x.mean(0), x.std(0) + 1e-6
-        w, b = logreg((x[idx] - mu) / sd, y, l2=5.0, iters=1000, lr=0.3)
+        w, b = logreg_fast((x[idx] - mu) / sd, y, l2=5.0)
         heads[t] = (w, b, mu, sd)
     return heads
 
@@ -94,7 +94,7 @@ def predict(heads, x):
 def main():
     cmd = sys.argv[1]
     rows = build()
-    test = feed_test()
+    test = feed_test() + nude_test()
     if cmd == "embed":
         embed([r["path"] for r in rows] + [r["path"] for r in test])
         return
@@ -107,7 +107,8 @@ def main():
         for t in TARGETS:
             m = np.array([r.get(t) is not None for r in test])
             y = np.array([r[t] for r in test if r.get(t) is not None], dtype=float)
-            print(f"teacher test AUC {t:10s} {auc(pt[t][m], y):.3f}  (pos {int(y.sum())}/{len(y)})")
+            a, lo, hi = auc_ci(pt[t][m], y)
+            print(f"teacher test AUC {t:10s} {a:.3f} [{lo:.3f}-{hi:.3f}]  (pos {int(y.sum())}/{len(y)})")
         p = predict(heads, x)
         with open("ml/out/soft_labels.jsonl", "w") as f:
             for i, r in enumerate(rows):

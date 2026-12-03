@@ -6,7 +6,7 @@ PhotoRegions.kt (apps/android-spike/tools/photo_regions.py) and saves de-duplica
 The crops look like what the app classifies, so they serve as a realistic labeled test set
 (label with label_gemini.py v2, two models) and, from other sites, as extra training data.
 
-    ml/.venv/Scripts/python ml/web_shots.py urls.txt ml/data/web/img --screens 12
+    ml/.venv/Scripts/python ml/web_shots.py urls.txt ml/data/web/img --screens 12 [--full ml/data/web/full]
 """
 import io
 import os
@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_feed_test import ahash  # noqa: E402
 
 
-def main(url_file, out, screens):
+def main(url_file, out, screens, full_dir=None):
     from playwright.sync_api import sync_playwright
     urls = [u.strip() for u in open(url_file, encoding="utf-8") if u.strip() and not u.startswith("#")]
     os.makedirs(out, exist_ok=True)
@@ -39,7 +39,12 @@ def main(url_file, out, screens):
                 page.goto(url, wait_until="domcontentloaded", timeout=30000)
                 page.wait_for_timeout(2500)
                 for s in range(screens):
-                    img = np.asarray(Image.open(io.BytesIO(page.screenshot())).convert("RGB"))
+                    shot = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+                    img = np.asarray(shot)
+                    if full_dir:  # whole phone screen, for full-screen training (CLAUDE.md next step 3)
+                        os.makedirs(full_dir, exist_ok=True)
+                        shot.thumbnail((960, 960))
+                        shot.save(os.path.join(full_dir, f"s{k:02d}_{s:02d}.jpg"), quality=85)
                     h, w = img.shape[:2]
                     for (x0, y0, x1, y1) in find_regions(img, (0, 0, w, h)):
                         if min(x1 - x0, y1 - y0) < 200:
@@ -63,4 +68,5 @@ def main(url_file, out, screens):
 
 if __name__ == "__main__":
     a = sys.argv
-    main(a[1], a[2], int(a[a.index("--screens") + 1]) if "--screens" in a else 12)
+    main(a[1], a[2], int(a[a.index("--screens") + 1]) if "--screens" in a else 12,
+         a[a.index("--full") + 1] if "--full" in a else None)

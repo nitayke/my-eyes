@@ -33,6 +33,42 @@ def auc(scores, y):
     return wins / (len(pos) * len(neg))
 
 
+def auc_ci(s, y, n=1000, seed=0):
+    """AUC with a 95% bootstrap interval: (auc, lo, hi). Differences inside the interval are noise."""
+    import numpy as np
+    s, y = np.asarray(s, float), np.asarray(y, float)
+    rng = np.random.default_rng(seed)
+    a = auc(s, y)
+    bs = []
+    for _ in range(n):
+        i = rng.integers(0, len(y), len(y))
+        if 0 < y[i].sum() < len(i):
+            bs.append(auc(s[i], y[i]))
+    return a, float(np.percentile(bs, 2.5)), float(np.percentile(bs, 97.5))
+
+
+def logreg_fast(x, y, l2=1.0, w_sample=None):
+    """Same objective as logreg (mean BCE + l2/(2n)|w|^2), solved with L-BFGS: seconds, not minutes."""
+    import torch
+    X = torch.tensor(np.asarray(x), dtype=torch.float32)
+    Y = torch.tensor(np.asarray(y), dtype=torch.float32)
+    S = torch.ones(len(Y)) if w_sample is None else torch.tensor(np.asarray(w_sample), dtype=torch.float32)
+    S = S / S.mean()
+    w = torch.zeros(X.shape[1], requires_grad=True)
+    b = torch.zeros((), requires_grad=True)
+    opt = torch.optim.LBFGS([w, b], lr=1, max_iter=200, line_search_fn="strong_wolfe")
+    n = len(Y)
+
+    def closure():
+        opt.zero_grad()
+        z = X @ w + b
+        loss = (torch.nn.functional.binary_cross_entropy_with_logits(z, Y, reduction="none") * S).mean()             + l2 / (2 * n) * (w ** 2).sum()
+        loss.backward()
+        return loss
+    opt.step(closure)
+    return w.detach().numpy().astype(np.float64), float(b)
+
+
 def logreg(x, y, l2=1.0, iters=500, lr=0.5):
     w = np.zeros(x.shape[1])
     b = 0.0

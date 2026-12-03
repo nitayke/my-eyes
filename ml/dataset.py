@@ -71,14 +71,15 @@ def build():
         add(f"ml/data/openimages/img_train/{r['id']}.jpg", "oi_box", from_positives(r), False)
     for r in _jsonl("ml/data/openimages/labels_nopeople.jsonl"):
         add(f"ml/data/openimages/img_neg/{r['id']}.jpg", "oi_neg", dict.fromkeys(TARGETS, 0), True)
-    if os.path.isdir("ml/data/web_train/img"):  # phone-like crops of public pages; teacher fills targets
-        for f in sorted(os.listdir("ml/data/web_train/img")):
-            add(f"ml/data/web_train/img/{f}", "web", dict.fromkeys(TARGETS), False)
-    for r in _jsonl("ml/data/web_train/labels_gemini_v2.jsonl"):
-        if "women" in r and not r.get("drop"):
-            add(f"ml/data/web_train/img/{r['id']}.jpg", "gemini", from_classes(r["women"], r["men"]), True)
-        elif r.get("drop"):
-            rows.pop(f"ml/data/web_train/img/{r['id']}.jpg", None)
+    for wd in ("ml/data/web_train", "ml/data/web_train2", "ml/data/web_train3", "ml/data/active3"):  # web crops; active3 = OI picks
+        if os.path.isdir(f"{wd}/img"):  # the teacher fills the targets
+            for f in sorted(os.listdir(f"{wd}/img")):
+                add(f"{wd}/img/{f}", "web", dict.fromkeys(TARGETS), False)
+        for r in _jsonl(f"{wd}/labels_gemini_v2.jsonl"):
+            if "women" in r and not r.get("drop"):
+                add(f"{wd}/img/{r['id']}.jpg", "gemini", from_classes(r["women"], r["men"]), True)
+            elif r.get("drop") and "error" not in r:
+                rows.pop(f"{wd}/img/{r['id']}.jpg", None)
     for r in _jsonl("ml/data/commons/labels.jsonl"):
         if not is_holdout(r["path"]):
             add(r["path"], "commons", from_commons(r), False)
@@ -88,14 +89,14 @@ def build():
     for r in _jsonl("ml/data/men/labels_gemini_v2.jsonl"):
         if "women" in r and not r.get("drop"):
             add(f"ml/data/men/img/{r['id']}.jpg", "gemini", from_classes(r["women"], r["men"]), True)
-        elif r.get("drop"):
+        elif r.get("drop") and "error" not in r:
             rows.pop(f"ml/data/men/img/{r['id']}.jpg", None)
     amap = json.load(open("ml/data/active/map.json")) if os.path.exists("ml/data/active/map.json") else {}
     for r in _jsonl("ml/data/active/labels_gemini_v2.jsonl"):  # active-learning picks: label in place
         src = amap.get(r["id"])
         if src and "women" in r and not r.get("drop"):
             add(src, "gemini", from_classes(r["women"], r["men"]), True)
-        elif src and r.get("drop"):
+        elif src and r.get("drop") and "error" not in r:
             rows.pop(src, None)
     # Gemini-labeled (trusted). Drop minors.
     for p, d in (("ml/data/openimages/labels_gemini.jsonl", "ml/data/openimages/img"),
@@ -103,7 +104,7 @@ def build():
         for r in _jsonl(p):
             if "women" in r and not r.get("drop"):
                 add(f"{d}/{r['id']}.jpg", "gemini", from_classes(r["women"], r["men"]), True)
-            elif r.get("drop"):
+            elif r.get("drop") and "error" not in r:
                 rows.pop(f"{d}/{r['id']}.jpg", None)
     return list(rows.values())
 
@@ -119,7 +120,13 @@ def commons_test():
             if is_holdout(r["path"])]
 
 
-def feed_test(sets=("feed", "feed2", "web_test")):
+def nude_test():
+    """Dedicated nudity test (ml/fetch_nudity_test.py): t_nude only. Test only; never in build()."""
+    return [dict(path=r["path"], group=r["group"], t_nude=r["t_nude"])
+            for r in _jsonl("ml/data/nude_test/labels.jsonl")]
+
+
+def feed_test(sets=("feed", "feed2", "web_test", "web_test2")):
     """Feed regions where two Gemini models agree (v2). Test only; never in build()."""
     out = []
     for name in sets:

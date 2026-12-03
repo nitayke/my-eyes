@@ -27,8 +27,9 @@ ROOT = "ml/data/commons"
 API = "https://commons.wikimedia.org/w/api.php"
 UA = {"User-Agent": "research-dataset-builder/0.1 (offline classifier training)"}
 GROUPS = {  # group -> (root categories, v2-style labels)
-    "nude_women": (["Nude women", "Topless women", "Female toplessness"], dict(women="nude", men="none")),
-    "nude_men": (["Nude men"], dict(women="none", men="nude")),
+    "nude_women": (["Nude women", "Topless women", "Female toplessness", "Nude standing women", "Nude women lying",
+                    "Nude women sitting"], dict(women="nude", men="none")),
+    "nude_men": (["Nude men", "Nude standing men", "Nude men lying", "Nude men sitting"], dict(women="none", men="nude")),
     "topless_men": (["Topless men", "Bodybuilders"], dict(women="none", men="partial")),
     "bikini": (["Bikinis"], dict(women="revealing", men="none")),
 }
@@ -82,10 +83,18 @@ def info(titles):
     return out
 
 
+def fname(title):
+    return re.sub(r"[^\w.-]", "_", title.split(":", 1)[1])[:80].rsplit(".", 1)[0] + ".jpg"
+
+
 def main(per_group):
     rows = []
+    # Never train on the dedicated nudity TEST set (ml/fetch_nudity_test.py).
+    test = set()
+    for d, _, fs in os.walk("ml/data/nude_test"):
+        test |= {f for f in fs if f.endswith(".jpg")}
     for g, (roots, lab) in GROUPS.items():
-        titles = files_under(roots)
+        titles = [t for t in files_under(roots, cap=8000) if fname(t) not in test]
         cands = []
         for k in range(0, len(titles), 50):
             cands += info(titles[k:k + 50])
@@ -95,8 +104,7 @@ def main(per_group):
         os.makedirs(f"{ROOT}/{g}", exist_ok=True)
 
         def get(c, g=g):
-            name = re.sub(r"[^\w.-]", "_", c[0].split(":", 1)[1])[:80].rsplit(".", 1)[0] + ".jpg"
-            p = f"{ROOT}/{g}/{name}"
+            p = f"{ROOT}/{g}/{fname(c[0])}"
             if not os.path.exists(p):
                 try:
                     im = Image.open(io.BytesIO(urllib.request.urlopen(urllib.request.Request(c[1], headers=UA), timeout=30).read())).convert("RGB")
@@ -110,8 +118,9 @@ def main(per_group):
             got = [r for r in ex.map(get, cands) if r]
         print(f"{g}: {len(titles)} files listed, {len(cands)} with free license, {len(got)} downloaded", flush=True)
         rows += got
+    rows = list({r["path"]: r for r in rows}.values())  # a file can sit under two groups
     rows = child_gate(rows)
-    with open(f"{ROOT}/labels.jsonl", "w", encoding="utf-8") as f:
+    with open(f"{ROOT}/labels.jsonl", "w", encoding="utf-8", newline="\n") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
 

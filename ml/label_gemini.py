@@ -154,12 +154,15 @@ def label_one(path, model, key, version=1):
             if e.code in (429, 500, 503) and attempt < 5:
                 time.sleep(2 ** attempt + 1)
                 continue
-            return dict(error=f"{e.code} {msg}", drop=True), sha
+            if e.code == 402:  # prepaid credits depleted: stop everything, write nothing
+                print("Gemini credits depleted (402). Stopping.", flush=True)
+                os._exit(2)
+            return dict(error=f"{e.code} {msg}"), sha  # an API error is not a label: never drop
         except Exception as e:  # noqa: BLE001
             if attempt < 5:
                 time.sleep(2 ** attempt)
                 continue
-            return dict(error=str(e)[:300], drop=True), sha
+            return dict(error=str(e)[:300]), sha
 
 
 def main():
