@@ -6,32 +6,56 @@ Targets (all for adults; nudity stays with NudeNet for now):
   t_reveal  : women >= revealing (level 2)
   t_manpart : a man shirtless / swimwear / underwear
   t_nude    : explicit nudity (exposed breasts, genitals or buttocks), any gender; replaces NudeNet
+  t_strong  : (v4, agreed 3 Dec 2026) a woman strongly revealing: swimwear/underwear, belly, cleavage or
+              upper thigh, or nude; i.e. level 2 except "bare shoulders only". Appended LAST so index 4 is
+              still t_nude for 5-output models. Needs the v2 visible-skin answers; class-only labels give
+              0 below "revealing", 1 for nude, unknown for "revealing".
 Each target is 1 / 0 / None (unknown). Sources and how they set targets:
   - gemini (v1 classes or v2 visible-skin): every target known;
   - fashionpedia mapped human attributes: positives only (absence is not evidence, see pilot1.py);
   - Open Images human image labels / boxes: positives only.
 The feed dumps are NEVER in here: they are the test set.
+
+Evaluation sets are split in two parts by group (part_of): "dev" for every decision (checkpoint
+selection, thresholds, ablations) and "test", locked, for final reports only. Choose with the
+environment variable EVAL_PART=dev (default) / test / all. Results before 3 Dec 2026 used "all".
 """
 import json
 import os
+import re
+import zlib
 
 WOMEN = ["none", "modest", "casual", "revealing", "nude"]
 MEN = ["none", "dressed", "partial", "nude"]
-TARGETS = ["t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude"]
+TARGETS = ["t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude", "t_strong"]
 ACTIVE_DIRS = ("ml/data/active", "ml/data/active5", "ml/data/active6")  # label-in-place dirs (map.json)
 REV = ("swimwear_or_underwear", "belly_skin", "shoulder_skin", "cleavage", "upper_thigh_skin")
+STRONG = ("swimwear_or_underwear", "belly_skin", "cleavage", "upper_thigh_skin")  # REV without shoulders
 
 
-def from_classes(women, men):
+def strong_of(women, a=None):
+    """t_strong from the class and, when present, the v2 visible-skin answers `a`."""
+    if women == "nude":
+        return 1
+    if women != "revealing":
+        return 0
+    if a and "swimwear_or_underwear" in a:
+        return int(any(a.get(k) for k in STRONG))
+    return None
+
+
+def from_classes(women, men, a=None):
     w, m = WOMEN.index(women), MEN.index(men)
     return dict(t_woman=int(w >= 1), t_casual=int(w >= 2), t_reveal=int(w >= 3), t_manpart=int(m >= 2),
-                t_nude=int(w == 4 or m == 3))
+                t_nude=int(w == 4 or m == 3), t_strong=strong_of(women, a))
 
 
 def from_positives(r):
     t = dict.fromkeys(TARGETS)
     if any(r.get(k) for k in REV):
         t.update(t_woman=1, t_casual=1, t_reveal=1)
+        if any(r.get(k) for k in STRONG):
+            t["t_strong"] = 1
     elif r.get("upper_arm_skin") or r.get("above_knee"):
         t.update(t_woman=1, t_casual=1)
     if r.get("man_partial"):
@@ -44,6 +68,8 @@ def from_commons(r):
     t = dict.fromkeys(TARGETS)
     if r["women"] in ("revealing", "nude"):
         t.update(t_woman=1, t_casual=1, t_reveal=1)
+        if r["women"] == "nude" or r.get("group") == "bikini":
+            t["t_strong"] = 1  # Commons "Bikinis" = swimwear
     if r["men"] in ("partial", "nude"):
         t["t_manpart"] = 1
     if "nude" in (r["women"], r["men"]):
@@ -55,7 +81,9 @@ def _jsonl(p):
     return [json.loads(l) for l in open(p, encoding="utf-8")] if os.path.exists(p) else []
 
 
-def build():
+def build(exclude_leaks=True):
+    """Training rows. Rows listed in ml/out/test_leak.json (near-copies or same photo series as an
+    evaluation image, ml/test_leak.py) are dropped unless exclude_leaks=False."""
     rows = {}
 
     def add(path, src, t, trusted):
@@ -79,7 +107,7 @@ def build():
                 add(f"{wd}/img/{f}", "web", dict.fromkeys(TARGETS), False)
         for r in _jsonl(f"{wd}/labels_gemini_v2.jsonl"):
             if "women" in r and not r.get("drop"):
-                add(f"{wd}/img/{r['id']}.jpg", "gemini", from_classes(r["women"], r["men"]), True)
+                add(f"{wd}/img/{r['id']}.jpg", "gemini", from_classes(r["women"], r["men"], r), True)
             elif r.get("drop") and "error" not in r:
                 rows.pop(f"{wd}/img/{r['id']}.jpg", None)
     for r in _jsonl("ml/data/commons/labels.jsonl"):
@@ -90,7 +118,7 @@ def build():
             add(q, "men_pool", dict(dict.fromkeys(TARGETS), t_woman=None), False)
     for r in _jsonl("ml/data/men/labels_gemini_v2.jsonl"):
         if "women" in r and not r.get("drop"):
-            add(f"ml/data/men/img/{r['id']}.jpg", "gemini", from_classes(r["women"], r["men"]), True)
+            add(f"ml/data/men/img/{r['id']}.jpg", "gemini", from_classes(r["women"], r["men"], r), True)
         elif r.get("drop") and "error" not in r:
             rows.pop(f"ml/data/men/img/{r['id']}.jpg", None)
     for ad in ACTIVE_DIRS:  # picks labeled in place (pick_active.py)
@@ -98,7 +126,7 @@ def build():
         for r in _jsonl(f"{ad}/labels_gemini_v2.jsonl"):
             src = amap.get(r["id"])
             if src and "women" in r and not r.get("drop"):
-                add(src, "gemini", from_classes(r["women"], r["men"]), True)
+                add(src, "gemini", from_classes(r["women"], r["men"], r), True)
             elif src and r.get("drop") and "error" not in r:
                 rows.pop(src, None)
     # Gemini-labeled (trusted). Drop minors.
@@ -106,10 +134,50 @@ def build():
                  ("ml/data/fashionpedia/pilot_gemini_v2.jsonl", "ml/data/fashionpedia/img512")):
         for r in _jsonl(p):
             if "women" in r and not r.get("drop"):
-                add(f"{d}/{r['id']}.jpg", "gemini", from_classes(r["women"], r["men"]), True)
+                add(f"{d}/{r['id']}.jpg", "gemini", from_classes(r["women"], r["men"], r), True)
             elif r.get("drop") and "error" not in r:
                 rows.pop(f"{d}/{r['id']}.jpg", None)
+    if exclude_leaks and os.path.exists("ml/out/test_leak.json"):
+        leaks = json.load(open("ml/out/test_leak.json"))["paths"]
+        for p in leaks:
+            rows.pop(p, None)
     return list(rows.values())
+
+
+def series(stem):
+    """Photo-series key of a Commons-style file name: trailing numbers and separators dropped,
+    so 'aktstudien-by-RalfR-22' and '...-RalfR-30' (same shoot) share one key."""
+    k = re.sub(r"[\W_\d]+$", "", stem.lower())
+    return k or stem.lower()
+
+
+def group_key(path, src=None):
+    """Rows with one key come from one screen, one web page or one photo series (near-copies):
+    they always land in the same evaluation part."""
+    p = (src or path).replace("\\", "/").split("/")
+    d, stem = p[2] if len(p) > 3 else "", os.path.splitext(p[-1])[0]
+    if d in ("feed", "feed2"):
+        return d + "/" + re.sub(r"_r\d+(_region)?$", "", stem)      # one phone screen
+    if d.startswith("web_test"):
+        return d + "/" + stem.split("_")[0]                             # one web page (wNN)
+    return "series/" + series(stem)                                     # commons, nude_test, screens
+
+
+def part_of(path, src=None):
+    return "dev" if zlib.crc32(group_key(path, src).encode()) % 2 == 0 else "test"
+
+
+def eval_part():
+    v = os.environ.get("EVAL_PART", "dev")
+    assert v in ("dev", "test", "all"), v
+    return v
+
+
+def _in_part(rows, part=None):
+    part = part or eval_part()
+    for r in rows:
+        r.setdefault("part", part_of(r["path"], r.get("src")))
+    return rows if part == "all" else [r for r in rows if r["part"] == part]
 
 
 def is_holdout(path):
@@ -118,36 +186,48 @@ def is_holdout(path):
     return zlib.crc32(path.encode()) % 6 == 0
 
 
-def commons_test():
-    return [dict(path=r["path"], **from_commons(r)) for r in _jsonl("ml/data/commons/labels.jsonl")
-            if is_holdout(r["path"])]
+def commons_test(part=None):
+    return _in_part([dict(path=r["path"], **from_commons(r)) for r in _jsonl("ml/data/commons/labels.jsonl")
+                     if is_holdout(r["path"])], part)
 
 
-def nude_test():
+def nude_test(part=None):
     """Dedicated nudity test (ml/fetch_nudity_test.py): t_nude only. Test only; never in build()."""
-    return [dict(path=r["path"], group=r["group"], t_nude=r["t_nude"])
-            for r in _jsonl("ml/data/nude_test/labels.jsonl")]
+    return _in_part([dict(path=r["path"], group=r["group"], t_nude=r["t_nude"])
+                     for r in _jsonl("ml/data/nude_test/labels.jsonl")], part)
 
 
-def nude_screen_test():
-    """nude_test images pasted into synthetic phone layouts (ml/make_screen_test.py). Test only."""
-    return [dict(path=r["path"], group=r["group"], layout=r["layout"], t_nude=r["t_nude"])
-            for r in _jsonl("ml/data/nude_screen_test/labels.jsonl")]
+def nude_screen_test(part=None):
+    """nude_test images pasted into synthetic phone layouts (ml/make_screen_test.py). Test only.
+    Each layout follows the part of its source photo."""
+    return _in_part([dict(path=r["path"], src=r.get("src"), group=r["group"], layout=r["layout"], t_nude=r["t_nude"])
+                     for r in _jsonl("ml/data/nude_screen_test/labels.jsonl")], part)
 
 
-def feed_test(sets=("feed", "feed2", "web_test", "web_test2", "web_test3")):
+def feed_test(sets=("feed", "feed2", "web_test", "web_test2", "web_test3"), part=None):
     """Feed regions where two Gemini models agree (v2). Test only; never in build().
     First model gemini-3.6-flash; second gemini-3.7-flash (sets up to web_test3) or, from 3 Dec 2026 on
     (user's cost decision), gemini-3.5-flash-lite."""
+    from make_review import human as _human
+    human = _human()   # a person's labels (ml/make_review.py) win, also on rows the models disagree on
     out = []
     for name in sets:
         a = {r["id"]: r for r in _jsonl(f"ml/data/{name}/labels_v2_gemini-3.6-flash.jsonl")}
         b = {r["id"]: r for r in _jsonl(f"ml/data/{name}/labels_v2_gemini-3.7-flash.jsonl")
              or _jsonl(f"ml/data/{name}/labels_v2_gemini-3.5-flash-lite.jsonl")}
         for i in sorted(a):
-            if i in b and "women" in a[i] and a[i].get("women") == b[i].get("women") and a[i].get("men") == b[i].get("men"):
-                out.append(dict(path=f"ml/data/{name}/img/{i}.jpg", **from_classes(a[i]["women"], a[i]["men"])))
-    return out + commons_test()
+            h = human.get(f"{name}/{i}")
+            if h:
+                t = from_classes(h[0], h[1])
+                if h[0] == "revealing" and h[2] is not None:
+                    t["t_strong"] = h[2]
+                out.append(dict(path=f"ml/data/{name}/img/{i}.jpg", human=True, **t))
+            elif i in b and "women" in a[i] and a[i].get("women") == b[i].get("women") and a[i].get("men") == b[i].get("men"):
+                t = from_classes(a[i]["women"], a[i]["men"], a[i])
+                if t["t_strong"] != from_classes(b[i]["women"], b[i]["men"], b[i])["t_strong"]:
+                    t["t_strong"] = None  # the two labelers disagree on strong vs shoulders-only
+                out.append(dict(path=f"ml/data/{name}/img/{i}.jpg", **t))
+    return _in_part(out, part) + commons_test(part)
 
 
 if __name__ == "__main__":

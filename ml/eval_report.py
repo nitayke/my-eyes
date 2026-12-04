@@ -18,7 +18,7 @@ import torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dataset import TARGETS, feed_test  # noqa: E402
 from exp0_eval import auc  # noqa: E402
-from train_student import Net, evaluate  # noqa: E402
+from train_student import evaluate, load_net  # noqa: E402
 
 APP = dict(reveal=0.4, casual_l2=0.7, nude=0.3)  # FilterService.kt
 
@@ -42,17 +42,20 @@ def levels(p, rows):
         "L3": (np.fmax(g("t_casual"), g("t_nude")), np.maximum.reduce([P["t_casual"], P["t_reveal"], P["t_nude"]])),
         "L4": (np.fmax(g("t_woman"), g("t_nude")), np.maximum.reduce([P["t_woman"], P["t_casual"], P["t_reveal"], P["t_nude"]])),
         "men": (g("t_manpart"), P["t_manpart"]),
+        # v4: level 2 without "bare shoulders only" (NaN scores for 5-output models are skipped)
+        "L2s": (np.fmax(g("t_strong"), g("t_nude")), np.maximum(P["t_strong"], P["t_nude"])),
     }, P
 
 
 def report(name, ckpt, arch, rows):
-    net = Net(arch)
-    net.load_state_dict(torch.load(ckpt, map_location="cpu"))
+    net = load_net(ckpt, arch)
     res, p = evaluate(net, rows)
     L, P = levels(p, rows)
     out = dict(time=time.strftime("%Y-%m-%d %H:%M"), name=name, ckpt=ckpt, n=len(rows))
     for k, (y, s) in L.items():
-        m = ~np.isnan(y)
+        m = ~np.isnan(y) & ~np.isnan(s)
+        if not m.any():
+            continue
         yb = y[m].astype(bool)
         f95, _ = fpr_at(s[m], yb, 0.95)
         f98, t98 = fpr_at(s[m], yb, 0.98)

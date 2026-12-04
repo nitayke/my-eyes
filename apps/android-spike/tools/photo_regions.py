@@ -43,6 +43,13 @@ MAX_SPLIT_DEPTH = 4   # XY-cut recursion depth
 GROW = 32             # px: push each region edge outward until a flat line (page background)
 SEAM_FRAC = 85        # % of samples: photos touching with no gutter split where >= 85% of a line jumps
 SEAM_DIFF = 40        # a jump: > 40 levels in some channel between the lines on either side
+# Soft colour areas: smooth skin close-ups / studio photos have almost no texture per cell and fail
+# is_photo_cell (spec 3.3.3.1, 3 Dec 2026). A non-photo cell is "soft" when it and its 8 neighbours
+# are coloured mid-tones, neighbouring cell means change gently (no UI edges) but not at all
+# uniformly (CSS backgrounds are exactly flat).
+SOFT_SAT = 0.10       # mean saturation of the cell (skin ~0.3; white/gray page backgrounds ~0)
+SOFT_EDGE = 24        # max per-channel difference between the means of neighbouring cells
+SOFT_RANGE = 2        # the 3x3 cell means must span >= 2 luma levels (or the cell itself does)
 
 
 def is_photo_cell(px: np.ndarray) -> bool:
@@ -63,6 +70,28 @@ def is_photo_cell(px: np.ndarray) -> bool:
     return colorful or smooth_gray
 
 
+def _soft_cells(mask: np.ndarray, mean: np.ndarray, crange: np.ndarray) -> np.ndarray:
+    """Non-photo cells inside a smooth coloured area (see SOFT_*)."""
+    gh, gw = mask.shape
+    r, g, b = mean[..., 0], mean[..., 1], mean[..., 2]
+    luma = (299 * r + 587 * g + 114 * b) // 1000
+    sat100 = (np.maximum(np.maximum(r, g), b) - np.minimum(np.minimum(r, g), b)) * 100 // 255
+    colored = (luma > 40) & (luma < 215) & (sat100 >= int(SOFT_SAT * 100))
+    out = np.zeros_like(mask)
+    for y in range(gh):
+        for x in range(gw):
+            if mask[y, x] or not colored[y, x]:
+                continue
+            ok, lo, hi = True, luma[y, x], luma[y, x]
+            for ny in range(max(0, y - 1), min(gh, y + 2)):
+                for nx in range(max(0, x - 1), min(gw, x + 2)):
+                    if not colored[ny, nx] or np.abs(mean[ny, nx] - mean[y, x]).max() > SOFT_EDGE:
+                        ok = False
+                    lo, hi = min(lo, luma[ny, nx]), max(hi, luma[ny, nx])
+            out[y, x] = ok and (hi - lo >= SOFT_RANGE or crange[y, x] >= SOFT_RANGE)
+    return out
+
+
 def find_regions(img: np.ndarray, content: tuple[int, int, int, int], sample: int = SAMPLE) -> list[tuple[int, int, int, int]]:
     """img: HxWx3 uint8. content: (x0, y0, x1, y1). Returns regions in image coords.
     `sample` is SAMPLE for full-size screenshots and SAMPLE/2 for half-size dumps."""
@@ -71,17 +100,26 @@ def find_regions(img: np.ndarray, content: tuple[int, int, int, int], sample: in
     s = img[y0:y0 + (y1 - y0) // sample * sample:sample, x0:x0 + (x1 - x0) // sample * sample:sample]
     gh, gw = s.shape[0] // CELL, s.shape[1] // CELL
     mask = np.zeros((gh, gw), bool)
+    mean = np.zeros((gh, gw, 3), int)       # integer cell means, like the Kotlin code
+    crange = np.zeros((gh, gw), int)        # luma range of the cell's samples
     for cy in range(gh):
         for cx in range(gw):
             cell = s[cy * CELL:(cy + 1) * CELL, cx * CELL:(cx + 1) * CELL].reshape(-1, 3)
             mask[cy, cx] = is_photo_cell(cell)
+            c = cell.astype(int)
+            mean[cy, cx] = c.sum(0) // (CELL * CELL)
+            luma = (299 * c[:, 0] + 587 * c[:, 1] + 114 * c[:, 2]) // 1000
+            crange[cy, cx] = luma.max() - luma.min()
+    # found = textured photo cells + soft colour cells. Soft cells make regions but never count for
+    # splitting (_photo_cells uses mask): a smooth photo has "flat" lines everywhere and would shred.
+    found = mask | _soft_cells(mask, mean, crange)
 
     # Dilate by one cell so flat areas inside a photo (sky, walls) don't split it.
-    dil = mask.copy()
-    dil[1:, :] |= mask[:-1, :]; dil[:-1, :] |= mask[1:, :]
-    dil[:, 1:] |= mask[:, :-1]; dil[:, :-1] |= mask[:, 1:]
+    dil = found.copy()
+    dil[1:, :] |= found[:-1, :]; dil[:-1, :] |= found[1:, :]
+    dil[:, 1:] |= found[:, :-1]; dil[:, :-1] |= found[:, 1:]
 
-    # 4-connected components -> bounding boxes in cells (count only original photo cells).
+    # 4-connected components -> bounding boxes in cells (count only found cells, not dilated ones).
     seen = np.zeros_like(dil)
     boxes = []
     for sy in range(gh):
@@ -92,7 +130,7 @@ def find_regions(img: np.ndarray, content: tuple[int, int, int, int], sample: in
             bx0, by0, bx1, by1, n = sx, sy, sx, sy, 0
             while stack:
                 y, x = stack.pop()
-                n += mask[y, x]
+                n += found[y, x]
                 bx0, by0, bx1, by1 = min(bx0, x), min(by0, y), max(bx1, x), max(by1, y)
                 for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
                     if 0 <= ny < gh and 0 <= nx < gw and dil[ny, nx] and not seen[ny, nx]:

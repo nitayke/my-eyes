@@ -26,7 +26,14 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
      * P(a woman is visible), P(women >= casual), P(women >= revealing), P(man partly dressed),
      * P(explicit nudity, any gender). Older 4-output models report nude = 0.
      */
-    data class Scores(val woman: Float, val casual: Float, val reveal: Float, val manPartial: Float, val nude: Float)
+    data class Scores(val woman: Float, val casual: Float, val reveal: Float, val manPartial: Float, val nude: Float) {
+        /** Per-output maximum: the region score with sub-tiles (ml: max(whole region, 4 corner tiles)). */
+        fun max(o: Scores) = Scores(kotlin.math.max(woman, o.woman), kotlin.math.max(casual, o.casual), kotlin.math.max(reveal, o.reveal),
+            kotlin.math.max(manPartial, o.manPartial), kotlin.math.max(nude, o.nude))
+    }
+
+    /** Cover thresholds shipped with this model (assets/modesty_320.json, written by ml/calibrate.py). */
+    val thresholds: ModestyThresholds = ModestyThresholds.load(context)
 
     private val gpu: GpuDelegate? = if (useGpu) GpuDelegate() else null
     private val interpreter: Interpreter

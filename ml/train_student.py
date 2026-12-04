@@ -1,4 +1,4 @@
-"""Train the phone model: MobileNetV3 at 320px, 4 sigmoid outputs (dataset.TARGETS).
+"""Train the phone model: MobileNetV3 at 320px, one sigmoid output per dataset.TARGETS (6 from v4).
 
 Loss per target: hard label when known (trusted Gemini labels, human positives), otherwise the
 SigLIP teacher's soft label (ml/teacher.py fit -> ml/out/soft_labels.jsonl) at lower weight.
@@ -22,7 +22,7 @@ import torch.nn as nn
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from dataset import TARGETS, feed_test  # noqa: E402
+from dataset import TARGETS, _in_part, feed_test  # noqa: E402
 from exp0_eval import auc  # noqa: E402
 
 SIZE = 320
@@ -115,7 +115,7 @@ class DS(torch.utils.data.Dataset):
 class Net(nn.Module):
     """Backbone + head; input RGB 0..1 (NCHW), normalization inside, sigmoid outputs."""
 
-    def __init__(self, arch):
+    def __init__(self, arch, n_out=None):
         super().__init__()
         from torchvision import models
         if arch == "small":
@@ -124,7 +124,7 @@ class Net(nn.Module):
             m = models.mobilenet_v3_large(weights=models.MobileNet_V3_Large_Weights.IMAGENET1K_V2)
         self.features = m.features
         c = m.classifier[0].in_features
-        self.head = nn.Sequential(nn.Linear(2 * c, 256), nn.Hardswish(), nn.Dropout(0.2), nn.Linear(256, len(TARGETS)))
+        self.head = nn.Sequential(nn.Linear(2 * c, 256), nn.Hardswish(), nn.Dropout(0.2), nn.Linear(256, n_out or len(TARGETS)))
         self.register_buffer("mean", MEAN.view(1, 3, 1, 1))
         self.register_buffer("std", STD.view(1, 3, 1, 1))
 
@@ -132,6 +132,14 @@ class Net(nn.Module):
         f = self.features((x - self.mean) / self.std)
         z = self.head(torch.cat([f.mean((2, 3)), f.amax((2, 3))], 1))
         return z if logits else torch.sigmoid(z)
+
+
+def load_net(ckpt, arch="small"):
+    """A checkpoint with however many outputs it was trained with (v3: 5, v4: 6 incl. t_strong)."""
+    sd = torch.load(ckpt, map_location="cpu")
+    net = Net(arch, n_out=sd["head.3.weight"].shape[0])
+    net.load_state_dict(sd)
+    return net
 
 
 def evaluate(net, rows, bs=64):
@@ -142,8 +150,12 @@ def evaluate(net, rows, bs=64):
             x = torch.stack([to_tensor(letterbox(Image.open(r["path"]).convert("RGB"))) for r in rows[k:k + bs]])
             ps.append(net(x.to(DEV)).cpu().numpy())
     p = np.concatenate(ps)
+    if p.shape[1] < len(TARGETS):  # older model without the last targets: NaN columns
+        p = np.concatenate([p, np.full((len(p), len(TARGETS) - p.shape[1]), np.nan)], 1)
     out = {}
     for j, t in enumerate(TARGETS):
+        if np.isnan(p[:, j]).all():
+            continue
         m = np.array([r.get(t) is not None for r in rows])
         y = np.array([r[t] for r in rows if r.get(t) is not None], dtype=float)
         out[t] = auc(p[m, j], y)
@@ -171,7 +183,7 @@ def main():
     ap.add_argument("--bs", type=int, default=48)
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--soft-weight", type=float, default=0.5)
-    ap.add_argument("--pos-weight", default="1,1.5,3,2,4",
+    ap.add_argument("--pos-weight", default="1,1.5,3,2,4,3",
                     help="extra loss weight on positives per target (recall first: missing a revealing photo is worse)")
     ap.add_argument("--init", default="", help="start from this checkpoint")
     ap.add_argument("--max-per-epoch", type=int, default=0, help="subsample each epoch (pilots)")
@@ -184,7 +196,9 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     rows = (json.load(open(args.labels)) if args.labels.endswith(".json")
             else [json.loads(l) for l in open(args.labels)])
-    test = json.load(open(args.test_json)) if args.test_json else feed_test()
+    test = json.load(open(args.test_json)) if args.test_json else feed_test(part="all")
+    # The checkpoint is picked on the dev part only; the locked test part is logged, never used to choose.
+    dev, test = _in_part(list(test), "dev"), _in_part(list(test), "test")
     crops = human_crops()
     # Rebalance: oversample positives of the rare targets.
     w = np.ones(len(rows))
@@ -220,9 +234,11 @@ def main():
             opt.step()
             sched.step()
             tot += loss.item()
-        res, _ = evaluate(net, test)
+        res, _ = evaluate(net, dev)
+        res_test, _ = evaluate(net, test)
         line = dict(epoch=ep, loss=round(tot / len(dl), 4), sec=int(time.time() - t0),
-                    **{k: round(v, 3) for k, v in res.items()})
+                    **{k: round(v, 3) for k, v in res.items()},
+                    **{"test_" + k: round(v, 3) for k, v in res_test.items()})
         if crops:
             line["crops_reveal"] = round(auc(evaluate_one(net, crops), np.array([c["t_reveal"] for c in crops], float)), 3)
         print(json.dumps(line), flush=True)

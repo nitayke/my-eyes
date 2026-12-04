@@ -1,0 +1,12 @@
+{
+ "model": "student_v1",
+ "note": "hand-set v1 thresholds (before calibrate.py --write); replace with calibrate.py --write for the next model",
+ "thresholds": {
+  "t_reveal": 0.4,
+  "t_casual_at_l2": 0.7,
+  "t_casual": 0.5,
+  "t_woman": 0.6,
+  "t_manpart": 0.9,
+  "t_nude": 0.3
+ }
+}

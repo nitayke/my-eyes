@@ -15,6 +15,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import java.util.concurrent.Executors
+import kotlin.math.max
 
 /**
  * The spike's whole loop:
@@ -40,6 +41,8 @@ class FilterService : AccessibilityService() {
     private lateinit var overlay: Overlay
     @Volatile private var detector: Detector? = null
     @Volatile private var modesty: Modesty? = null
+    /** Scores of photos already classified by the current model (worker thread only). */
+    private val scoreCache = ScoreCache()
     private var scanReason = "start"
 
     private var currentPkg = ""
@@ -80,6 +83,7 @@ class FilterService : AccessibilityService() {
         overlay = Overlay(this) { onMotion("touch", TOUCH_DEBOUNCE_MS) }
         overlay.attach()
         worker.execute {
+            scoreCache.clear()
             modesty = runCatching { Modesty.createBest(this) }
                 .onSuccess { Log.i(TAG, "modesty model loaded, nudity output: ${it.hasNude}") }
                 .onFailure { Metrics.lastError = "מודל הצניעות לא נטען: ${it.message}"; Log.e(TAG, "modesty model", it) }
@@ -108,6 +112,7 @@ class FilterService : AccessibilityService() {
         worker.execute {
             detector?.close(); detector = null
             modesty?.close(); modesty = null
+            scoreCache.clear()
         }
     }
 
@@ -330,21 +335,50 @@ class FilterService : AccessibilityService() {
             val unclassified = ArrayList<Rect>()
             if (mod != null && (level > 0 || blockMen)) {
                 val classifyStart = SystemClock.uptimeMillis()
+                fun budgetLeft() = SystemClock.uptimeMillis() - classifyStart <= CLASSIFY_BUDGET_MS
+                // Pass 1: every region whole, largest first. A cache hit (same photo after a short
+                // scroll) costs no inference and does not count against MAX_CLASSIFY.
+                val fresh = ArrayList<Pair<Rect, ByteArray>>()   // classified now: candidates for sub-tiles
+                var invoked = 0
                 for (r in regions.ifEmpty { tiles }.sortedByDescending { it.width() * it.height() }) {
-                    if (modScores.size >= MAX_CLASSIFY ||
-                        SystemClock.uptimeMillis() - classifyStart > CLASSIFY_BUDGET_MS) unclassified += r
-                    else modScores += r to mod.classify(bmp, r)
+                    val thumb = scoreCache.thumb(bmp, r)
+                    val cached = scoreCache.get(r, thumb)
+                    when {
+                        cached != null -> modScores += r to cached
+                        invoked >= MAX_CLASSIFY || !budgetLeft() -> unclassified += r
+                        else -> { modScores += r to mod.classify(bmp, r); invoked++; fresh += r to thumb }
+                    }
                 }
+                // Pass 2, with the budget left: 4 corner tiles (60%) of large regions, score = max
+                // (spec 2.3.4: a woman who fills a small part of a mixed region). Tiles only raise scores.
+                for ((r, thumb) in fresh) {
+                    val i = modScores.indexOfFirst { it.first === r }
+                    var s = modScores[i].second
+                    if (max(r.width(), r.height()) >= SUBTILE_MIN_SIDE) {
+                        val cw = (r.width() * SUBTILE_FRAC).toInt(); val ch = (r.height() * SUBTILE_FRAC).toInt()
+                        var done = true
+                        for (x in intArrayOf(r.left, r.right - cw)) for (y in intArrayOf(r.top, r.bottom - ch)) {
+                            if (!budgetLeft()) { done = false; continue }
+                            s = s.max(mod.classify(bmp, Rect(x, y, x + cw, y + ch)))
+                        }
+                        modScores[i] = r to s
+                        if (!done) continue                     // partial tile scores are not cached
+                    }
+                    scoreCache.put(r, thumb, s)
+                }
+                Log.d(TAG, "classify: $invoked invoked, cache ${scoreCache.hits}/${scoreCache.hits + scoreCache.misses} hits, " +
+                    "${SystemClock.uptimeMillis() - classifyStart}ms")
                 if (unclassified.isNotEmpty()) Log.d(TAG, "unclassified: ${unclassified.size} of " +
                     "${unclassified.size + modScores.size} regions covered without a score")
             }
+            val th = mod?.thresholds ?: ModestyThresholds()
             val modCovers = modScores.filter { (_, s) ->
                 // Missing a revealing photo is worse than an extra cover (spec 2.3.3): level 2 also
                 // covers confident level-3 scores, since 2-vs-3 confusion is acceptable.
-                (level >= 1 && (s.nude >= THR_NUDE || (nudeByReveal && s.reveal >= THR_REVEAL))) ||
-                    (level >= 2 && (s.reveal >= THR_REVEAL || s.casual >= THR_CASUAL_AT_L2)) ||
-                    (level >= 3 && s.casual >= THR_CASUAL) ||
-                    (level >= 4 && s.woman >= THR_WOMAN) || (blockMen && s.manPartial >= THR_MAN)
+                (level >= 1 && (s.nude >= th.nude || (nudeByReveal && s.reveal >= th.reveal))) ||
+                    (level >= 2 && (s.reveal >= th.reveal || s.casual >= th.casualAtL2)) ||
+                    (level >= 3 && s.casual >= th.casual) ||
+                    (level >= 4 && s.woman >= th.woman) || (blockMen && s.manPartial >= th.man)
             }.map { (r, s) ->
                 CoverRect(Rect(r).apply { offset(off.left, off.top) },
                     "modesty w%.2f c%.2f r%.2f m%.2f n%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude))
@@ -536,16 +570,12 @@ class FilterService : AccessibilityService() {
 
         const val SCROLL_DEBOUNCE_MS = 140L
         const val TOUCH_DEBOUNCE_MS = 220L
-        // Modesty thresholds, calibrated in ml/calibrate.py on the feed test set.
-        // Recall-first (feed test, v1 student): reveal 0.4 caught 12/12 revealing regions.
-        const val THR_REVEAL = 0.4f
-        const val THR_CASUAL_AT_L2 = 0.7f
-        const val THR_CASUAL = 0.5f
-        const val THR_WOMAN = 0.6f
-        const val THR_MAN = 0.9f
-        const val THR_NUDE = 0.3f
-        /** Regions classified per scan; a 3x3 grid fits (user budget: 9 thumbnails < 1 s). */
+        // Cover thresholds live with the model: ModestyThresholds (assets/modesty_320.json).
+        /** Inferences per scan for whole regions; a 3x3 grid fits (user budget: 9 thumbnails < 1 s). Cache hits are free. */
         const val MAX_CLASSIFY = 12
+        /** Regions with a side >= 320 / 0.6 px also get 4 corner tiles (each still reaches the model at >= 1x). */
+        const val SUBTILE_MIN_SIDE = 533
+        const val SUBTILE_FRAC = 0.6f
         /** Stop classifying after this long; the remaining regions are covered unclassified. */
         const val CLASSIFY_BUDGET_MS = 800L
         const val WINDOW_DEBOUNCE_MS = 150L

@@ -65,3 +65,27 @@ apps/android-spike/.venv-convert/Scripts/python ml/export_tflite.py tflite
 ml/.venv/Scripts/python ml/kaggle_pack.py
 ```
 Extra packages beyond stage 0: `torchvision onnx playwright kaggle six` (+ `playwright install chromium`).
+
+## Evaluation hygiene (3 Dec 2026)
+
+```bash
+# every decision (checkpoint, thresholds, ablations) on the DEV part; the default
+ml/.venv/Scripts/python ml/ablate.py
+# final reports only, on the locked TEST part
+EVAL_PART=test ml/.venv/Scripts/python ml/eval_report.py v4=ml/out/student_v4/best.pt
+# thresholds for the app, written next to the model (assets/modesty_320.json -> ModestyThresholds.kt)
+ml/.venv/Scripts/python ml/calibrate.py ml/out/student_v4/best.pt small --write
+# training rows that copy a test photo or its Commons photo series -> ml/out/test_leak.json (build() drops them)
+ml/.venv/Scripts/python ml/test_leak.py
+ml/.venv/Scripts/python ml/ablate.py leaked      # did the leak inflate the numbers?
+# human review of the Gemini test labels (disagreements + a random agreed sample), local page
+ml/.venv/Scripts/python ml/make_review.py        # -> ml/out/review/review.html; save -> ml/data/human_labels.json
+ml/.venv/Scripts/python ml/make_review.py --report
+```
+
+- `dataset.part_of` splits every evaluation set in two by group (one phone screen, one web page, or one
+  Commons photo series), so near-copies never sit on both sides. `EVAL_PART=dev|test|all` picks the part;
+  results logged before 3 Dec 2026 used `all`.
+- `train_student.py` picks `best.pt` on dev and only logs the test part (`test_*` columns).
+- Human labels (`ml/data/human_labels.json`) override Gemini in `feed_test()`, including rows the two
+  models disagree on (otherwise dropped).

@@ -1,5 +1,10 @@
 # CLAUDE.md
 
+> **LANGUAGE, FIRST RULE: write to the user ONLY in Hebrew.** This includes every short line between tool
+> calls ("checking X now:"), status notes, tables and recaps. Tool output, code and logs are English;
+> that is exactly when replies drift into English, so check the language of every line before sending.
+> Code, identifiers, paths, commands and commit messages stay English.
+
 On-device (Edge AI) image filtering for Android, aimed at the Israeli religious / self-control
 audience. Screenshots are taken through an AccessibilityService, our exposure classifier (and, in
 the internal build, NudeNet) runs locally, and opaque overlays cover what it finds. No image ever
@@ -28,7 +33,9 @@ leaves the device in user builds.
   (4 outputs). **Leave the phone alone** (no installs, no scrolling their feeds) until a model trained on
   much more diverse data is ready, unless the user asks.
 - Pipeline: GPU NudeNet (spike flavor only) + our classifier (`Modesty.kt`) on every photo region (up to
-  `MAX_CLASSIFY`=12 within 800ms; leftovers are covered unclassified; built, not yet tested on the phone).
+  `MAX_CLASSIFY`=12 inferences within 800ms; leftovers are covered unclassified; `ScoreCache` reuses scores of
+  photos seen before a short scroll; corner sub-tiles of large regions with the budget left; thresholds from
+  `ModestyThresholds` / `assets/modesty_320.json`; all built, not yet tested on the phone).
   Modesty levels 0-4 (0 off, 1 nudity, 2 revealing/swimwear, 3 also short sleeves/above knee, 4 every woman)
   + "block men" toggle.
 - **Classifier** ([docs/ml-modesty-plan.md](docs/ml-modesty-plan.md)): MobileNetV3-Small, 320px letterbox,
@@ -36,7 +43,7 @@ leaves the device in user builds.
   VISIBLE SKIN. Whole region classified and covered, no detector. Phone: 30-56ms/region, FP32 LiteRT 4.8MB.
 - **User priorities:** recall first (a missed revealing/nude photo is unacceptable; extra covers are OK;
   confusing level 2 with 3 is OK). A nude photo must never be visible (cover before classify). A grid of
-  9 thumbnails must be classified in < 1 s on the Redmi 13. App thresholds: `FilterService.THR_*`.
+  9 thumbnails must be classified in < 1 s on the Redmi 13. App thresholds: `assets/modesty_320.json` (`ModestyThresholds.kt`).
 - **Paid-launch targets:** spec 2.3.4 (L1 nudity recall >= 99% with <= 10% false covers; L2 recall >= 97% with
   <= 10% annoying covers). Main open problem: false covers at ~98% recall. Results so far: `ml/RESULTS.md`.
 - **Next ML steps, in order:**
@@ -61,6 +68,11 @@ leaves the device in user builds.
      backup `ml/out/commons_labels_v2_backup.jsonl`). Region splitting (PhotoRegions) runs in its own session;
      after it lands, re-crop web_test* and add re-cropped training crops.
   3. Per-use-case test slices (spec 4.5.3) before buying more data.
+  3b. Review fixes (3 Dec, done, see `ml/RESULTS.md` "Evaluation hygiene"): dev/test split, leak check (no
+     inflation), `ml/make_review.py` page ready (the user should label it, ideally someone from the audience
+     and a woman). Open: a permissively licensed NSFW model (e.g. GantMan/nsfw_model MIT,
+     Falconsai/nsfw_image_detection Apache-2.0; verify the licenses) as an extra TEACHER only, scored on
+     nude_test dev in the fast loop before any use; it needs a model download (ask the user first).
   4. On Kaggle (agreed earlier): 50-100k diverse everyday Open Images photos, downloaded inside Kaggle (PC disk
      is tight), pseudo-labeled by the stronger teacher; retrain the student there.
   5. Then: train on full phone-sized screenshots too (and classify the whole screen when PhotoRegions finds no
@@ -91,6 +103,8 @@ leaves the device in user builds.
   `ml/eval_report.py` or `ml/vlm_eval.py` (paired).
 
 **ML process rules (learned the hard way). Follow them before any training run.**
+- **Decide on dev, report on test.** `EVAL_PART=dev` (default) for checkpoints, thresholds and ablations;
+  `EVAL_PART=test` only for the final report before a big decision. Never pick anything on test.
 - **Never train a student to find out whether a data or label change helps.** The student almost never
   beats its teacher. First run the fast loop on the PC (`ml/ablate.py`, `ml/teacher_heads.py`). Train a
   student only when the teacher improves beyond the 95% bootstrap interval (`exp0_eval.auc_ci`).
@@ -184,7 +198,13 @@ update can leave our accessibility service disabled.
 - transformers 5: image/text features return an object, use `.pooler_output`; SigLIP text needs
   `padding="max_length"`.
 - Python `open(p, "w")` on Windows writes CRLF; pass `newline="\n"` for repo files.
-- Gemini: Flash ~$0.0017/image, Flash-Lite ~$0.0008/image. Two models disagree ~2% with the visible-skin prompt v2.
+- Gemini: Flash ~$0.0017/image, Flash-Lite ~$0.0008/image. Two models disagree ~2% with the visible-skin prompt v2
+  (6% on feed/web crops: 64 of 1,086, dropped from the test unless a human label exists).
+- A 64-bit dHash is useless for train/test leak checks: plain-background studio photos collide (1,192 false
+  "copies"). `ml/test_leak.py` confirms with a 256-bit dHash + 8x8 colour.
+- Texture alone misses smooth skin close-ups (no region at all): PhotoRegions "soft colour cells" fix it. Soft cells
+  must not count for XY-cut pieces, or a smooth photo shreds into dozens of regions. Flat illustrations remain a gap.
+- App cover thresholds live next to the model (`assets/modesty_320.json`, `calibrate.py --write`), not in code.
 
 ## Product rules that code must respect
 - **Privacy:** user/beta builds never upload images (or embeddings). Upload code exists only in a separate

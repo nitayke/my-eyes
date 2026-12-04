@@ -19,11 +19,10 @@ def onnx_step(ckpt, arch):
     import torch
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from dataset import feed_test
-    from train_student import Net, letterbox, to_tensor
+    from train_student import letterbox, load_net, to_tensor
     from PIL import Image
     os.makedirs(WORK, exist_ok=True)
-    net = Net(arch)
-    net.load_state_dict(torch.load(ckpt, map_location="cpu"))
+    net = load_net(ckpt, arch)
     net.eval()
     x = torch.stack([to_tensor(letterbox(Image.open(r["path"]).convert("RGB"))) for r in feed_test()[:16]])
     with torch.no_grad():

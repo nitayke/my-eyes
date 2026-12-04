@@ -9,7 +9,7 @@
   "enable_internet": true,
   "machine_shape": "NvidiaTeslaT4",
   "dataset_sources": [
-    "nitayke/modesty-train-data"
+    "nitayke/modesty-train-shards"
   ],
   "competition_sources": [],
   "kernel_sources": [

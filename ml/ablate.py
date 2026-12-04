@@ -4,6 +4,8 @@ Only changes that move the teacher are worth a student run (the student rarely b
 
     ml/.venv/Scripts/python ml/ablate.py              # each source on top of the old data
     ml/.venv/Scripts/python ml/ablate.py web_train3   # all data minus X vs all data
+    ml/.venv/Scripts/python ml/ablate.py leaked       # how much test leaks (ml/test_leak.py) inflated the numbers
+Test rows: the dev part (dataset.EVAL_PART); every decision is taken on dev.
 """
 import os
 import sys
@@ -23,7 +25,10 @@ NEW = {
     "web_train3": lambda r: r["path"].startswith("ml/data/web_train3/"),
     "openverse": lambda r: r["path"].startswith("ml/data/openverse/"),
     "active4": lambda r: r["path"].startswith("ml/data/active4/"),
+    # near-copies / same photo series as a test image (ml/test_leak.py); build() drops them by default
+    "leaked": lambda r: r["path"] in LEAKED,
 }
+LEAKED = set()
 OLD_COMMONS = set()
 
 
@@ -52,7 +57,9 @@ def main():
     if os.path.exists("ml/out/commons_labels_v1_backup.jsonl"):
         OLD_COMMONS.update(json.loads(l)["path"] for l in open("ml/out/commons_labels_v1_backup.jsonl", encoding="utf-8"))
     cache = load_cache()
-    rows = [r for r in build() if r["path"] in cache]
+    if "leaked" in sys.argv[1:] and os.path.exists("ml/out/test_leak.json"):
+        LEAKED.update(json.load(open("ml/out/test_leak.json"))["paths"])
+    rows = [r for r in build(exclude_leaks=not LEAKED) if r["path"] in cache]
     test = [r for r in feed_test() + nude_test() if r["path"] in cache]
     x = np.stack([cache[r["path"]] for r in rows])
     xt = np.stack([cache[r["path"]] for r in test])

@@ -42,3 +42,19 @@ compare with the bootstrap CI, not the point value. Running notes: `ml/out/progr
 - `ml/pick_active.py nude_neg` + 1,500 Flash-Lite labels in `ml/data/active5` (~$1.2):
   `ml/ablate_active.py ml/data/active5`: nude AUC 0.949 -> 0.960, bikini false covers at 98% recall 54% -> 20%,
   L2 annoying covers at 95% 33% -> 23%, men AUC 0.973 -> 0.951 (10 positives, inside CI).
+
+## Evaluation hygiene (3 Dec 2026, review)
+- Until now `best.pt` (train_student), the app thresholds (calibrate) and every ablation were chosen on the
+  same rows they were reported on. From now on: `dataset.part_of` splits each evaluation set by group (phone
+  screen / web page / Commons photo series) into dev (decisions) and a locked test (final reports). Split:
+  feed_test 579 dev / 565 test (L2 positives 191 / 121, nude 37 / 34), nude_test 321 / 313 (nude 108 / 112).
+  Numbers above this section are on both parts together.
+- Leak check (`ml/test_leak.py`): 99 training rows copy a test photo or share its Commons photo series
+  (65 series, 16 Commons near-copies, 18 others). A 64-bit dHash alone was useless here: it "matched" 1,192
+  rows, mostly plain-background studio photos (one test image to 180 Fashionpedia photos); near-copy now also
+  needs a 256-bit dHash and an 8x8 colour match.
+- Did the leak inflate results? `EVAL_PART=all ml/ablate.py leaked` (base teacher heads): without the leaked
+  rows every AUC is within 0.001 (nude_test 0.969 vs 0.968, L1 fp@98 16% vs 15%, L2 fp@98 43% vs 46%), all
+  inside the CI. No: the earlier numbers were not inflated by leaks. `build()` now drops those rows anyway.
+- Gemini test labels: 64 of 1,086 feed/web rows (6%) are disagreements and were silently dropped from the test.
+  `ml/make_review.py` builds a local page with them plus 240 random agreed rows for a human labeler.

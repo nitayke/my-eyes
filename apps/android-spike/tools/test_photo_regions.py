@@ -2,6 +2,7 @@
 
     python tools/test_photo_regions.py            # synthetic cases, a few seconds
     python tools/test_photo_regions.py --bench    # + the full ground-truth benchmark (~10 min on the PC)
+    python tools/test_photo_regions.py --known-gaps   # + cases we know fail (flat illustrations)
 
 The benchmark lives in ml/data/region_bench (gitignored; build it with ml/region_bench.py collect and
 ml/region_synth.py). Its floors are the 3 Dec 2026 results minus a small margin (spec 3.3.3.1). Kotlin parity:
@@ -92,6 +93,48 @@ def test_text_not_shredded():
     assert len(regs) <= 3, f"{len(regs)} regions on a text banner"
 
 
+def _covered(img, photo):
+    """Fraction of the photo's area covered by the regions found on img."""
+    regs = pr.find_regions(img, (0, 0, W, H))
+    m = np.zeros((H, W), bool)
+    for r in regs:
+        m[r[1]:r[3], r[0]:r[2]] = True
+    x0, y0, x1, y1 = photo
+    return m[y0:y1, x0:x1].mean(), regs
+
+
+def test_smooth_skin_closeup():
+    """A smooth skin-tone close-up (photo viewer / full-screen photo) has few colour bins and low
+    texture per cell, the hardest case for isPhotoCell. It must still be (almost) fully covered."""
+    rng = np.random.default_rng(5)
+    for noise in (1, 2, 4):          # real photos carry >= 1 level of sensor/JPEG noise
+        for tone in ((224, 172, 140), (180, 120, 90), (120, 80, 60)):
+            img = np.full((H, W, 3), 255, np.uint8)
+            y, x = np.mgrid[0:1600, 0:W]
+            shade = 0.80 + 0.20 * np.cos((x - 540) / 900) * np.cos((y - 800) / 1100)   # soft body shading
+            photo = np.array(tone)[None, None] * shade[..., None] + rng.normal(0, noise, (1600, W, 3))
+            img[400:2000] = np.clip(photo, 0, 255).astype(np.uint8)
+            cov, regs = _covered(img, (0, 400, W, 2000))
+            assert cov >= 0.9, f"skin tone {tone} noise {noise}: only {cov:.0%} covered, regions {regs}"
+            assert len(regs) <= 3, f"skin tone {tone} noise {noise}: shredded into {len(regs)} regions"
+
+
+def test_flat_illustration():
+    """A cartoon / drawing: flat colour areas with dark outlines (drawn nudity exists). Covered >= 90%.
+    KNOWN GAP (3 Dec 2026): exactly flat fills look like UI to a texture detector; not in the default run."""
+    img = np.full((H, W, 3), 255, np.uint8)
+    ill = np.empty((1400, 900, 3), np.uint8)
+    ill[:] = (250, 220, 190)                                     # flat skin-like fill
+    ill[:500] = (120, 190, 240)                                  # flat sky
+    ill[900:] = (90, 160, 80)                                    # flat grass
+    for k in range(0, 1400, 140):                                # outlines every 140 px
+        ill[k:k + 6] = 20
+        ill[:, (k * 9) // 14:(k * 9) // 14 + 6] = 20
+    img[500:1900, 90:990] = ill
+    cov, regs = _covered(img, (90, 500, 990, 1900))
+    assert cov >= 0.9, f"illustration: only {cov:.0%} covered, regions {regs}"
+
+
 BENCH_FLOORS = {"iou>=0.7": 0.64, "merged": 0.11, "area_covered": 0.975, "missed(<50%)": 0.012}
 
 
@@ -111,7 +154,9 @@ def test_bench():
 
 
 if __name__ == "__main__":
-    tests = [test_grids, test_partition_and_edges, test_text_not_shredded]
+    tests = [test_grids, test_partition_and_edges, test_text_not_shredded, test_smooth_skin_closeup]
+    if "--known-gaps" in sys.argv:
+        tests.append(test_flat_illustration)
     if "--bench" in sys.argv:
         tests.append(test_bench)
     for t in tests:

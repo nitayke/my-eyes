@@ -56,7 +56,7 @@ def main():
     json.dump(test, open(f"{OUT}/data/test_public.json", "w"))
     for f in ("train_student.py", "dataset.py", "exp0_eval.py", "kaggle_data.py"):
         shutil.copy(f"ml/{f}", f"{OUT}/data/{f}")
-    json.dump({"title": "modesty-train-data", "id": "nitayke/modesty-train-data",
+    json.dump({"title": "modesty-train-shards", "id": "nitayke/modesty-train-shards",
                "licenses": [{"name": "other"}]}, open(f"{OUT}/data/dataset-metadata.json", "w"))
     print(f"packed {n} images in {(n + SHARD - 1) // SHARD} shards; train rows {len(rows)}, public test rows {len(test)}")
 

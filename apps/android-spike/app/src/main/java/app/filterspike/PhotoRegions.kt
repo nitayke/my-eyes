@@ -37,6 +37,10 @@ object PhotoRegions {
     private const val GROW = 32             // px: push each region edge outward until a flat line (page background)
     private const val SEAM_FRAC = 85        // % of samples: photos touching with no gutter split where >= 85% of a line jumps
     private const val SEAM_DIFF = 40        // a jump: > 40 levels in some channel between the lines on either side
+    // Soft colour areas (smooth skin close-ups, studio photos) fail isPhotoCell; see softCells().
+    private const val SOFT_SAT100 = 10      // mean saturation >= 0.10 (skin ~0.3; white/gray backgrounds ~0)
+    private const val SOFT_EDGE = 24        // max per-channel difference between neighbouring cell means
+    private const val SOFT_RANGE = 2        // 3x3 cell means span >= 2 luma levels (CSS backgrounds are exactly flat)
 
     /** Photo regions inside [content] (bitmap coordinates), in bitmap coordinates. */
     fun find(bmp: Bitmap, content: Rect): List<Rect> {
@@ -55,26 +59,42 @@ object PhotoRegions {
         }
 
         val mask = BooleanArray(gw * gh)
+        val mean = IntArray(3 * gw * gh)      // integer RGB means per cell
+        val crange = IntArray(gw * gh)        // luma range of the cell's samples
         val cell = IntArray(CELL * CELL)
         for (cy in 0 until gh) for (cx in 0 until gw) {
             var k = 0
             for (dy in 0 until CELL) for (dx in 0 until CELL) {
                 cell[k++] = samples[(cy * CELL + dy) * sw + cx * CELL + dx]
             }
-            mask[cy * gw + cx] = isPhotoCell(cell)
+            val i = cy * gw + cx
+            mask[i] = isPhotoCell(cell)
+            var sr = 0; var sg = 0; var sb = 0; var lo = 255; var hi = 0
+            for (p in cell) {
+                val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+                sr += r; sg += g; sb += b
+                val l = (299 * r + 587 * g + 114 * b) / 1000
+                lo = min(lo, l); hi = max(hi, l)
+            }
+            mean[3 * i] = sr / cell.size; mean[3 * i + 1] = sg / cell.size; mean[3 * i + 2] = sb / cell.size
+            crange[i] = hi - lo
         }
+        // found = textured photo cells + soft colour cells. Soft cells make regions but never count for
+        // splitting (the integral image below uses mask): a smooth photo has "flat" lines everywhere.
+        val found = softCells(mask, mean, crange, gw, gh)
+        for (i in found.indices) found[i] = found[i] || mask[i]
 
         // Dilate by one cell so flat areas inside a photo (sky, walls) don't split it.
-        val dil = mask.copyOf()
+        val dil = found.copyOf()
         for (y in 0 until gh) for (x in 0 until gw) {
-            if (!mask[y * gw + x]) continue
+            if (!found[y * gw + x]) continue
             if (y > 0) dil[(y - 1) * gw + x] = true
             if (y < gh - 1) dil[(y + 1) * gw + x] = true
             if (x > 0) dil[y * gw + x - 1] = true
             if (x < gw - 1) dil[y * gw + x + 1] = true
         }
 
-        // 4-connected components -> boxes in cells (counting only original photo cells).
+        // 4-connected components -> boxes in cells (counting found cells, not dilated ones).
         val seen = BooleanArray(gw * gh)
         val stack = IntArray(gw * gh)
         var boxes = ArrayList<IntArray>()
@@ -86,7 +106,7 @@ object PhotoRegions {
             while (sp > 0) {
                 val i = stack[--sp]
                 val x = i % gw; val y = i / gw
-                if (mask[i]) n++
+                if (found[i]) n++
                 x0 = min(x0, x); y0 = min(y0, y); x1 = max(x1, x); y1 = max(y1, y)
                 if (y + 1 < gh && dil[i + gw] && !seen[i + gw]) { seen[i + gw] = true; stack[sp++] = i + gw }
                 if (y > 0 && dil[i - gw] && !seen[i - gw]) { seen[i - gw] = true; stack[sp++] = i - gw }
@@ -136,6 +156,37 @@ object PhotoRegions {
                 min(content.right, r.right + GROW), min(content.bottom, r.bottom + GROW)), cum, gw, gh)
             grow(g, r)
             split(g, r.left, r.top, r.right, r.bottom, 0, out)
+        }
+        return out
+    }
+
+    /**
+     * Non-photo cells inside a smooth coloured area: the cell and its 8 neighbours are coloured
+     * mid-tones, neighbouring means differ by <= SOFT_EDGE, and the 3x3 means (or the cell's own
+     * samples) span >= SOFT_RANGE luma levels. Mirrors _soft_cells in tools/photo_regions.py.
+     */
+    private fun softCells(mask: BooleanArray, mean: IntArray, crange: IntArray, gw: Int, gh: Int): BooleanArray {
+        val n = gw * gh
+        val luma = IntArray(n)
+        val colored = BooleanArray(n)
+        for (i in 0 until n) {
+            val r = mean[3 * i]; val g = mean[3 * i + 1]; val b = mean[3 * i + 2]
+            luma[i] = (299 * r + 587 * g + 114 * b) / 1000
+            val sat100 = (max(r, max(g, b)) - min(r, min(g, b))) * 100 / 255
+            colored[i] = luma[i] in 41..214 && sat100 >= SOFT_SAT100
+        }
+        val out = BooleanArray(n)
+        for (y in 0 until gh) for (x in 0 until gw) {
+            val i = y * gw + x
+            if (mask[i] || !colored[i]) continue
+            var ok = true; var lo = luma[i]; var hi = luma[i]
+            for (ny in max(0, y - 1)..min(gh - 1, y + 1)) for (nx in max(0, x - 1)..min(gw - 1, x + 1)) {
+                val j = ny * gw + nx
+                if (!colored[j] || abs(mean[3 * j] - mean[3 * i]) > SOFT_EDGE ||
+                    abs(mean[3 * j + 1] - mean[3 * i + 1]) > SOFT_EDGE || abs(mean[3 * j + 2] - mean[3 * i + 2]) > SOFT_EDGE) ok = false
+                lo = min(lo, luma[j]); hi = max(hi, luma[j])
+            }
+            out[i] = ok && (hi - lo >= SOFT_RANGE || crange[i] >= SOFT_RANGE)
         }
         return out
     }

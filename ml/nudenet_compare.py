@@ -54,7 +54,7 @@ def rates(pred, y):
 
 def main():
     import torch
-    from train_student import Net, evaluate
+    from train_student import evaluate, load_net
     rows = [r for r in feed_test() if r.get("t_nude") is not None]
     if os.path.exists("ml/data/nude_test/labels.jsonl"):  # dedicated nudity test (ml/fetch_nudity_test.py)
         rows += [json.loads(l) for l in open("ml/data/nude_test/labels.jsonl", encoding="utf-8")]
@@ -64,8 +64,7 @@ def main():
     r_nn, f_nn = rates(nn_s >= 0.30, y)
     print(f"NudeNet   AUC {auc(nn_s, y.astype(float)):.3f} | at 0.30: recall {r_nn:.0%} false covers {f_nn:.0%}")
     for ck in sys.argv[1:]:
-        net = Net("small")
-        net.load_state_dict(torch.load(ck, map_location="cpu"))
+        net = load_net(ck)
         _, p = evaluate(net, rows)
         ours = p[:, 4]
         r_o, f_o = rates(ours >= 0.3, y)
