@@ -1,6 +1,6 @@
 """Shared by every Kaggle kernel: unpack the image shards of modesty-train-data and check them.
 
-Images travel as tar shards (img_XX.tar, paths "ml/data/...") because a dataset version with ~33k loose
+Images travel as tar shards (img_XX.shard: Kaggle auto-extracts .tar uploads back into loose files, paths "ml/data/...") because a dataset version with ~33k loose
 files was only partly unpacked on Kaggle (3 Dec 2026): runs crashed hours in on a missing test image.
 materialize() extracts the shards once to /kaggle/tmp/root and fails FAST if any test image or more than
 1% of the training images is missing, before any GPU time is spent.
@@ -16,7 +16,7 @@ ROOT = "/kaggle/tmp/root"
 def materialize():
     lab = glob.glob("/kaggle/input/**/soft_labels.json", recursive=True)[0]
     base = os.path.dirname(lab)
-    tars = sorted(glob.glob(os.path.join(base, "img_*.tar")))
+    tars = sorted(glob.glob(os.path.join(base, "img_*.shard")) + glob.glob(os.path.join(base, "img_*.tar")))
     if tars:
         if not os.path.exists(f"{ROOT}/.done"):
             os.makedirs(ROOT, exist_ok=True)

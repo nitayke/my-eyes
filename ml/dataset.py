@@ -28,7 +28,7 @@ import zlib
 WOMEN = ["none", "modest", "casual", "revealing", "nude"]
 MEN = ["none", "dressed", "partial", "nude"]
 TARGETS = ["t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude", "t_strong"]
-ACTIVE_DIRS = ("ml/data/active", "ml/data/active5", "ml/data/active6")  # label-in-place dirs (map.json)
+ACTIVE_DIRS = ("ml/data/active", "ml/data/active5", "ml/data/active6", "ml/data/active7")  # label-in-place dirs (map.json)
 REV = ("swimwear_or_underwear", "belly_skin", "shoulder_skin", "cleavage", "upper_thigh_skin")
 STRONG = ("swimwear_or_underwear", "belly_skin", "cleavage", "upper_thigh_skin")  # REV without shoulders
 
@@ -123,12 +123,17 @@ def build(exclude_leaks=True):
             rows.pop(f"ml/data/men/img/{r['id']}.jpg", None)
     for ad in ACTIVE_DIRS:  # picks labeled in place (pick_active.py)
         amap = json.load(open(f"{ad}/map.json")) if os.path.exists(f"{ad}/map.json") else {}
-        for r in _jsonl(f"{ad}/labels_gemini_v2.jsonl"):
-            src = amap.get(r["id"])
-            if src and "women" in r and not r.get("drop"):
-                add(src, "gemini", from_classes(r["women"], r["men"], r), True)
-            elif src and r.get("drop") and "error" not in r:
-                rows.pop(src, None)
+        # labels_gemini_v2.jsonl: Gemini; labels_claude.jsonl: visual labels by Claude (single labeler, not
+        # checked by a second model: training only, never a test set)
+        for lf, src_name in (("labels_gemini_v2.jsonl", "gemini"), ("labels_claude.jsonl", "claude")):
+            for r in _jsonl(f"{ad}/{lf}"):
+                src = amap.get(r["id"])
+                if src and "women" in r and not r.get("drop"):
+                    if src_name == "claude" and not r.get("verified"):
+                        continue  # visual labels: only the self-check agreed rows are used
+                    add(src, src_name, from_classes(r["women"], r["men"], r), True)
+                elif src and r.get("drop") and "error" not in r:
+                    rows.pop(src, None)
     # Gemini-labeled (trusted). Drop minors.
     for p, d in (("ml/data/openimages/labels_gemini.jsonl", "ml/data/openimages/img"),
                  ("ml/data/fashionpedia/pilot_gemini_v2.jsonl", "ml/data/fashionpedia/img512")):

@@ -74,7 +74,7 @@ def metrics(S, rows):
     out["L1 auc"] = auc(S[m1, 4], y1[m1])
     pos = np.sort(S[m1 & (y1 > 0), 4])
     out["L1 fp@98"] = float((S[m1 & (y1 == 0), 4] >= pos[int(np.floor(.02 * len(pos) + 1e-9))]).mean())
-    for j, t in enumerate(TARGETS):
+    for j, t in enumerate(TARGETS[:S.shape[1]]):
         mt = ~np.isnan(g(t)) & ~nt
         out[t[2:]] = auc(S[mt, j], g(t)[mt])
     return out, s2, y2, m2
@@ -113,7 +113,7 @@ def main():
             gain = f" | L2 gain vs base whole {np.mean(d):+.3f} [{np.percentile(d, 2.5):+.3f},{np.percentile(d, 97.5):+.3f}]"
         print(f"{name:24s} n={len(rows):4d} L2 AUC {o['L2 auc']:.3f} annoying@95 {o['annoying@95%']:.0%} "
               f"@98 {o['annoying@98%']:.0%} | L1 AUC {o['L1 auc']:.3f} fp@98 {o['L1 fp@98']:.0%} | "
-              + " ".join(f"{t[2:]} {o[t[2:]]:.3f}" for t in TARGETS) + gain)
+              + " ".join(f"{t[2:]} {o[t[2:]]:.3f}" for t in TARGETS if t[2:] in o) + gain)
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ All our nudity positives are clean Commons photos (one large subject). In the ap
 whole feed post, a grid of thumbnails or an article column where the person is small and surrounded
 by UI and text. This builds that situation synthetically, for nudity positives AND the hard
 negatives (bikini, lingerie, shirtless men), so recall and false covers can be measured there.
-Test only, never in dataset.build(). Images are never viewed by the assistant.
+Test only, never in dataset.build(). Viewing adult images to label/debug is allowed since 4 Dec.
 
     ml/.venv/Scripts/python ml/make_screen_test.py
 Writes ml/data/nude_screen_test/img/*.jpg and labels.jsonl (path, src, group, layout, t_nude).

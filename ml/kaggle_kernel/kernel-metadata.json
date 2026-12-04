@@ -1,6 +1,6 @@
 {
-  "id": "nitayke/modesty-student-v3",
-  "title": "modesty-student-v3",
+  "id": "nitayke/modesty-student-v5l",
+  "title": "modesty-student-v5l",
   "code_file": "run.py",
   "language": "python",
   "kernel_type": "script",
@@ -9,11 +9,13 @@
   "enable_internet": true,
   "machine_shape": "NvidiaTeslaT4",
   "dataset_sources": [
-    "nitayke/modesty-train-shards"
+    "nitayke/modesty-train-bin",
+    "nitayke/modesty-phone-synth"
   ],
   "competition_sources": [],
   "kernel_sources": [
     "nitayke/modesty-ft-label",
-    "nitayke/modesty-oi-fetch"
+    "nitayke/modesty-oi-fetch",
+    "nitayke/modesty-oi-fetch2"
   ]
 }

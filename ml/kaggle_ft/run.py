@@ -10,6 +10,7 @@ Output: ft_scores_e{k}.json {path: {"whole": [5], "tiles": [[5] x4]}}, ft_best.p
 import glob
 import json
 import os
+import random
 import time
 
 import numpy as np
@@ -26,6 +27,9 @@ NORM = T.Normalize([0.5] * 3, [0.5] * 3)
 TRAIN_TF = T.Compose([T.RandomResizedCrop(224, scale=(0.3, 1.0), ratio=(0.5, 2.0)), T.RandomHorizontalFlip(),
                       T.ColorJitter(0.2, 0.2, 0.2), T.ToTensor(), NORM])
 EVAL_TF = T.Compose([T.Resize((224, 224)), T.ToTensor(), NORM])
+ZOOM_P = float(os.environ.get("ZOOM_P", "0.25"))
+ZOOM_TF = T.Compose([T.RandomResizedCrop(224, scale=(0.02, 0.25), ratio=(0.6, 1.6)), T.RandomHorizontalFlip(),
+                     T.ColorJitter(0.2, 0.2, 0.2), T.ToTensor(), NORM])
 
 
 def find_root():
@@ -34,6 +38,23 @@ def find_root():
     sys.path.insert(0, base)
     from kaggle_data import materialize  # unpacks the image shards, fails fast on missing files
     return materialize()
+
+
+def phone_synth(root):
+    """Phone-layout crops (ml/phone_synth.py) from the optional dataset modesty-phone-synth."""
+    import tarfile
+    found = glob.glob("/kaggle/input/**/phone_synth_labels.jsonl", recursive=True)
+    if not found:
+        print("no phone_synth dataset", flush=True)
+        return []
+    d = os.path.dirname(found[0])
+    for t in glob.glob(os.path.join(d, "*.shard")):
+        with tarfile.open(t) as tf:
+            tf.extractall(root)
+    rows = [json.loads(l) for l in open(found[0], encoding="utf-8")]
+    rows = [r for r in rows if os.path.exists(os.path.join(root, r["path"]))]
+    print("phone_synth rows", len(rows), flush=True)
+    return rows
 
 
 class TrainDS(torch.utils.data.Dataset):
@@ -50,6 +71,12 @@ class TrainDS(torch.utils.data.Dataset):
         except Exception:  # noqa: BLE001
             im = Image.new("RGB", (224, 224))
         y = torch.tensor([-1.0 if r.get(t) is None else float(r[t]) for t in TARGETS])
+        if ZOOM_P and (y == 0).any() and random.random() < ZOOM_P:
+            # Deep zoom (phone test, 4 Dec): face, lips and hand close-ups scored as "revealing" because
+            # training photos are never that tight. A crop cannot add skin or people, so every 0 label
+            # stays 0; a 1 label may be cropped out, so it becomes unknown.
+            y = torch.where(y == 1, torch.full_like(y, -1.0), y)
+            return ZOOM_TF(im), y
         return TRAIN_TF(im), y
 
 
@@ -119,6 +146,7 @@ def main():
     base, root = find_root()
     os.chdir(root)
     rows = json.load(open(os.path.join(base, "soft_labels.json")))
+    rows += phone_synth(root)
     test = json.load(open(os.path.join(base, "test_public.json")))
     rows = [r for r in rows if any(r.get(t) is not None for t in TARGETS)]
     nop = np.array([r.get("src") in NOPEOPLE for r in rows])

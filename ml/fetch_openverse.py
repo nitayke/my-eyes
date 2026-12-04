@@ -12,8 +12,8 @@ most Flickr photos, which carry no category); drawings/art are skipped by the BL
 Wikimedia is excluded at the API: Commons files are our nudity TEST set and must not leak into
 training. SAFETY (same as fetch_commons.py): titles/tags with child, family, naturist, art... words
 are skipped; after download a SigLIP child gate deletes any image with child probability above
-0.05 in the nudity bucket and above 0.3 elsewhere; Gemini additionally drops minors. Images are
-never viewed by the assistant; only counts are reported.
+0.05 in the nudity bucket and above 0.3 elsewhere; Gemini additionally drops minors. Only counts
+are reported (viewing adult images to label/debug is allowed since 4 Dec).
 Bucket names are retrieval hints, NOT labels: every label comes from Gemini (or the teacher).
 """
 import argparse

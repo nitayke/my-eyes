@@ -28,26 +28,31 @@ leaves the device in user builds.
 - Commit directly on `main`. Do not create feature branches (the developer's explicit choice;
   it overrides any default "branch first" guidance). Commit and push only when asked.
 
-## Current state and next steps (3 Dec 2026)
+## Current state and next steps (4 Dec 2026)
 - `apps/android-spike` runs on the user's Redmi 13 (Android 14, HyperOS). Installed: classifier v1
-  (4 outputs). **Leave the phone alone** (no installs, no scrolling their feeds) until a model trained on
-  much more diverse data is ready, unless the user asks.
+  (4 outputs). The built APK (`assembleSpikeDebug`, 4 Dec) carries student **v3** + its thresholds; not yet
+  installed (the phone left). v1 backup: `ml/out/modesty_320_v1_backup.*`. Touch the phone only when the user asks.
 - Pipeline: GPU NudeNet (spike flavor only) + our classifier (`Modesty.kt`) on every photo region (up to
   `MAX_CLASSIFY`=12 inferences within 800ms; leftovers are covered unclassified; `ScoreCache` reuses scores of
   photos seen before a short scroll; corner sub-tiles of large regions with the budget left; thresholds from
-  `ModestyThresholds` / `assets/modesty_320.json`; all built, not yet tested on the phone).
+  `ModestyThresholds` / `assets/modesty_320.json`). Phone test 4 Dec: classify median 233 ms, p90 674 ms per scan.
   Modesty levels 0-4 (0 off, 1 nudity, 2 revealing/swimwear, 3 also short sleeves/above knee, 4 every woman)
-  + "block men" toggle.
-- **Classifier** ([docs/ml-modesty-plan.md](docs/ml-modesty-plan.md)): MobileNetV3-Small, 320px letterbox,
-  5 sigmoids `t_woman, t_casual, t_reveal, t_manpart, t_nude` (`ml/dataset.py` TARGETS). Levels are defined by
-  VISIBLE SKIN. Whole region classified and covered, no detector. Phone: 30-56ms/region, FP32 LiteRT 4.8MB.
+  + "block men" toggle. Level definitions: `docs/labeling-guide.md` (objective, anatomical; `ml/levels.py`).
+- **Classifier** ([docs/ml-modesty-plan.md](docs/ml-modesty-plan.md)): MobileNetV3 at 320px letterbox,
+  5 sigmoids `t_woman, t_casual, t_reveal, t_manpart, t_nude` (`ml/dataset.py` TARGETS also has `t_strong`,
+  not trained yet). Whole region classified and covered, no detector. Small: 30-56ms/region on the phone.
+- **Training runs, sizes, data and scores: `ml/RUNS.md` (the ledger; read it before planning a run).**
+  4 Dec in short: teacher ft2 (zoom + phone-layout crops) reaches 13% annoying covers at 95% L2 recall on
+  real phone regions; Small students stay near 29-32%; the Large student (v4l) is clearly better on dev.
+  Running: labels for ~190k images (`modesty-ft-label`), then student v5l (Large) auto-pushes (`ml/out/kaggle/chain5.log`).
+- **Phone test set:** `ml/phone_label_set.py` + Haiku agents + `ml/phone_label_eval.py` (290 regions). Grow it.
 - **User priorities:** recall first (a missed revealing/nude photo is unacceptable; extra covers are OK;
   confusing level 2 with 3 is OK). A nude photo must never be visible (cover before classify). A grid of
   9 thumbnails must be classified in < 1 s on the Redmi 13. App thresholds: `assets/modesty_320.json` (`ModestyThresholds.kt`).
 - **Paid-launch targets:** spec 2.3.4 (L1 nudity recall >= 99% with <= 10% false covers; L2 recall >= 97% with
   <= 10% annoying covers). Main open problem: false covers at ~98% recall. Results so far: `ml/RESULTS.md`.
-- **Next ML steps, in order:**
-  1. v4 (agreed): 6th output `t_strong` (swimwear/underwear, belly, cleavage, upper thigh; level 2 except
+- **Next ML steps:** the ordered list is at the bottom of `ml/RUNS.md`. Older notes:
+  1. (v4 trained 4 Dec WITHOUT it; open) 6th output `t_strong` (swimwear/underwear, belly, cleavage, upper thigh; level 2 except
      "bare shoulders only"), labels from existing Gemini v2 attributes (plan section 4); VLM labels on the
      ~12k hard images (`ml/kaggle_vlm_label`, <= 100 GPU-min per T4). Teacher: fine-tuned SigLIP (`ml/kaggle_ft`)
      beats linear heads; score = max(whole region, 4 corner tiles) for large regions.
@@ -83,12 +88,16 @@ leaves the device in user builds.
 ## ML (`ml/`, commands in `ml/README.md`)
 - Data (~26k public images under `ml/data/`, gitignored): Fashionpedia (human attributes are POSITIVES only,
   absence is not evidence), Open Images, no-people negatives, men, Wikimedia Commons incl. adult nudity
-  (`fetch_commons.py`: blocked subcategory words + strict SigLIP child gate, photos only, **never viewed by
-  the assistant**), phone-sized screenshots of public sites (`web_shots.py`). **No porn datasets.**
+  (`fetch_commons.py`: blocked subcategory words + strict SigLIP child gate, photos only; since 4 Dec the
+  assistant MAY view adult nudity to label or debug (developer's decision); anything that may show a minor
+  is dropped unviewed), phone-sized screenshots of public sites (`web_shots.py`). **No porn datasets.**
 - Real phone data only from a `collector` build on the developer's and a few consenting friends' phones
   (spec 6.2.7): never upload crops the model suspects are nude; chats are never collected.
 - **Test set (never trained on):** `dataset.feed_test()` = feed + feed2 (user's phone dumps, LOCAL ONLY) +
   web_test + every 6th Commons file (`is_holdout`). Labels = two Gemini models agreeing (prompt v2).
+- **Test labels (from 4 Dec):** objective visible-skin answers per `docs/labeling-guide.md`, levels derived in
+  `ml/levels.py`. Labeled by Claude agents (Haiku 5.5, checked against Claude's own labels on a sample); the
+  developer does not label. Phone regions never go to Gemini.
 - **Gemini:** user allowance on 3 Dec: up to $10 more (~$5 spent by 16:00), batches of ~1,500 with a fast-loop check
   after each; stop a source when it stops helping. Flash-Lite for training labels; test labels need two models
   agreeing. **Never generate images with Gemini.** Gemini may refuse nude images: nudity labels come from
@@ -124,6 +133,10 @@ leaves the device in user builds.
   A dataset version with ~33k loose files (`--dir-mode zip`) was only partly unpacked (half the files
   missing, upload reported success): images now ship as tar shards (`kaggle_pack.py`), and every kernel
   calls `kaggle_data.materialize()`, which unpacks them and fails fast if any test image is missing.
+  **Kaggle auto-extracts uploaded `.tar` files** back into loose files (a 1.6 GB tar version sat in
+  processing for 9 h, 3-4 Dec): shards are named `img_XX.shard`; the dataset is now `modesty-train-bin`
+  (+ `modesty-phone-synth`, `modesty-ft1-weights`). A new private dataset of .shard files was ready in ~5 min.
+  Always run a watchdog (Monitor) on dataset/kernel status with a heartbeat; never assume a push happened.
 - The Qwen2.5-VL KV-cache shortcut in `ml/kaggle_vlm_label` fails (attention-mask size mismatch) and falls
   back to ~4 s/image per T4: 100 GPU-min gave ~2.9k labels. Gemini Batch is cheaper per useful label.
 

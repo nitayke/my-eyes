@@ -44,11 +44,11 @@ def main():
     # Images go in tar shards (ml/kaggle_data.py explains why); loose copies from older packs are removed.
     if os.path.isdir(f"{OUT}/data/ml"):
         shutil.rmtree(f"{OUT}/data/ml")
-    for old in glob.glob(f"{OUT}/data/img_*.tar"):
+    for old in glob.glob(f"{OUT}/data/img_*.*"):
         os.remove(old)
     paths = sorted({r["path"] for r in rows + test})
     for k in range(0, len(paths), SHARD):
-        with tarfile.open(f"{OUT}/data/img_{k // SHARD:02d}.tar", "w") as tf:
+        with tarfile.open(f"{OUT}/data/img_{k // SHARD:02d}.shard", "w") as tf:
             for p in paths[k:k + SHARD]:
                 tf.add(p, arcname=p)
     n = len(paths)
@@ -56,7 +56,7 @@ def main():
     json.dump(test, open(f"{OUT}/data/test_public.json", "w"))
     for f in ("train_student.py", "dataset.py", "exp0_eval.py", "kaggle_data.py"):
         shutil.copy(f"ml/{f}", f"{OUT}/data/{f}")
-    json.dump({"title": "modesty-train-shards", "id": "nitayke/modesty-train-shards",
+    json.dump({"title": "modesty-train-bin", "id": "nitayke/modesty-train-bin",
                "licenses": [{"name": "other"}]}, open(f"{OUT}/data/dataset-metadata.json", "w"))
     print(f"packed {n} images in {(n + SHARD - 1) // SHARD} shards; train rows {len(rows)}, public test rows {len(test)}")
 

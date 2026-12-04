@@ -17,14 +17,32 @@ big = glob.glob("/kaggle/input/**/soft_labels_big.json", recursive=True)
 if big:
     import tarfile
     labels = big[0]
-    for t in sorted(glob.glob("/kaggle/input/**/oi_*.tar", recursive=True)):
+    for t in sorted(glob.glob("/kaggle/input/**/oi*_*.tar", recursive=True)):
         with tarfile.open(t) as tf:
             tf.extractall("/kaggle/tmp")
     print("big labels:", labels, flush=True)
+# Phone-layout crops (ml/phone_synth.py, dataset modesty-phone-synth): unpack them under the image root
+# so their labeled rows (soft labels from modesty-ft-label) survive the presence check below.
+import tarfile  # noqa: E402
+for t in glob.glob("/kaggle/input/**/img_synth.shard", recursive=True):
+    with tarfile.open(t) as tf:
+        tf.extractall(root)
+    print("phone_synth unpacked", t, flush=True)
+# The labels can name images that a later pack no longer ships (4 Dec: Bikini_backs.jpg crashed v3 after
+# 4 minutes). Keep only rows whose image exists, and say how many were dropped.
+import json  # noqa: E402
+rows = json.load(open(labels, encoding="utf-8"))
+keep = [r for r in rows if os.path.exists(r["path"])]
+print(f"label rows {len(rows)}, image present {len(keep)}, dropped {len(rows) - len(keep)}", flush=True)
+if len(keep) < 0.9 * len(rows):
+    raise SystemExit("more than 10% of the labeled images are missing: check the data, not the code")
+labels = "/kaggle/working/labels_present.json"
+json.dump(keep, open(labels, "w"))
 # Edit before each push (the kernel takes no CLI arguments).
-args = ["--epochs", "14", "--bs", "96", "--workers", "4", "--lr", "3e-3", "--max-per-epoch", "40000", "--soft-weight", "1.0"]
+ARCH = "large"  # 4 Dec: v3 and v4 (small) are equal at equal recall on the phone set; test capacity
+args = ["--epochs", "14", "--bs", "96", "--workers", "4", "--lr", "3e-3", "--max-per-epoch", "60000", "--soft-weight", "1.0"]
 print("args:", args, flush=True)
-subprocess.run([sys.executable, os.path.join(base, "train_student.py"), "--arch", "small",
+subprocess.run([sys.executable, os.path.join(base, "train_student.py"), "--arch", ARCH,
                 "--labels", labels,
                 "--test-json", os.path.join(base, "test_public.json"),
                 "--out", "/kaggle/working/out", *args], check=True, cwd=root,

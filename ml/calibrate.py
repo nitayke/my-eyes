@@ -17,7 +17,7 @@ import torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dataset import TARGETS, feed_test  # noqa: E402
 from exp0_eval import auc  # noqa: E402
-from train_student import Net, evaluate  # noqa: E402
+from train_student import evaluate, load_net  # noqa: E402
 
 import argparse
 import json
@@ -29,12 +29,11 @@ ap.add_argument("--write", action="store_true")
 ap.add_argument("--recall", type=float, default=0.98)
 args = ap.parse_args()
 SIDECAR = "apps/android-spike/app/src/main/assets/modesty_320.json"
-net = Net(args.arch)
-net.load_state_dict(torch.load(args.ckpt, map_location="cpu"))
+net = load_net(args.ckpt, args.arch)  # infers 5 or 6 outputs from the checkpoint
 rows = feed_test(part="dev")
 res, p = evaluate(net, rows)
 best = {}
-for j, t in enumerate(TARGETS):
+for j, t in [(j, t) for j, t in enumerate(TARGETS) if t in res]:
     m = np.array([r.get(t) is not None for r in rows])
     y = np.array([r[t] for r in rows if r.get(t) is not None], dtype=bool)
     pj = p[m, j]

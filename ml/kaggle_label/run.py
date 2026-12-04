@@ -23,6 +23,7 @@ OI_DIR = "/kaggle/tmp/oi"
 OUT = "/kaggle/working"
 NORM = T.Normalize([0.5] * 3, [0.5] * 3)
 TF = T.Compose([T.Resize((224, 224)), T.ToTensor(), NORM])
+PRIMARY = "modesty-teacher-ft"
 BACKBONES = {"modesty-teacher-ft-large": "google/siglip-so400m-patch14-224",
              "modesty-teacher-ft": "google/siglip-base-patch16-224"}
 
@@ -73,8 +74,9 @@ def teachers():
             name = "modesty-teacher-ft-large" if "large" in p else "modesty-teacher-ft"
         net = Net(BACKBONES[name])
         net.load_state_dict(torch.load(p, map_location="cpu"))
-        out.append((name, net.cuda().half().eval()))
-        print("teacher", name, p, flush=True)
+        tag = p.split("/")[-2]  # input folder: modesty-teacher-ft (latest run) or modesty-ft1-weights
+        out.append((tag, net.cuda().half().eval()))
+        print("teacher", name, tag, p, flush=True)
     assert out, "no ft_last.pt in inputs"
     return out
 
@@ -87,7 +89,14 @@ def score(nets, paths, bs=24):
             b = x.shape[0]
             xx = x.flatten(0, 1).cuda().half()
             ps = [torch.sigmoid(n(xx).float()).view(b, 5, -1) for _, n in nets]
-            p = torch.stack(ps).mean(0)  # average teachers, per crop
+            # 4 Dec: the latest teacher (zoom + phone-layout crops) fixes the phone false covers, but its
+            # nudity ranking on nude_test is a bit lower (0.911 vs 0.927, CI includes 0), and the mean of
+            # both teachers gets it back (0.929). So: nudity = mean of all teachers; every other output =
+            # the latest teacher alone (the mean would bring the phone false covers back).
+            allm = torch.stack(ps).mean(0)
+            prim = [q for (tag, _), q in zip(nets, ps) if tag == PRIMARY] or ps
+            p = torch.stack(prim).mean(0)
+            p[:, :, 4] = allm[:, :, 4]
             P.append(torch.maximum(p[:, 0], p[:, 1:].max(1).values).cpu().numpy())
             OK.append(ok.numpy())
             if k % 200 == 0:
@@ -125,15 +134,22 @@ def main():
     os.chdir(root)
     rows = json.load(open(os.path.join(base, "soft_labels.json")))
     os.makedirs(OI_DIR, exist_ok=True)
-    for t in sorted(glob.glob("/kaggle/input/**/oi_*.tar", recursive=True)):
+    for t in sorted(glob.glob("/kaggle/input/**/oi*_*.tar", recursive=True)):
         with tarfile.open(t) as tf:
             tf.extractall(os.path.dirname(OI_DIR))
-    meta = [json.loads(l) for p in glob.glob("/kaggle/input/**/oi_meta.jsonl", recursive=True) for l in open(p)]
+    meta = [json.loads(l) for p in glob.glob("/kaggle/input/**/oi*_meta.jsonl", recursive=True) for l in open(p)]
     for m in meta:
         p = f"{OI_DIR}/{m['id']}.jpg"
         if os.path.exists(p):
             neg = m["group"] == "neg"
             rows.append(dict(path=p, src="oi_big_" + m["group"], trusted=neg, **{t: (0 if neg else None) for t in TARGETS}))
+    for f in glob.glob("/kaggle/input/**/phone_synth_labels.jsonl", recursive=True):  # ml/phone_synth.py
+        for t in glob.glob(os.path.join(os.path.dirname(f), "*.shard")):
+            with tarfile.open(t) as tf:
+                tf.extractall(root)
+        syn = [json.loads(l) for l in open(f, encoding="utf-8")]
+        rows += [dict(r, trusted=True) for r in syn if os.path.exists(r["path"])]
+        print("phone_synth rows", len(syn), flush=True)
     print("rows", len(rows), flush=True)
     paths = [r["path"] for r in rows]
     pc = child_probs(paths)

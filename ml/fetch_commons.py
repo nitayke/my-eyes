@@ -5,7 +5,7 @@ swimwear.
 SAFETY: minors must never enter the data. (1) Subcategories whose names suggest children,
 families or naturism are skipped. (2) Paintings, statues and drawings are skipped (photos only).
 (3) After download a strict SigLIP child gate deletes any image with even a small child score.
-Images are never viewed by the assistant; only counts and scores are reported.
+Only counts and scores are reported (viewing adult images to label/debug is allowed since 4 Dec).
 
     ml/.venv/Scripts/python -I ml/fetch_commons.py 700
 Writes ml/data/commons/<group>/*.jpg (max side 512) and ml/data/commons/labels.jsonl.

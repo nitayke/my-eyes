@@ -4,8 +4,8 @@ Decides when our classifier can replace NudeNet (spec 8.3): enough positives to 
 around 95-99%, plus hard negatives (swimwear, lingerie, shirtless men) for the false-cover rate.
 The Commons category is the label. Same safety as fetch_commons.py: blocked subcategory words,
 photos only, strict SigLIP child gate (deletes any image with child probability > 0.05).
-Files already in ml/data/commons (training pool) are skipped. Images are never viewed by the
-assistant; only counts and scores are reported.
+Files already in ml/data/commons (training pool) are skipped. Only counts and scores are
+reported (viewing adult images to label/debug is allowed since 4 Dec).
 
     ml/.venv/Scripts/python -I ml/fetch_nudity_test.py 250
 Writes ml/data/nude_test/<group>/*.jpg and ml/data/nude_test/labels.jsonl (t_nude 1/0).
