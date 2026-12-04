@@ -46,11 +46,21 @@ class FilterService : AccessibilityService() {
     private var scanReason = "start"
 
     private var currentPkg = ""
+    /** Last blurred frame per app (a few hundred bytes each, RAM only): the app-switch curtain. */
+    private val appFrames = object : LinkedHashMap<String, Pair<Bitmap, Rect>>(16, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<Bitmap, Rect>>) = size > 24
+    }
     private var excluded = false
     private var lastMotionAt = 0L
     private var lastMotionKind = "start"
     private var lastDetectionAt = 0L
     @Volatile private var mediaDense = false
+    /**
+     * The last scan found a screen full of photos (PhotoRegions, not the accessibility tree).
+     * Chrome's tree walk never finishes inside its 40ms budget, so [mediaDense] stayed false on
+     * a photo grid and photos showed for 1.5-3 s on the first scroll (phone, 4 Dec 2026).
+     */
+    @Volatile private var regionsDense = false
     private var lastContentScanAt = 0L
 
     /** Bumped on every motion; results of scans started before it are thrown away. */
@@ -153,6 +163,11 @@ class FilterService : AccessibilityService() {
     private fun onAppChanged(pkg: String) {
         currentPkg = pkg
         mediaDense = false
+        regionsDense = false
+        // Curtain on app switch: the blurred last frame of the app we enter (it usually reopens
+        // where it was). Unknown app: keep the current blurred frame, which still reads as frosted
+        // glass fading into the new app. The flat curtain was ugly (user, 4 Dec 2026).
+        appFrames[pkg]?.let { (f, r) -> overlay.setVeilFrame(f, r) }
         val wasExcluded = excluded
         excluded = isExcluded(pkg)
         if (excluded) {
@@ -194,7 +209,7 @@ class FilterService : AccessibilityService() {
         VeilMode.ALWAYS -> true
         VeilMode.SMART ->
             SystemClock.uptimeMillis() - lastDetectionAt < RECENT_DETECTION_MS ||
-                mediaDense || VIDEO_FEED_PKGS.any { currentPkg.startsWith(it) }
+                mediaDense || regionsDense || VIDEO_FEED_PKGS.any { currentPkg.startsWith(it) }
     }
 
     private fun scheduleScan(delayMs: Long, reason: String) {
@@ -299,6 +314,10 @@ class FilterService : AccessibilityService() {
                 tiles = tilesFor(local)
             }
             val t1 = SystemClock.uptimeMillis()
+            if (prefs.tiling == TilingMode.REGIONS) {
+                val area = regions.sumOf { it.width().toLong() * it.height() }
+                regionsDense = regions.size >= 2 || area * 4 > local.width().toLong() * local.height()
+            }
             // Debug (spike flavor only): `adb shell touch <files dir>/dump_next` saves this scan's
             // model inputs. Never compiled into behavior of the play flavor.
             val dumpFlag = java.io.File(getExternalFilesDir(null), "dump_next")
@@ -391,7 +410,6 @@ class FilterService : AccessibilityService() {
             }
             val merged = Detector.nms(all, 0.45f)   // the 16% overlap sees some objects twice
             val t2 = SystemClock.uptimeMillis()
-            bmp.recycle()
 
             val minSide = Overlay.dp(this, 6).toFloat()   // 12dp dropped real parts of small people in group photos
             val screenRegions = regions.map { Rect(it).apply { offset(off.left, off.top) } }
@@ -404,7 +422,17 @@ class FilterService : AccessibilityService() {
                         " [${b.left.toInt()},${b.top.toInt()} ${b.width().toInt()}x${b.height().toInt()}]"
                 })
             }
-            val rects = Rules.toCoverRects(kept, content, Overlay.dp(this, 72), Overlay.dp(this, 24)) + modCovers
+            val plainRects = Rules.toCoverRects(kept, content, Overlay.dp(this, 72), Overlay.dp(this, 24)) + modCovers
+            // Covers show a heavy blur of what they hide (user, 4 Dec 2026), from this same frame.
+            // The whole content area is blurred too: it becomes the next scroll curtain.
+            val blurCovers = prefs.blurCovers
+            val tint = getColor(R.color.cover)
+            val rects = if (!blurCovers) plainRects else plainRects.map { c ->
+                c.copy(blur = Blur.of(bmp, Rect(c.rect).apply { offset(-off.left, -off.top) }, tint))
+            }
+            val frame = if (blurCovers) Blur.of(bmp, local, getColor(R.color.curtain), Blur.SCREEN_CELLS) else null
+            val frameRect = Rect(local).apply { offset(off.left, off.top) }
+            bmp.recycle()
             if (dumping && dumpDir != null) runCatching {
                 // Coordinates are in screen pixels; the PC annotator halves them for screen.jpg.
                 fun r(b: android.graphics.RectF) = "[${b.left.toInt()},${b.top.toInt()},${b.right.toInt()},${b.bottom.toInt()}]"
@@ -441,6 +469,10 @@ class FilterService : AccessibilityService() {
                     }
                     overlay.setDebugBoxes(regions.map { Rect(it).apply { offset(off.left, off.top) } })
                     overlay.hideVeil()
+                    if (frame != null && (kind == "window" || reason != "content")) {
+                        overlay.setVeilFrame(frame, frameRect)
+                        appFrames[currentPkg] = frame to frameRect
+                    }
                     val shownAt = SystemClock.uptimeMillis()
                     if (rects.isNotEmpty()) lastDetectionAt = shownAt
                     Metrics.add(ScanRecord(

@@ -100,6 +100,14 @@
                 android:text="@string/home_block_men"
                 android:textAppearance="?attr/textAppearanceBodyLarge"
                 android:textColor="@color/ink" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/blurCovers"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/home_blur_covers"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                android:textColor="@color/ink" />
         </com.google.android.material.card.MaterialCardView>
 
         <!-- Veil -->

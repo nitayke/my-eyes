@@ -52,6 +52,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("blockMen", false)
         set(v) = sp.edit().putBoolean("blockMen", v).apply()
 
+    /** Covers show a heavy blur of the hidden photo (default) instead of a plain opaque block. */
+    var blurCovers: Boolean
+        get() = sp.getBoolean("blurCovers", true)
+        set(v) = sp.edit().putBoolean("blurCovers", v).apply()
+
     /** Draw class names and scores on the rectangles (testing only). */
     var debugLabels: Boolean
         get() = BuildConfig.DEBUG_TOOLS && sp.getBoolean("debugLabels", true)

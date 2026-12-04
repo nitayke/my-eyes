@@ -8,7 +8,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** A rectangle to cover on screen, with the detection that caused it (for debug labels). */
-data class CoverRect(val rect: Rect, val reason: String)
+/** [blur]: heavily blurred pixels of the covered area (see [Blur]); null draws an opaque cover. */
+data class CoverRect(val rect: Rect, val reason: String, val blur: android.graphics.Bitmap? = null)
 
 /**
  * Stage-A decision layer from the spec (3.3.6, 3.3.7): per-box thresholds, a local male

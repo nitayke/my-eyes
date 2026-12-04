@@ -112,6 +112,17 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         rectView.invalidate()
     }
 
+    /**
+     * The curtain shows [frame] (a heavy blur of the last scanned screen, see [Blur]) over
+     * [rect], so scrolling looks like frosted glass over the page instead of a flat wall.
+     * Null: the plain theme-coloured curtain.
+     */
+    fun setVeilFrame(frame: android.graphics.Bitmap?, rect: Rect?) {
+        veilView.frame = frame
+        veilView.frameRect = rect
+        if (veilView.visibility == View.VISIBLE) veilView.invalidate()
+    }
+
     /** Curtain up: a quick fade in (content was already on screen before the motion). */
     fun showVeil() {
         if (!attached || veilShown) return
@@ -148,9 +159,16 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         layoutInDisplayCutoutMode = LP.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
     }
 
-    /** Opaque theme-colored curtain with a small centered "hidden" mark. */
+    /**
+     * Opaque curtain: the blurred last frame when there is one, else the theme colour. The
+     * centered "hidden" mark shows only on the plain curtain; over the frosted frame it is
+     * noise (the screen is obviously blurred while it moves).
+     */
     private class CurtainView(context: Context) : View(context) {
         private val d = context.resources.displayMetrics.density
+        var frame: android.graphics.Bitmap? = null
+        var frameRect: Rect? = null
+        private val framePaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
         private val mark = context.getDrawable(R.drawable.ic_eye_off)!!.mutate().apply {
             setTint(context.getColor(R.color.curtain_mark))
         }
@@ -158,6 +176,13 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         init { setBackgroundColor(context.getColor(R.color.curtain)) }
 
         override fun onDraw(canvas: Canvas) {
+            val f = frame; val fr = frameRect
+            if (f != null && fr != null) {
+                // Stretched over the whole window, status and navigation bars included: the
+                // content-only frame left dark theme bands above and below (phone, 4 Dec 2026).
+                canvas.drawBitmap(f, null, Rect(0, 0, width, height), framePaint)
+                return
+            }
             val s = (28 * d).toInt()
             val cx = width / 2; val cy = height / 2
             mark.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
@@ -175,6 +200,13 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         var showLabels = true
         private val d = context.resources.displayMetrics.density
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.cover) }
+        private val blurPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+        // Light glass chip: neutral on any blurred colour (the theme-coloured disc looked heavy).
+        private val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, 0, 0, 0) }
+        private val blurMark = context.getDrawable(R.drawable.ic_eye_off)!!.mutate().apply {
+            setTint(Color.argb(235, 255, 255, 255))
+        }
+        private val clip = android.graphics.Path()
         private val mark = context.getDrawable(R.drawable.ic_eye_off)!!.mutate().apply {
             setTint(context.getColor(R.color.cover_mark))
         }
@@ -193,12 +225,27 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
             for (b in debugBoxes) canvas.drawRect(RectF(b), outline)
             val r = 12 * d
             for (c in rects) {
-                canvas.drawRoundRect(RectF(c.rect), r, r, fill)
-                val s = (if (minOf(c.rect.width(), c.rect.height()) >= 120 * d) 24 * d else 18 * d).toInt()
-                if (minOf(c.rect.width(), c.rect.height()) >= 40 * d) {
+                val rf = RectF(c.rect)
+                val blur = c.blur
+                if (blur != null) {
+                    // Opaque fill first (blurred pixels are opaque too; this only guards the edges).
+                    canvas.drawRoundRect(rf, r, r, fill)
+                    clip.reset(); clip.addRoundRect(rf, r, r, android.graphics.Path.Direction.CW)
+                    canvas.save(); canvas.clipPath(clip)
+                    canvas.drawBitmap(blur, null, rf, blurPaint)
+                    canvas.restore()
+                } else {
+                    canvas.drawRoundRect(rf, r, r, fill)
+                }
+                val minSide = minOf(c.rect.width(), c.rect.height())
+                val s = (if (minSide >= 120 * d) 24 * d else 18 * d).toInt()
+                if (minSide >= 40 * d) {
                     val cx = c.rect.centerX(); val cy = c.rect.centerY()
-                    mark.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
-                    mark.draw(canvas)
+                    // A soft disc behind the mark keeps it readable on any blurred colour.
+                    val m = if (blur != null) blurMark else mark
+                    if (blur != null) canvas.drawCircle(cx.toFloat(), cy.toFloat(), s * 0.85f, disc)
+                    m.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
+                    m.draw(canvas)
                 }
                 if (showLabels) {
                     var y = c.rect.top + 16 * d

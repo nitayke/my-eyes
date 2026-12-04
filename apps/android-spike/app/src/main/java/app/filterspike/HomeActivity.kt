@@ -42,6 +42,10 @@ class HomeActivity : AppCompatActivity() {
             isChecked = prefs.blockMen
             setOnCheckedChangeListener { _, v -> prefs.blockMen = v }
         }
+        findViewById<MaterialSwitch>(R.id.blurCovers).apply {
+            isChecked = prefs.blurCovers
+            setOnCheckedChangeListener { _, v -> prefs.blurCovers = v }
+        }
 
         val veilIds = listOf(R.id.veilOff, R.id.veilSmart, R.id.veilAlways)
         val veilNotes = listOf(R.string.veil_note_off, R.string.veil_note_smart, R.string.veil_note_always)

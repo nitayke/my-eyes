@@ -53,6 +53,7 @@
     <string name="level_4_title">כל אישה</string>
     <string name="level_4_desc">כל תמונה שיש בה אישה, בלי קשר ללבוש.</string>
     <string name="home_block_men">לכסות גם גברים בלבוש חלקי</string>
+    <string name="home_blur_covers">כיסוי מטושטש (במקום מלבן אטום)</string>
 
     <!-- Home: veil -->
     <string name="home_veil_title">כיסוי בזמן גלילה</string>
