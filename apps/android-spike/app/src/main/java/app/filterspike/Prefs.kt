@@ -11,8 +11,13 @@ enum class TilingMode { REGIONS, FULL_SCREEN }
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("spike", Context.MODE_PRIVATE)
 
+    /**
+     * OFF by default since 5 Dec 2026: covers follow scrolling content and new photos are covered
+     * after they are classified (the full-screen veil on every touch annoyed the user). ALWAYS
+     * brings back the old cover-before-classify behavior (veil on every motion, no tracking).
+     */
     var veilMode: VeilMode
-        get() = VeilMode.valueOf(sp.getString("veil", VeilMode.SMART.name)!!)
+        get() = VeilMode.valueOf(sp.getString("veil", VeilMode.OFF.name)!!)
         set(v) = sp.edit().putString("veil", v.name).apply()
 
     var captureMode: CaptureMode
@@ -57,9 +62,13 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("blurCovers", true)
         set(v) = sp.edit().putBoolean("blurCovers", v).apply()
 
-    /** Short-video feeds: move on to the next video when the current one is covered. */
+    /**
+     * Short-video feeds: move on to the next video when the current one is covered.
+     * Off by default in the play flavor to stay strictly aligned with the Play Accessibility
+     * disclosure ("does not perform actions for you"); opt-in in settings.
+     */
     var autoSkip: Boolean
-        get() = sp.getBoolean("autoSkip", true)
+        get() = sp.getBoolean("autoSkip", BuildConfig.DEBUG_TOOLS)
         set(v) = sp.edit().putBoolean("autoSkip", v).apply()
 
     /** Draw class names and scores on the rectangles (testing only). */

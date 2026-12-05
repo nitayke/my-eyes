@@ -52,13 +52,16 @@ def teacher(ckpt):
 
 
 def student(ckpt):
-    ckpt, _, arch = ckpt.partition("@")  # path[@large]
-    net = load_net(ckpt, arch or "small")
+    ckpt, *opt = ckpt.split("@")  # path[@large][@224]: an input size other than the trained 320
+    size = next((int(o) for o in opt if o.isdigit()), None)
+    arch = next((o for o in opt if not o.isdigit()), "small")
+    net = load_net(ckpt, arch)
     net.eval()
 
     def score(im):
         with torch.no_grad():
-            return net(to_tensor(letterbox(im))[None])[0].numpy().round(3).tolist()
+            x = letterbox(im, size) if size else letterbox(im)
+            return net(to_tensor(x)[None])[0].numpy().round(3).tolist()
     return score
 
 

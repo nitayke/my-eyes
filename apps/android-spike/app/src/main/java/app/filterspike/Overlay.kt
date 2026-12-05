@@ -127,10 +127,26 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
 
     val isAttached get() = attached
 
-    fun setRects(rects: List<CoverRect>) {
+    /**
+     * [anchorY]: the [ScrollTracker] offset when the frame these rects come from was captured.
+     * Rects are drawn shifted by how far the content scrolled since (see [setScroll]).
+     */
+    fun setRects(rects: List<CoverRect>, anchorY: Float = rectView.contentY) {
         rectView.showLabels = showLabels
         rectView.rects = rects
+        rectView.anchorY = anchorY
         refresh()
+    }
+
+    /**
+     * The content's current scroll offset, and how much to stretch each cover towards the side
+     * new content comes from ([leadPx] > 0: content moves up, so covers grow upwards).
+     */
+    fun setScroll(scrollY: Float, leadPx: Int) {
+        if (scrollY == rectView.contentY && leadPx == rectView.leadPx) return
+        rectView.contentY = scrollY
+        rectView.leadPx = leadPx
+        if (rectView.visibility == View.VISIBLE) rectView.invalidate()
     }
 
     /** Thin outlines around detected photo regions; drawn only while debug labels are on. */
@@ -237,6 +253,11 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         var rects: List<CoverRect> = emptyList()
         var debugBoxes: List<Rect> = emptyList()
         var showLabels = true
+        /** Scroll offset the rects were measured at, and the current one (see [ScrollTracker]). */
+        var anchorY = 0f
+        var contentY = 0f
+        /** Signed: > 0 stretches covers upwards (content moving up), < 0 downwards. */
+        var leadPx = 0
         private val d = context.resources.displayMetrics.density
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.cover) }
         private val blurPaint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -264,10 +285,13 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
             // If the window was placed below a cutout or similar, shift into display coordinates.
             getLocationOnScreen(loc)
             canvas.translate(-loc[0].toFloat(), -loc[1].toFloat())
+            // Content scrolled down by (contentY - anchorY) since capture: everything moved up.
+            canvas.translate(0f, anchorY - contentY)
             for (b in debugBoxes) canvas.drawRect(RectF(b), outline)
             val r = 12 * d
             for (c in rects) {
                 val rf = RectF(c.rect)
+                if (leadPx > 0) rf.top -= leadPx else rf.bottom -= leadPx
                 val blur = c.blur
                 if (blur != null) {
                     // Opaque fill first (blurred pixels are opaque too; this only guards the edges).

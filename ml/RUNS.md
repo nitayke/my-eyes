@@ -19,6 +19,7 @@ Details and tables: `ml/RESULTS.md`. Update this file in the same change that do
 | ft2 | 4 Dec | ft1 data + 1,841 Gemini-labeled hard Open Images rows (`active4`, round 1) + 4,000 phone-layout crops (`phone_synth.py`) | ft1 recipe + deep-zoom crops `ZOOM_P` 0.25 (0-labels kept, 1-labels unknown) | 24 min | L2 0.984, annoying@95 6%; nude_test 0.911 (ft1 0.927, n.s.) | Phone annoying covers @95%: 13% (vs about 35% for ft1). This is the current teacher. Three changes at once (Gemini round 1, zoom, synth): their separate effects are unknown. |
 | ft3 | 4 Dec | ft2 data + zone labels (Gemini v2 attrs, 1,805 Claude 2-vote images incl. 600 cut/phone-layout crops) | ft2 recipe, 15 outputs (`OUTPUTS=zones`) | 25 min | L2 0.983 (=ft2), nude dev 0.988; nude in layouts 0.923 (ft2 0.823) | Phone annoying @100% L2 recall 27% (ft2 54%). Current teacher. |
 | ft4 | 4 Dec | ft3 data + 732 ext_web4 phone-layout crops (Claude 2-vote) | ft3 recipe | 25 min | L2 dev = ft3; nude clean 0.964, layouts 0.909 | No gain; bikini false covers at high recall worse. Run-to-run variance unknown: measure it (2 seeds) before trusting teacher deltas this small. |
+| ft5 | 5 Dec | ft3 data + zones_claude4 (sheer/swimwear) + ext_commons2 (341) | ft3 recipe | 25 min | phone L2 0.968; nude clean 0.972, layouts 0.911 | No gain over ft3. |
 
 ## Students (MobileNetV3 at 320 letterbox, `ml/train_student.py` via `ml/kaggle_kernel`, Kaggle T4)
 
@@ -30,6 +31,7 @@ Details and tables: `ml/RESULTS.md`. Update this file in the same change that do
 | v4 | 4 Dec | Small | ft2; nudity = mean(ft1, ft2) | 90,275 (+4k synth) | same as v3 | ~90 min | L2 0.941, fp@95 38%; L1 fp@98 43% | annoying 32% @95% | A better teacher did NOT transfer to the Small student |
 | v4l | 4 Dec | **Large 3.5M** | same as v4 | 90,275 | same | ~105 min | **L2 0.951, fp@95 29.5%**, men 0.952; L1 fp@98 42% (noisy) | annoying 26% at v3 thresholds | Capacity helps. PC CPU: 65 ms vs 34 ms for Small. Phone speed not yet measured |
 | v5l | 4 Dec (running) | Large | ft2 / mean nudity | ~190k (+87.7k Open Images "fetch2": men, dressed women, close-ups; 20k synth) | 14 x 60k | ~2.5 h est. | — | — | Tests "more targeted data" on top of capacity |
+| v6z | 4-5 Dec | Large | **ft3** (zone teacher, its own nudity) | 186,399 (`modesty-ft-label3`) | 14 x 60k | ~6.4 h | L2 0.962, fp@95 22%, fp@98 38% (v5l 53%); L1 0.990, fp@98 14.5% (v5l 38%) | annoying @90/95/100% 11/21/71% (v5l 11/19/41%) | Best on dev and on nudity (clean 0.869 = NudeNet, v5l 0.838; layouts 0.708 vs NudeNet 0.773). Phone L2 = v5l; worse at 100% (a few hard misses). Zone outputs untrained (NaN in the kernel log). Large: same phone speed problem as v4l |
 
 ## Tried and not helpful (or not used): don't repeat without a new reason
 - **Linear heads on frozen SigLIP-so400m** (3 Dec): lost to SigLIP-base. 7.5k "no person" negatives turned
@@ -70,6 +72,15 @@ Details and tables: `ml/RESULTS.md`. Update this file in the same change that do
   `ml/zone_eval.py` (per-zone AUC on phone labels, L2 from zones vs t_reveal at equal recall).
 
 ## Open questions and next levers (in order)
+0. **Guide v5 + severity thresholds (5 Dec).** `calibrate.py` now sets one recall per output by the cost of
+   a miss (guide section 7). Guide v5 changes need targeted labels only, no full relabel:
+   - phone set: re-ask only `woman_visible` (1/10 size bar, girls 12+), `implied_nudity` and `drawn` (2 Haiku
+     votes + Opus on disputes);
+   - training: SigLIP text queries for implied nudity (topless covered by hands/hair, nude from behind),
+     small women in crowds and sexualized drawings over existing pools + Commons; a few hundred Claude labels
+     each; then they ride along in the next teacher run (no extra run);
+   - a student with a usable `t_strong` (v6z or later) is needed before level 2 gains anything: v3 keeps
+     `t_reveal` at 95%.
 1. v5l versus v4l, compared at equal recall on the phone set. If data helps, fetch more (people in phone layouts).
 2. Check nudity fp@98 on `nude_test` and `nude_screen_test` before installing any Large student.
 3. Phone speed of Large in FP16 on the GPU delegate versus INT8 on the CPU. Then a cascade: Small on everything,
@@ -87,3 +98,7 @@ Details and tables: `ml/RESULTS.md`. Update this file in the same change that do
   dev L2 0.957. Nudity unchanged (clean AUC 0.838, layouts 0.691). Best student so far. See RESULTS.md.
 - Phone test set v2 = `label_set` + `label_set_r3` (507 regions, 114 L2). Nudity of every student is below
   NudeNet; the fine-tuned teacher's nudity (0.940) is below the old linear heads (0.973).
+
+**5 Dec:** student v6z (Large, 15 outputs, ft3 labels): phone L2 AUC 0.945 = v5l; nudity clean 0.869 / layouts 0.708
+(teacher ft3: 0.973 / 0.923). The bottleneck moved from the teacher to distillation (see RESULTS.md). Running: teacher ft6 =
+ft3 recipe + full ext_commons2 (2,324 gated) + ext_nude_synth (6,000 nude-vs-swimwear phone-layout crops).

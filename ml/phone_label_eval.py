@@ -30,7 +30,8 @@ for i, a in H.items():
         rows.append((i, t))
 kind = np.array([l2_kind(H[i]) or "" for i, _ in rows])
 cut = np.array([bool(H[i].get("cut_off")) for i, _ in rows])
-th = json.load(open("apps/android-spike/app/src/main/assets/modesty_320.json"))["thresholds"]
+# TH=<sidecar.json> evaluates other thresholds than the app's (e.g. calibrate.py --out for a candidate model).
+th = json.load(open(os.environ.get("TH", "apps/android-spike/app/src/main/assets/modesty_320.json")))["thresholds"]
 models = {}  # NAME=ckpt (student) or NAME=teacher:ckpt on the command line
 extra = [a for a in sys.argv[2:]]
 for e in extra:
@@ -49,6 +50,10 @@ for name, f in models.items():
     s2 = np.maximum(S[:, 2], S[:, 4])
     y2 = y["t_reveal"].astype(bool)
     cov2 = (s2 >= th["t_reveal"]) | (S[:, 1] >= th["t_casual_at_l2"]) | (S[:, 4] >= th["t_nude"])
+    if "t_strong" in th and S.shape[1] > 5:  # the app's level-2 rule with a usable strong output
+        cov2 |= S[:, 5] >= th["t_strong"]
+    cov4 = cov2 | (S[:, 1] >= th["t_casual"]) | (S[:, 0] >= th["t_woman"])
+    y4 = y["t_woman"].astype(bool)
     cov3 = cov2 | (S[:, 1] >= th["t_casual"])
     y3 = y["t_casual"].astype(bool)
     ann = (~y2) & ((y["t_woman"] == 0) | (y["t_casual"] == 0))  # no woman or a modest woman
@@ -62,3 +67,5 @@ for name, f in models.items():
         thr = np.sort(s2[y2])[int(np.floor((1 - rec_t) * y2.sum() + 1e-9))]
         eq.append(f"{rec_t:.0%}: {(s2[ann] >= thr).mean():.0%}")
     print("     annoying covers at equal L2 recall: " + " | ".join(eq))
+    print(f"     L4 (every woman): recall {cov4[y4].mean():.1%} ({cov4[y4].sum()}/{y4.sum()}) | covers on no-woman "
+          f"{cov4[~y4].mean():.0%} | L2 covers on L4-only women {cov2[y4 & (y['t_casual'] == 0)].mean():.0%}")

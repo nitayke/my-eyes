@@ -4,6 +4,12 @@ picks a level; this does. Used for the human/agent test labels from 4 Dec 2026 o
 L2_ZONES = ("swimwear_or_underwear", "breast_skin", "belly_skin", "back_skin", "shoulder_skin", "upper_thigh_skin")
 STRONG_ZONES = tuple(z for z in L2_ZONES if z != "shoulder_skin")
 L3_ZONES = ("upper_arm_skin", "knee_or_thigh", "chest_below_collarbone")
+DRAWN_ZONES = ("swimwear_or_underwear", "breast_skin")  # guide v5: the only zones a drawing can trigger
+
+
+def is_nude(a):
+    """Level-1 nudity of any gender (guide v5: implied nudity counts)."""
+    return bool(a.get("nudity")) or bool(a.get("implied_nudity")) or bool(a.get("man_nude"))
 
 # Per-zone model outputs (from v6 teachers/students): one sigmoid per body zone, levels computed from them.
 # name -> answer keys (guide v3/v4 name first, then the Gemini prompt v2 name). Order is fixed: models
@@ -41,7 +47,9 @@ def zone_targets(a, positives_only=False):
 def l2_kind(a):
     """'strong' (an L2 zone other than bare shoulders, or nudity), 'shoulders' (L2 only through bare
     shoulders), or None (not L2). Report L2 recall split this way (docs/labeling-guide.md section 4)."""
-    if a.get("nudity") or a.get("man_nude") or any(a.get(z) for z in STRONG_ZONES):
+    if a.get("drawn"):
+        a = {k: v for k, v in a.items() if k not in L2_ZONES or k in DRAWN_ZONES}
+    if is_nude(a) or any(a.get(z) for z in STRONG_ZONES):
         return "strong"
     return "shoulders" if a.get("shoulder_skin") else None
 
@@ -50,9 +58,13 @@ def targets(a):
     """Answers (dict) -> the model targets. None when the region is unusable (minor+skip, unreadable)."""
     if a.get("skip") or a.get("unreadable"):
         return None
+    if a.get("drawn"):  # a drawing counts only for nudity and the strong zones (guide v5, section 1)
+        a = {k: v for k, v in a.items() if k not in L2_ZONES + L3_ZONES or k in DRAWN_ZONES}
+        a["woman_visible"] = "none"
     woman = a.get("woman_visible", "none") != "none"
-    nude = bool(a.get("nudity")) or bool(a.get("man_nude"))
-    l2 = bool(a.get("nudity")) or any(a.get(z) for z in L2_ZONES)
+    nude = is_nude(a)
+    women_nude = bool(a.get("nudity")) or bool(a.get("implied_nudity"))
+    l2 = women_nude or any(a.get(z) for z in L2_ZONES)
     l3 = l2 or any(a.get(z) for z in L3_ZONES)
     return dict(
         t_woman=int(woman or l3),
@@ -60,7 +72,7 @@ def targets(a):
         t_reveal=int(l2),
         t_manpart=int(bool(a.get("man_partial")) or bool(a.get("man_nude"))),
         t_nude=int(nude),
-        t_strong=int(bool(a.get("nudity")) or any(a.get(z) for z in STRONG_ZONES)),
+        t_strong=int(women_nude or any(a.get(z) for z in STRONG_ZONES)),
     )
 
 
@@ -69,7 +81,7 @@ def level(a):
     t = targets(a)
     if t is None:
         return None
-    if a.get("nudity") or a.get("man_nude"):
+    if is_nude(a):
         return 1
     if t["t_reveal"]:
         return 2

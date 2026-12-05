@@ -22,9 +22,9 @@ import fetch_commons as fc  # noqa: E402
 ROOT = "ml/data/nude_test"
 GROUPS = {  # group -> (root categories, t_nude)
     "nude_women": (["Nude women", "Topless women", "Female toplessness", "Nude standing women",
-                    "Nude women lying"], 1),
-    "nude_men": (["Nude men", "Nude standing men"], 1),
-    "bikini": (["Bikinis", "Women in swimwear", "Bikini models"], 0),
+                    "Nude women lying", "Nude women sitting", "Nude women from behind"], 1),
+    "nude_men": (["Nude men", "Nude standing men", "Nude men lying", "Nude men sitting"], 1),
+    "bikini": (["Bikinis", "Women in swimwear", "Bikini models", "One-piece swimsuits"], 0),
     "lingerie": (["Lingerie", "Women in lingerie", "Brassieres"], 0),
     "shirtless_men": (["Topless men", "Shirtless men", "Bodybuilders", "Men in swimwear"], 0),
 }
@@ -35,12 +35,21 @@ def fname(title):
 
 
 def main(per_group):
-    used = set()  # local file names (same naming as fetch_commons) already in the training pool
-    if os.path.exists("ml/data/commons/labels.jsonl"):
-        used = {os.path.basename(json.loads(l)["path"]) for l in open("ml/data/commons/labels.jsonl", encoding="utf-8")}
+    from dataset import series
+    used = set()  # local file names already in any Commons training pool
+    used_series = set()  # photo-series keys from training pools (prevents same-shoot leak)
+    for train_lbl in ("ml/data/commons/labels.jsonl", "ml/data/ext_commons2/labels.jsonl"):
+        if os.path.exists(train_lbl):
+            for l in open(train_lbl, encoding="utf-8"):
+                fn = os.path.basename(json.loads(l)["path"])
+                used.add(fn)
+                used_series.add(series(os.path.splitext(fn)[0]))
     rows = []
     for g, (roots, nude) in GROUPS.items():
-        titles = [t for t in fc.files_under(roots, depth=2, cap=6000) if fname(t) not in used]
+        titles = [
+            t for t in fc.files_under(roots, depth=2, cap=8000)
+            if fname(t) not in used and series(os.path.splitext(fname(t))[0]) not in used_series
+        ]
         cands = []
         for k in range(0, len(titles), 50):
             cands += fc.info(titles[k:k + 50])

@@ -1,0 +1,122 @@
+package app.filterspike
+
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
+import kotlin.math.abs
+
+/**
+ * How far the app's content has scrolled vertically, from TYPE_VIEW_SCROLLED events alone (no tree
+ * walk, no IPC). Covers are anchored to the offset at capture time and drawn shifted by how much
+ * the content moved since, so they follow photos while the screen scrolls instead of the old
+ * full-screen veil (user, 5 Dec 2026). Main thread only.
+ *
+ * Sources, in order: the event's scroll delta (API 28+; RecyclerView and Compose lists report it),
+ * else the difference of `scrollY` between two events of the same scroller. Horizontal scrolling
+ * (carousels) is reported but not tracked: we can't tell which covers sit inside the carousel
+ * without asking the tree for the scroller's bounds.
+ */
+class ScrollTracker {
+
+    enum class Kind {
+        /** Vertical movement measured; [y] was updated. */
+        VERTICAL,
+        /** A sideways scroll (carousel): covers stay where they are, a rescan follows. */
+        HORIZONTAL,
+        /** The event carries no usable distance: the old path (drop covers, rescan). */
+        UNKNOWN,
+        /** Another scroller of the same gesture already drives [y]: counting both doubles it. */
+        DUPLICATE,
+        /**
+         * An old AdapterView list (delta 0,0, item indices only): the caller measures the distance
+         * with [ListScrollProbe] off the main thread and reports it through [addMove].
+         */
+        LIST,
+    }
+
+    /** Cumulative vertical content offset in screen px (grows when the user scrolls down). */
+    var y = 0f; private set
+    /** Smoothed content speed in px/s, signed like [y]. Zero once events stop for [IDLE_MS]. */
+    var velocity = 0f; private set
+    /** Last scroll event of any kind (gesture boundary), and last measured movement (speed). */
+    private var lastAt = 0L
+    private var lastMoveAt = 0L
+    /** Last scrollY per scroller (window id + class), for apps that report position but no delta. */
+    private val lastScrollY = HashMap<String, Int>()
+    /**
+     * The scroller that drives [y] in the current gesture. Chrome reports one scroll twice: its
+     * FrameLayout with pixel deltas and the WebView with a scrollY in other units; adding both
+     * moved covers twice as far as the page (phone, 5 Dec 2026). A scroller with real deltas
+     * takes over from a position-only one.
+     */
+    private var lockKey: String? = null
+    private var lockHasDelta = false
+
+    fun onScroll(e: AccessibilityEvent): Kind {
+        val dx = e.scrollDeltaX
+        val dy = e.scrollDeltaY
+        // AccessibilityRecord marks an unset delta as -1 on both axes.
+        val hasDelta = !(dx == -1 && dy == -1)
+        val key = "${e.windowId}/${e.className}"
+        val now = SystemClock.uptimeMillis()
+        if (now - lastAt > IDLE_MS) lockKey = null          // a new gesture
+        val lock = lockKey
+        if (lock != null && lock != key && (lockHasDelta || !hasDelta)) {
+            if (e.maxScrollY > 0 && e.scrollY >= 0) lastScrollY[key] = e.scrollY
+            return Kind.DUPLICATE
+        }
+        if (ListScrollProbe.applies(e)) {
+            lockKey = key; lockHasDelta = true
+            lastAt = now                     // keeps the gesture (and the lock) alive
+            return Kind.LIST
+        }
+        val move: Int? = when {
+            hasDelta && dy != 0 -> dy
+            hasDelta && dx != 0 -> return Kind.HORIZONTAL
+            e.maxScrollY > 0 && e.scrollY >= 0 -> {
+                val prev = lastScrollY.put(key, e.scrollY)
+                if (prev == null) null else e.scrollY - prev
+            }
+            e.maxScrollX > 0 -> return Kind.HORIZONTAL
+            hasDelta -> 0          // a scroll event that moved nothing
+            else -> null
+        }
+        if (hasDelta && e.maxScrollY > 0 && e.scrollY >= 0) lastScrollY[key] = e.scrollY
+        if (move == null) return Kind.UNKNOWN
+        lockKey = key
+        lockHasDelta = hasDelta
+        addMove(move)
+        return Kind.VERTICAL
+    }
+
+    /** Content moved up by [move] px just now (from an event, or measured by [ListScrollProbe]). */
+    fun addMove(move: Int) {
+        val now = SystemClock.uptimeMillis()
+        val dt = (now - lastMoveAt).coerceIn(MIN_DT_MS, MAX_DT_MS)
+        val v = move * 1000f / dt
+        velocity = if (now - lastMoveAt > IDLE_MS) v else velocity * (1 - SMOOTH) + v * SMOOTH
+        lastAt = now
+        lastMoveAt = now
+        y += move
+    }
+
+    /** Clears [velocity] when no scroll event arrived for [IDLE_MS]; returns true if it changed. */
+    fun settle(): Boolean {
+        if (velocity == 0f || SystemClock.uptimeMillis() - lastMoveAt < IDLE_MS) return false
+        velocity = 0f
+        return true
+    }
+
+    /**
+     * Extra cover height on the side the content comes from. Scroll events arrive about every
+     * 100 ms, so a cover drawn at the last reported offset trails its photo by speed x delay.
+     */
+    fun leadPx(maxPx: Int): Int = (abs(velocity) * LEAD_MS / 1000f).toInt().coerceAtMost(maxPx)
+
+    companion object {
+        const val IDLE_MS = 150L
+        const val LEAD_MS = 120f
+        private const val MIN_DT_MS = 8L
+        private const val MAX_DT_MS = 200L
+        private const val SMOOTH = 0.5f
+    }
+}

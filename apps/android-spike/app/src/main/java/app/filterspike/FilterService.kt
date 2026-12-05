@@ -1,6 +1,11 @@
 package app.filterspike
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Build
@@ -15,7 +20,9 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.sign
 
 /**
  * The spike's whole loop:
@@ -63,7 +70,18 @@ class FilterService : AccessibilityService() {
     @Volatile private var regionsDense = false
     private var lastContentScanAt = 0L
 
-    /** Bumped on every motion; results of scans started before it are thrown away. */
+    /** Vertical scroll offset from scroll events: covers ride along with it instead of a veil. */
+    private val scroll = ScrollTracker()
+    /** Tree worker only. */
+    private val listProbe = ListScrollProbe()
+    private var lastScanStartAt = 0L
+    private val settleScroll = Runnable { if (scroll.settle()) overlay.setScroll(scroll.y, 0) }
+
+    /**
+     * Bumped on every motion that invalidates the covers (window change, untracked scroll);
+     * results of scans started before it are thrown away. A tracked scroll does not bump it:
+     * those results are shifted by the distance scrolled since capture instead.
+     */
     private var generation = 0
     private var scanInFlight = false
     private var scanStartedAt = 0L
@@ -73,11 +91,38 @@ class FilterService : AccessibilityService() {
 
     /** False until the user has accepted the prominent disclosure (spec 8.4.2): no capture before. */
     private var started = false
+    private var screenOffRegistered = false
+
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_SCREEN_OFF) return
+            main.removeCallbacks(scanRunnable)
+            generation++
+            if (::overlay.isInitialized) {
+                overlay.clearRects()
+                overlay.hideVeil(immediate = true)
+            }
+        }
+    }
 
     override fun onServiceConnected() {
         prefs = Prefs(this)
         instance = this
         ensureStarted()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!started) return
+        main.removeCallbacks(scanRunnable)
+        generation++
+        scroll.settle()
+        appFrames.clear()
+        if (::overlay.isInitialized) {
+            overlay.clearRects()
+            overlay.hideVeil(immediate = true)
+            overlay.setVeilFrame(null, null)
+        }
     }
 
     /**
@@ -89,8 +134,12 @@ class FilterService : AccessibilityService() {
         if (started) return true
         if (!prefs.consented) return false
         started = true
+        if (!screenOffRegistered) {
+            registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+            screenOffRegistered = true
+        }
         Metrics.init(this)
-        overlay = Overlay(this) { onMotion("touch", TOUCH_DEBOUNCE_MS) }
+        overlay = Overlay(this) { onTouch() }
         overlay.attach()
         worker.execute {
             scoreCache.clear()
@@ -116,6 +165,10 @@ class FilterService : AccessibilityService() {
     private fun stopFiltering() {
         if (!started) return
         started = false
+        if (screenOffRegistered) {
+            runCatching { unregisterReceiver(screenOffReceiver) }
+            screenOffRegistered = false
+        }
         main.removeCallbacks(scanRunnable)
         generation++
         overlay.detach()
@@ -128,6 +181,10 @@ class FilterService : AccessibilityService() {
 
     override fun onDestroy() {
         instance = null
+        if (screenOffRegistered) {
+            runCatching { unregisterReceiver(screenOffReceiver) }
+            screenOffRegistered = false
+        }
         main.removeCallbacksAndMessages(null)
         if (::overlay.isInitialized) overlay.detach()
         worker.execute { detector?.close(); modesty?.close() }
@@ -153,7 +210,7 @@ class FilterService : AccessibilityService() {
                 if (pkg != currentPkg) onAppChanged(pkg)
                 onMotion("window", WINDOW_DEBOUNCE_MS)
             }
-            AccessibilityEvent.TYPE_VIEW_SCROLLED -> onMotion("scroll", SCROLL_DEBOUNCE_MS)
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> onScrolled(e)
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
                 // Content changing without motion (carousels, lazy-loaded images). Rate-limited.
                 val now = SystemClock.uptimeMillis()
@@ -204,6 +261,78 @@ class FilterService : AccessibilityService() {
     }
 
     /**
+     * Covers follow the content only where the capture leaves our overlays out (window capture,
+     * API 34+): a display capture would photograph covers that are mid-move.
+     */
+    private fun canTrack(): Boolean =
+        Build.VERSION.SDK_INT >= 34 && prefs.captureMode == CaptureMode.AUTO && prefs.veilMode != VeilMode.ALWAYS
+
+    /**
+     * Scrolling without a veil (user, 5 Dec 2026): covers move with the content, and the screen is
+     * rescanned while it scrolls, so a new photo is covered once it is classified (cover after
+     * classify; the veil is an opt-in setting now). Events without a usable distance fall back
+     * to the old path: drop the covers, optional veil, scan when the screen stops.
+     */
+    private fun onScrolled(e: AccessibilityEvent) {
+        if (excluded || !overlay.isAttached) return
+        if (!canTrack()) return onMotion("scroll", SCROLL_DEBOUNCE_MS)
+        val kind = scroll.onScroll(e)
+        Log.d(TAG, "scroll $kind pkg=$currentPkg cls=${e.className} d=${e.scrollDeltaX},${e.scrollDeltaY} " +
+            "pos=${e.scrollY}/${e.maxScrollY} y=${scroll.y.toInt()} v=${scroll.velocity.toInt()}")
+        when (kind) {
+            ScrollTracker.Kind.UNKNOWN -> return onMotion("scroll", SCROLL_DEBOUNCE_MS)
+            ScrollTracker.Kind.VERTICAL -> onContentMoved()
+            ScrollTracker.Kind.LIST -> probeList(e)
+            ScrollTracker.Kind.HORIZONTAL -> {}   // covers stay; the rescan below places new ones
+            ScrollTracker.Kind.DUPLICATE -> return   // the same motion, already counted
+        }
+        syncPrefs()
+        lastMotionAt = SystemClock.uptimeMillis()
+        lastMotionKind = "scroll"
+        // Rescan while scrolling slowly enough to read; a fling waits for the settle scan.
+        val now = SystemClock.uptimeMillis()
+        if (!scanInFlight && now - lastScanStartAt >= SCROLL_SCAN_GAP_MS &&
+            abs(scroll.velocity) < Overlay.dp(this, FAST_SCROLL_DP_S)
+        ) {
+            scanReason = "scrolling"
+            startScan()
+        }
+        scheduleScan(SCROLL_DEBOUNCE_MS, "scroll")   // and once more when it stops
+    }
+
+    private fun onContentMoved() {
+        overlay.setScroll(scroll.y, scroll.leadPx(Overlay.dp(this, MAX_LEAD_DP)) * sign(scroll.velocity).toInt())
+        main.removeCallbacks(settleScroll)
+        main.postDelayed(settleScroll, ScrollTracker.IDLE_MS + 10)
+    }
+
+    /** Latest AdapterView scroll event waiting for the tree worker; older ones are dropped. */
+    private val pendingList = java.util.concurrent.atomic.AtomicReference<AccessibilityEvent?>()
+
+    /** Measures an AdapterView scroll on the tree worker (IPC), then moves the covers. */
+    private fun probeList(e: AccessibilityEvent) {
+        if (pendingList.getAndSet(AccessibilityEvent(e)) != null) return   // a probe is already queued
+        treeWorker.execute {
+            val ev = pendingList.getAndSet(null) ?: return@execute
+            val dy = runCatching { listProbe.measure(ev) }.getOrNull()
+            if (dy != null && dy != 0) main.post { scroll.addMove(dy); onContentMoved() }
+        }
+    }
+
+    /**
+     * Finger down. With tracked scrolling the covers stay put (the scroll events that follow move
+     * them); a tap that changes the screen is caught by the scan below or by a window change.
+     */
+    private fun onTouch() {
+        if (excluded || !overlay.isAttached) return
+        if (!canTrack()) return onMotion("touch", TOUCH_DEBOUNCE_MS)
+        syncPrefs()
+        lastMotionAt = SystemClock.uptimeMillis()
+        lastMotionKind = "touch"
+        scheduleScan(TOUCH_DEBOUNCE_MS, "touch")
+    }
+
+    /**
      * Watchdog: a scan that never finishes must not leave the screen covered. Past
      * [SCAN_STUCK_MS] the veil comes down and is not raised again until a scan completes.
      */
@@ -250,6 +379,9 @@ class FilterService : AccessibilityService() {
         val trigger = if (reason == "content") "content" else lastMotionKind
         val motionAt = lastMotionAt
         val scanStart = SystemClock.uptimeMillis()
+        lastScanStartAt = scanStart
+        // Where the content was when this frame was taken: results are drawn relative to it.
+        val anchorY = scroll.y
 
         val window = if (Build.VERSION.SDK_INT >= 34 && prefs.captureMode == CaptureMode.AUTO)
             activeAppWindow() else null
@@ -258,7 +390,7 @@ class FilterService : AccessibilityService() {
             // Window capture excludes our own overlays: the veil stays up, nothing is exposed.
             val bounds = Rect().also { window.getBoundsInScreen(it) }
             captureWindow(window.id) { bmp, err ->
-                onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart)
+                onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, anchorY)
             }
         } else {
             // Display capture would photograph the veil, so it has to come down first (no fade).
@@ -268,7 +400,7 @@ class FilterService : AccessibilityService() {
             main.postDelayed({
                 captureDisplay { bmp, err ->
                     onCaptured(bmp, err, null, "display", false, if (veilWasUp) exposedAt else null,
-                        gen, reason, trigger, motionAt, scanStart)
+                        gen, reason, trigger, motionAt, scanStart, anchorY)
                 }
             }, if (veilWasUp) VEIL_DOWN_SETTLE_MS else 0)
         }
@@ -277,6 +409,7 @@ class FilterService : AccessibilityService() {
     private fun onCaptured(
         bmp: Bitmap?, err: String?, windowBounds: Rect?, kind: String, veilAtCapture: Boolean,
         exposedAt: Long?, gen: Int, reason: String, trigger: String, motionAt: Long, scanStart: Long,
+        anchorY: Float,
     ) {
         val capturedAt = SystemClock.uptimeMillis()
         if (bmp == null) {
@@ -296,7 +429,8 @@ class FilterService : AccessibilityService() {
         worker.execute {
             val t0 = SystemClock.uptimeMillis()
             val dense = mediaDense
-            refreshMediaDense(display)
+            // Only the SMART veil reads it; skip the tree IPC otherwise (scans now run while scrolling).
+            if (prefs.veilMode == VeilMode.SMART) refreshMediaDense(display)
             val det = detector   // null in the play flavor: the exposure classifier alone
             // Window bitmaps are in window coordinates; shift the content area into them.
             val off = windowBounds ?: Rect(0, 0, 0, 0)
@@ -362,6 +496,25 @@ class FilterService : AccessibilityService() {
             val nudeByReveal = det == null && modesty?.hasNude == false
             val blockMen = prefs.blockMen
             val mod = modesty
+            val th = mod?.thresholds ?: ModestyThresholds()
+            // The first rule that fires is also what the user is told the model saw (cover caption,
+            // skip notice). Missing a revealing photo is worse than an extra cover (spec 2.3.3):
+            // level 2 also covers confident level-3 scores, since 2-vs-3 confusion is acceptable.
+            // The low recall-first nudity threshold fires on most swimwear: there the caption says
+            // "revealing" unless the nudity score is clearly high (covering is unchanged).
+            fun why(s: Modesty.Scores): Pair<Int, Float>? = when {
+                level >= 2 && s.nude >= th.nude && s.nude < NUDE_CAPTION_MIN && s.reveal >= th.reveal ->
+                    R.string.why_reveal to s.reveal
+                level >= 1 && s.nude >= th.nude -> R.string.why_nude to s.nude
+                level >= 1 && nudeByReveal && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
+                level >= 2 && s.strong >= th.strong -> R.string.why_reveal to s.strong
+                level >= 2 && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
+                level >= 2 && s.casual >= th.casualAtL2 -> R.string.why_casual to s.casual
+                level >= 3 && s.casual >= th.casual -> R.string.why_casual to s.casual
+                level >= 4 && s.woman >= th.woman -> R.string.why_woman to s.woman
+                blockMen && s.manPartial >= th.man -> R.string.why_man to s.manPartial
+                else -> null
+            }
             val modScores = ArrayList<Pair<Rect, Modesty.Scores>>()
             val unclassified = ArrayList<Rect>()
             if (mod != null && (level > 0 || blockMen)) {
@@ -381,11 +534,12 @@ class FilterService : AccessibilityService() {
                     }
                 }
                 // Pass 2, with the budget left: 4 corner tiles (60%) of large regions, score = max
-                // (spec 2.3.4: a woman who fills a small part of a mixed region). Tiles only raise scores.
+                // (spec 2.3.4: a woman who fills a small part of a mixed region). Tiles only raise scores,
+                // so skip them for regions already covered by Pass 1 (saves 4 inferences per covered region).
                 for ((r, thumb) in fresh) {
                     val i = modScores.indexOfFirst { it.first === r }
                     var s = modScores[i].second
-                    if (max(r.width(), r.height()) >= SUBTILE_MIN_SIDE) {
+                    if (why(s) == null && max(r.width(), r.height()) >= SUBTILE_MIN_SIDE) {
                         val cw = (r.width() * SUBTILE_FRAC).toInt(); val ch = (r.height() * SUBTILE_FRAC).toInt()
                         var done = true
                         for (x in intArrayOf(r.left, r.right - cw)) for (y in intArrayOf(r.top, r.bottom - ch)) {
@@ -402,28 +556,20 @@ class FilterService : AccessibilityService() {
                 if (unclassified.isNotEmpty()) Log.d(TAG, "unclassified: ${unclassified.size} of " +
                     "${unclassified.size + modScores.size} regions covered without a score")
             }
-            val th = mod?.thresholds ?: ModestyThresholds()
-            // The first rule that fires is also what the user is told the model saw (cover caption,
-            // skip notice). Missing a revealing photo is worse than an extra cover (spec 2.3.3):
-            // level 2 also covers confident level-3 scores, since 2-vs-3 confusion is acceptable.
-            // The low recall-first nudity threshold fires on most swimwear: there the caption says
-            // "revealing" unless the nudity score is clearly high (covering is unchanged).
-            fun why(s: Modesty.Scores): Pair<Int, Float>? = when {
-                level >= 2 && s.nude >= th.nude && s.nude < NUDE_CAPTION_MIN && s.reveal >= th.reveal ->
-                    R.string.why_reveal to s.reveal
-                level >= 1 && s.nude >= th.nude -> R.string.why_nude to s.nude
-                level >= 1 && nudeByReveal && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
-                level >= 2 && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
-                level >= 2 && s.casual >= th.casualAtL2 -> R.string.why_casual to s.casual
-                level >= 3 && s.casual >= th.casual -> R.string.why_casual to s.casual
-                level >= 4 && s.woman >= th.woman -> R.string.why_woman to s.woman
-                blockMen && s.manPartial >= th.man -> R.string.why_man to s.manPartial
-                else -> null
+            // Level 4: cover adjacent cut-off slices of the same photo/video when a neighboring region
+            // already detected a woman (fixes 12/17 remaining L4 phone misses with zero extra inference).
+            val womanRegions = if (level >= 4) modScores.filter { (_, s) -> s.woman >= th.woman }.map { it.first } else emptyList()
+            val gapPx = Overlay.dp(this, 24)
+            fun isAdjacentToWoman(r: Rect): Boolean = womanRegions.any { w ->
+                w !== r &&
+                    (r.left <= w.right + gapPx && r.right >= w.left - gapPx) &&
+                    (r.top <= w.bottom + gapPx && r.bottom >= w.top - gapPx)
             }
             val modCovers = modScores.mapNotNull { (r, s) ->
-                val (whyRes, score) = why(s) ?: return@mapNotNull null
+                val hit = why(s) ?: if (level >= 4 && isAdjacentToWoman(r)) R.string.why_woman to s.woman else return@mapNotNull null
+                val (whyRes, score) = hit
                 CoverRect(Rect(r).apply { offset(off.left, off.top) },
-                    "modesty w%.2f c%.2f r%.2f m%.2f n%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude),
+                    "modesty w%.2f c%.2f r%.2f m%.2f n%.2f s%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong),
                     why = getString(whyRes), score = score)
             } + unclassified.map {
                 CoverRect(Rect(it).apply { offset(off.left, off.top) }, "unclassified", why = getString(R.string.why_unclassified))
@@ -497,7 +643,7 @@ class FilterService : AccessibilityService() {
                         // boxes. Such a scan may add rects but never remove them.
                         overlay.setRects(overlay.currentRects + rects)
                     } else {
-                        overlay.setRects(rects)
+                        overlay.setRects(rects, anchorY)
                     }
                     maybeSkip(rects, content)
                     overlay.setDebugBoxes(regions.map { Rect(it).apply { offset(off.left, off.top) } })
@@ -755,6 +901,12 @@ class FilterService : AccessibilityService() {
 
         const val SCROLL_DEBOUNCE_MS = 140L
         const val TOUCH_DEBOUNCE_MS = 220L
+        /** Rescans while scrolling: at most this often (window screenshots are throttled at ~333ms). */
+        const val SCROLL_SCAN_GAP_MS = 350L
+        /** Faster than this (a fling) nothing is readable: skip mid-scroll scans until it slows. */
+        const val FAST_SCROLL_DP_S = 2500
+        /** Covers stretch towards incoming content by speed x event delay, at most this much. */
+        const val MAX_LEAD_DP = 120
         // Cover thresholds live with the model: ModestyThresholds (assets/modesty_320.json).
         /** Inferences per scan for whole regions; a 3x3 grid fits (user budget: 9 thumbnails < 1 s). Cache hits are free. */
         const val MAX_CLASSIFY = 12
@@ -807,18 +959,37 @@ class FilterService : AccessibilityService() {
             "com.snapchat.android", "com.reddit.frontpage",
         )
 
-        /** Banks, payments, HMOs and government: no overlay at all (tapjacking protection). */
+        /**
+         * Banks, payments, HMOs and government: no overlay at all (tapjacking protection).
+         * Kept specific (no generic "discount"/"wallet"/"payment") so shopping/coupon apps are not
+         * accidentally excluded; exact Israeli packages live in [EXCLUDE_PACKAGES] below.
+         */
         val EXCLUDE_KEYWORDS = listOf(
-            "bank", "hapoalim", "leumi", "mizrahi", "tefahot", "discount", "fibi", "otsar",
-            "bnhp", "paybox", "pepper", "maccabi", "clalit", "meuhedet", "leumit", "gov.il",
-            "isracard", "leumicard", "wallet", "payment", "creditcard",
+            "hapoalim", "leumi", "mizrahi", "tefahot", "discountbank", "fibi", "otsar",
+            "bnhp", "paybox", "maccabi", "clalit", "meuhedet", "leumit", "gov.il",
+            "isracard", "leumicard", "creditcard", "bankyahav", "bankmassad", "mercantile",
         )
 
-        /** System screens where an overlay has no business: settings, installers, permissions. */
+        /** System screens and exact Israeli banking/credit/HMO/government apps: no overlay at all. */
         val EXCLUDE_PACKAGES = setOf(
+            // System / Play / permissions
             "com.android.settings", "com.android.vending", "com.google.android.packageinstaller",
-            "com.android.packageinstaller", "com.google.android.permissioncontroller",
+            "com.android.packageinstaller", "com.android.permissioncontroller",
             "com.android.permissioncontroller",
+            // Israeli banks & digital banks
+            "com.ideomobile.hapoalim", "com.bankhapoalim.bit", "com.leumi.leumiwallet",
+            "il.co.leumi.mobile", "com.mizrahi.tefahot", "il.co.mizrahi.tefahot",
+            "com.ideomobile.discount", "il.co.discountbank.mobile", "com.fibi.mobile",
+            "il.co.fibi.mobile", "com.otsar.mobile", "com.pepper.bank", "il.co.onezero.mobile",
+            "com.bankyahav.mobile", "il.co.bankmassad.mobile", "il.co.mercantile.mobile",
+            "il.co.ubi.mobile", "com.unionbank.il",
+            // Credit cards & wallets
+            "com.payboxapp", "com.isracard.mobile", "com.cal.mobile", "com.max.mobile",
+            "com.leumicard.mobile", "com.google.android.apps.walletnfcrel", "com.samsung.android.spay",
+            // HMOs & government
+            "com.maccabi.health", "il.co.maccabi4u", "com.clalit.mobile", "il.co.clalit.app",
+            "com.meuhedet.mobile", "il.co.meuhedet", "com.leumit.mobile", "il.co.leumit",
+            "il.gov.mygov", "il.gov.btl",
         )
     }
 }

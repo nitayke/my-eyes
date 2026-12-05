@@ -46,8 +46,9 @@ leaves the device in user builds.
   `MAX_CLASSIFY`=12 inferences within 800ms; leftovers are covered unclassified; `ScoreCache` reuses scores of
   photos seen before a short scroll; corner sub-tiles of large regions with the budget left; thresholds from
   `ModestyThresholds` / `assets/modesty_320.json`). Phone test 4 Dec: classify median 233 ms, p90 674 ms per scan.
+  Thresholds by severity (5 Dec, guide section 7; `calibrate.py` RECALL): v3 level-4 recall on the phone 94% -> 99.3%.
   Modesty levels 0-4 (0 off, 1 nudity, 2 revealing/swimwear, 3 also short sleeves/above knee/neckline below the collarbones, 4 every woman)
-  + "block men" toggle. Level definitions: `docs/labeling-guide.md` (objective, anatomical; `ml/levels.py`).
+  + "block men" toggle. Level definitions: `docs/labeling-guide.md` (v5: 1/10 size bar for women/nudity, implied nudity, girls 12+, drawings; `ml/levels.py`).
   Guide v4 (4 Dec): per-zone outputs (`levels.ZONES`, `OUTPUTS=zones`), L2 recall reported as strong /
   shoulders-only / cut-off (spec 2.3.4), test labels = 2 Haiku votes + Opus on disputes (`ml/phone_label_merge.py`).
 - **Classifier** ([docs/ml-modesty-plan.md](docs/ml-modesty-plan.md)): MobileNetV3 at 320px letterbox,
@@ -207,6 +208,11 @@ update can leave our accessibility service disabled.
   scroll once, pull `files/dump/`. FP/FN review: `tools/sample_feed.sh` + `tools/annotate_dump.py`. Dumps are
   the user's screen: keep them under `tools/build/` (gitignored). Replay rule changes on `scan.json` in Python
   before porting to Kotlin.
+- Scroll events (spec 3.3.10): Chrome reports each scroll twice (FrameLayout with pixel deltas + WebView
+  with scrollY in other units): lock onto one source per gesture. WhatsApp's chat is an old ListView
+  (delta 0,0, item indices only): `ListScrollProbe` measures item edges; the first child's top is clipped
+  to the list's top, so use unclipped edges. Facebook's RecyclerView reports deltas. WhatsApp's doodle
+  wallpaper is detected as photo regions (wasted inferences).
 - Accessibility-tree walks are IPC (over 1 s in Chrome): never on the scan path (`treeWorker`, 40ms budget).
 - **litert-gpu-api 1.0.1 has no targetSdk in its manifest**, so the merger adds `READ_PHONE_STATE` and storage
   permissions; the main manifest strips them. Check `merged_manifest/playRelease` after any dependency
@@ -218,7 +224,10 @@ update can leave our accessibility service disabled.
 - NudeNet does not measure modesty (deep-V dress breast_covered 0.24, plain T-shirt 0.37): no thresholds fix that.
 - Phone feeds (user, 5 Dec 2026): the assistant MAY open and screenshot the user's own YouTube feed
   (incl. Shorts) for testing. TikTok: never the user's For You feed (unrepresentative content); search
-  for new content instead. Other personal feeds and chats: still off limits; prefer public pages.
+  for new content instead. WhatsApp and Facebook (user, 5 Dec 2026): the assistant MAY open them on
+  the phone, scroll the chat list, chats and the feed, and screenshot them for testing, whenever it
+  needs to. Read and scroll only: never type, send, react, call or change anything there, and never
+  copy chat content into the repo or docs. Other personal apps: still off limits; prefer public pages.
 - ML on this PC: no CUDA; SigLIP-base embeds ~5 img/s; use Kaggle for heavy work. Disk is tight (~20GB):
   store images at max side 512, delete archives after extraction.
 - Kaggle CLI 2.x on Windows: run `datasets create` from inside the folder with `-p .`; needs `six`.
@@ -237,8 +246,10 @@ update can leave our accessibility service disabled.
 - **Privacy:** user/beta builds never upload images (or embeddings). Upload code exists only in a separate
   `collector` flavor, never compiled into others (spec 6.2.2, 6.2.7).
 - No overlay at all in banking, payment, HMO and government apps (spec 3.2.4).
-- Rects never chase scrolling content. In motion: no rects, optional fixed veil (spec 3.3.10).
-- A photo that was not classified stays covered (spec 4.5.1).
+- No veil by default (user, 5 Dec 2026): covers ride along with scroll deltas (`ScrollTracker`) and the
+  screen is rescanned while scrolling slowly; new photos are covered after classification. Untracked
+  motion (window change, no scroll distance, API < 34) still drops the covers (spec 3.3.10).
+- A photo that was not classified stays covered once a scan has seen it (spec 4.5.1).
 - No on-device online learning; thresholds change only through reviewed batches (spec 3.3.9).
 - Self-control (1.0) never fights the user; hermetic lock-down is 2.0 only (spec 1.2.3).
 

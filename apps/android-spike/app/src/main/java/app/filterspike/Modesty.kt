@@ -24,18 +24,22 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
 
     /**
      * P(a woman is visible), P(women >= casual), P(women >= revealing), P(man partly dressed),
-     * P(explicit nudity, any gender). Older 4-output models report nude = 0.
+     * P(explicit nudity, any gender), P(strongly revealing: swimwear, cleavage, belly, upper thigh; level 2
+     * without "bare shoulders only"). Older models report nude = 0 (4 outputs) and strong = 0 (5 outputs).
      */
-    data class Scores(val woman: Float, val casual: Float, val reveal: Float, val manPartial: Float, val nude: Float) {
+    data class Scores(val woman: Float, val casual: Float, val reveal: Float, val manPartial: Float, val nude: Float,
+                      val strong: Float = 0f) {
         /** Per-output maximum: the region score with sub-tiles (ml: max(whole region, 4 corner tiles)). */
         fun max(o: Scores) = Scores(kotlin.math.max(woman, o.woman), kotlin.math.max(casual, o.casual), kotlin.math.max(reveal, o.reveal),
-            kotlin.math.max(manPartial, o.manPartial), kotlin.math.max(nude, o.nude))
+            kotlin.math.max(manPartial, o.manPartial), kotlin.math.max(nude, o.nude), kotlin.math.max(strong, o.strong))
     }
 
     /** Cover thresholds shipped with this model (assets/modesty_320.json, written by ml/calibrate.py). */
     val thresholds: ModestyThresholds = ModestyThresholds.load(context)
 
-    private val gpu: GpuDelegate? = if (useGpu) GpuDelegate() else null
+    private val gpu: GpuDelegate? = if (useGpu) GpuDelegate(
+        GpuDelegate.Options().setPrecisionLossAllowed(true)   // FP16 on mobile GPU
+    ) else null
     private val interpreter: Interpreter
     private val nchw: Boolean
     private val input = ByteBuffer.allocateDirect(4 * 3 * SIZE * SIZE).order(ByteOrder.nativeOrder())
@@ -93,7 +97,7 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
         interpreter.run(input, out)
         lastInvokeMs = (System.nanoTime() - t) / 1_000_000
         val o = out[0]
-        return Scores(o[0], o[1], o[2], o[3], if (o.size > 4) o[4] else 0f)
+        return Scores(o[0], o[1], o[2], o[3], if (o.size > 4) o[4] else 0f, if (o.size > 5) o[5] else 0f)
     }
 
     override fun close() {

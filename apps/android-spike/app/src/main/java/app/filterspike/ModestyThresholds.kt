@@ -9,6 +9,8 @@ import org.json.JSONObject
  * ml/calibrate.py --write puts them in a sidecar next to the model (assets/modesty_320.json), so a
  * new model never runs silently with the previous model's thresholds. Missing file or key: the
  * defaults below (v1 student, recall first: reveal 0.4 caught 12/12 revealing feed regions).
+ * Each threshold is set by the cost of a miss (docs/labeling-guide.md section 7): strict for nudity,
+ * every woman (level 4) and strongly revealing; looser for bare shoulders only, level 3 and men.
  */
 data class ModestyThresholds(
     val reveal: Float = 0.4f,
@@ -17,6 +19,9 @@ data class ModestyThresholds(
     val woman: Float = 0.6f,
     val man: Float = 0.9f,
     val nude: Float = 0.3f,
+    /** Strongly revealing (6th output). Off (above any score) unless the sidecar has t_strong: models
+     *  before v6 have no usable 6th output. */
+    val strong: Float = 2f,
 ) {
     companion object {
         const val SIDECAR = "modesty_320.json"
@@ -30,7 +35,7 @@ data class ModestyThresholds(
             return ModestyThresholds(
                 reveal = f("t_reveal", d.reveal), casualAtL2 = f("t_casual_at_l2", d.casualAtL2),
                 casual = f("t_casual", d.casual), woman = f("t_woman", d.woman),
-                man = f("t_manpart", d.man), nude = f("t_nude", d.nude),
+                man = f("t_manpart", d.man), nude = f("t_nude", d.nude), strong = f("t_strong", d.strong),
             )
         }
     }

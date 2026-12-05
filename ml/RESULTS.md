@@ -211,6 +211,19 @@ Scores: students whole image; ft2 = max(whole, 4 tiles); "teacher" rows = the ol
   (e.g. keep the linear-head / ft1 nudity score in the distillation labels), and nude-vs-swimwear
   examples in phone layouts for the student.
 
+## Severity thresholds (5 Dec 2026, phone set v2, 507 regions)
+`calibrate.py` per-output dev recall: nude 99.5%, woman 99%, strong 98%, reveal 90% (95% without a usable
+t_strong), casual 88%, men 90% (docs/labeling-guide.md section 7). `phone_label_eval.py` now prints level-4
+recall and applies `t_strong` when the sidecar has it.
+- **v3 (app):** level-4 recall 94.1% -> **99.3%** (271/273); covers on regions with no woman (level 4 only)
+  45% -> 68%. Levels 1-3 unchanged (t_reveal stays 0.392).
+- **v6z (Large, usable t_strong, dev AUC 0.954):** severity vs flat 95%: L2 recall 95% both, strong 93% (53/57)
+  both, annoying 22% vs 20%; level 4 93.8% vs 91.6% (no-woman covers 44% vs 27%). Dev-calibrated thresholds
+  do not reach the phone targets: t_woman at 0.2 still misses 17 women on the phone.
+- Level-4 misses (v6z): 12 of 17 are cut-off slices of a full-screen video woman (jeans, a hem, hair), 3 blurred
+  background faces, 2 label noise. A region-level fix (cover cut-off neighbours of a woman region at level 4)
+  fits them better than more data.
+
 ## Student v5l (4 Dec 2026): Large, ~185k rows (fetch2 + 20k phone-layout crops), 14 x 60k, 2.4 h T4
 - Phone set v2 (507 regions): L2 AUC 0.945 (v4l 0.936); annoying covers at equal L2 recall
   90% 11% (v4l 13%), 95% 19% (24%), **100% 41% (77%)**; at v3's thresholds 24% annoying, 96% recall.
@@ -252,4 +265,48 @@ Same recipe and seed path as ft3; 35,410 hard-labeled rows (+717).
 - Reading: no gain from more web phone-layout labels; nudity at high recall is worse, inside the CIs but with
   a consistent direction. Single runs: part of this is run-to-run variance (not measured yet). ft3 stays the
   teacher (it labeled `modesty-ft-label3`, 186,399 rows kept, used by student v6z).
+
+
+## Student v6z (5 Dec 2026): Large, ft3 labels (`modesty-ft-label3`, 186,399 rows), 14 x 60k, ~6.4 h T4
+Outputs: `ml/out/phone_eval_v6z.txt`, `ml/out/nude_eval_v6z.txt`, `ml/out/eval_report_v6z.txt`.
+- **Dev (579):** L2 AUC 0.962 (v5l 0.957), fp@95 22% (29%), **fp@98 38% (53%)**; L1 AUC 0.990 (0.983),
+  **fp@98 14.5% (38%)**; men 0.965 (0.958). At the app thresholds: L2 recall 96%, fp 26%.
+- **Phone set v2 (507):** L2 AUC 0.945 (= v5l); annoying covers at equal L2 recall 90/95/100%: 11/21/71%
+  (v5l 11/19/41%); at the app thresholds 96% recall, 23% annoying; non-nude over the nude threshold 3% (v5l 9%).
+  The 100% column hangs on 1-2 hard misses (cut-off strong cases): noisy.
+- **Nudity (EVAL_PART=all, 220 nude / 414 hard negatives):** clean 0.869 [0.842-0.898] (v5l 0.838, NudeNet 0.869,
+  ft3 0.973); bikini false covers at 98% recall 50% (v5l 93%, NudeNet 81%). In phone layouts (whole screen
+  scored, no region split) 0.708 [0.663-0.750] (v5l 0.691, NudeNet 0.773, ft3 0.923).
+- Reading: the ft3 labels transferred mainly to nudity and to the high-recall end on dev; on phone L2 no change.
+  Small nudity inside grids is still the student's weak point (the app's region split helps here; not measured
+  in this test). Zone heads were not trained in this run (no zone targets in the label file). Large: needs
+  the speed work (cascade / INT8) before it fits the 1 s grid budget.
+
+## v6z at a lower input size, no retraining (5 Dec 2026)
+Question: can grid thumbnails run at 224/256 instead of 320 to save phone time? `phone_eval.student` now takes
+`path@large@224`. Outputs: `ml/out/phone_eval_v6z_res.txt`, `ml/out/nude_eval_v6z_res.txt`.
+- Phone set (507): L2 AUC 320 0.945 / 256 0.937 / 224 0.925; annoying at 95% recall 21% / 24% / 36%.
+  Small regions only (max side <= 400 px in the dump, 296 regions, 68 L2): 18% / 20% / 27% at 95%.
+- Nudity clean: AUC 0.869 / 0.852 / 0.834; bikini false covers at 98% recall 50% / 63% / 65%.
+  In layouts 0.708 / 0.694 / 0.683.
+- Reading: 224 costs clearly on everything; 256 (about 1.56x fewer pixels) costs little on L2 but about +13 points
+  of bikini false covers at L1. Not free without fine-tuning at the smaller size. Batching and a Small -> Large
+  cascade keep accuracy and come first.
+
+## Student v6z (Large, 15 outputs, ft3 labels) and teacher ft5 (ft3 + sheer/swimwear Claude labels), 5 Dec 2026
+v6z: MobileNetV3-Large, `OUTPUTS=zones`, soft labels from `modesty-ft-label3` (ft3 primary incl. its own nudity,
+186,399 rows) + hard zone labels; v5l recipe (14 x 60k, bs 96, lr 3e-3). ft5: ft3 data + zones_claude4 (300 sheer /
+swimwear picks) + the 341-row ext_commons2.
+- **Phone set (507): v6z L2 AUC 0.945 (= v5l 0.945)**; annoying covers at 90/95/100% recall 11/21/71% (v5l 11/19/41%;
+  the 100% point is one hard positive). Strong L2 recall at app thresholds 95% (v5l 91%); nude score over threshold on
+  non-nude regions 3% (v5l 9%). Zones on the phone set: shoulder 0.944, thigh_up 0.958, belly 0.931, upper arm
+  0.922, knee 0.907, chest 0.888, breast 0.844, swim 0.835. L2 from the zone max = L2 from t_reveal for the student.
+- **Nudity:** v6z clean 0.869 [0.842-0.898] (v5l 0.838), layouts 0.708 [0.663-0.750] (v5l 0.691). The teacher's big
+  layout gain (ft3 0.923) did NOT transfer: the student is 0.2 AUC below its teacher in layouts.
+- **ft5:** phone L2 AUC 0.968, annoying 7/12/43% (ft3 6/12/27%); nudity clean 0.972 (= ft3), layouts 0.911 (ft3
+  0.923). Sheer/swimwear labels: no measurable gain. ft3 stays the teacher.
+- **Reading:** the teacher side is now good on phone data (ft3); the gap is distillation. The 320px student loses
+  small nudity inside layouts and the fine zones (breast, swim, chest). Next levers: student input resolution or
+  tiles on the phone for large regions, distillation weighted to layout crops, and the cascade (Small everywhere,
+  Large only on uncertain regions; Large costs 90-100 ms/inference on the Redmi).
 

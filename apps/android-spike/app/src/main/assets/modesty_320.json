@@ -2,14 +2,19 @@
  "model": "student_v3",
  "ckpt": "ml/out/student_v3/out/best.pt",
  "eval_part": "dev",
- "recall": 0.95,
+ "recall": {
+  "t_reveal": 0.95,
+  "t_casual": 0.88,
+  "t_woman": 0.99,
+  "t_manpart": 0.9,
+  "t_nude": 0.995
+ },
  "thresholds": {
-  "t_woman": 0.324,
-  "t_casual": 0.411,
+  "t_woman": 0.113,
+  "t_casual": 0.648,
   "t_reveal": 0.392,
-  "t_manpart": 0.295,
+  "t_manpart": 0.411,
   "t_nude": 0.288,
   "t_casual_at_l2": 0.7
- },
- "note": "student v3 (4 Dec): 95% dev recall for levels 2-4 and men; nudity at 98% dev recall (0.288). 98% at L2 (t_reveal 0.103) covered ~70% of non-revealing dev rows: unusable for the MVP."
+ }
 }

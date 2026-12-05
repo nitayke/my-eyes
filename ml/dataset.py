@@ -33,7 +33,8 @@ TARGETS = ["t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude", "t_strong"]
 from levels import ZONES, zone_targets  # noqa: E402
 ZONE_TARGETS = list(ZONES)
 ALL_TARGETS = TARGETS + ZONE_TARGETS
-ZONE_DIRS = ("ml/data/zones_claude", "ml/data/zones_claude2", "ml/data/zones_claude3", "ml/data/zones_claude4")  # pick_zones.py / make_cut_pool.py pools
+ZONE_DIRS = ("ml/data/zones_claude", "ml/data/zones_claude2", "ml/data/zones_claude3", "ml/data/zones_claude4",
+             "ml/data/zones_claude5")  # pick_zones.py / make_cut_pool.py / pick_v5.py (guide v5) pools
 ACTIVE_DIRS = ("ml/data/active", "ml/data/active5", "ml/data/active6", "ml/data/active7")  # label-in-place dirs (map.json)
 REV = ("swimwear_or_underwear", "belly_skin", "shoulder_skin", "cleavage", "upper_thigh_skin")
 STRONG = ("swimwear_or_underwear", "belly_skin", "cleavage", "upper_thigh_skin")  # REV without shoulders
@@ -206,6 +207,9 @@ def zone_votes(d="ml/data/zones_claude"):
         if a.get("unreadable") or b.get("unreadable"):
             continue
         agreed = {k: bool(a.get(k)) for k in a if k in b and not isinstance(a.get(k), str) and bool(a.get(k)) == bool(b.get(k))}
+        drawn = bool(agreed.get("drawn"))
+        if drawn:  # guide v5: a drawing counts only for nudity and the strong zones below
+            agreed.update({z: False for z in L2_ZONES + L3_ZONES if z not in ("swimwear_or_underwear", "breast_skin")})
         t = zone_targets(agreed)
         notes = f"{a.get('note', '')} {b.get('note', '')}".lower()
         if t["z_chest"] == 0 and any(w in notes for w in ("strapless", "sweetheart", "tube", "off-the-shoulder", "off shoulder", "bandeau")):
@@ -214,13 +218,16 @@ def zone_votes(d="ml/data/zones_claude"):
         def level(zones):
             vals = [agreed.get(z) for z in zones]
             return 1 if any(v is True for v in vals) else (0 if all(v is False for v in vals) else None)
-        nude = level(("nudity",))
+        # guide v5 votes also answer implied_nudity (level 1); v4 votes do not, so it is not required there
+        nude = level(("nudity", "implied_nudity") if "implied_nudity" in a and "implied_nudity" in b else ("nudity",))
         t["t_nude"] = 1 if nude or agreed.get("man_nude") else (0 if nude == 0 and agreed.get("man_nude") is False else None)
         t["t_reveal"] = 1 if nude else level(L2_ZONES) if nude == 0 else None
         t["t_strong"] = 1 if nude else level(STRONG_ZONES) if nude == 0 else None
         l3 = level(L3_ZONES)
         t["t_casual"] = 1 if (t["t_reveal"] or l3) else (0 if t["t_reveal"] == 0 and l3 == 0 else None)
         wv = a.get("woman_visible") if a.get("woman_visible") == b.get("woman_visible") else None
+        if drawn and wv is not None:
+            wv = "none"
         t["t_woman"] = 1 if (t["t_casual"] or (wv not in (None, "none"))) else (0 if wv == "none" else None)
         mp = [agreed.get("man_partial"), agreed.get("man_nude")]
         t["t_manpart"] = 1 if any(v is True for v in mp) else (0 if all(v is False for v in mp) else None)

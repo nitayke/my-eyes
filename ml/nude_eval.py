@@ -89,9 +89,46 @@ def report(name, S, rows, by):
     print("\n".join(out), flush=True)
 
 
+def student_region_scores(spec, paths):
+    """Score screen layouts the way the Android app actually does: PhotoRegions.find() + max over regions
+    (plus 4 corner tiles for large regions >= 533px). `spec` = `ckpt@arch` (e.g. ml/out/v6z/best.pt@large)."""
+    import torch
+    from PIL import Image
+    from train_student import DEV, letterbox, load_net, to_tensor
+    tools_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "apps", "android-spike", "tools"))
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    import photo_regions as pr  # noqa: E402
+
+    ckpt, arch = (spec.split("@", 1) if "@" in spec else (spec, "large"))
+    net = load_net(ckpt, arch=arch).to(DEV).eval()
+    scores = {}
+    with torch.no_grad():
+        for k, p in enumerate(paths):
+            im = Image.open(p).convert("RGB")
+            w, h = im.size
+            regions = pr.find_regions(np.asarray(im), (0, 0, w, h))
+            if not regions:
+                regions = [(0, 0, w, h)]
+            crops = []
+            for x0, y0, x1, y1 in regions[:12]:
+                sub = im.crop((x0, y0, x1, y1))
+                crops.append(sub)
+                if max(x1 - x0, y1 - y0) >= 533:
+                    crops += tiles(sub)
+            xs = torch.stack([to_tensor(letterbox(c)) for c in crops]).to(DEV)
+            out = net(xs).cpu().numpy()
+            scores[p] = float(out[:, NI].max()) if out.shape[1] > NI else 0.0
+            if (k + 1) % 100 == 0:
+                print(f"student-regions ({os.path.basename(ckpt)}): {k + 1}/{len(paths)}", flush=True)
+    return scores
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--scores", nargs="*", default=[])
+    ap.add_argument("--student-regions", nargs="*", default=[],
+                    help="NAME=ckpt@arch scored via PhotoRegions + corner tiles (real app pipeline)")
     a = ap.parse_args()
     clean, screen = nude_test(), nude_screen_test()
     paths = [r["path"] for r in clean + screen]
@@ -100,6 +137,9 @@ def main():
         n, p = spec.split("=", 1)
         d = json.load(open(p))
         S[n] = {k: (v[NI] if isinstance(v, list) else v) for k, v in d.items()}
+    for spec in a.student_regions:
+        n, s = spec.split("=", 1)
+        S[n] = student_region_scores(s, paths)
     from nudenet_compare import nudenet_scores
     S["NudeNet"] = dict(zip(paths, nudenet_scores([dict(path=p) for p in paths])))
     for title, rows, by in (("clean Commons photos (nude_test)", clean, "group"),

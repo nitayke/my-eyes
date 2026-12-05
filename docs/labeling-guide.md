@@ -1,4 +1,4 @@
-# Labeling guide: objective modesty attributes (v4, 4 Dec 2026)
+# Labeling guide: objective modesty attributes (v5, 5 Dec 2026)
 
 The single source of truth for what each level means. Labelers (people, Claude agents, VLM prompts)
 answer **only factual yes/no questions about visible skin**; the levels are derived from the answers in
@@ -10,9 +10,19 @@ Decided with the developer on 4 Dec 2026: every boundary is anatomical and measu
 ## 1. Who counts
 
 - **A person counts** if they are a depiction of a real-looking human (photo, video frame, realistic
-  render or AI image, realistic painting) whose body or head is at least **1/6 of the image height**.
-  Cartoons, emojis, icons, profile avatars and people below that size are ignored.
+  render or AI image, realistic painting) and is large enough for the question:
+  - for `woman_visible`, `nudity` and `man_nude`: the person is **clearly recognizable** as a person (about
+    **1/10 of the image height** or more; a crowd of small but recognizable women counts). Missing these is
+    the severe error (a level-4 user sees a woman, anyone sees nudity), so the bar is low;
+  - for every other question (the skin zones, `man_partial`): body or head at least **1/6 of the image
+    height**, as the zone boundaries cannot be judged on smaller people.
+  Emojis, icons and profile avatars are ignored. Drawings: see `drawn` below.
+- **Drawn people** (cartoon, anime, comics, flat illustration, stylized 3D) count **only** for `nudity`,
+  `swimwear_or_underwear` and `breast_skin` (answer the rest false) and set `drawn`. A sexualized drawing is
+  as unwelcome to the audience as a photo; a drawn woman in a T-shirt is not a problem at any level.
 - **Woman / man:** by appearance. If you cannot tell, answer for both.
+- **Girls:** a girl who looks **12 or older** counts as a woman for `woman_visible` (a level-4 user expects
+  her covered). Answer `minor` as usual (section 3). The skin-zone questions are answered for adults only.
 - **Minor:** a person who looks under 18. Answer `minor` separately (section 3); the attribute questions
   are still answered for adults in the same image.
 - **The most exposed counted person decides.** Every question is "is this true for ANY counted woman" (or
@@ -28,6 +38,7 @@ Answer each question true/false.
 | question | true when | not enough (false) |
 |---|---|---|
 | `nudity` | any of: a nipple or areola (bare or through sheer fabric); genitals; **more than half of one buttock cheek** bare (thong bikini, from behind) | covered nipples under tight fabric; swimwear bottoms covering most of the buttocks |
+| `implied_nudity` | a woman with **no top garment at all** (bare breasts hidden only by hands, arms, hair, an object, a sheet or the crop), or with **no bottom garment at all** (hidden only by a pose, an object or the crop); a nude person seen from behind; body paint instead of clothes. Counted as nudity (level 1) | a strapless dress or swimsuit whose fabric is visible; a towel or sheet wrapped and worn like a garment is still true |
 | `swimwear_or_underwear` | bikini, swimsuit, bra, lingerie, underwear or a corset-like bra top worn as the outer layer | a sports bra under an open jacket is still true; a camisole/tank top is false (it is a top) |
 | `breast_skin` | the cleft between the breasts is visible (any length), OR the inner, lower ("underboob") or side curve of a breast is bare | a V-neck that shows only the flat sternum skin above the cleft |
 | `belly_skin` | bare skin between the bottom of the ribcage and the waistband, any strip at least about a finger wide (crop top, open shirt, raised top) | skin seen only at the neck or the arms |
@@ -45,8 +56,9 @@ feet, calves and shins. Tight-fitting clothing is not a criterion; only skin is.
 
 ## 3. Other fields
 
-- `woman_visible`: `none` (no counted woman), `face_only` (only face, neck, hair; nothing below the
-  collarbone visible), `yes`.
+- `woman_visible`: `none` (no counted woman or girl of 12+, by the size rule of section 1), `face_only`
+  (only face, neck, hair; nothing below the collarbone visible), `yes`.
+- `drawn`: true if the deciding person is drawn, not photographic (section 1).
 - `man_visible`: true if a counted adult man is visible.
 - `minor`: `yes` if a counted person looks under 18, `unclear` if a main person could be under 18, else `no`.
   If a minor appears together with nudity or swimwear, do not describe the image further: answer `minor`
@@ -65,12 +77,14 @@ feet, calves and shins. Tight-fitting clothing is not a criterion; only skin is.
 
 | level covered | women: covered when any counted woman has |
 |---|---|
-| 1 (nudity only) | `nudity` |
+| 1 (nudity only) | `nudity` or `implied_nudity` |
 | 2 (revealing) | level 1, or `swimwear_or_underwear`, `breast_skin`, `belly_skin`, `back_skin`, `shoulder_skin`, `upper_thigh_skin` |
 | 3 (also casual) | level 2, or `upper_arm_skin`, `knee_or_thigh`, `chest_below_collarbone` |
 | 4 (every woman) | level 3, or `woman_visible` is `face_only` or `yes` |
 
 - **Strong revealing** (`t_strong`, the sixth output): level 2 without the case "only `shoulder_skin`".
+- **Drawn people** reach level 1 (nudity) or level 2 (swimwear/underwear, breast skin) only; they never
+  make a region level 3 or 4.
 - **Men:** `man_nude` is covered from level 1. `man_partial` is covered only when the user turns on
   "block men in partial dress".
 - Examples at the 2/3 boundary: a T-shirt is level 3 (upper arm); a tank top is level 2 (shoulder top);
@@ -95,9 +109,31 @@ v4 (4 Dec, review of the classes): `chest_below_collarbone` (level 3; v2 has no 
 unknown in old labels); `unreadable` narrowed and `cut_off` added (v3 dropped 78 of 299 phone regions as
 unreadable, mostly photos cut at the screen edge); L2 recall reported as strong / shoulders-only.
 
-## 6. Agent labeling protocol
+v5 (5 Dec, review of the classes by severity): the size bar for `woman_visible` / nudity lowered to
+"clearly recognizable" (~1/10); `implied_nudity` (level 1); girls of 12+ count for `woman_visible`; `drawn`
+(drawings count for nudity and the strong level-2 zones only). Old labels stay valid: the new fields are
+unknown there, and the 1/6 rule only made old `woman_visible` / nudity labels miss small people.
+
+## 7. Severity: what each error costs (decided 5 Dec 2026)
+
+Thresholds are set per output by the cost of a miss, not one recall for all (`ml/calibrate.py` RECALL):
+
+| output | a miss means | severity | target recall |
+|---|---|---|---|
+| `t_nude` | nudity visible | catastrophic | >= 99.5% (and cover before classify) |
+| `t_woman` (level 4) | a level-4 user sees a woman | severe, users leave | >= 99% |
+| `t_strong` | swimwear, cleavage, belly, upper thigh visible at level 2 | severe | >= 98% |
+| `t_reveal` | only bare shoulders, at level 2 | medium | ~90% (with `t_strong`) |
+| `t_casual` (level 3) | short sleeve, knee, neckline | light | ~88% |
+| `t_manpart` | a shirtless man | light | ~90% |
+
+False covers are the opposite cost (annoyance, not leaving); a few extra covers at level 4 (a man covered)
+cost almost nothing.
+
+## 8. Agent labeling protocol
 
 Two independent Haiku labelers answer every region. Every region where they disagree on any level-deciding
 field (`nudity`, the L2/L3 zones, `woman_visible`, `man_partial`, `man_nude`, `minor`, `unreadable`) goes to
-an Opus labeler, who sees both answers and decides each disputed field. Agreement is reported on regions
+an Opus labeler, who sees both answers and decides each disputed field. Since v5 the level-deciding fields also include `implied_nudity` and
+`drawn`. Agreement is reported on regions
 where at least one labeler said true (overall agreement is inflated by the many all-false regions).

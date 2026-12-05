@@ -73,7 +73,7 @@
     <string name="home_veil_off">כבוי</string>
     <string name="home_veil_smart">חכם</string>
     <string name="home_veil_always">תמיד</string>
-    <string name="veil_note_off">המסך לא מכוסה בזמן תנועה. תמונה יכולה להופיע לרגע לפני שהיא מתכסה.</string>
+    <string name="veil_note_off">המסך לא מכוסה בזמן תנועה, והכיסויים זזים עם התוכן. תמונה חדשה יכולה להופיע לרגע לפני שהיא מתכסה.</string>
     <string name="veil_note_smart">בזמן גלילה המסך מכוסה לרגע, רק במסכים עמוסי תמונות ובאפליקציות וידאו.</string>
     <string name="veil_note_always">בכל גלילה המסך מכוסה לרגע, עד שהבדיקה מסתיימת.</string>
 
