@@ -206,7 +206,9 @@ update can leave our accessibility service disabled.
 - Hebrew string resources: real newlines collapse, use `\n`; Latin text inside RTL needs `BidiFormatter.unicodeWrap`.
 - AGP downloads a missing SDK platform by itself when the license file exists.
 - NudeNet does not measure modesty (deep-V dress breast_covered 0.24, plain T-shirt 0.37): no thresholds fix that.
-- Don't screenshot the user's own feeds; test with public pages and read timings from logcat.
+- Phone feeds (user, 5 Dec 2026): the assistant MAY open and screenshot the user's own YouTube feed
+  (incl. Shorts) for testing. TikTok: never the user's For You feed (unrepresentative content); search
+  for new content instead. Other personal feeds and chats: still off limits; prefer public pages.
 - ML on this PC: no CUDA; SigLIP-base embeds ~5 img/s; use Kaggle for heavy work. Disk is tight (~20GB):
   store images at max side 512, delete archives after extraction.
 - Kaggle CLI 2.x on Windows: run `datasets create` from inside the folder with `-p .`; needs `six`.

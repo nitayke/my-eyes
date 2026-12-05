@@ -141,8 +141,13 @@ class FilterService : AccessibilityService() {
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         if (!ensureStarted()) return
         val pkg = e.packageName?.toString() ?: return
-        if (pkg == packageName || pkg == "com.android.systemui") return
+        // System overlays (status bar, HyperOS floating plugins, keyboards) are not the app the
+        // user is in: letting them change currentPkg broke per-app logic such as auto-skip in
+        // YouTube Shorts (miui.systemui.plugin took over, phone, 5 Dec 2026).
+        if (pkg == packageName || pkg in OVERLAY_PKGS || pkg.contains("inputmethod")) return
 
+        // After a (re)start no window change has arrived yet: any event names the current app.
+        if (currentPkg.isEmpty() && e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) onAppChanged(pkg)
         when (e.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 if (pkg != currentPkg) onAppChanged(pkg)
@@ -164,6 +169,7 @@ class FilterService : AccessibilityService() {
         currentPkg = pkg
         mediaDense = false
         regionsDense = false
+        skipStreak = 0; streakNotified = false   // the runaway guard is per app visit
         // Curtain on app switch: the blurred last frame of the app we enter (it usually reopens
         // where it was). Unknown app: keep the current blurred frame, which still reads as frosted
         // glass fading into the new app. The flat curtain was ugly (user, 4 Dec 2026).
@@ -318,6 +324,12 @@ class FilterService : AccessibilityService() {
                 val area = regions.sumOf { it.width().toLong() * it.height() }
                 regionsDense = regions.size >= 2 || area * 4 > local.width().toLong() * local.height()
             }
+            // Short-video player (Shorts, Reels, TikTok): the whole content area is one photo.
+            // It is classified as one region (+ the 4 corner tiles below) and covered whole:
+            // splitting a video frame into pieces left visible strips between covers (user,
+            // phone, 5 Dec 2026).
+            val fullScreenVideo = !local.isEmpty && isShortVideoScreen(regions, local)
+            val classifyAreas = if (fullScreenVideo) listOf(Rect(local)) else regions.ifEmpty { tiles }
             // Debug (spike flavor only): `adb shell touch <files dir>/dump_next` saves this scan's
             // model inputs. Never compiled into behavior of the play flavor.
             val dumpFlag = java.io.File(getExternalFilesDir(null), "dump_next")
@@ -359,7 +371,7 @@ class FilterService : AccessibilityService() {
                 // scroll) costs no inference and does not count against MAX_CLASSIFY.
                 val fresh = ArrayList<Pair<Rect, ByteArray>>()   // classified now: candidates for sub-tiles
                 var invoked = 0
-                for (r in regions.ifEmpty { tiles }.sortedByDescending { it.width() * it.height() }) {
+                for (r in classifyAreas.sortedByDescending { it.width() * it.height() }) {
                     val thumb = scoreCache.thumb(bmp, r)
                     val cached = scoreCache.get(r, thumb)
                     when {
@@ -394,7 +406,11 @@ class FilterService : AccessibilityService() {
             // The first rule that fires is also what the user is told the model saw (cover caption,
             // skip notice). Missing a revealing photo is worse than an extra cover (spec 2.3.3):
             // level 2 also covers confident level-3 scores, since 2-vs-3 confusion is acceptable.
+            // The low recall-first nudity threshold fires on most swimwear: there the caption says
+            // "revealing" unless the nudity score is clearly high (covering is unchanged).
             fun why(s: Modesty.Scores): Pair<Int, Float>? = when {
+                level >= 2 && s.nude >= th.nude && s.nude < NUDE_CAPTION_MIN && s.reveal >= th.reveal ->
+                    R.string.why_reveal to s.reveal
                 level >= 1 && s.nude >= th.nude -> R.string.why_nude to s.nude
                 level >= 1 && nudeByReveal && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
                 level >= 2 && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
@@ -433,8 +449,12 @@ class FilterService : AccessibilityService() {
                 })
             }
             val whyNude = getString(R.string.why_nude)
-            val plainRects = Rules.toCoverRects(kept, content, Overlay.dp(this, 72), Overlay.dp(this, 24))
+            val allRects = Rules.toCoverRects(kept, content, Overlay.dp(this, 72), Overlay.dp(this, 24))
                 .map { it.copy(why = whyNude) } + modCovers
+            // Full-screen video: any finding (incl. a NudeNet box) covers the whole frame, once.
+            val plainRects = if (fullScreenVideo && allRects.isNotEmpty())
+                listOf(allRects.maxBy { it.score }.copy(rect = Rect(local).apply { offset(off.left, off.top) }))
+            else allRects
             // Covers show a heavy blur of what they hide (user, 4 Dec 2026), from this same frame.
             // The whole content area is blurred too: it becomes the next scroll curtain.
             val blurCovers = prefs.blurCovers
@@ -536,13 +556,19 @@ class FilterService : AccessibilityService() {
      */
     private fun maybeSkip(rects: List<CoverRect>, content: Rect) {
         if (!prefs.autoSkip || SHORT_VIDEO_PKGS.none { currentPkg.startsWith(it) }) return
-        if (coveredFraction(rects, content) < SKIP_COVER_FRAC) {
+        val frac = coveredFraction(rects, content)
+        Log.d(TAG, "auto-skip check: covered=%.2f streak=$skipStreak gap=${SystemClock.uptimeMillis() - lastSkipAt}".format(java.util.Locale.US, frac))
+        if (frac < SKIP_COVER_FRAC) {
             skipStreak = 0; streakNotified = false; return
         }
         val now = SystemClock.uptimeMillis()
         if (now - lastSkipAt < SKIP_MIN_GAP_MS) return
         if (skipStreak >= SKIP_MAX_STREAK) {
-            if (!streakNotified) { streakNotified = true; overlay.showNotice(getString(R.string.skip_streak_stop)) }
+            if (!streakNotified) {
+                streakNotified = true
+                Log.i(TAG, "auto-skip: stopped after $skipStreak in a row")
+                overlay.showNotice(getString(R.string.skip_streak_stop))
+            }
             return
         }
         // The largest cover is what filled the screen; its reason is what we tell the user.
@@ -553,14 +579,33 @@ class FilterService : AccessibilityService() {
         skipStreak++
         val pkg = currentPkg
         treeWorker.execute {
-            val scrolled = runCatching { scrollForward() }.getOrDefault(false)
+            val t0 = SystemClock.uptimeMillis()
+            val scrolled = runCatching { scrollForward() }
+                .onFailure { Log.w(TAG, "auto-skip: scroll failed", it) }.getOrDefault(false)
+            Log.d(TAG, "auto-skip: tree ${SystemClock.uptimeMillis() - t0}ms scrolled=$scrolled")
             main.post {
-                if (pkg != currentPkg) return@post
+                if (pkg != currentPkg) { Log.d(TAG, "auto-skip: app changed ($pkg -> $currentPkg)"); return@post }
                 val done = scrolled || swipeToNext(content)
                 Log.i(TAG, "auto-skip: scrolled=$scrolled done=$done why=$why streak=$skipStreak")
                 overlay.showNotice(getString(if (done) R.string.skip_done else R.string.skip_failed, why))
             }
         }
+    }
+
+    /**
+     * A full-screen short-video player in a short-video app: no photo region at all (dark or
+     * flat frame), or a tall full-width photo (not a 16:9 card) whose pieces span most of the
+     * screen (text overlays split one frame into several regions). Grids (TikTok search,
+     * profiles) and YouTube's 16:9 cards keep per-photo covers: "TikTok always" covered a whole
+     * search grid (phone, 5 Dec 2026). Worker thread ([currentPkg] is only read).
+     */
+    private fun isShortVideoScreen(regions: List<Rect>, content: Rect): Boolean {
+        if (SHORT_VIDEO_PKGS.none { currentPkg.startsWith(it) }) return false
+        if (regions.isEmpty()) return true
+        val big = regions.maxBy { it.width().toLong() * it.height() }
+        if (big.width() < VIDEO_MIN_WIDTH_FRAC * content.width() || big.height() < VIDEO_MIN_ASPECT * big.width()) return false
+        val span = Rect(regions[0]).apply { regions.forEach { union(it) } }
+        return span.width().toLong() * span.height() >= VIDEO_SPAN_FRAC * content.width().toLong() * content.height()
     }
 
     /** Share of the content area under any cover, sampled on a coarse grid. */
@@ -729,6 +774,19 @@ class FilterService : AccessibilityService() {
         const val TILE_OVERLAP = 0.16f
         const val MAX_NODES = 300
         const val TREE_BUDGET_MS = 40L
+
+        /** At level 2+, a nudity score below this is captioned "revealing" when that fires too. */
+        const val NUDE_CAPTION_MIN = 0.5f
+
+        /** Windows drawn over the current app by the system: their events are ignored. */
+        val OVERLAY_PKGS = setOf("com.android.systemui", "miui.systemui.plugin", "com.miui.freeform")
+
+        /** Full-screen video player: the largest photo is this wide (share of the screen)... */
+        const val VIDEO_MIN_WIDTH_FRAC = 0.85f
+        /** ...at least this tall relative to its width (16:9 cards are 0.56)... */
+        const val VIDEO_MIN_ASPECT = 0.75f
+        /** ...and all photo pieces together span this share of the screen. */
+        const val VIDEO_SPAN_FRAC = 0.6
 
         /** Auto-skip: covers must hide this share of the content area. */
         const val SKIP_COVER_FRAC = 0.7f
