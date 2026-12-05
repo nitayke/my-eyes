@@ -119,6 +119,36 @@ def test_smooth_skin_closeup():
             assert len(regs) <= 3, f"skin tone {tone} noise {noise}: shredded into {len(regs)} regions"
 
 
+def test_ui_buttons_not_photo():
+    """Saturated flat UI buttons with white text (e.g. Facebook's blue 'Add Friend' button #1877F2)
+    must not be detected as photo regions (phone regression, 5 Dec 2026: wasted 3 inferences/scan)."""
+    img = np.full((H, W, 3), 24, np.uint8)  # dark-mode feed background
+    # Two blue pill buttons with crisp white text strokes + anti-aliased edge pixels
+    for bx0, bx1 in ((40, 330), (590, 1020)):
+        img[1450:1570, bx0:bx1] = (24, 119, 242)
+        for lx in range(bx0 + 40, bx1 - 40, 28):
+            img[1495:1525, lx:lx + 12] = 255
+            img[1494:1495, lx:lx + 12] = (140, 187, 248)  # anti-aliasing halo
+    regs = pr.find_regions(img, (0, 0, W, H))
+    assert not regs, f"saturated UI buttons falsely detected as photo regions: {regs}"
+
+
+def test_gray_ui_and_tiny_avatar_not_photo():
+    """Flat mid-gray UI (notification shade clock, dark-mode cards with white text) and tiny 64px
+    profile avatars must not be detected as photo regions (phone regression, 5 Dec 2026)."""
+    rng = np.random.default_rng(7)
+    img = np.full((H, W, 3), 102, np.uint8)  # flat medium gray like Android notification shade
+    # Large white clock digits with light-gray anti-aliasing on flat gray background
+    for dx in range(720, 1020, 70):
+        img[160:280, dx:dx + 40] = 240
+        img[159:160, dx:dx + 40] = 175
+        img[280:281, dx:dx + 40] = 175
+    # Tiny 64x64 colorful profile avatar
+    img[760:824, 950:1014] = rng.integers(30, 230, (64, 64, 3), dtype=np.uint8)
+    regs = pr.find_regions(img, (0, 0, W, H))
+    assert not regs, f"gray UI or tiny avatar falsely detected as photo regions: {regs}"
+
+
 def test_flat_illustration():
     """A cartoon / drawing: flat colour areas with dark outlines (drawn nudity exists). Covered >= 90%.
     KNOWN GAP (3 Dec 2026): exactly flat fills look like UI to a texture detector; not in the default run."""
@@ -154,7 +184,8 @@ def test_bench():
 
 
 if __name__ == "__main__":
-    tests = [test_grids, test_partition_and_edges, test_text_not_shredded, test_smooth_skin_closeup]
+    tests = [test_grids, test_partition_and_edges, test_text_not_shredded, test_smooth_skin_closeup,
+             test_ui_buttons_not_photo, test_gray_ui_and_tiny_avatar_not_photo]
     if "--known-gaps" in sys.argv:
         tests.append(test_flat_illustration)
     if "--bench" in sys.argv:

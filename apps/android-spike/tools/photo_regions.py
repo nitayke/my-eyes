@@ -28,7 +28,7 @@ SAMPLE = 8            # sample every 8th screen pixel (nearest, no blur: keeps t
 CELL = 4              # a cell is 4x4 samples = 32x32 screen px
 MIN_CELLS_W = 4       # regions smaller than 4x4 cells (128 px): icons, avatars, UI strips
 MIN_CELLS_H = 4
-MIN_CELL_COUNT = 6
+MIN_CELL_COUNT = 10   # rejects tiny 64px profile avatars dilated to 4x4 cells
 MERGE_GAP = 1         # merge regions closer than 1 cell
 MIN_SCALE = 0.6       # objects should reach the model at >= 0.6x
 MAX_TILES = 4         # per screen; beyond that, tiles grow (scale drops). 6 cost ~780ms on Instagram
@@ -40,16 +40,17 @@ MIN_PIECE = 128       # px, like the smallest region; thinner pieces are merged 
 MIN_PIECE_CELLS = 6   # a piece needs >= 6 photo cells (text lines and margins have fewer)
 MIN_ALONG = 8         # a line needs >= 8 samples along it to be trusted
 MAX_SPLIT_DEPTH = 4   # XY-cut recursion depth
-GROW = 32             # px: push each region edge outward until a flat line (page background)
+GROW = 48             # px: push each region edge outward until a flat line (page background)
 SEAM_FRAC = 85        # % of samples: photos touching with no gutter split where >= 85% of a line jumps
 SEAM_DIFF = 40        # a jump: > 40 levels in some channel between the lines on either side
 # Soft colour areas: smooth skin close-ups / studio photos have almost no texture per cell and fail
 # is_photo_cell (spec 3.3.3.1, 3 Dec 2026). A non-photo cell is "soft" when it and its 8 neighbours
 # are coloured mid-tones, neighbouring cell means change gently (no UI edges) but not at all
 # uniformly (CSS backgrounds are exactly flat).
-SOFT_SAT = 0.10       # mean saturation of the cell (skin ~0.3; white/gray page backgrounds ~0)
+SOFT_SAT = 0.10       # mean saturation of the cell (skin ~0.15-0.45; white/gray page backgrounds ~0)
+SOFT_SAT_MAX = 0.65   # cap out neon flat UI buttons (e.g. Facebook blue ~90% sat)
 SOFT_EDGE = 24        # max per-channel difference between the means of neighbouring cells
-SOFT_RANGE = 2        # the 3x3 cell means must span >= 2 luma levels (or the cell itself does)
+SOFT_RANGE = 3        # the 3x3 cell means must span >= 3 luma levels (flat buttons/CSS are < 3)
 
 
 def is_photo_cell(px: np.ndarray) -> bool:
@@ -61,12 +62,16 @@ def is_photo_cell(px: np.ndarray) -> bool:
     mn = np.minimum(np.minimum(r, g), b)
     sat = ((mx - mn) / 255.0).mean()
     colors = len(set(zip(r >> 5, g >> 5, b >> 5)))      # 3 bits per channel
-    grays = len(set(luma >> 4))                          # 16 luma levels
-    colorful = colors >= 5 and sat > 0.08 and lstd > 6
-    # Black & white photos are smooth, not textured: what separates them from text and UI
-    # is that most samples are mid-tones (text is nearly all black or white).
-    midtones = int(((luma > 40) & (luma < 215)).sum())
-    smooth_gray = midtones >= 12 and grays >= 3
+    gbins = luma >> 4
+    grays = len(set(gbins.tolist()))                     # 16 luma levels
+    max_bin = int(np.bincount(gbins, minlength=16).max())
+    colorful = colors >= 6 and grays >= 4 and sat > 0.08 and lstd > 6 and max_bin <= 12
+    # Black & white / desaturated photos only: flat gray UI cards/clocks with white text have
+    # 13-15/16 samples in one gray bin and <= 2 distinct midtone gray bins (phone, 5 Dec 2026).
+    mid_mask = (luma > 40) & (luma < 215)
+    midtones = int(mid_mask.sum())
+    mid_grays = len(set(gbins[mid_mask].tolist())) if midtones else 0
+    smooth_gray = midtones >= 12 and mid_grays >= 3 and sat < 0.25 and max_bin <= 11
     return colorful or smooth_gray
 
 
@@ -76,7 +81,7 @@ def _soft_cells(mask: np.ndarray, mean: np.ndarray, crange: np.ndarray) -> np.nd
     r, g, b = mean[..., 0], mean[..., 1], mean[..., 2]
     luma = (299 * r + 587 * g + 114 * b) // 1000
     sat100 = (np.maximum(np.maximum(r, g), b) - np.minimum(np.minimum(r, g), b)) * 100 // 255
-    colored = (luma > 40) & (luma < 215) & (sat100 >= int(SOFT_SAT * 100))
+    colored = (luma > 40) & (luma < 215) & (sat100 >= int(SOFT_SAT * 100)) & (sat100 <= int(SOFT_SAT_MAX * 100))
     out = np.zeros_like(mask)
     for y in range(gh):
         for x in range(gw):

@@ -23,7 +23,7 @@ object PhotoRegions {
     const val CELL = 4            // a cell is 4x4 samples = 32x32 screen px
     private const val MIN_CELLS_W = 4   // smaller than 4x4 cells (128px): icons, avatars, UI strips
     private const val MIN_CELLS_H = 4
-    private const val MIN_CELL_COUNT = 6
+    private const val MIN_CELL_COUNT = 10  // rejects tiny 64px profile avatars dilated to 4x4 cells
     private const val MERGE_GAP = 1
     const val MIN_SCALE = 0.6f    // objects should reach the model at >= 0.6x
     const val MAX_TILES = 4       // per screen; beyond that tiles grow and the scale drops (6 cost ~780ms on Instagram)
@@ -34,13 +34,14 @@ object PhotoRegions {
     private const val MIN_PIECE_CELLS = 6   // a piece needs >= 6 photo cells (text lines and margins have fewer)
     private const val MIN_ALONG = 8         // a line needs >= 8 samples along it to be trusted
     private const val MAX_SPLIT_DEPTH = 4   // XY-cut recursion depth
-    private const val GROW = 32             // px: push each region edge outward until a flat line (page background)
+    private const val GROW = 48             // px: push each region edge outward until a flat line (page background)
     private const val SEAM_FRAC = 85        // % of samples: photos touching with no gutter split where >= 85% of a line jumps
     private const val SEAM_DIFF = 40        // a jump: > 40 levels in some channel between the lines on either side
     // Soft colour areas (smooth skin close-ups, studio photos) fail isPhotoCell; see softCells().
-    private const val SOFT_SAT100 = 10      // mean saturation >= 0.10 (skin ~0.3; white/gray backgrounds ~0)
+    private const val SOFT_SAT100 = 10      // mean saturation >= 0.10 (skin ~0.15-0.45; white/gray ~0)
+    private const val SOFT_SAT100_MAX = 65  // cap out neon flat UI buttons (e.g. Facebook blue ~90% sat)
     private const val SOFT_EDGE = 24        // max per-channel difference between neighbouring cell means
-    private const val SOFT_RANGE = 2        // 3x3 cell means span >= 2 luma levels (CSS backgrounds are exactly flat)
+    private const val SOFT_RANGE = 3        // 3x3 cell means span >= 3 luma levels (flat buttons/CSS are < 3)
 
     /** Photo regions inside [content] (bitmap coordinates), in bitmap coordinates. */
     fun find(bmp: Bitmap, content: Rect): List<Rect> {
@@ -173,7 +174,7 @@ object PhotoRegions {
             val r = mean[3 * i]; val g = mean[3 * i + 1]; val b = mean[3 * i + 2]
             luma[i] = (299 * r + 587 * g + 114 * b) / 1000
             val sat100 = (max(r, max(g, b)) - min(r, min(g, b))) * 100 / 255
-            colored[i] = luma[i] in 41..214 && sat100 >= SOFT_SAT100
+            colored[i] = luma[i] in 41..214 && sat100 in SOFT_SAT100..SOFT_SAT100_MAX
         }
         val out = BooleanArray(n)
         for (y in 0 until gh) for (x in 0 until gw) {
@@ -393,7 +394,9 @@ object PhotoRegions {
      */
     private fun isPhotoCell(px: IntArray): Boolean {
         val colorBits = LongArray(8)     // 512 bins: 3 bits per channel
-        var grayBits = 0                 // 16 luma levels
+        val grayCounts = IntArray(16)    // 16 luma levels: rejects flat gray UI + white text
+        var grayBits = 0
+        var midGrayBits = 0
         var sum = 0.0; var sumSq = 0.0; var sat = 0.0
         var midtones = 0
         for (p in px) {
@@ -403,16 +406,27 @@ object PhotoRegions {
             sat += (max(r, max(g, b)) - min(r, min(g, b))) / 255.0
             val bin = ((r shr 5) shl 6) or ((g shr 5) shl 3) or (b shr 5)
             colorBits[bin shr 6] = colorBits[bin shr 6] or (1L shl (bin and 63))
-            grayBits = grayBits or (1 shl (luma shr 4))
-            if (luma in 41..214) midtones++
+            val gb = luma shr 4
+            grayCounts[gb]++
+            grayBits = grayBits or (1 shl gb)
+            if (luma in 41..214) {
+                midtones++
+                midGrayBits = midGrayBits or (1 shl gb)
+            }
         }
         val n = px.size
         val mean = sum / n
         val lstd = sqrt(max(0.0, sumSq / n - mean * mean))
         val colors = colorBits.sumOf { java.lang.Long.bitCount(it) }
         val grays = Integer.bitCount(grayBits)
-        val colorful = colors >= 5 && sat / n > 0.08 && lstd > 6
-        val smoothGray = midtones >= 12 && grays >= 3
+        val midGrays = Integer.bitCount(midGrayBits)
+        var maxBin = 0
+        for (c in grayCounts) if (c > maxBin) maxBin = c
+        val meanSat = sat / n
+        val colorful = colors >= 6 && grays >= 4 && meanSat > 0.08 && lstd > 6 && maxBin <= 12
+        // Black & white / desaturated photos only: flat gray UI cards/clocks with white text have
+        // 13-15/16 samples in one gray bin and <= 2 distinct midtone gray bins (phone, 5 Dec 2026).
+        val smoothGray = midtones >= 12 && midGrays >= 3 && meanSat < 0.25 && maxBin <= 11
         return colorful || smoothGray
     }
 

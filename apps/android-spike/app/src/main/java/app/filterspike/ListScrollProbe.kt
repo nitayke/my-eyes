@@ -51,8 +51,20 @@ class ListScrollProbe {
         private const val PROBE_ITEMS = 3
         private const val UNKNOWN = Int.MIN_VALUE
 
-        /** An AdapterView scroll event: no pixel distance, but item indices. */
+        /**
+         * An old AdapterView scroll event (ListView / GridView): no pixel distance, only item indices.
+         * Never match RecyclerView (which emits transient 0,0 events alongside real scrollDeltaY;
+         * probing it double-counted scrolls by ~2x on YouTube/Facebook, phone, 5 Dec 2026).
+         */
         fun applies(e: AccessibilityEvent): Boolean =
-            e.scrollDeltaX == 0 && e.scrollDeltaY == 0 && e.maxScrollY <= 0 && e.itemCount > 0 && e.fromIndex >= 0
+            appliesClass(e.className?.toString(), e.scrollDeltaX, e.scrollDeltaY, e.maxScrollY, e.itemCount, e.fromIndex)
+
+        internal fun appliesClass(
+            className: String?, dx: Int, dy: Int, maxScrollY: Int, itemCount: Int, fromIndex: Int,
+        ): Boolean {
+            if (className == null) return false
+            if (!className.contains("ListView") && !className.contains("GridView")) return false
+            return dx == 0 && dy == 0 && maxScrollY <= 0 && itemCount > 0 && fromIndex >= 0
+        }
     }
 }

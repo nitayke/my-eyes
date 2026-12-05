@@ -203,8 +203,12 @@ class FilterService : AccessibilityService() {
         // YouTube Shorts (miui.systemui.plugin took over, phone, 5 Dec 2026).
         if (pkg == packageName || pkg in OVERLAY_PKGS || pkg.contains("inputmethod")) return
 
-        // After a (re)start no window change has arrived yet: any event names the current app.
-        if (currentPkg.isEmpty() && e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) onAppChanged(pkg)
+        // Keep currentPkg accurate even if a late window event from the previous app arrived
+        // or the foreground app only sent scroll/content events (phone, 5 Dec 2026: YouTube stayed
+        // stuck as currentPkg while scrolling Facebook).
+        if (pkg != currentPkg && (currentPkg.isEmpty() || e.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED)) {
+            onAppChanged(pkg)
+        }
         when (e.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 if (pkg != currentPkg) onAppChanged(pkg)
@@ -380,27 +384,35 @@ class FilterService : AccessibilityService() {
         val motionAt = lastMotionAt
         val scanStart = SystemClock.uptimeMillis()
         lastScanStartAt = scanStart
-        // Where the content was when this frame was taken: results are drawn relative to it.
-        val anchorY = scroll.y
 
-        val window = if (Build.VERSION.SDK_INT >= 34 && prefs.captureMode == CaptureMode.AUTO)
-            activeAppWindow() else null
-
-        if (window != null) {
+        if (Build.VERSION.SDK_INT >= 34 && prefs.captureMode == CaptureMode.AUTO) {
+            val window = activeAppWindow()
+            if (window == null) {
+                // Only SystemUI / notification shade / lock screen is visible (no TYPE_APPLICATION
+                // window): never fall back to captureDisplay(), which scanned the clock & shade
+                // and drew covers over system UI (phone, 5 Dec 2026).
+                scanInFlight = false
+                overlay.clearRects()
+                overlay.hideVeil(immediate = true)
+                return
+            }
             // Window capture excludes our own overlays: the veil stays up, nothing is exposed.
             val bounds = Rect().also { window.getBoundsInScreen(it) }
             captureWindow(window.id) { bmp, err ->
-                onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, anchorY)
+                // Sample scroll.y when the frame actually arrives (capture takes 50-100ms, during
+                // which a scroll moves 100-250px; sampling at startScan() lagged covers behind).
+                onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, scroll.y)
             }
         } else {
-            // Display capture would photograph the veil, so it has to come down first (no fade).
+            // Display capture (API 30-33 or explicit DISPLAY_ONLY): would photograph the veil,
+            // so it has to come down first (no fade).
             val veilWasUp = overlay.veilShown
             overlay.hideVeil(immediate = true)
             val exposedAt = SystemClock.uptimeMillis()
             main.postDelayed({
                 captureDisplay { bmp, err ->
                     onCaptured(bmp, err, null, "display", false, if (veilWasUp) exposedAt else null,
-                        gen, reason, trigger, motionAt, scanStart, anchorY)
+                        gen, reason, trigger, motionAt, scanStart, scroll.y)
                 }
             }, if (veilWasUp) VEIL_DOWN_SETTLE_MS else 0)
         }
@@ -645,7 +657,7 @@ class FilterService : AccessibilityService() {
                     } else {
                         overlay.setRects(rects, anchorY)
                     }
-                    maybeSkip(rects, content)
+                    maybeSkip(rects, content, fullScreenVideo)
                     overlay.setDebugBoxes(regions.map { Rect(it).apply { offset(off.left, off.top) } })
                     overlay.hideVeil()
                     if (frame != null && (kind == "window" || reason != "content")) {
@@ -700,8 +712,8 @@ class FilterService : AccessibilityService() {
      * may perform gestures (the spike flavor's config). A runaway loop stops after
      * [SKIP_MAX_STREAK] skips in a row until a video that is not covered shows up.
      */
-    private fun maybeSkip(rects: List<CoverRect>, content: Rect) {
-        if (!prefs.autoSkip || SHORT_VIDEO_PKGS.none { currentPkg.startsWith(it) }) return
+    private fun maybeSkip(rects: List<CoverRect>, content: Rect, fullScreenVideo: Boolean) {
+        if (!prefs.autoSkip || !fullScreenVideo || SHORT_VIDEO_PKGS.none { currentPkg.startsWith(it) }) return
         val frac = coveredFraction(rects, content)
         Log.d(TAG, "auto-skip check: covered=%.2f streak=$skipStreak gap=${SystemClock.uptimeMillis() - lastSkipAt}".format(java.util.Locale.US, frac))
         if (frac < SKIP_COVER_FRAC) {
@@ -739,20 +751,13 @@ class FilterService : AccessibilityService() {
     }
 
     /**
-     * A full-screen short-video player in a short-video app: no photo region at all (dark or
-     * flat frame), or a tall full-width photo (not a 16:9 card) whose pieces span most of the
-     * screen (text overlays split one frame into several regions). Grids (TikTok search,
-     * profiles) and YouTube's 16:9 cards keep per-photo covers: "TikTok always" covered a whole
-     * search grid (phone, 5 Dec 2026). Worker thread ([currentPkg] is only read).
+     * A full-screen short-video player in a short-video app: requires an actual full-width,
+     * full-screen-tall photo/video (not an empty/loading screen and not a normal 4:5 feed card on
+     * Facebook/Instagram, which previously triggered full-screen cover + auto-skip into the side
+     * drawer, phone, 5 Dec 2026). Worker thread ([currentPkg] is only read).
      */
-    private fun isShortVideoScreen(regions: List<Rect>, content: Rect): Boolean {
-        if (SHORT_VIDEO_PKGS.none { currentPkg.startsWith(it) }) return false
-        if (regions.isEmpty()) return true
-        val big = regions.maxBy { it.width().toLong() * it.height() }
-        if (big.width() < VIDEO_MIN_WIDTH_FRAC * content.width() || big.height() < VIDEO_MIN_ASPECT * big.width()) return false
-        val span = Rect(regions[0]).apply { regions.forEach { union(it) } }
-        return span.width().toLong() * span.height() >= VIDEO_SPAN_FRAC * content.width().toLong() * content.height()
-    }
+    private fun isShortVideoScreen(regions: List<Rect>, content: Rect): Boolean =
+        isShortVideoLayout(currentPkg, regions.map { intArrayOf(it.width(), it.height()) }, content.width(), content.height())
 
     /** Share of the content area under any cover, sampled on a coarse grid. */
     private fun coveredFraction(rects: List<CoverRect>, content: Rect): Float {
@@ -779,7 +784,9 @@ class FilterService : AccessibilityService() {
         var visited = 0
         while (queue.isNotEmpty() && visited < MAX_NODES && SystemClock.uptimeMillis() < deadline) {
             val n = queue.removeFirst(); visited++
-            if (n.isScrollable && n.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }) {
+            val cls = n.className?.toString() ?: ""
+            // Never auto-skip a horizontal pager/scroll view (swiped Facebook feed into its side drawer).
+            if (!isHorizontalScroller(cls) && n.isScrollable && n.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }) {
                 n.getBoundsInScreen(r)
                 val a = r.width().toLong() * r.height()
                 if (a >= minArea && a > bestArea) { best = n; bestArea = a }
@@ -892,10 +899,25 @@ class FilterService : AccessibilityService() {
         return count >= 2 || area > screenArea / 4
     }
 
-    private fun isExcluded(pkg: String): Boolean =
-        pkg in EXCLUDE_PACKAGES || EXCLUDE_KEYWORDS.any { pkg.contains(it) }
+    private fun isExcluded(pkg: String): Boolean = isExcludedPackage(pkg)
 
     companion object {
+        internal fun isExcludedPackage(pkg: String): Boolean =
+            pkg in EXCLUDE_PACKAGES || EXCLUDE_KEYWORDS.any { pkg.contains(it) }
+
+        internal fun isHorizontalScroller(className: String): Boolean =
+            className.contains("HorizontalScrollView") || className.contains("ViewPager")
+
+        /**
+         * Pure layout check for full-screen short-video players (Reels / TikTok / Shorts):
+         * requires ONE full-width, full-screen-tall region; never triggers on empty/loading screens
+         * or on multiple separate feed posts. `regionSizes` holds [width, height] pairs.
+         */
+        internal fun isShortVideoLayout(pkg: String, regionSizes: List<IntArray>, contentW: Int, contentH: Int): Boolean {
+            if (SHORT_VIDEO_PKGS.none { pkg.startsWith(it) } || regionSizes.isEmpty() || contentW <= 0 || contentH <= 0) return false
+            val big = regionSizes.maxBy { it[0].toLong() * it[1] }
+            return big[0] >= 0.90f * contentW && big[1] >= 0.72f * contentH
+        }
         private const val TAG = "FilterSpike"
         @Volatile var instance: FilterService? = null
 
