@@ -103,6 +103,12 @@ Details and tables: `ml/RESULTS.md`. Update this file in the same change that do
 (teacher ft3: 0.973 / 0.923). The bottleneck moved from the teacher to distillation (see RESULTS.md). Running: teacher ft6 =
 ft3 recipe + full ext_commons2 (2,324 gated) + ext_nude_synth (6,000 nude-vs-swimwear phone-layout crops).
 
+**5 Dec, direction (user):** several models on the phone, picked by region size. Small regions (grid thumbnails,
+max side <= ~400 px) get the 320 model; large regions get a higher-input-size model (448/512) instead of
+whole + 4 corner tiles at 320 (5 inferences). A small detail must not be averaged away: consider a max/LSE
+pooled head (per-location scores) for the large model. Step 0 (no retraining, `phone_eval.student` `@448`/`@512`
+/`@tiles`): `ml/out/phone_eval_v6z_hires.txt`, `ml/out/nude_eval_v6z_hires.txt`.
+
 **5 Dec, region or model? (`ml/region_miss.py`, RESULTS.md "Nudity in phone layouts: region or model?").** On
 nude_screen_test dev, v6z through the app pipeline (PhotoRegions + corner tiles) reaches AUC 0.838, inside the CI
 of its clean-photo ceiling 0.871; the 0.708 layout number came from scoring the whole layout as one input.

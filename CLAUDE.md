@@ -84,8 +84,10 @@ leaves the device in user builds.
      clean-photo ceiling; the L1 limit is nude-vs-swimwear separation, not region splitting. Gemini
      spent from the $10: ~$5. Second test-label model is now gemini-3.5-flash-lite (user, cost).
      Left: `pick_active.py hard ml/data/active6 1500`; more Commons nudity for training (`fetch_commons.py`,
-     backup `ml/out/commons_labels_v2_backup.jsonl`). Region splitting (PhotoRegions) runs in its own session;
-     after it lands, re-crop web_test* and add re-cropped training crops.
+     backup `ml/out/commons_labels_v2_backup.jsonl`). PhotoRegions is not final and keeps changing (user, 5 Dec):
+     never train on its exact crops; train on randomized crops around photos (jittered margins, partial cuts,
+     UI around, as `fake_screen`) so the model fits any splitter. Test sets keep full screens + photo boxes;
+     PhotoRegions crops are derived by a re-runnable script (`nude_screen_test_hr`).
   3. Per-use-case test slices (spec 4.5.3) before buying more data.
   3b. Review fixes (3 Dec, done, see `ml/RESULTS.md` "Evaluation hygiene"): dev/test split, leak check (no
      inflation), `ml/make_review.py` page ready (the user should label it, ideally someone from the audience
@@ -201,7 +203,11 @@ update can leave our accessibility service disabled.
   `takeScreenshot` includes them: on API 30-33 the veil comes down first, and a display capture may add
   rects but never remove them (spec 3.3.8). `adb screencap` also includes our overlays.
 - **Redmi 13 performance:** GPU delegate fastest (NudeNet 92ms). XNNPACK in LiteRT 1.0.1 ignores
-  `setNumThreads`; use plain CPU kernels as fallback. FP32 is no faster than FP16.
+  `setNumThreads`, but it is still the classifier's CPU fallback (since 5 Dec): plain CPU kernels are ~4-6x
+  slower (~100 ms vs 16-27 ms, Small 320). FP32 is no faster than FP16.
+- **onnx2tf turns torch's Hardsigmoid (MobileNetV3) into `RELU_0_TO_1`, which the GPU delegate does not run**
+  (18 of 118 ops on the GPU, 35 ms vs 11 ms per region). `export_tflite.py` rewrites the activations with ReLU6
+  and fails if `RELU_0_TO_1` remains. Check any new model with `tools/bench_phone.sh` ("Replacing N out of N").
 - Fill model input from a `FloatArray` with one bulk put (6ms), never per-element `FloatBuffer.put` (170ms).
 - **Object size in the model input is what matters.** Crop to the photo before blaming the model
   (`tools/tiling_experiment.py`).

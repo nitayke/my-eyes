@@ -45,6 +45,14 @@ row() {  # model backend batch
   printf "%s\t%s\t%s\t%s\t%s\n" "$1" "$2" "$3" "$ms" "$per" | tee -a "$R"
 }
 "$A" "${S[@]}" shell dumpsys battery | grep -E 'temperature|level' | tr -s ' ' > "$OUT/battery_before.txt"
+# BENCH_QUICK=1: only the ReLU6 exports by input size (320/448/512, batch 9 at 320) on GPU and XNNPACK.
+if [ -n "${BENCH_QUICK:-}" ]; then
+  for be in gpu xnn4; do
+    row b1_320_f32_r6 $be 1; row b9_320_f32_r6 $be 9; row b1_448_f32_r6 $be 1; row b1_512_f32_r6 $be 1
+  done
+  "$A" "${S[@]}" shell rm -rf $D
+  echo "done: $R"; exit 0
+fi
 # _r6: hardsigmoid/hardswish written with ReLU6 (ml/bench_export.py relu6_acts); the plain export
 # has RELU_0_TO_1, which the GPU delegate does not run (18 of 118 ops on the GPU).
 for v in "" _r6; do

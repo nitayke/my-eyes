@@ -52,16 +52,28 @@ def teacher(ckpt):
 
 
 def student(ckpt):
-    ckpt, *opt = ckpt.split("@")  # path[@large][@224]: an input size other than the trained 320
+    # path[@large][@224][@tiles]: an input size other than the trained 320; tiles = max(whole, 4 corner tiles 60%)
+    ckpt, *opt = ckpt.split("@")
     size = next((int(o) for o in opt if o.isdigit()), None)
-    arch = next((o for o in opt if not o.isdigit()), "small")
+    tiles = "tiles" in opt
+    arch = next((o for o in opt if not o.isdigit() and o != "tiles"), "small")
     net = load_net(ckpt, arch)
     net.eval()
 
-    def score(im):
+    def one(im):
         with torch.no_grad():
             x = letterbox(im, size) if size else letterbox(im)
-            return net(to_tensor(x)[None])[0].numpy().round(3).tolist()
+            return net(to_tensor(x)[None])[0].numpy()
+
+    def score(im):
+        p = one(im)
+        if tiles:
+            W, H = im.size
+            w, h = int(W * .6), int(H * .6)
+            for x in (0, W - w):
+                for y in (0, H - h):
+                    p = np.maximum(p, one(im.crop((x, y, x + w, y + h))))
+        return p.round(3).tolist()
     return score
 
 

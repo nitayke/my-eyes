@@ -15,31 +15,12 @@ import sys
 
 import numpy as np
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from export_tflite import relu6_acts  # noqa: E402
+
+# r6 shapes; 448/512 = the same weights at a higher input size (large regions instead of 4 corner tiles)
+R6_SHAPES = ((1, 320), (4, 320), (9, 320), (1, 224), (1, 448), (1, 512))
 WORK = os.path.abspath(os.environ.get("BENCH_WORK", "ml/out/bench"))   # e.g. ml/out/bench_large
-
-
-def relu6_acts(net):
-    """Same math, GPU-friendly ops: hardsigmoid(x) = relu6(x + 3) / 6, hardswish(x) = x * that.
-    onnx2tf turns torch's HardSigmoid into RELU_0_TO_1, which the GPU delegate does not support:
-    only 18 of 118 ops ran on the GPU (Redmi 13, 5 Dec)."""
-    import torch
-    from torch import nn
-
-    class HSig(nn.Module):
-        def forward(self, x):
-            return torch.nn.functional.relu6(x + 3) / 6
-
-    class HSwish(HSig):
-        def forward(self, x):
-            return x * super().forward(x)
-
-    for name, m in list(net.named_modules()):
-        for cn, c in list(m.named_children()):
-            if isinstance(c, nn.Hardsigmoid):
-                setattr(m, cn, HSig())
-            elif isinstance(c, nn.Hardswish):
-                setattr(m, cn, HSwish())
-    return net
 
 
 def onnx_step(ckpt, arch):
@@ -64,7 +45,7 @@ def onnx_step(ckpt, arch):
         ref = net(x)
         r6 = relu6_acts(net)
         print("relu6 activations vs original, max diff", float((r6(x) - ref).abs().max()))
-    for b, s in ((1, 320), (4, 320), (9, 320), (1, 224)):
+    for b, s in R6_SHAPES:
         torch.onnx.export(r6, torch.rand(b, 3, s, s), f"{WORK}/modesty_b{b}_{s}_r6.onnx", input_names=["image"],
                           output_names=["scores"], opset_version=17, dynamo=False)
     print("onnx written, calibration images:", len(calib))
@@ -84,6 +65,11 @@ def pick(tmp, suffix, name):
 
 
 def tflite_step():
+    if os.environ.get("ONLY_NEW"):  # convert only r6 shapes without a .tflite yet (skip everything else)
+        for b, sz in R6_SHAPES:
+            if not os.path.exists(f"{WORK}/b{b}_{sz}_f32_r6.tflite"):
+                pick(convert(f"{WORK}/modesty_b{b}_{sz}_r6.onnx", f"r6_{b}_{sz}", []), "_float32.tflite", f"b{b}_{sz}_f32_r6")
+        return
     # onnx2tf downloads a pickled .npy unless one exists in its cwd (CLAUDE.md "Hard-won facts").
     np.save(f"{WORK}/calibration_image_sample_data_20x128x128x3_float32.npy",
             np.random.default_rng(0).random((20, 128, 128, 3), dtype=np.float32))
@@ -94,7 +80,7 @@ def tflite_step():
     tmp = convert(f"{WORK}/modesty_b1_320.onnx", "int8",
                   ["-oiqt", "-qt", "per-channel", "-cind", "image", f"{WORK}/calib_320_nhwc.npy", "[[[[0,0,0]]]]", "[[[[1,1,1]]]]"])
     pick(tmp, "_full_integer_quant.tflite", "b1_320_int8")
-    for b, sz in ((1, 320), (4, 320), (9, 320), (1, 224)):
+    for b, sz in R6_SHAPES:
         pick(convert(f"{WORK}/modesty_b{b}_{sz}_r6.onnx", f"r6_{b}_{sz}", []), "_float32.tflite", f"b{b}_{sz}_f32_r6")
     tmp = convert(f"{WORK}/modesty_b1_320_r6.onnx", "int8r6",
                   ["-oiqt", "-qt", "per-channel", "-cind", "image", f"{WORK}/calib_320_nhwc.npy", "[[[[0,0,0]]]]", "[[[[1,1,1]]]]"])

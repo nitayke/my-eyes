@@ -58,7 +58,9 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
         val model = FileInputStream(fd.fileDescriptor).channel
             .map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength)
         val opts = Interpreter.Options().apply {
-            if (gpu != null) addDelegate(gpu) else { numThreads = threads; useXNNPACK = false }
+            // CPU fallback = XNNPACK: Small 320 ~16-27 ms vs ~100 ms with the plain kernels (tools/bench_phone.sh,
+            // Redmi 13). LiteRT 1.0.1's XNNPACK may ignore numThreads; speed matters more here.
+            if (gpu != null) addDelegate(gpu) else { numThreads = threads; useXNNPACK = true }
         }
         interpreter = Interpreter(model, opts)
         val shape = interpreter.getInputTensor(0).shape()

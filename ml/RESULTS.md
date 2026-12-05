@@ -176,6 +176,44 @@ region adds 4 corner tiles, so one TikTok frame = 5 inferences.
 - Verdict: Large on every region does not fit the 1 s grid target. Options: cascade (Small on all, Large
   only on uncertain regions), drop corner tiles for Large, batch inference, INT8 on CPU, 256 px input.
 
+## Phone speed: export fix, batching, CPU vs GPU (5 Dec 2026, `tools/bench_phone.sh`)
+TFLite `benchmark_model` (nightly Feb 2025, newer than the app's LiteRT 1.0.1) on the Redmi 13, student v3,
+variants from `ml/bench_export.py`, 40 runs each, ms per image. Raw: `apps/android-spike/tools/build/bench/`.
+- **The export was the bottleneck.** onnx2tf turns torch's Hardsigmoid into `RELU_0_TO_1`, which the GPU
+  delegate does not run: only 18 of 118 ops were on the GPU (3 partitions, ping-pong with the CPU). Rewriting
+  hardsigmoid/hardswish with ReLU6 (`export_tflite.relu6_acts`, identical scores) puts 117 of 117 ops on the GPU.
+
+  | 320 px, ms per image | old export | ReLU6 export |
+  |---|---|---|
+  | GPU, batch 1 | 35.6 | **10.7** |
+  | GPU, batch 4 / 9 | 32.1 / 33.3 | 9.1 / **7.9** |
+  | CPU XNNPACK 4 threads, batch 1 / 9 | 23.0 / 27.6 | 15.7 / 14.6 |
+  | CPU plain kernels 4 threads (the app's fallback) | 95.1 | 103.3 |
+  | GPU 224 px, batch 1 | 27.3 | 10.1 |
+- Batching on the GPU: about 25% per image (10.7 -> 7.9 at batch 9). GPU + XNNPACK at the same time: 13.8 and
+  15.4 ms each, so about 7 ms/image together (as good as batch 9, no fixed batch size needed).
+- INT8 (full integer, per-channel): GPU 16.3 ms (slower than FP), XNNPACK fails to prepare, plain CPU 42 ms. Not useful.
+- 224 px saves almost nothing on the GPU once the export is fixed (and costs accuracy, see "v6z at a lower input size").
+- Large (v6z) variants are exported (`BENCH_WORK=ml/out/bench_large`) but not yet measured on the phone; the
+  4 Dec "Large 90-100 ms" was measured with the old export.
+- Caveat: newer TFLite than the app and the model alone (no NudeNet on the GPU at the same time); confirm in the
+  app's `classify:` logcat lines.
+
+## Phone speed by input size, Large (v6z) vs Small (v3), ReLU6 export (5 Dec 2026 evening)
+`BENCH_QUICK=1 tools/bench_phone.sh` (Redmi 13, TFLite benchmark_model, 40 runs, ms per image; raw:
+`apps/android-spike/tools/build/bench{,_large}/results.tsv`). 448/512 = the same weights at a larger input.
+
+| ms per image | Small 320 | Small 320 b9 | Small 448 | Small 512 | Large 320 | Large 320 b9 | Large 448 | Large 512 |
+|---|---|---|---|---|---|---|---|---|
+| GPU | 14.7 | 8.2 | 21.7 | 23.6 | 31.8 | 19.9 | 49.9 | 58.6 |
+| CPU XNNPACK 4t | 27.1 | 25.9 | 51.5 | 71.1 | 74.4 | 71.2 | 150.7 | 195.0 |
+- With the fixed export, **Large costs ~32 ms on the GPU** (not the 90-100 ms of the old export): a 3x3 grid in one
+  batch ~180 ms. Large on every region fits the 1 s target on GPU phones; the cascade matters mainly for CPU-only phones.
+- One Large 512 pass (59 ms) is ~2.7x cheaper than whole + 4 corner tiles at 320 (5 x 32 ms); Small 512 is 24 ms.
+- CPU-only phones: Small only (Large 74 ms/region, 195 ms at 512). Small 320 GPU was 10.7 ms in the morning run:
+  expect +-30% between sessions (heat); compare within one session.
+- App change: the classifier's CPU fallback is now XNNPACK (was plain kernels, ~100 ms).
+
 ## Phone test set v2 (4 Dec 2026 noon): 507 regions, guide v4 labels
 Round 1 (`label_set`, 299 regions, relabeled under guide v4 by the peer session) + round 3
 (`label_set_r3`, 210 regions from Instagram Explore + TikTok dumps taken 4 Dec 10:00, 2 Haiku votes + Opus
@@ -310,6 +348,7 @@ swimwear picks) + the 341-row ext_commons2.
   tiles on the phone for large regions, distillation weighted to layout crops, and the cascade (Small everywhere,
   Large only on uncertain regions; Large costs 90-100 ms/inference on the Redmi).
 
+
 ## Nudity in phone layouts: region or model? (`ml/region_miss.py`, v6z, dev, 5 Dec 2026)
 nude_screen_test dev (108 nude / 213 hard negatives), true photo boxes rebuilt from `make_screen_test.py`
 (pixel-checked), layouts upscaled to 1080 px wide. t = 0.16 = 98% recall on the clean photos.
@@ -332,3 +371,22 @@ nude_screen_test dev (108 nude / 213 hard negatives), true photo boxes rebuilt f
   photo itself, 12 from no-people filler photos in grid3).
 - Conclusion: for L1 the limit is the student's nude-vs-swimwear separation (clean photos: ~49% bikini
   false covers at 98% recall), not region finding. Smarter region finding is not the next lever for nudity.
+
+## Screen furniture: the ~0.5 covers (5 Dec 2026)
+A WhatsApp link card was covered with w0.53 c0.54 r0.61 m0.51 n0.47 (v3 on the phone). Under the cover: a dark
+loading placeholder. v3 scores a plain white image 0.78 woman / 0.85 revealing and a dark gradient 0.76
+revealing: training had no negatives for flat colours, placeholders, UI or documents.
+`ml/make_flat_negatives.py` makes all-zero negatives (flat, gradient, placeholder, noise, blurred/darkened
+no-people photos, chat bubbles, link cards with no-people thumbnails, document pages): 3,000 for training
+(`ml/data/synth_neg`, src `synth_neg`, inside the 10% no-person weight cap) and 400 held out
+(`ml/data/synth_neg_test`, seed 99, never in build()). `ml/flat_eval.py`, L2 covers at the app thresholds:
+
+| model | all | flat | gradient | placeholder | noise | blurred photo | chat | link card | document |
+|---|---|---|---|---|---|---|---|---|---|
+| v3 (on the phone) | **72%** | 98% | 98% | 54% | 100% | 64% | 2% | 66% | 94% |
+| v5l | 8% | 8% | 18% | 8% | 4% | 0% | 0% | 28% | 0% |
+| v6z | 4% | 4% | 2% | 0% | 2% | 0% | 0% | 28% | 0% |
+| ft3 (teacher) | 1% | 0% | 0% | 0% | 0% | 0% | 0% | 8% | 0% |
+
+Reading: the phone's v3 covers most screen furniture; any later student is far better. Link cards remain.
+
