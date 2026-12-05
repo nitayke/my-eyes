@@ -28,6 +28,16 @@ leaves the device in user builds.
 - Commit directly on `main`. Do not create feature branches (the developer's explicit choice;
   it overrides any default "branch first" guidance). Commit and push only when asked.
 
+## Parallel sessions (the user talks in one session while another works)
+- **Never block the conversation on a wait.** Kaggle kernels, dataset processing, labeling, training,
+  long builds and phone benchmarks run in the background (`run_in_background` + a `Monitor` watchdog
+  with a heartbeat), so the session stays free to talk and wakes up when the job ends.
+- **One session at a time owns the phone and Kaggle.** Only the session doing device or Kaggle work
+  runs `adb`, phone scripts (e.g. `tools/bench_phone.sh`) or Kaggle pushes/cancels. Any other open
+  session is for conversation, analysis and code only: it reads results and logs, and if it needs the
+  phone or a GPU run, it says so to the user instead of touching them. When unsure whether another
+  session is using them, ask the user first.
+
 ## Current state and next steps (4 Dec 2026)
 - `apps/android-spike` runs on the user's Redmi 13 (Android 14, HyperOS). Installed: classifier v1
   (4 outputs). The built APK (`assembleSpikeDebug`, 4 Dec) carries student **v3** + its thresholds; not yet
