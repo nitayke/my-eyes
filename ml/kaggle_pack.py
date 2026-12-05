@@ -16,7 +16,7 @@ import sys
 import tarfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from dataset import TARGETS, build, feed_test  # noqa: E402
+from dataset import ALL_TARGETS, TARGETS, build, feed_test  # noqa: E402
 
 OUT = "ml/out/kaggle"
 SHARD = 4000  # images per tar shard
@@ -32,6 +32,12 @@ def main():
     rows += [r for r in build() if r["path"] not in have and r["path"].startswith(NEW_DIRS)
              # active4 is a pool of 15k OI photos; only the Gemini-labeled ones are worth uploading
              and not (r["path"].startswith("ml/data/active4/") and all(r.get(t) is None for t in TARGETS))]
+    # Zone and t_strong labels (levels.ZONES) come from the manifest; older soft-label rows predate them.
+    man = {r["path"]: r for r in build()}
+    for r in rows:
+        for t in ALL_TARGETS:
+            if r.get(t) is None and r["path"] in man and man[r["path"]].get(t) is not None:
+                r[t] = man[r["path"]][t]
     test = feed_test()
     if os.path.exists("ml/data/nude_test/labels.jsonl"):  # nudity test (ml/fetch_nudity_test.py): t_nude only
         test += [dict(path=r["path"], t_nude=r["t_nude"]) for r in
@@ -54,7 +60,7 @@ def main():
     n = len(paths)
     json.dump(rows, open(f"{OUT}/data/soft_labels.json", "w"))
     json.dump(test, open(f"{OUT}/data/test_public.json", "w"))
-    for f in ("train_student.py", "dataset.py", "exp0_eval.py", "kaggle_data.py"):
+    for f in ("train_student.py", "dataset.py", "levels.py", "exp0_eval.py", "kaggle_data.py"):
         shutil.copy(f"ml/{f}", f"{OUT}/data/{f}")
     json.dump({"title": "modesty-train-bin", "id": "nitayke/modesty-train-bin",
                "licenses": [{"name": "other"}]}, open(f"{OUT}/data/dataset-metadata.json", "w"))

@@ -1,6 +1,6 @@
 {
-  "id": "nitayke/modesty-ft-label",
-  "title": "modesty-ft-label",
+  "id": "nitayke/modesty-ft-label3",
+  "title": "modesty-ft-label3",
   "code_file": "run.py",
   "language": "python",
   "kernel_type": "script",
@@ -11,12 +11,14 @@
   "dataset_sources": [
     "nitayke/modesty-train-bin",
     "nitayke/modesty-phone-synth",
-    "nitayke/modesty-ft1-weights"
+    "nitayke/modesty-ft1-weights",
+    "nitayke/modesty-zone-labels"
   ],
   "competition_sources": [],
   "kernel_sources": [
     "nitayke/modesty-oi-fetch",
     "nitayke/modesty-teacher-ft",
-    "nitayke/modesty-oi-fetch2"
+    "nitayke/modesty-oi-fetch2",
+    "nitayke/modesty-teacher-ft3"
   ]
 }

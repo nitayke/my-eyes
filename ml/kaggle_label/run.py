@@ -19,12 +19,15 @@ import torchvision.transforms as T
 from PIL import Image
 
 TARGETS = ["t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude"]
+# Output names of a teacher with n outputs = ALL_OUT[:n] (5 for ft1/ft2; 15 with OUTPUTS=zones in ml/kaggle_ft).
+ALL_OUT = TARGETS + ["t_strong"] + ["z_swim", "z_breast", "z_belly", "z_back", "z_shoulder", "z_thigh_up", "z_chest", "z_upper_arm", "z_knee"]
 OI_DIR = "/kaggle/tmp/oi"
 OUT = "/kaggle/working"
 NORM = T.Normalize([0.5] * 3, [0.5] * 3)
 TF = T.Compose([T.Resize((224, 224)), T.ToTensor(), NORM])
-PRIMARY = "modesty-teacher-ft"
+PRIMARY = "modesty-teacher-ft3"  # zone teacher (4 Dec); ft2 output stays in modesty-teacher-ft
 BACKBONES = {"modesty-teacher-ft-large": "google/siglip-so400m-patch14-224",
+             "modesty-teacher-ft3": "google/siglip-base-patch16-224",
              "modesty-teacher-ft": "google/siglip-base-patch16-224"}
 
 
@@ -37,11 +40,11 @@ def find_root():
 
 
 class Net(torch.nn.Module):
-    def __init__(self, model):
+    def __init__(self, model, n_out=len(TARGETS)):
         super().__init__()
         from transformers import SiglipVisionModel
         self.enc = SiglipVisionModel.from_pretrained(model)
-        self.head = torch.nn.Linear(self.enc.config.hidden_size, len(TARGETS))
+        self.head = torch.nn.Linear(self.enc.config.hidden_size, n_out)
 
     def forward(self, x):
         return self.head(self.enc(pixel_values=x).pooler_output)
@@ -72,8 +75,9 @@ def teachers():
         name = next((k for k in BACKBONES if f"/{k}/" in p or p.split("/")[-2] == k), None)
         if name is None:  # fall back on the folder name containing "large"
             name = "modesty-teacher-ft-large" if "large" in p else "modesty-teacher-ft"
-        net = Net(BACKBONES[name])
-        net.load_state_dict(torch.load(p, map_location="cpu"))
+        sd = torch.load(p, map_location="cpu")
+        net = Net(BACKBONES[name], n_out=sd["head.weight"].shape[0])
+        net.load_state_dict(sd)
         tag = p.split("/")[-2]  # input folder: modesty-teacher-ft (latest run) or modesty-ft1-weights
         out.append((tag, net.cuda().half().eval()))
         print("teacher", name, tag, p, flush=True)
@@ -93,10 +97,15 @@ def score(nets, paths, bs=24):
             # nudity ranking on nude_test is a bit lower (0.911 vs 0.927, CI includes 0), and the mean of
             # both teachers gets it back (0.929). So: nudity = mean of all teachers; every other output =
             # the latest teacher alone (the mean would bring the phone false covers back).
-            allm = torch.stack(ps).mean(0)
+            # Teachers may differ in width (5 vs 15 outputs): the extra outputs come from the primary alone.
+            allm = torch.stack([q[:, :, :5] for q in ps]).mean(0)
             prim = [q for (tag, _), q in zip(nets, ps) if tag == PRIMARY] or ps
-            p = torch.stack(prim).mean(0)
-            p[:, :, 4] = allm[:, :, 4]
+            w = min(q.shape[2] for q in prim)
+            p = torch.stack([q[:, :, :w] for q in prim]).mean(0)
+            if p.shape[2] <= 5:  # ft2-era primary: nudity = mean of all teachers (it was weaker alone)
+                p[:, :, 4] = allm[:, :, 4]
+            # zone primary (ft3, 4 Dec): its own nudity is far better in phone layouts (nude_screen_test AUC
+            # 0.923 vs ft2 0.823), so it is used alone
             P.append(torch.maximum(p[:, 0], p[:, 1:].max(1).values).cpu().numpy())
             OK.append(ok.numpy())
             if k % 200 == 0:
@@ -150,6 +159,19 @@ def main():
         syn = [json.loads(l) for l in open(f, encoding="utf-8")]
         rows += [dict(r, trusted=True) for r in syn if os.path.exists(r["path"])]
         print("phone_synth rows", len(syn), flush=True)
+    zl = glob.glob("/kaggle/input/**/zone_labels.json", recursive=True)  # ml/pack_zone_labels.py
+    if zl:  # hard zone labels + Claude-labeled images missing from the pack (cut crops, ext_web4)
+        z = json.load(open(zl[0]))
+        for t in glob.glob(os.path.join(os.path.dirname(zl[0]), "*.shard")):
+            with tarfile.open(t) as tf:
+                tf.extractall(root)
+        have = {r["path"] for r in rows}
+        rows += [dict(r) for r in z.get("extra_rows", []) if r["path"] not in have and os.path.exists(r["path"])]
+        drop = set(z["drop"])
+        rows = [r for r in rows if r["path"] not in drop]
+        for r in rows:
+            r.update(z["labels"].get(r["path"], {}))
+        print("zone labels merged:", len(z["labels"]), "rows now", len(rows), flush=True)
     print("rows", len(rows), flush=True)
     paths = [r["path"] for r in rows]
     pc = child_probs(paths)
@@ -160,13 +182,13 @@ def main():
         r["p_child"] = round(float(pc[i]), 4)
         if not ok[i] or (not r.get("trusted") and pc[i] >= 0.3):
             continue
-        for j, t in enumerate(TARGETS):
+        for j, t in enumerate(ALL_OUT[:P.shape[1]]):
             r["soft_" + t] = round(float(P[i, j]), 4)
         keep.append(r)
     dropped = Counter(r["src"] for i, r in enumerate(rows) if ok[i] and not r.get("trusted") and pc[i] >= 0.3)
     stats = dict(rows=len(rows), kept=len(keep), unreadable=int((~ok).sum()), child_dropped=dict(dropped),
                  teachers=[n for n, _ in nets],
-                 mean_soft={t: float(np.mean([r["soft_" + t] for r in keep])) for t in TARGETS})
+                 mean_soft={t: float(np.mean([r["soft_" + t] for r in keep])) for t in ALL_OUT[:P.shape[1]]})
     print(json.dumps(stats), flush=True)
     json.dump(keep, open(f"{OUT}/soft_labels_big.json", "w"))
     json.dump(stats, open(f"{OUT}/label_stats.json", "w"))

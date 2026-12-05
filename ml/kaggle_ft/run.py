@@ -20,6 +20,9 @@ from PIL import Image
 
 MODEL = os.environ.get("BACKBONE", "google/siglip-base-patch16-224")
 TARGETS = ["t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude"]
+# OUTPUTS=zones (guide v4): also t_strong and one output per body zone (keep in sync with ml/levels.py ZONES).
+if os.environ.get("OUTPUTS", "zones") == "zones":  # kernels take no env: zones is the default from 4 Dec (ft3)
+    TARGETS += ["t_strong"] + ["z_swim", "z_breast", "z_belly", "z_back", "z_shoulder", "z_thigh_up", "z_chest", "z_upper_arm", "z_knee"]
 NOPEOPLE = ("oi_neg", "oi_big_neg")
 OUT = "/kaggle/working"
 EPOCHS, PER_EPOCH, BS = 5, 24000, 64
@@ -138,7 +141,8 @@ def report(p, test, ep):
     for name, s in (("whole", s_whole), ("tiles", s_max)):
         l2 = np.maximum(s[:, 2], s[:, 4])
         line.append(f"{name}: L2 AUC {auc(l2[m], y2[m]):.3f} | " + " ".join(
-            f"{t[2:]} {auc(s[~np.isnan(g(t)), j], g(t)[~np.isnan(g(t))]):.3f}" for j, t in enumerate(TARGETS)))
+            f"{t[2:]} {auc(s[~np.isnan(g(t)), j], g(t)[~np.isnan(g(t))]):.3f}" for j, t in enumerate(TARGETS)
+            if (~np.isnan(g(t))).any()))
     print(" || ".join(line), flush=True)
 
 
@@ -148,6 +152,23 @@ def main():
     rows = json.load(open(os.path.join(base, "soft_labels.json")))
     rows += phone_synth(root)
     test = json.load(open(os.path.join(base, "test_public.json")))
+    zl = glob.glob("/kaggle/input/**/zone_labels.json", recursive=True)  # ml/pack_zone_labels.py
+    if len(TARGETS) > 5 and not zl:
+        raise SystemExit("zone outputs need the modesty-zone-labels dataset (not mounted yet?)")
+    if zl:
+        z = json.load(open(zl[0]))
+        import tarfile
+        for t in glob.glob(os.path.join(os.path.dirname(zl[0]), "*.shard")):  # images not in modesty-train-bin
+            with tarfile.open(t) as tf:
+                tf.extractall(root)
+        have = {r["path"] for r in rows}
+        rows += [r for r in z.get("extra_rows", []) if r["path"] not in have and os.path.exists(r["path"])]
+        drop = set(z["drop"])
+        rows = [r for r in rows if r["path"] not in drop]
+        for r in rows:
+            for k, v in z["labels"].get(r["path"], {}).items():
+                r[k] = v  # guide v4 labels (2 Claude votes agreed, or Gemini v2 attributes) win
+        print("zone labels merged:", len(z["labels"]), "dropped", len(drop), flush=True)
     rows = [r for r in rows if any(r.get(t) is not None for t in TARGETS)]
     nop = np.array([r.get("src") in NOPEOPLE for r in rows])
     w = np.where(nop, 0.10 / max(nop.sum(), 1), 0.90 / max((~nop).sum(), 1))

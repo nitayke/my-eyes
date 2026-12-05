@@ -36,8 +36,10 @@ leaves the device in user builds.
   `MAX_CLASSIFY`=12 inferences within 800ms; leftovers are covered unclassified; `ScoreCache` reuses scores of
   photos seen before a short scroll; corner sub-tiles of large regions with the budget left; thresholds from
   `ModestyThresholds` / `assets/modesty_320.json`). Phone test 4 Dec: classify median 233 ms, p90 674 ms per scan.
-  Modesty levels 0-4 (0 off, 1 nudity, 2 revealing/swimwear, 3 also short sleeves/above knee, 4 every woman)
+  Modesty levels 0-4 (0 off, 1 nudity, 2 revealing/swimwear, 3 also short sleeves/above knee/neckline below the collarbones, 4 every woman)
   + "block men" toggle. Level definitions: `docs/labeling-guide.md` (objective, anatomical; `ml/levels.py`).
+  Guide v4 (4 Dec): per-zone outputs (`levels.ZONES`, `OUTPUTS=zones`), L2 recall reported as strong /
+  shoulders-only / cut-off (spec 2.3.4), test labels = 2 Haiku votes + Opus on disputes (`ml/phone_label_merge.py`).
 - **Classifier** ([docs/ml-modesty-plan.md](docs/ml-modesty-plan.md)): MobileNetV3 at 320px letterbox,
   5 sigmoids `t_woman, t_casual, t_reveal, t_manpart, t_nude` (`ml/dataset.py` TARGETS also has `t_strong`,
   not trained yet). Whole region classified and covered, no detector. Small: 30-56ms/region on the phone.

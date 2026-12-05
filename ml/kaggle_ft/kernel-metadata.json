@@ -1,6 +1,6 @@
 {
-  "id": "nitayke/modesty-teacher-ft",
-  "title": "modesty-teacher-ft",
+  "id": "nitayke/modesty-teacher-ft6",
+  "title": "modesty-teacher-ft6",
   "code_file": "run.py",
   "language": "python",
   "kernel_type": "script",
@@ -8,7 +8,11 @@
   "enable_gpu": true,
   "enable_internet": true,
   "machine_shape": "NvidiaTeslaT4",
-  "dataset_sources": ["nitayke/modesty-train-bin", "nitayke/modesty-phone-synth"],
+  "dataset_sources": [
+    "nitayke/modesty-train-bin",
+    "nitayke/modesty-phone-synth",
+    "nitayke/modesty-zone-labels"
+  ],
   "competition_sources": [],
   "kernel_sources": []
 }

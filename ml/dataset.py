@@ -28,6 +28,12 @@ import zlib
 WOMEN = ["none", "modest", "casual", "revealing", "nude"]
 MEN = ["none", "dressed", "partial", "nude"]
 TARGETS = ["t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude", "t_strong"]
+# Per-zone targets (levels.ZONES, guide v4): known only where visible-skin answers exist (Gemini v2,
+# Claude, Fashionpedia/OI positives). Teachers/students trained with OUTPUTS=zones append them after TARGETS.
+from levels import ZONES, zone_targets  # noqa: E402
+ZONE_TARGETS = list(ZONES)
+ALL_TARGETS = TARGETS + ZONE_TARGETS
+ZONE_DIRS = ("ml/data/zones_claude", "ml/data/zones_claude2", "ml/data/zones_claude3", "ml/data/zones_claude4")  # pick_zones.py / make_cut_pool.py pools
 ACTIVE_DIRS = ("ml/data/active", "ml/data/active5", "ml/data/active6", "ml/data/active7")  # label-in-place dirs (map.json)
 REV = ("swimwear_or_underwear", "belly_skin", "shoulder_skin", "cleavage", "upper_thigh_skin")
 STRONG = ("swimwear_or_underwear", "belly_skin", "cleavage", "upper_thigh_skin")  # REV without shoulders
@@ -46,12 +52,20 @@ def strong_of(women, a=None):
 
 def from_classes(women, men, a=None):
     w, m = WOMEN.index(women), MEN.index(men)
-    return dict(t_woman=int(w >= 1), t_casual=int(w >= 2), t_reveal=int(w >= 3), t_manpart=int(m >= 2),
-                t_nude=int(w == 4 or m == 3), t_strong=strong_of(women, a))
+    t = dict(t_woman=int(w >= 1), t_casual=int(w >= 2), t_reveal=int(w >= 3), t_manpart=int(m >= 2),
+             t_nude=int(w == 4 or m == 3), t_strong=strong_of(women, a))
+    if w <= 1:                                   # no woman / a modest woman: no zone is bare
+        t.update(dict.fromkeys(ZONE_TARGETS, 0))
+    elif a and "swimwear_or_underwear" in a:     # v2 visible-skin answers
+        t.update(zone_targets(a))
+        if w == 2:                               # casual: no level-2 zone
+            t.update({z: 0 for z in ("z_swim", "z_breast", "z_belly", "z_back", "z_shoulder", "z_thigh_up")})
+    return t
 
 
 def from_positives(r):
     t = dict.fromkeys(TARGETS)
+    t.update(zone_targets(r, positives_only=True))
     if any(r.get(k) for k in REV):
         t.update(t_woman=1, t_casual=1, t_reveal=1)
         if any(r.get(k) for k in STRONG):
@@ -90,7 +104,7 @@ def build(exclude_leaks=True):
         if os.path.exists(path):
             old = rows.get(path)
             if old is None or (trusted and not old["trusted"]):
-                rows[path] = dict(path=path, src=src, trusted=trusted, **t)
+                rows[path] = dict(path=path, src=src, trusted=trusted, **{**dict.fromkeys(ZONE_TARGETS), **t})
 
     for r in _jsonl("ml/data/fashionpedia/labels_all.jsonl"):
         add(f"ml/data/fashionpedia/img512/{r['id']}.jpg", "fp", from_positives(r), False)
@@ -99,7 +113,7 @@ def build(exclude_leaks=True):
     for r in _jsonl("ml/data/openimages/labels_boxes.jsonl"):
         add(f"ml/data/openimages/img_train/{r['id']}.jpg", "oi_box", from_positives(r), False)
     for r in _jsonl("ml/data/openimages/labels_nopeople.jsonl"):
-        add(f"ml/data/openimages/img_neg/{r['id']}.jpg", "oi_neg", dict.fromkeys(TARGETS, 0), True)
+        add(f"ml/data/openimages/img_neg/{r['id']}.jpg", "oi_neg", dict.fromkeys(ALL_TARGETS, 0), True)
     for wd in ("ml/data/web_train", "ml/data/web_train2", "ml/data/web_train3", "ml/data/active3", "ml/data/active4",
                "ml/data/openverse"):  # web crops; active3/4 = OI picks; openverse = fetch_openverse.py
         if os.path.isdir(f"{wd}/img"):  # the teacher fills the targets
@@ -113,6 +127,10 @@ def build(exclude_leaks=True):
     for r in _jsonl("ml/data/commons/labels.jsonl"):
         if not is_holdout(r["path"]):
             add(r["path"], "commons", from_commons(r), False)
+    for r in _jsonl("ml/data/ext_commons2/labels.jsonl"):  # 2nd Commons pull (4 Dec), disjoint from nude_test; training only
+        add(r["path"], "commons2", from_commons(r), False)
+    for r in _jsonl("ml/data/ext_nude_synth/labels.jsonl"):  # nude-vs-swimwear phone-layout crops (phone_synth --nude), train sources only
+        add(r["path"], "nude_synth", {t: r.get(t) for t in TARGETS}, True)
     if os.path.exists("ml/data/men/pool.json"):  # man-only photos; the teacher fills the targets
         for q in json.load(open("ml/data/men/pool.json")):
             add(q, "men_pool", dict(dict.fromkeys(TARGETS), t_woman=None), False)
@@ -142,11 +160,72 @@ def build(exclude_leaks=True):
                 add(f"{d}/{r['id']}.jpg", "gemini", from_classes(r["women"], r["men"], r), True)
             elif r.get("drop") and "error" not in r:
                 rows.pop(f"{d}/{r['id']}.jpg", None)
+    for zd in ZONE_DIRS:  # Claude zone labels (guide v4, 2 votes): agreed fields override or add rows
+        for path, t in zone_votes(zd).items():
+            if t is None:
+                rows.pop(path, None)  # minor / skip, and the photo a cut crop came from
+                rows.pop(_crop_src(zd).get(path, ""), None)
+            elif path in rows:
+                rows[path].update({k: v for k, v in t.items() if v is not None})
+                rows[path]["trusted"] = True
+            elif os.path.exists(path):  # new images (cut crops, ext_web4 phone-layout crops)
+                rows[path] = dict(path=path, src="zones_claude", trusted=True,
+                                  **{**dict.fromkeys(ALL_TARGETS), **t})
     if exclude_leaks and os.path.exists("ml/out/test_leak.json"):
         leaks = json.load(open("ml/out/test_leak.json"))["paths"]
         for p in leaks:
             rows.pop(p, None)
     return list(rows.values())
+
+
+def _crop_src(d):
+    return {r["path"]: r["src"] for r in _jsonl(f"{d}/pool.jsonl") if r.get("src")}
+
+
+def zone_votes(d="ml/data/zones_claude"):
+    """Two independent Claude votes per image (ml/pick_zones.py pool, docs/labeling-guide.md v4) ->
+    {path: targets}. A field counts only where both votes agree; a level target is known only when every
+    zone it depends on is agreed or one agreed zone already makes it 1. None = drop (minor, skip)."""
+    from levels import L2_ZONES, L3_ZONES, STRONG_ZONES
+    pool = {r["id"]: r["path"] for r in _jsonl(f"{d}/pool.jsonl")}
+    A, B = {}, {}
+    for v, D in (("A", A), ("B", B)):
+        for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            if f.startswith(f"vote{v}_") and f.endswith(".jsonl"):
+                D.update({r["id"]: r for r in _jsonl(f"{d}/{f}")})
+    out = {}
+    for i in set(A) & set(B):
+        if i not in pool:
+            continue
+        a, b = A[i], B[i]
+        exposed = any(v.get(k) for v in (a, b) for k in ("nudity", "swimwear_or_underwear", "man_nude"))
+        if (a.get("skip") or b.get("skip") or "yes" in (a.get("minor"), b.get("minor"))
+                or (exposed and "unclear" in (a.get("minor"), b.get("minor")))):
+            out[pool[i]] = None
+            continue
+        if a.get("unreadable") or b.get("unreadable"):
+            continue
+        agreed = {k: bool(a.get(k)) for k in a if k in b and not isinstance(a.get(k), str) and bool(a.get(k)) == bool(b.get(k))}
+        t = zone_targets(agreed)
+        notes = f"{a.get('note', '')} {b.get('note', '')}".lower()
+        if t["z_chest"] == 0 and any(w in notes for w in ("strapless", "sweetheart", "tube", "off-the-shoulder", "off shoulder", "bandeau")):
+            t["z_chest"] = None  # wave 1 (guide before 4 Dec 14:00) missed these necklines: unknown, not 0
+
+        def level(zones):
+            vals = [agreed.get(z) for z in zones]
+            return 1 if any(v is True for v in vals) else (0 if all(v is False for v in vals) else None)
+        nude = level(("nudity",))
+        t["t_nude"] = 1 if nude or agreed.get("man_nude") else (0 if nude == 0 and agreed.get("man_nude") is False else None)
+        t["t_reveal"] = 1 if nude else level(L2_ZONES) if nude == 0 else None
+        t["t_strong"] = 1 if nude else level(STRONG_ZONES) if nude == 0 else None
+        l3 = level(L3_ZONES)
+        t["t_casual"] = 1 if (t["t_reveal"] or l3) else (0 if t["t_reveal"] == 0 and l3 == 0 else None)
+        wv = a.get("woman_visible") if a.get("woman_visible") == b.get("woman_visible") else None
+        t["t_woman"] = 1 if (t["t_casual"] or (wv not in (None, "none"))) else (0 if wv == "none" else None)
+        mp = [agreed.get("man_partial"), agreed.get("man_nude")]
+        t["t_manpart"] = 1 if any(v is True for v in mp) else (0 if all(v is False for v in mp) else None)
+        out[pool[i]] = t
+    return out
 
 
 def series(stem):
@@ -239,5 +318,5 @@ if __name__ == "__main__":
     from collections import Counter
     rows = build()
     print(len(rows), Counter(r["src"] for r in rows))
-    for t in TARGETS:
+    for t in ALL_TARGETS:
         print(t, Counter(str(r[t]) for r in rows))

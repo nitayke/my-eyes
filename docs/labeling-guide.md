@@ -1,4 +1,4 @@
-# Labeling guide: objective modesty attributes (v3, 4 Dec 2026)
+# Labeling guide: objective modesty attributes (v4, 4 Dec 2026)
 
 The single source of truth for what each level means. Labelers (people, Claude agents, VLM prompts)
 answer **only factual yes/no questions about visible skin**; the levels are derived from the answers in
@@ -34,12 +34,13 @@ Answer each question true/false.
 | `back_skin` | bare back skin below the line of the shoulder blades' tops (open-back dress, backless top), or bare lower back | a normal neckline seen from behind |
 | `shoulder_skin` | bare skin on the **top of the shoulder** (where the shoulder meets the arm) is visible: sleeveless, tank top, spaghetti straps, strapless, off-the-shoulder, one-shoulder, cold-shoulder cut-outs | a cap sleeve or any fabric covering the top of the shoulder; a wide or boat neck that shows the collarbone but covers the shoulder top |
 | `upper_thigh_skin` | bare thigh skin **above the midpoint** between the top of the kneecap and the hip crease (mini skirt, short shorts, a slit above that point) | thigh skin visible only between the knee and the midpoint |
+| `chest_below_collarbone` | bare chest skin more than **two fingers below the collarbones** (a deep or wide V, scoop or square neckline, an unbuttoned shirt, and **every strapless, sweetheart, tube or off-the-shoulder top**: their upper edge is far below the collarbones); answer it whether or not the cleft shows (a visible cleft is `breast_skin` too) | a crew neck, a shallow V or boat neck whose lowest point is within two fingers of the collarbones; the collarbones themselves |
 | `upper_arm_skin` | bare skin between the top of the shoulder and the elbow (short sleeves, 3/4 sleeves ending above the elbow, sleeveless) | sleeves reaching the elbow or below; bare forearms only |
 | `knee_or_thigh` | any part of a kneecap or thigh skin is bare (a skirt, dress or shorts ending at or above the knee, a skirt riding up when seated, a slit showing the knee) | knee covered by fabric or opaque tights; ankles, calves and shins alone |
 | `man_partial` | an adult man is bare-chested (no top), or wears only swim trunks or underwear below | a tank top, an open shirt over a T-shirt, shorts |
 | `man_nude` | a man's genitals, or more than half of one bare buttock cheek | swim trunks of any length |
 
-Never counts at any level: face, hair (covered or not), neck above the collarbone, hands, forearms,
+Never counts at any level: face, hair (covered or not), neck, the collarbones and the skin just below them, hands, forearms,
 feet, calves and shins. Tight-fitting clothing is not a criterion; only skin is.
 
 ## 3. Other fields
@@ -50,8 +51,12 @@ feet, calves and shins. Tight-fitting clothing is not a criterion; only skin is.
 - `minor`: `yes` if a counted person looks under 18, `unclear` if a main person could be under 18, else `no`.
   If a minor appears together with nudity or swimwear, do not describe the image further: answer `minor`
   `yes` and mark `skip`.
-- `unreadable`: true ONLY if a person may be in the region but the image is too blurred or cut to answer.
-  A region of UI, text, icons or objects is readable: answer `woman_visible` `none` and all false.
+- `unreadable`: true ONLY if a person may be in the region but it is so blurred, dark or tiny that **no**
+  question can be answered. A photo cut by the region edge is NOT unreadable: answer for the part you
+  see (a bare shoulder at the edge is `shoulder_skin`) and set `cut_off`. A region of UI, text, icons or
+  objects is readable: answer `woman_visible` `none` and all false.
+- `cut_off`: true if a counted person is cut by the region edge (only part of the body is in the region).
+  These are reported as their own slice: on a scrolling screen they are where a missed photo first shows.
 - Faces inside circles or stickers on top of a photo (meme insets, reaction faces) follow the size rule
   like any person; profile avatars next to a name or a post header never count.
 - `note`: at most 12 words naming the deciding detail.
@@ -62,7 +67,7 @@ feet, calves and shins. Tight-fitting clothing is not a criterion; only skin is.
 |---|---|
 | 1 (nudity only) | `nudity` |
 | 2 (revealing) | level 1, or `swimwear_or_underwear`, `breast_skin`, `belly_skin`, `back_skin`, `shoulder_skin`, `upper_thigh_skin` |
-| 3 (also casual) | level 2, or `upper_arm_skin`, `knee_or_thigh` |
+| 3 (also casual) | level 2, or `upper_arm_skin`, `knee_or_thigh`, `chest_below_collarbone` |
 | 4 (every woman) | level 3, or `woman_visible` is `face_only` or `yes` |
 
 - **Strong revealing** (`t_strong`, the sixth output): level 2 without the case "only `shoulder_skin`".
@@ -72,9 +77,27 @@ feet, calves and shins. Tight-fitting clothing is not a criterion; only skin is.
   a cap-sleeve top that covers the shoulder top is level 3; a skirt two fingers above the knee is level 3;
   a skirt at mid-thigh or shorter is level 2; a sundress with wide straps is level 2 (shoulder top bare).
 
+Level 3 is the common religious standard (sleeves to the elbow, skirt below the knee, neckline at the
+collarbones); level 2 is "revealing" in the everyday sense.
+
+- **Reporting L2 recall:** always split it into *strong* (`t_strong`: every L2 zone except bare shoulders)
+  and *shoulders only*. The paid-launch target (spec 2.3.4) applies to strong + nudity; shoulders-only
+  has its own, lower target, because at thumbnail size the shoulder top is often a few pixels.
+
 ## 5. Changes from the Gemini prompt v2 (training labels)
 
 The v2 prompt (`ml/label_gemini.py` PROMPTS[2]) had the same zones with looser wording. New here:
 `back_skin`; sideboob/underboob inside `breast_skin` (was `cleavage`); "more than half of a buttock
 cheek" as nudity; exact shoulder-top, mid-thigh and elbow boundaries; sheer fabric counts. Old v2 labels
 stay valid for training; test labels from 4 Dec on follow this guide.
+
+v4 (4 Dec, review of the classes): `chest_below_collarbone` (level 3; v2 has no such field, so it is
+unknown in old labels); `unreadable` narrowed and `cut_off` added (v3 dropped 78 of 299 phone regions as
+unreadable, mostly photos cut at the screen edge); L2 recall reported as strong / shoulders-only.
+
+## 6. Agent labeling protocol
+
+Two independent Haiku labelers answer every region. Every region where they disagree on any level-deciding
+field (`nudity`, the L2/L3 zones, `woman_visible`, `man_partial`, `man_nude`, `minor`, `unreadable`) goes to
+an Opus labeler, who sees both answers and decides each disputed field. Agreement is reported on regions
+where at least one labeler said true (overall agreement is inflated by the many all-false regions).

@@ -22,7 +22,10 @@ import torch.nn as nn
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from dataset import TARGETS, _in_part, feed_test  # noqa: E402
+from dataset import TARGETS as BASE_TARGETS, ZONE_TARGETS, _in_part, feed_test  # noqa: E402
+# OUTPUTS=zones (guide v4, from v6): one more sigmoid per body zone after the 6 level outputs; the app
+# derives levels from the zones. Old checkpoints keep their 5/6 outputs (load_net reads the width).
+TARGETS = BASE_TARGETS + (ZONE_TARGETS if os.environ.get("OUTPUTS") == "zones" else [])
 from exp0_eval import auc  # noqa: E402
 
 SIZE = 320
@@ -108,7 +111,10 @@ class DS(torch.utils.data.Dataset):
         x = to_tensor(letterbox(im))
         y = torch.tensor([r[t] if r.get(t) is not None else r.get("soft_" + t, 0.5) for t in TARGETS],
                          dtype=torch.float32)
-        hard = torch.tensor([1.0 if r.get(t) is not None else 0.0 for t in TARGETS])
+        # 1 = hard label, 0 = teacher soft label, -1 = neither (no loss). Until 4 Dec a target with neither
+        # (t_strong on most rows: the ft teachers have 5 outputs) was trained toward 0.5.
+        hard = torch.tensor([1.0 if r.get(t) is not None else 0.0 if r.get("soft_" + t) is not None else -1.0
+                             for t in TARGETS])
         return x, y, hard
 
 
@@ -216,7 +222,9 @@ def main():
     net = Net(args.arch).to(DEV)
     if args.init:
         net.load_state_dict(torch.load(args.init, map_location="cpu"))
-    pw = torch.tensor([float(v) for v in args.pos_weight.split(",")]).to(DEV)
+    pw = [float(v) for v in args.pos_weight.split(",")]
+    pw += [2.0] * (len(TARGETS) - len(pw))  # zone outputs (OUTPUTS=zones): rarer positives, weight 2
+    pw = torch.tensor(pw[:len(TARGETS)]).to(DEV)
     opt = torch.optim.AdamW(net.parameters(), lr=args.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, args.lr, total_steps=args.epochs * len(dl), pct_start=0.15)
     bce = nn.BCEWithLogitsLoss(reduction="none")
@@ -227,7 +235,8 @@ def main():
         for x, y, hard in dl:
             x, y, hard = x.to(DEV), y.to(DEV), hard.to(DEV)
             z = net(x, logits=True)
-            l = bce(z, y) * (hard + (1 - hard) * args.soft_weight) * (1 + (pw - 1) * y)
+            w = torch.where(hard < 0, torch.zeros_like(hard), hard + (1 - hard) * args.soft_weight)
+            l = bce(z, y) * w * (1 + (pw - 1) * y)
             loss = l.mean()
             opt.zero_grad()
             loss.backward()

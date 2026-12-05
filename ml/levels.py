@@ -3,7 +3,47 @@ picks a level; this does. Used for the human/agent test labels from 4 Dec 2026 o
 
 L2_ZONES = ("swimwear_or_underwear", "breast_skin", "belly_skin", "back_skin", "shoulder_skin", "upper_thigh_skin")
 STRONG_ZONES = tuple(z for z in L2_ZONES if z != "shoulder_skin")
-L3_ZONES = ("upper_arm_skin", "knee_or_thigh")
+L3_ZONES = ("upper_arm_skin", "knee_or_thigh", "chest_below_collarbone")
+
+# Per-zone model outputs (from v6 teachers/students): one sigmoid per body zone, levels computed from them.
+# name -> answer keys (guide v3/v4 name first, then the Gemini prompt v2 name). Order is fixed: models
+# trained with these outputs depend on it; append only.
+ZONES = {
+    "z_swim": ("swimwear_or_underwear",),
+    "z_breast": ("breast_skin", "cleavage"),
+    "z_belly": ("belly_skin",),
+    "z_back": ("back_skin",),
+    "z_shoulder": ("shoulder_skin",),
+    "z_thigh_up": ("upper_thigh_skin",),
+    "z_chest": ("chest_below_collarbone",),
+    "z_upper_arm": ("upper_arm_skin",),
+    "z_knee": ("knee_or_thigh", "above_knee"),
+}
+ZONE_IMPLIES = {"z_thigh_up": "z_knee"}  # bare upper thigh means the knee line is passed too
+
+
+def zone_targets(a, positives_only=False):
+    """Visible-skin answers -> {z_*: 1/0/None}. A key missing from `a` (or None) is unknown; with
+    positives_only (Fashionpedia / Open Images attributes) a False is unknown too."""
+    out = {}
+    for z, keys in ZONES.items():
+        v = next((a[k] for k in keys if a.get(k) is not None), None)
+        if v is not None and (v or not positives_only):
+            out[z] = int(bool(v))
+        else:
+            out[z] = None
+    for z, w in ZONE_IMPLIES.items():
+        if out[z] == 1:
+            out[w] = 1
+    return out
+
+
+def l2_kind(a):
+    """'strong' (an L2 zone other than bare shoulders, or nudity), 'shoulders' (L2 only through bare
+    shoulders), or None (not L2). Report L2 recall split this way (docs/labeling-guide.md section 4)."""
+    if a.get("nudity") or a.get("man_nude") or any(a.get(z) for z in STRONG_ZONES):
+        return "strong"
+    return "shoulders" if a.get("shoulder_skin") else None
 
 
 def targets(a):
