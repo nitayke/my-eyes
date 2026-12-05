@@ -391,17 +391,27 @@ class FilterService : AccessibilityService() {
                     "${unclassified.size + modScores.size} regions covered without a score")
             }
             val th = mod?.thresholds ?: ModestyThresholds()
-            val modCovers = modScores.filter { (_, s) ->
-                // Missing a revealing photo is worse than an extra cover (spec 2.3.3): level 2 also
-                // covers confident level-3 scores, since 2-vs-3 confusion is acceptable.
-                (level >= 1 && (s.nude >= th.nude || (nudeByReveal && s.reveal >= th.reveal))) ||
-                    (level >= 2 && (s.reveal >= th.reveal || s.casual >= th.casualAtL2)) ||
-                    (level >= 3 && s.casual >= th.casual) ||
-                    (level >= 4 && s.woman >= th.woman) || (blockMen && s.manPartial >= th.man)
-            }.map { (r, s) ->
+            // The first rule that fires is also what the user is told the model saw (cover caption,
+            // skip notice). Missing a revealing photo is worse than an extra cover (spec 2.3.3):
+            // level 2 also covers confident level-3 scores, since 2-vs-3 confusion is acceptable.
+            fun why(s: Modesty.Scores): Pair<Int, Float>? = when {
+                level >= 1 && s.nude >= th.nude -> R.string.why_nude to s.nude
+                level >= 1 && nudeByReveal && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
+                level >= 2 && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
+                level >= 2 && s.casual >= th.casualAtL2 -> R.string.why_casual to s.casual
+                level >= 3 && s.casual >= th.casual -> R.string.why_casual to s.casual
+                level >= 4 && s.woman >= th.woman -> R.string.why_woman to s.woman
+                blockMen && s.manPartial >= th.man -> R.string.why_man to s.manPartial
+                else -> null
+            }
+            val modCovers = modScores.mapNotNull { (r, s) ->
+                val (whyRes, score) = why(s) ?: return@mapNotNull null
                 CoverRect(Rect(r).apply { offset(off.left, off.top) },
-                    "modesty w%.2f c%.2f r%.2f m%.2f n%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude))
-            } + unclassified.map { CoverRect(Rect(it).apply { offset(off.left, off.top) }, "unclassified") }
+                    "modesty w%.2f c%.2f r%.2f m%.2f n%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude),
+                    why = getString(whyRes), score = score)
+            } + unclassified.map {
+                CoverRect(Rect(it).apply { offset(off.left, off.top) }, "unclassified", why = getString(R.string.why_unclassified))
+            }
             if (modScores.isNotEmpty()) Log.d(TAG, "modesty: " + modScores.joinToString { (r, s) ->
                 "[${r.left},${r.top} ${r.width()}x${r.height()}] w%.2f c%.2f r%.2f m%.2f n%.2f".format(
                     java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude) } + " (${mod?.lastInvokeMs}ms)")
@@ -422,7 +432,9 @@ class FilterService : AccessibilityService() {
                         " [${b.left.toInt()},${b.top.toInt()} ${b.width().toInt()}x${b.height().toInt()}]"
                 })
             }
-            val plainRects = Rules.toCoverRects(kept, content, Overlay.dp(this, 72), Overlay.dp(this, 24)) + modCovers
+            val whyNude = getString(R.string.why_nude)
+            val plainRects = Rules.toCoverRects(kept, content, Overlay.dp(this, 72), Overlay.dp(this, 24))
+                .map { it.copy(why = whyNude) } + modCovers
             // Covers show a heavy blur of what they hide (user, 4 Dec 2026), from this same frame.
             // The whole content area is blurred too: it becomes the next scroll curtain.
             val blurCovers = prefs.blurCovers
@@ -467,6 +479,7 @@ class FilterService : AccessibilityService() {
                     } else {
                         overlay.setRects(rects)
                     }
+                    maybeSkip(rects, content)
                     overlay.setDebugBoxes(regions.map { Rect(it).apply { offset(off.left, off.top) } })
                     overlay.hideVeil()
                     if (frame != null && (kind == "window" || reason != "content")) {
@@ -503,6 +516,101 @@ class FilterService : AccessibilityService() {
             Rect(c.left, c.top, c.right, c.top + tileH),
             Rect(c.left, c.bottom - tileH, c.right, c.bottom),
         )
+    }
+
+    // ---- auto-skip in short-video feeds --------------------------------------------------
+
+    private var lastSkipAt = 0L
+    private var skipStreak = 0
+    private var streakNotified = false
+
+    /**
+     * Reels / TikTok / Shorts: when the covers hide most of the screen, move on to the next
+     * video instead of leaving a full-screen cover (user, 4 Dec 2026). Opt-out in settings, so
+     * it never fights the user (spec 1.2.3). Main thread, right after the covers are shown.
+     *
+     * First choice is ACTION_SCROLL_FORWARD on the largest scrollable node: no extra service
+     * capability (Play, spec 8.4.2). A swipe gesture is the fallback, only where the service
+     * may perform gestures (the spike flavor's config). A runaway loop stops after
+     * [SKIP_MAX_STREAK] skips in a row until a video that is not covered shows up.
+     */
+    private fun maybeSkip(rects: List<CoverRect>, content: Rect) {
+        if (!prefs.autoSkip || SHORT_VIDEO_PKGS.none { currentPkg.startsWith(it) }) return
+        if (coveredFraction(rects, content) < SKIP_COVER_FRAC) {
+            skipStreak = 0; streakNotified = false; return
+        }
+        val now = SystemClock.uptimeMillis()
+        if (now - lastSkipAt < SKIP_MIN_GAP_MS) return
+        if (skipStreak >= SKIP_MAX_STREAK) {
+            if (!streakNotified) { streakNotified = true; overlay.showNotice(getString(R.string.skip_streak_stop)) }
+            return
+        }
+        // The largest cover is what filled the screen; its reason is what we tell the user.
+        val main0 = rects.maxBy { it.rect.width().toLong() * it.rect.height() }
+        val why = if (main0.score > 0f) getString(R.string.why_with_score, main0.why, (main0.score * 100).toInt())
+                  else main0.why
+        lastSkipAt = now
+        skipStreak++
+        val pkg = currentPkg
+        treeWorker.execute {
+            val scrolled = runCatching { scrollForward() }.getOrDefault(false)
+            main.post {
+                if (pkg != currentPkg) return@post
+                val done = scrolled || swipeToNext(content)
+                Log.i(TAG, "auto-skip: scrolled=$scrolled done=$done why=$why streak=$skipStreak")
+                overlay.showNotice(getString(if (done) R.string.skip_done else R.string.skip_failed, why))
+            }
+        }
+    }
+
+    /** Share of the content area under any cover, sampled on a coarse grid. */
+    private fun coveredFraction(rects: List<CoverRect>, content: Rect): Float {
+        if (rects.isEmpty() || content.isEmpty) return 0f
+        var hit = 0
+        for (i in 0 until 16) for (j in 0 until 32) {
+            val x = content.left + (i + 0.5f) * content.width() / 16
+            val y = content.top + (j + 0.5f) * content.height() / 32
+            if (rects.any { it.rect.contains(x.toInt(), y.toInt()) }) hit++
+        }
+        return hit / 512f
+    }
+
+    /** Tree walk (IPC): treeWorker only. Scrolls the largest scrollable node at least half the screen. */
+    private fun scrollForward(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val display = displayBounds()
+        val minArea = display.width().toLong() * display.height() / 2
+        val deadline = SystemClock.uptimeMillis() + SKIP_TREE_BUDGET_MS
+        var best: AccessibilityNodeInfo? = null
+        var bestArea = 0L
+        val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+        val r = Rect()
+        var visited = 0
+        while (queue.isNotEmpty() && visited < MAX_NODES && SystemClock.uptimeMillis() < deadline) {
+            val n = queue.removeFirst(); visited++
+            if (n.isScrollable && n.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }) {
+                n.getBoundsInScreen(r)
+                val a = r.width().toLong() * r.height()
+                if (a >= minArea && a > bestArea) { best = n; bestArea = a }
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
+        }
+        return best?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) == true
+    }
+
+    /** Swipe up over the middle of the screen; false where the service may not perform gestures. */
+    private fun swipeToNext(content: Rect): Boolean {
+        val caps = serviceInfo?.capabilities ?: 0
+        if (caps and android.accessibilityservice.AccessibilityServiceInfo.CAPABILITY_CAN_PERFORM_GESTURES == 0) return false
+        val x = content.exactCenterX()
+        val path = android.graphics.Path().apply {
+            moveTo(x, content.top + content.height() * 0.75f)
+            lineTo(x, content.top + content.height() * 0.25f)
+        }
+        val g = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, SKIP_SWIPE_MS))
+            .build()
+        return dispatchGesture(g, null, null)
     }
 
     // ---- capture ----------------------------------------------------------------------
@@ -621,6 +729,19 @@ class FilterService : AccessibilityService() {
         const val TILE_OVERLAP = 0.16f
         const val MAX_NODES = 300
         const val TREE_BUDGET_MS = 40L
+
+        /** Auto-skip: covers must hide this share of the content area. */
+        const val SKIP_COVER_FRAC = 0.7f
+        const val SKIP_MIN_GAP_MS = 1500L
+        const val SKIP_MAX_STREAK = 8
+        const val SKIP_TREE_BUDGET_MS = 300L
+        const val SKIP_SWIPE_MS = 220L
+
+        /** Vertical short-video feeds where a full-screen cover means "skip this one". */
+        val SHORT_VIDEO_PKGS = listOf(
+            "com.instagram.android", "com.zhiliaoapp.musically", "com.ss.android.ugc",
+            "com.google.android.youtube", "com.facebook.katana", "com.snapchat.android",
+        )
 
         val VIDEO_FEED_PKGS = listOf(
             "com.instagram.android", "com.zhiliaoapp.musically", "com.ss.android.ugc",

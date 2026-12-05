@@ -37,6 +37,30 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
     private val rectView = RectView(context)
     private val veilView = CurtainView(context)
     private val touchView = View(context)
+    /** Short notice at the top ("skipped: revealing clothing (92%)"), above the curtain. */
+    private val noticeView = android.widget.TextView(context).apply {
+        setTextColor(Color.WHITE)
+        textSize = 14f
+        textDirection = View.TEXT_DIRECTION_FIRST_STRONG_RTL
+        val p = (10 * density).toInt()
+        setPadding(2 * p, p, 2 * p, p)
+        background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 20 * density; setColor(Color.argb(200, 24, 28, 26))
+        }
+        visibility = View.GONE
+    }
+    private val noticeParams = LP(
+        LP.WRAP_CONTENT, LP.WRAP_CONTENT, LP.TYPE_ACCESSIBILITY_OVERLAY,
+        LP.FLAG_NOT_FOCUSABLE or LP.FLAG_NOT_TOUCHABLE or LP.FLAG_LAYOUT_IN_SCREEN,
+        PixelFormat.TRANSLUCENT
+    ).apply {
+        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        y = (64 * density).toInt()
+    }
+    private val hideNotice = Runnable {
+        noticeView.animate().alpha(0f).setDuration(FADE_OUT_MS)
+            .withEndAction { noticeView.visibility = View.GONE }.start()
+    }
 
     private val rectParams = fullScreenParams(LP.FLAG_NOT_TOUCHABLE)
     private val veilParams = fullScreenParams(LP.FLAG_NOT_TOUCHABLE)
@@ -71,7 +95,19 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         wm.addView(rectView, rectParams)
         wm.addView(veilView, veilParams)   // added after rects, so it sits above them
         wm.addView(touchView, touchParams)
+        wm.addView(noticeView, noticeParams)   // last: above the curtain
         attached = true
+    }
+
+    /** Shows [text] at the top for [ms], then fades it out. */
+    fun showNotice(text: String, ms: Long = NOTICE_MS) {
+        if (!attached) return
+        noticeView.removeCallbacks(hideNotice)
+        noticeView.animate().cancel()
+        noticeView.text = text
+        if (noticeView.visibility != View.VISIBLE) { noticeView.alpha = 0f; noticeView.visibility = View.VISIBLE }
+        noticeView.animate().alpha(1f).setDuration(FADE_IN_MS).start()
+        noticeView.postDelayed(hideNotice, ms)
     }
 
     /** Removes every window, e.g. inside banking apps (tapjacking protection). */
@@ -80,6 +116,9 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         runCatching { wm.removeView(rectView) }
         runCatching { wm.removeView(veilView) }
         runCatching { wm.removeView(touchView) }
+        noticeView.removeCallbacks(hideNotice)
+        noticeView.visibility = View.GONE
+        runCatching { wm.removeView(noticeView) }
         attached = false
         veilShown = false
         veilView.animate().cancel()
@@ -207,6 +246,9 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
             setTint(Color.argb(235, 255, 255, 255))
         }
         private val clip = android.graphics.Path()
+        private val caption = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(240, 255, 255, 255); textSize = 12 * d; textAlign = Paint.Align.CENTER
+        }
         private val mark = context.getDrawable(R.drawable.ic_eye_off)!!.mutate().apply {
             setTint(context.getColor(R.color.cover_mark))
         }
@@ -246,6 +288,15 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
                     if (blur != null) canvas.drawCircle(cx.toFloat(), cy.toFloat(), s * 0.85f, disc)
                     m.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
                     m.draw(canvas)
+                    // What the model saw, in a small pill under the mark (big covers only).
+                    if (c.why.isNotEmpty() && minSide >= 110 * d && c.rect.width() >= 140 * d) {
+                        val tw = caption.measureText(c.why)
+                        val ty = cy + s * 0.85f + 20 * d
+                        val pad = 9 * d
+                        val pill = RectF(cx - tw / 2 - pad, ty - 15 * d, cx + tw / 2 + pad, ty + 6 * d)
+                        canvas.drawRoundRect(pill, pill.height() / 2, pill.height() / 2, disc)
+                        canvas.drawText(c.why, cx.toFloat(), ty, caption)
+                    }
                 }
                 if (showLabels) {
                     var y = c.rect.top + 16 * d
@@ -260,6 +311,7 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
     companion object {
         const val FADE_IN_MS = 90L
         const val FADE_OUT_MS = 140L
+        const val NOTICE_MS = 2500L
 
         fun dp(context: Context, v: Int) = (v * context.resources.displayMetrics.density).toInt()
         fun contentRectFallback(context: Context, display: Rect): Rect {

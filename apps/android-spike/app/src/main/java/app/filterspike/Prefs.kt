@@ -57,6 +57,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("blurCovers", true)
         set(v) = sp.edit().putBoolean("blurCovers", v).apply()
 
+    /** Short-video feeds: move on to the next video when the current one is covered. */
+    var autoSkip: Boolean
+        get() = sp.getBoolean("autoSkip", true)
+        set(v) = sp.edit().putBoolean("autoSkip", v).apply()
+
     /** Draw class names and scores on the rectangles (testing only). */
     var debugLabels: Boolean
         get() = BuildConfig.DEBUG_TOOLS && sp.getBoolean("debugLabels", true)

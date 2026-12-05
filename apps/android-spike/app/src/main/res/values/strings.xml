@@ -54,6 +54,19 @@
     <string name="level_4_desc">כל תמונה שיש בה אישה, בלי קשר ללבוש.</string>
     <string name="home_block_men">לכסות גם גברים בלבוש חלקי</string>
     <string name="home_blur_covers">כיסוי מטושטש (במקום מלבן אטום)</string>
+    <string name="home_auto_skip">דילוג אוטומטי על סרטון קצר שמכוסה</string>
+
+    <!-- What the model saw: cover caption and skip notice -->
+    <string name="why_nude">עירום</string>
+    <string name="why_reveal">לבוש חושפני</string>
+    <string name="why_casual">לבוש קצר</string>
+    <string name="why_woman">אישה</string>
+    <string name="why_man">גבר בלבוש חלקי</string>
+    <string name="why_unclassified">עוד לא נבדק</string>
+    <string name="why_with_score">%1$s, ביטחון %2$d%%</string>
+    <string name="skip_done">דילגתי: %1$s</string>
+    <string name="skip_failed">הסרטון כוסה (%1$s). לא הצלחתי לדלג</string>
+    <string name="skip_streak_stop">דילגתי כמה פעמים ברצף ועצרתי. אפשר להמשיך לגלול</string>
 
     <!-- Home: veil -->
     <string name="home_veil_title">כיסוי בזמן גלילה</string>

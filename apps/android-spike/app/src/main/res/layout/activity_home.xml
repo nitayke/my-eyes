@@ -108,6 +108,14 @@
                 android:text="@string/home_blur_covers"
                 android:textAppearance="?attr/textAppearanceBodyLarge"
                 android:textColor="@color/ink" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/autoSkip"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/home_auto_skip"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                android:textColor="@color/ink" />
         </com.google.android.material.card.MaterialCardView>
 
         <!-- Veil -->
