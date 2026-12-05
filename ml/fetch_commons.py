@@ -8,6 +8,7 @@ families or naturism are skipped. (2) Paintings, statues and drawings are skippe
 Only counts and scores are reported (viewing adult images to label/debug is allowed since 4 Dec).
 
     ml/.venv/Scripts/python -I ml/fetch_commons.py 700
+    COMMONS_ROOT=ml/data/ext_commons2 ml/.venv/Scripts/python -I ml/fetch_commons.py 1500   # disjoint second pull
 Writes ml/data/commons/<group>/*.jpg (max side 512) and ml/data/commons/labels.jsonl.
 """
 import io
@@ -23,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-ROOT = "ml/data/commons"
+ROOT = os.environ.get("COMMONS_ROOT", "ml/data/commons")  # ext_commons2: a second, disjoint pull
 API = "https://commons.wikimedia.org/w/api.php"
 UA = {"User-Agent": "research-dataset-builder/0.1 (offline classifier training)"}
 GROUPS = {  # group -> (root categories, v2-style labels)
@@ -93,6 +94,9 @@ def main(per_group):
     test = set()
     for d, _, fs in os.walk("ml/data/nude_test"):
         test |= {f for f in fs if f.endswith(".jpg")}
+    if ROOT != "ml/data/commons":  # a second pull: also skip every file of the first (its holdout is a test set)
+        for d, _, fs in os.walk("ml/data/commons"):
+            test |= {f for f in fs if f.endswith(".jpg")}
     for g, (roots, lab) in GROUPS.items():
         titles = [t for t in files_under(roots, cap=8000) if fname(t) not in test]
         cands = []
@@ -114,7 +118,7 @@ def main(per_group):
                     return None
             return dict(path=p, group=g, title=c[0], license=c[2], **lab)
 
-        with ThreadPoolExecutor(8) as ex:
+        with ThreadPoolExecutor(int(os.environ.get("COMMONS_THREADS", "8"))) as ex:  # 2 if Commons rate-limits
             got = [r for r in ex.map(get, cands) if r]
         print(f"{g}: {len(titles)} files listed, {len(cands)} with free license, {len(got)} downloaded", flush=True)
         rows += got
@@ -144,7 +148,8 @@ def child_gate(rows, thr=0.05):
     keep = []
     for r, q in zip(rows, p):
         if q[0] > thr:
-            os.remove(r["path"])
+            if os.path.exists(r["path"]):
+                os.remove(r["path"])
         else:
             keep.append(r)
     print(f"child gate: removed {len(rows) - len(keep)} of {len(rows)}")

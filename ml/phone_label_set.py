@@ -2,6 +2,7 @@
 removed (the same video frame dumped twice). Phone data: stays on this PC, never sent to an API.
 
     ml/.venv/Scripts/python ml/phone_label_set.py apps/android-spike/tools/build/phone_test apps/android-spike/tools/build/label_set
+    ml/.venv/Scripts/python ml/phone_label_set.py <root> <out> "*3"   # only these dump folders (a new round)
 Writes <out>/img/<id>.jpg and <out>/index.json {id: {app, dump, region}}.
 """
 import glob
@@ -18,9 +19,10 @@ MIN_SIDE = 150
 
 def main():
     root, out = sys.argv[1], sys.argv[2]
+    apps = sys.argv[3] if len(sys.argv) > 3 else "*"
     os.makedirs(f"{out}/img", exist_ok=True)
     index, sigs = {}, []
-    for scan in sorted(glob.glob(os.path.join(root, "*", "*", "scan.json"))):
+    for scan in sorted(glob.glob(os.path.join(root, apps, "*", "scan.json"))):
         d = os.path.dirname(scan)
         app, dump = os.path.relpath(d, root).replace("\\", "/").split("/")
         s = json.load(open(scan, encoding="utf-8"))

@@ -6,8 +6,9 @@ Details and tables: `ml/RESULTS.md`. Update this file in the same change that do
 **Test sets used below**
 - **dev**: `eval_report.py`, `feed_test(part="dev")`: 579 web/feed crops, 214 L2 positives, 37 nude.
   Labels come from two Gemini models that agree.
-- **phone**: `phone_label_eval.py` on `apps/android-spike/tools/build/label_set`. 290 real phone regions,
-  48 L2 positives. Labels: Haiku agents following `docs/labeling-guide.md`.
+- **phone**: `phone_label_eval.py` on `apps/android-spike/tools/build/label_set`. 299 real phone regions,
+  49 L2 positives (23 strong, 26 shoulders only; 34 cut off). Labels: guide v4, 2 Haiku votes + Opus on
+  disputes (`labels_v4.jsonl`; rows above 4 Dec used the v3 single-pass labels, 290 regions).
 - **annoying** = covers on a region with no woman or a modest woman.
 
 ## Teachers (fine-tuned SigLIP-base 224, `ml/kaggle_ft`, Kaggle T4)
@@ -16,6 +17,8 @@ Details and tables: `ml/RESULTS.md`. Update this file in the same change that do
 |---|---|---|---|---|---|---|
 | ft1 | 3 Dec | 15,940 hard-labeled rows (+1,500 no-person, capped at 10% weight) | 5 epochs x 24k samples, bs 64, lr 2e-5 backbone / 1e-3 head, OneCycle, masked BCE | 25 min | L2 AUC 0.980, annoying@95 7% | Fine-tuning beats linear heads (0.966) |
 | ft2 | 4 Dec | ft1 data + 1,841 Gemini-labeled hard Open Images rows (`active4`, round 1) + 4,000 phone-layout crops (`phone_synth.py`) | ft1 recipe + deep-zoom crops `ZOOM_P` 0.25 (0-labels kept, 1-labels unknown) | 24 min | L2 0.984, annoying@95 6%; nude_test 0.911 (ft1 0.927, n.s.) | Phone annoying covers @95%: 13% (vs about 35% for ft1). This is the current teacher. Three changes at once (Gemini round 1, zoom, synth): their separate effects are unknown. |
+| ft3 | 4 Dec | ft2 data + zone labels (Gemini v2 attrs, 1,805 Claude 2-vote images incl. 600 cut/phone-layout crops) | ft2 recipe, 15 outputs (`OUTPUTS=zones`) | 25 min | L2 0.983 (=ft2), nude dev 0.988; nude in layouts 0.923 (ft2 0.823) | Phone annoying @100% L2 recall 27% (ft2 54%). Current teacher. |
+| ft4 | 4 Dec | ft3 data + 732 ext_web4 phone-layout crops (Claude 2-vote) | ft3 recipe | 25 min | L2 dev = ft3; nude clean 0.964, layouts 0.909 | No gain; bikini false covers at high recall worse. Run-to-run variance unknown: measure it (2 seeds) before trusting teacher deltas this small. |
 
 ## Students (MobileNetV3 at 320 letterbox, `ml/train_student.py` via `ml/kaggle_kernel`, Kaggle T4)
 
@@ -49,11 +52,38 @@ Details and tables: `ml/RESULTS.md`. Update this file in the same change that do
 - **Earlier in the project** (spec, plan): NudeNet does not measure modesty, and no threshold fixes that.
   Detection boxes were replaced by whole-region classification (plan section 2).
 
+## Claude zone labels (guide v4, 4 Dec)
+- `ml/data/zones_claude` (`pick_zones.py`): 1,200 training images picked for the zero-positive zones (SigLIP text
+  queries "deep neckline", "backless", "sheer" + Fashionpedia neckline attributes + 15% random women). Two
+  independent Haiku votes per image; a field counts only where both agree (`dataset.zone_votes`).
+  Agreed positives: chest 338, back 117, breast 94, belly 118, swim 64; 8 images dropped (possible minor).
+  Agreement where a vote said true (wave 1): chest 60%, back 73%, breast 62%, shoulder 82%, upper arm 86%.
+  Wave 1 missed strapless/sweetheart necklines (guide fixed; those rows are chest-unknown).
+- `ml/data/zones_claude2` (`make_cut_pool.py`): 454 crops of zones_claude photos cut at one edge (35-70% kept)
+  + 146 `ext_web4` phone-layout crops (the evaluation session's public scrape). Same 2-vote protocol.
+- `ml/data/zones_claude3`: the other 732 `ext_web4` phone-layout crops (public sites, training only); 11 dropped.
+- `ml/data/zones_claude4`: 150 sheer + 150 swimwear/lingerie SigLIP picks (the phone miss was a sheer bodice;
+  z_swim is the weakest phone zone, AUC 0.893). 79 images with sheer agreed by both votes.
+  Total Claude-labeled: 2,833 images (24 dropped as possible minors).
+- Kaggle: dataset `nitayke/modesty-zone-labels` (zone_labels.json + img_zone.shard of images missing from the
+  pack); teacher kernel `nitayke/modesty-teacher-ft3` (15 outputs, `OUTPUTS=zones` default). Evaluate with
+  `ml/zone_eval.py` (per-zone AUC on phone labels, L2 from zones vs t_reveal at equal recall).
+
 ## Open questions and next levers (in order)
 1. v5l versus v4l, compared at equal recall on the phone set. If data helps, fetch more (people in phone layouts).
 2. Check nudity fp@98 on `nude_test` and `nude_screen_test` before installing any Large student.
 3. Phone speed of Large in FP16 on the GPU delegate versus INT8 on the CPU. Then a cascade: Small on everything,
    Large only on uncertain regions (reveal 0.2-0.8 or nude > 0.1).
-4. The `t_strong` output needs a teacher head first (the teacher has 5 outputs).
-5. Grow the phone test set (more dumps, Haiku labels), then recalibrate the app thresholds on phone data.
+4. Zone teacher (`OUTPUTS=zones` in `ml/kaggle_ft`: 5 levels + t_strong + 9 body zones, guide v4), then a zone
+   student. Note: until 4 Dec, student targets with neither a hard nor a soft label were trained toward 0.5
+   (t_strong on most rows in v4/v4l/v5l); fixed in `train_student.py`. Their t_strong / "L2s" numbers are low-balled.
+5. Grow the phone test set (more dumps; guide v4 labels = 2 Haiku votes + Opus on disputes, `ml/phone_label_merge.py`),
+   then recalibrate the app thresholds on phone data. Report L2 recall split: strong / shoulders only / cut off.
    On the phone set, v3 at t_reveal 0.51 already reaches 100% L2 recall with 34% annoying covers.
+
+### Update 4 Dec evening (appended by the evaluation session)
+- **v5l** (Large, ~185k rows = v4 rows + Open Images fetch2 87.7k + 20k phone-layout crops, 14 x 60k, 2.4 h):
+  phone set v2 (507 regions) annoying @95% recall 19% (v4l 24%, v3 32%, ft2 10%), @100% 41% (v4l 77%);
+  dev L2 0.957. Nudity unchanged (clean AUC 0.838, layouts 0.691). Best student so far. See RESULTS.md.
+- Phone test set v2 = `label_set` + `label_set_r3` (507 regions, 114 L2). Nudity of every student is below
+  NudeNet; the fine-tuned teacher's nudity (0.940) is below the old linear heads (0.973).

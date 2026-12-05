@@ -15,6 +15,7 @@ The templates are the user's screen: they stay on this PC. Only the generated cr
 any upload of them needs the user's OK (CLAUDE.md, privacy).
 
     ml/.venv/Scripts/python ml/phone_synth.py apps/android-spike/tools/build/phone_test ml/data/phone_synth 4000 "*2"
+    ... ml/data/ext_nude_synth 6000 "*2" --nude   # nude vs swimwear/lingerie/shirtless, for L1
 Writes <out>/img/*.jpg and <out>/labels.jsonl (path, src_path, template, mode, TARGETS).
 """
 import glob
@@ -91,7 +92,7 @@ def labels(r, mode):
 
 def main():
     root, out, n = sys.argv[1], sys.argv[2], int(sys.argv[3])
-    apps = sys.argv[4] if len(sys.argv) > 4 else "*"  # e.g. "*2": keep the first dumps as the phone test
+    apps = sys.argv[4] if len(sys.argv) > 4 and not sys.argv[4].startswith("--") else "*"  # e.g. "*2": keep the first dumps as the phone test
     rng = random.Random(7)
     tpls = templates(root, apps)
     rows = [r for r in build() if any(r.get(t) is not None for t in TARGETS) and os.path.exists(r["path"])]
@@ -106,6 +107,15 @@ def main():
             return "man"
         return "other"
     share = {"pos": 0.3, "modest": 0.25, "man": 0.25, "other": 0.2}
+    nude_focus = "--nude" in sys.argv  # L1 weakness (RESULTS.md, 4 Dec): nude vs swimwear/lingerie/shirtless
+    if nude_focus:
+        def bucket(r):  # noqa: F811
+            if r.get("t_nude") == 1:
+                return "nude"
+            if r.get("t_nude") == 0 and (r.get("t_reveal") == 1 or r.get("t_manpart") == 1):
+                return "hard_neg"
+            return "other"
+        share = {"nude": 0.45, "hard_neg": 0.45, "other": 0.10}
     groups = {}
     for r in rows:
         groups.setdefault(bucket(r), []).append(r)
@@ -120,6 +130,8 @@ def main():
         w, h = x1 - x0, y1 - y0
         r = pick()
         mode = rng.choices(["contain", "cover", "zoom"], [0.45, 0.35, 0.20])[0]
+        if nude_focus and r.get("t_nude") == 1:
+            mode = "contain"  # keep the positive whole so t_nude=1 stays true
         try:
             photo = Image.open(r["path"]).convert("RGB")
         except OSError:

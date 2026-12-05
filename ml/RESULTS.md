@@ -118,6 +118,28 @@ Reading: the ft2 teacher is close to the paid target on real phone content; the 
 (45% annoying covers, and 17% of non-nude regions over the nude threshold = level-1 false covers).
 48 positives: every recall number is +-5-7 points; collect more phone regions before final decisions.
 
+## Phone test set v2 labels (4 Dec 2026): guide v4, 2 Haiku votes + Opus on disputes
+Same 299 regions, relabeled under `docs/labeling-guide.md` v4 (`ml/phone_label_merge.py`): two independent
+Haiku 5.5 votes, Opus 5.5 decides each disputed field (83 of 299 regions had a dispute). Narrowed
+`unreadable`: all 299 regions are now usable (v1 dropped 9 and treated UI "unreadable" as negative).
+- **Agreement where a vote said true** (overall agreement hides this): shoulder 89%, belly 90%, swimwear 78%,
+  knee 78%, upper arm 68%, chest below collarbone 67%, upper thigh 57%, breast 50%, unreadable 53%, cut_off 70%.
+  A single Haiku pass is not a test label at the fine boundaries.
+- **49 L2 positives: 23 strong, 26 shoulders only; 34 of the 49 are cut off by the region edge.** Most phone
+  L2 photos are partly off-screen while scrolling: the cut-off slice is the main one, not an edge case.
+- App thresholds of v3 (`modesty_320.json`) for every model:
+
+| model | L2 AUC | L2 recall: strong / shoulders / cut off | annoying covers | L3 covers on no-woman | nude>thr on non-nude |
+|---|---|---|---|---|---|
+| v3 (phone build) | 0.939 | 23/23, 26/26, 34/34 | 44% | 31% | 17% |
+| v4l (Large) | 0.950 | 22/23, 26/26, 33/34 | 22% | 15% | 8% |
+| ft2 teacher | 0.979 | 22/23, 26/26, 33/34 | 13% | 8% | 3% |
+
+- The one strong miss (v4l and ft2): `tiktok2_s16_0238`, a crystal bodice over sheer mesh (skin through sheer
+  fabric). v4l scores 0.24 for t_reveal there. Sheer fabric is a data gap.
+- v4l at v3's thresholds halves the annoying covers (44% -> 22%) at 98% recall. 23 strong positives: every
+  recall number here is +-7-10 points; grow the set.
+
 ## Student v4 (4 Dec 2026, ft2 labels + phone-layout crops, MobileNetV3-Small)
 - Dev (579): L2 AUC 0.941 vs v3 0.925, fp@95 38% vs 44%; L1 AUC 0.971 vs 0.978, fp@98 43% vs 19% (37 pos).
 - Phone set (290 regions, 48 L2), annoying covers at EQUAL L2 recall:
@@ -142,3 +164,92 @@ Reading: the ft2 teacher is close to the paid target on real phone content; the 
 - Capacity helps (clearly on dev). CPU speed on the PC: large 65 ms vs small 34 ms per 320px image.
 - Next: labels for the 88k new Open Images (men / dressed women / close-ups) + 20k phone-layout crops
   (`modesty-ft-label2`; the first push sat QUEUED 40+ min after the GPU freed up), then a large student.
+
+## Phone speed: Small (v3) vs Large (v4l), Redmi 13, GPU delegate, FP32 (4 Dec 2026)
+Same session, 20 Instagram Explore (Chrome) + 20 TikTok swipes each; `classify:` lines in logcat
+(`tools/build/phone_test/logcat_v3.txt`, `logcat_v4l.txt`). "invoked" counts whole regions; every large
+region adds 4 corner tiles, so one TikTok frame = 5 inferences.
+- Model time per inference: Small ~30-40 ms, Large 90-100 ms (about 2.5x).
+- Classify time per scan: Small median 328 ms, p90 819 ms (9 regions ~ 830 ms, capped by the 800 ms
+  budget); Large median 821 ms, p90 896 ms: it hits the budget almost every scan, so regions past it are
+  covered unclassified. One full-screen TikTok frame: Small 228 ms, Large 566 ms.
+- Verdict: Large on every region does not fit the 1 s grid target. Options: cascade (Small on all, Large
+  only on uncertain regions), drop corner tiles for Large, batch inference, INT8 on CPU, 256 px input.
+
+## Phone test set v2 (4 Dec 2026 noon): 507 regions, guide v4 labels
+Round 1 (`label_set`, 299 regions, relabeled under guide v4 by the peer session) + round 3
+(`label_set_r3`, 210 regions from Instagram Explore + TikTok dumps taken 4 Dec 10:00, 2 Haiku votes + Opus
+on the 110 disputed regions; most disputes were `cut_off`, then upper arm / shoulder on strap tops).
+`ml/phone_label_eval.py label_set,label_set_r3 ...` (output `ml/out/phone_eval_r1r3.txt`):
+507 regions, 114 L2 (57 strong, 57 shoulders only; 80 of the 114 are people cut by the region edge), 0 nude.
+
+| model | L2 AUC | annoying @90% L2 recall | @95% | @100% | non-nude over nude thr |
+|---|---|---|---|---|---|
+| v3 (Small, in the APK) | 0.920 | 19% | 32% | 91% | 17% |
+| v4 (Small) | 0.921 | 21% | 24% | 89% | 8% |
+| v4l (Large) | 0.936 | 13% | 24% | 77% | 9% |
+| ft2 teacher | 0.968 | 9% | 10% | 54% | 3% |
+- With twice the positives the picture holds: ft2 meets the 10% annoying target at 95% recall on real
+  phone content; students sit at 24-32%. 100% recall is far off for all (a few hard misses, mostly cut-off
+  strong cases), so the paid target "97%" lands between the 95% and 100% columns.
+
+## Nudity (L1) check of students and ft2 (4 Dec 2026 evening, `ml/score_sets.py` + `ml/nude_eval.py`)
+`EVAL_PART=all`, 220 nude / 414 hard negatives (bikini, lingerie, shirtless men), clean and in phone layouts.
+Scores: students whole image; ft2 = max(whole, 4 tiles); "teacher" rows = the old linear SigLIP-base heads.
+
+| model | clean AUC | layouts AUC | clean: false covers at 98% recall (bikini / lingerie / shirtless) |
+|---|---|---|---|
+| base linear heads, tiles | 0.973 | 0.875 | 28% / 26% / 24% |
+| ft2 (fine-tuned) | 0.940 | 0.823 | 55% / 27% / 30% |
+| NudeNet | 0.869 | 0.773 | 81% / 70% / 86% |
+| v4l (Large student) | 0.855 | 0.657 | 93% / 55% / 78% |
+| v3 (Small student, in the APK) | 0.788 | 0.606 | 91% / 50% / 75% |
+- Nudity is the weakest output of the students: below NudeNet on clean photos, far below it in layouts.
+  At L1 every model covers most bikinis at 98% recall (recall-first keeps nudity hidden, but L1 users get
+  many false covers). The fine-tuned teacher is worse at nudity than the old linear heads (0.940 vs 0.973):
+  fine-tuning traded nudity separation for modesty levels. Lever: a nudity-specialised teacher signal
+  (e.g. keep the linear-head / ft1 nudity score in the distillation labels), and nude-vs-swimwear
+  examples in phone layouts for the student.
+
+## Student v5l (4 Dec 2026): Large, ~185k rows (fetch2 + 20k phone-layout crops), 14 x 60k, 2.4 h T4
+- Phone set v2 (507 regions): L2 AUC 0.945 (v4l 0.936); annoying covers at equal L2 recall
+  90% 11% (v4l 13%), 95% 19% (24%), **100% 41% (77%)**; at v3's thresholds 24% annoying, 96% recall.
+- Dev (579): L2 AUC 0.957 (0.951), fp@95 29% (same), men 0.958; L1 AUC 0.983, fp@98 38%.
+- Nudity: clean 0.838 (v4l 0.855), layouts 0.691 (0.657): unchanged, still the weakest output.
+- More targeted data helps the Large student, mostly at high recall. Best student so far; still ~2x
+  the teacher's annoying covers (ft2 10% at 95%). Phone speed as v4l (Large: needs a cascade).
+
+## Teacher ft3 (zone teacher, peer session, 4 Dec 2026 evening; numbers as reported by that session)
+- Nudity (EVAL_PART=all): clean AUC 0.973 [0.959-0.985] (ft2 0.940); phone layouts 0.923 [0.900-0.944]
+  (ft2 0.823, base linear tiles 0.875, NudeNet 0.773); bikini false covers at 98% recall in layouts 97% -> 59%.
+- Phone set v2 (507): L2 AUC 0.972 (ft2 0.968); annoying covers at 90/95/100% recall 6/12/27% (ft2 9/10/54%).
+- ft3 is the new teacher; its own nudity output is used for labels (modesty-ft-label3 -> student v6z).
+
+## Teacher ft3: zone outputs + Claude zone labels (4 Dec 2026)
+`ml/kaggle_ft` with `OUTPUTS=zones` (15 sigmoids: 5 levels, t_strong, 9 body zones), ft2 recipe (zoom crops,
+phone_synth), plus `nitayke/modesty-zone-labels`: Gemini v2 attributes as zone targets and 1,805 images with
+two agreeing Claude (Haiku) votes under guide v4 (`zones_claude`: neckline/back/sheer picks; `zones_claude2`:
+454 cut-off crops + 146 ext_web4 phone-layout crops). 34,693 hard-labeled rows, 25 min on a T4.
+- **Dev (paired bootstrap vs ft2):** L2 0.983 vs 0.985 [-0.011, +0.006]; nudity (incl. nude_test dev) 0.988 vs
+  0.982 [+0.001, +0.011]; casual 0.979 vs 0.983 (n.s.); woman 0.972 vs 0.980 [-0.017, -0.001].
+- **Nudity (`nude_eval.py`, EVAL_PART=all, 220 nude / 414 hard negatives):** clean ft3 0.973 [0.959-0.985] vs
+  ft2 0.940, NudeNet 0.869; **in phone layouts ft3 0.923 [0.900-0.944]** vs ft2 0.823, base linear tiles 0.875,
+  NudeNet 0.773. At 98% recall in layouts: bikini false covers 59% (ft2 97%), lingerie 33% (82%), shirtless men
+  56% (89%). Clean at 98%: bikini 24% (ft2 55%). Fine-tuning no longer costs nudity; layout nudity is the big win.
+- **Phone set (507 regions, 114 L2: 57 strong / 57 shoulders; 80 cut off):** L2 AUC 0.972 vs ft2 0.968;
+  annoying covers at equal L2 recall 90/95/100%: **6% / 12% / 27%** vs ft2 9% / 10% / 54%.
+- **Per zone on the phone set (`zone_eval.py`, 496 regions):** shoulder 0.979 (91 pos), thigh_up 0.988 (12),
+  belly 0.970 (26), breast 0.958 (16), upper arm 0.943 (65), chest 0.931 (42), knee 0.926 (18), swim 0.893 (20),
+  back 0.980 (5). L2 computed as max of the L2 zones beats t_reveal slightly: annoying 10% vs 12% at 95% recall,
+  24% vs 28% at 100%.
+- Decision: ft3 is the teacher; its own nudity is used for labels (no averaging with ft1/ft2).
+
+## Teacher ft4 = ft3 + 732 more ext_web4 phone-layout crops (zones_claude3), 4 Dec 2026
+Same recipe and seed path as ft3; 35,410 hard-labeled rows (+717).
+- Phone set (507): L2 AUC 0.971 (ft3 0.972); annoying covers at 90/95/100% recall 6/11/34% (ft3 6/12/27%).
+- Nudity clean 0.964 [0.947-0.978] (ft3 0.973); in layouts 0.909 [0.885-0.932] (ft3 0.923). Bikini false covers
+  at 98% recall: clean 51% (ft3 24%), layouts 81% (ft3 59%).
+- Reading: no gain from more web phone-layout labels; nudity at high recall is worse, inside the CIs but with
+  a consistent direction. Single runs: part of this is run-to-run variance (not measured yet). ft3 stays the
+  teacher (it labeled `modesty-ft-label3`, 186,399 rows kept, used by student v6z).
+
