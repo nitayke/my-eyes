@@ -80,7 +80,8 @@ leaves the device in user builds.
      buckets incl. 303 nude-query, Flash-Lite labeled): no measurable change for the base linear heads (all
      metrics inside the CI, `ml/out/ablate_openverse.log`); judge it with the fine-tuned teacher before
      buying more. Final nude report (220 pos): clean teacher-tiles 0.974 [0.960-0.984] vs NudeNet 0.869;
-     in layouts 0.880 [0.852-0.907] vs 0.773, weakest = 3x3 grids, so region splitting is the main L1 lever. Gemini
+     in layouts 0.880 [0.852-0.907] vs 0.773, weakest = 3x3 grids. Superseded 5 Dec (`ml/region_miss.py`): through PhotoRegions the student is near its
+     clean-photo ceiling; the L1 limit is nude-vs-swimwear separation, not region splitting. Gemini
      spent from the $10: ~$5. Second test-label model is now gemini-3.5-flash-lite (user, cost).
      Left: `pick_active.py hard ml/data/active6 1500`; more Commons nudity for training (`fetch_commons.py`,
      backup `ml/out/commons_labels_v2_backup.jsonl`). Region splitting (PhotoRegions) runs in its own session;

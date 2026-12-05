@@ -310,3 +310,25 @@ swimwear picks) + the 341-row ext_commons2.
   tiles on the phone for large regions, distillation weighted to layout crops, and the cascade (Small everywhere,
   Large only on uncertain regions; Large costs 90-100 ms/inference on the Redmi).
 
+## Nudity in phone layouts: region or model? (`ml/region_miss.py`, v6z, dev, 5 Dec 2026)
+nude_screen_test dev (108 nude / 213 hard negatives), true photo boxes rebuilt from `make_screen_test.py`
+(pixel-checked), layouts upscaled to 1080 px wide. t = 0.16 = 98% recall on the clean photos.
+
+| mode | AUC [95% CI] | recall @t | false covers bikini / lingerie / shirtless men |
+|---|---|---|---|
+| whole layout (old report) | 0.705 [0.643-0.766] | 70.4% | 48 / 40 / 55% |
+| app: PhotoRegions + corner tiles | 0.838 [0.791-0.879] | 97.2% | 72 / 68 / 79% |
+| app without corner tiles | 0.836 [0.793-0.881] | 92.6% | 51 / 46 / 63% |
+| oracle (true box) | 0.852 [0.807-0.894] | 96.3% | 52 / 38 / 64% |
+| clean photo | 0.871 [0.830-0.908] | 97.2% | 49 / 42 / 64% |
+
+- The 0.708 "layout" gap was a measurement artifact (whole screen as one input). Through the app pipeline
+  the student is within the CI of its clean-photo ceiling.
+- PhotoRegions finds the photo well on these layouts: "good" (cover >= 80%, fill >= 50%) 99% grid2,
+  95% grid3, 92% article, 87% post; misses are cuts (post/article), rarely merges. Synthetic layouts have
+  clean gutters: real feeds are harder (`ml/region_bench.py`).
+- Corner tiles: same AUC, they only move the operating point. They buy recall (92.6% -> 97.2%, mostly
+  article photos the region cut) and cost false covers (32 of 50 extra negatives come from a tile of the
+  photo itself, 12 from no-people filler photos in grid3).
+- Conclusion: for L1 the limit is the student's nude-vs-swimwear separation (clean photos: ~49% bikini
+  false covers at 98% recall), not region finding. Smarter region finding is not the next lever for nudity.

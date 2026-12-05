@@ -89,3 +89,14 @@ ml/.venv/Scripts/python ml/make_review.py --report
 - `train_student.py` picks `best.pt` on dev and only logs the test part (`test_*` columns).
 - Human labels (`ml/data/human_labels.json`) override Gemini in `feed_test()`, including rows the two
   models disagree on (otherwise dropped).
+
+## Nudity in phone layouts: region or model
+
+```bash
+ml/.venv/Scripts/python ml/region_miss.py ml/out/student_v6z/out/best.pt@large --part dev [--no-subtiles]
+ml/.venv/Scripts/python ml/region_miss.py --report ml/out/region_miss/results_dev.jsonl
+```
+
+Rebuilds the true photo box of every `nude_screen_test` layout, then scores whole layout / app pipeline
+(PhotoRegions + corner tiles) / true box / clean photo, reports region quality per layout and attributes
+each app-mode miss to model, size or region. Results: RESULTS.md "Nudity in phone layouts: region or model?".

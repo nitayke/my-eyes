@@ -31,7 +31,7 @@ Details and tables: `ml/RESULTS.md`. Update this file in the same change that do
 | v4 | 4 Dec | Small | ft2; nudity = mean(ft1, ft2) | 90,275 (+4k synth) | same as v3 | ~90 min | L2 0.941, fp@95 38%; L1 fp@98 43% | annoying 32% @95% | A better teacher did NOT transfer to the Small student |
 | v4l | 4 Dec | **Large 3.5M** | same as v4 | 90,275 | same | ~105 min | **L2 0.951, fp@95 29.5%**, men 0.952; L1 fp@98 42% (noisy) | annoying 26% at v3 thresholds | Capacity helps. PC CPU: 65 ms vs 34 ms for Small. Phone speed not yet measured |
 | v5l | 4 Dec (running) | Large | ft2 / mean nudity | ~190k (+87.7k Open Images "fetch2": men, dressed women, close-ups; 20k synth) | 14 x 60k | ~2.5 h est. | — | — | Tests "more targeted data" on top of capacity |
-| v6z | 4-5 Dec | Large | **ft3** (zone teacher, its own nudity) | 186,399 (`modesty-ft-label3`) | 14 x 60k | ~6.4 h | L2 0.962, fp@95 22%, fp@98 38% (v5l 53%); L1 0.990, fp@98 14.5% (v5l 38%) | annoying @90/95/100% 11/21/71% (v5l 11/19/41%) | Best on dev and on nudity (clean 0.869 = NudeNet, v5l 0.838; layouts 0.708 vs NudeNet 0.773). Phone L2 = v5l; worse at 100% (a few hard misses). Zone outputs untrained (NaN in the kernel log). Large: same phone speed problem as v4l |
+| v6z | 4-5 Dec | Large | **ft3** (zone teacher, its own nudity) | 186,399 (`modesty-ft-label3`) | 14 x 60k | ~6.4 h | L2 0.962, fp@95 22%, fp@98 38% (v5l 53%); L1 0.990, fp@98 14.5% (v5l 38%) | annoying @90/95/100% 11/21/71% (v5l 11/19/41%) | Best on dev and on nudity (clean 0.869 = NudeNet, v5l 0.838; layouts 0.708 vs NudeNet 0.773; 0.708 = whole layout as one input, through the app pipeline 0.838, see `region_miss.py`). Phone L2 = v5l; worse at 100% (a few hard misses). Zone outputs untrained (NaN in the kernel log). Large: same phone speed problem as v4l |
 
 ## Tried and not helpful (or not used): don't repeat without a new reason
 - **Linear heads on frozen SigLIP-so400m** (3 Dec): lost to SigLIP-base. 7.5k "no person" negatives turned
@@ -99,6 +99,14 @@ Details and tables: `ml/RESULTS.md`. Update this file in the same change that do
 - Phone test set v2 = `label_set` + `label_set_r3` (507 regions, 114 L2). Nudity of every student is below
   NudeNet; the fine-tuned teacher's nudity (0.940) is below the old linear heads (0.973).
 
-**5 Dec:** student v6z (Large, 15 outputs, ft3 labels): phone L2 AUC 0.945 = v5l; nudity clean 0.869 / layouts 0.708
+**5 Dec:** student v6z (Large, 15 outputs, ft3 labels): phone L2 AUC 0.945 = v5l; nudity clean 0.869 / layouts 0.708 (whole-layout input; 0.838 through PhotoRegions, see below)
 (teacher ft3: 0.973 / 0.923). The bottleneck moved from the teacher to distillation (see RESULTS.md). Running: teacher ft6 =
 ft3 recipe + full ext_commons2 (2,324 gated) + ext_nude_synth (6,000 nude-vs-swimwear phone-layout crops).
+
+**5 Dec, region or model? (`ml/region_miss.py`, RESULTS.md "Nudity in phone layouts: region or model?").** On
+nude_screen_test dev, v6z through the app pipeline (PhotoRegions + corner tiles) reaches AUC 0.838, inside the CI
+of its clean-photo ceiling 0.871; the 0.708 layout number came from scoring the whole layout as one input.
+PhotoRegions finds the photo in 87-99% of layouts (synthetic, clean gutters). Corner tiles leave AUC unchanged:
+they buy recall (92.6% -> 97.2%) and cost false covers (bikini 51% -> 72%). So for L1 the next lever is the
+student's nude-vs-swimwear separation (distillation: zone soft labels were missing in v6z), not smarter region
+finding. A higher-input model for large regions (direction above) is the way to drop the tiles without the recall loss.
