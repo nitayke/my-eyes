@@ -34,7 +34,7 @@ from levels import ZONES, zone_targets  # noqa: E402
 ZONE_TARGETS = list(ZONES)
 ALL_TARGETS = TARGETS + ZONE_TARGETS
 ZONE_DIRS = ("ml/data/zones_claude", "ml/data/zones_claude2", "ml/data/zones_claude3", "ml/data/zones_claude4",
-             "ml/data/zones_claude5")  # pick_zones.py / make_cut_pool.py / pick_v5.py (guide v5) pools
+             "ml/data/zones_claude5", "ml/data/ext_openverse_nude")  # pick_zones.py / make_cut_pool.py / pick_v5.py (guide v5) pools
 ACTIVE_DIRS = ("ml/data/active", "ml/data/active5", "ml/data/active6", "ml/data/active7")  # label-in-place dirs (map.json)
 REV = ("swimwear_or_underwear", "belly_skin", "shoulder_skin", "cleavage", "upper_thigh_skin")
 STRONG = ("swimwear_or_underwear", "belly_skin", "cleavage", "upper_thigh_skin")  # REV without shoulders
@@ -130,6 +130,10 @@ def build(exclude_leaks=True):
             add(r["path"], "commons", from_commons(r), False)
     for r in _jsonl("ml/data/ext_commons2/labels.jsonl"):  # 2nd Commons pull (4 Dec), disjoint from nude_test; training only
         add(r["path"], "commons2", from_commons(r), False)
+    for r in _jsonl("ml/data/synth_misalign/labels.jsonl"):  # misaligned chat crops (make_misaligned_crops.py); 1s unknown
+        add(r["path"], "misalign", {t: r.get(t) for t in ALL_TARGETS}, True)
+    for r in _jsonl("ml/data/synth_neg/labels.jsonl"):  # flat / placeholder / UI negatives (make_flat_negatives.py)
+        add(r["path"], "synth_neg", {t: 0 for t in ALL_TARGETS}, True)
     for r in _jsonl("ml/data/ext_nude_synth/labels.jsonl"):  # nude-vs-swimwear phone-layout crops (phone_synth --nude), train sources only
         add(r["path"], "nude_synth", {t: r.get(t) for t in TARGETS}, True)
     if os.path.exists("ml/data/men/pool.json"):  # man-only photos; the teacher fills the targets
@@ -195,10 +199,10 @@ def zone_votes(d="ml/data/zones_claude"):
             if f.startswith(f"vote{v}_") and f.endswith(".jsonl"):
                 D.update({r["id"]: r for r in _jsonl(f"{d}/{f}")})
     out = {}
-    for i in set(A) & set(B):
+    for i in set(A) | set(B):  # one vote only (a batch the second labeler has not done yet): use it alone
         if i not in pool:
             continue
-        a, b = A[i], B[i]
+        a, b = A.get(i) or B[i], B.get(i) or A[i]
         exposed = any(v.get(k) for v in (a, b) for k in ("nudity", "swimwear_or_underwear", "man_nude"))
         if (a.get("skip") or b.get("skip") or "yes" in (a.get("minor"), b.get("minor"))
                 or (exposed and "unclear" in (a.get("minor"), b.get("minor")))):
@@ -293,6 +297,35 @@ def nude_screen_test(part=None):
     Each layout follows the part of its source photo."""
     return _in_part([dict(path=r["path"], src=r.get("src"), group=r["group"], layout=r["layout"], t_nude=r["t_nude"])
                      for r in _jsonl("ml/data/nude_screen_test/labels.jsonl")], part)
+
+
+def nude_test_hr(part=None):
+    """nude_test re-downloaded at max side 1600 (ml/fetch_nude_test_hr.py; src512 = the 512 px copy). Test only."""
+    return _in_part([dict(path=r["path"], src512=r["src512"], group=r["group"], t_nude=r["t_nude"])
+                     for r in _jsonl("ml/data/nude_test_hr/labels.jsonl")], part)
+
+
+def nude_screen_test_hr(part=None):
+    """nude_test_hr photos in full 1080x2460 phone screens (ml/make_screen_test_hr.py); box = the pasted photo.
+    Test only; each screen follows the part of its source photo."""
+    return _in_part([dict(path=r["path"], src=r["src"], group=r["group"], layout=r["layout"], t_nude=r["t_nude"],
+                          box=r["box"]) for r in _jsonl("ml/data/nude_screen_test_hr/labels.jsonl")], part)
+
+
+def nude_screen_oracle_hr(part=None, kind=None):
+    """Oracle crops of the hr screens (a perfect region splitter): kind "tight" = the photo box, "margin" = box +
+    seeded 5-15% UI margin per side; None = both. Test only."""
+    return _in_part([dict(path=r["path"], src=r["src"], screen=r["screen"], group=r["group"], layout=r["layout"],
+                          t_nude=r["t_nude"], kind=r["kind"])
+                     for r in _jsonl("ml/data/nude_screen_test_hr/oracle.jsonl") if kind in (None, r["kind"])], part)
+
+
+def nude_screen_regions_hr(part=None):
+    """PhotoRegions crops of the hr screens (ml/screen_regions_hr.py, regenerated when the splitter changes).
+    t_nude = 1 only for a region holding >= 50% of a nude photo's box. Test only."""
+    return _in_part([dict(path=r["path"], src=r["src"], screen=r["screen"], group=r["group"], layout=r["layout"],
+                          t_nude=r["t_nude"], has_photo=r["has_photo"], photo_frac=r["photo_frac"])
+                     for r in _jsonl("ml/data/nude_screen_test_hr/regions.jsonl")], part)
 
 
 def feed_test(sets=("feed", "feed2", "web_test", "web_test2", "web_test3"), part=None):

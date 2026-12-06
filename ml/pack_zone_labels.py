@@ -30,7 +30,7 @@ def main():
     import tarfile
     packed = {r["path"] for r in json.load(open("ml/out/kaggle/data/soft_labels.json"))}
     extra = [p for p, t in claude.items() if t is not None and p not in packed and os.path.exists(p)]
-    extra += [r["path"] for r in build() if r["src"] in ("commons2", "nude_synth") and r["path"] not in packed]  # new sources
+    extra += [r["path"] for r in build() if r["src"] in ("commons2", "nude_synth", "synth_neg", "misalign") and r["path"] not in packed]  # new sources
     with tarfile.open(f"{OUT}/img_zone.shard", "w") as tf:
         for p in extra:
             tf.add(p, arcname=p)

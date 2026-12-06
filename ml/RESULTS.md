@@ -390,3 +390,20 @@ no-people photos, chat bubbles, link cards with no-people thumbnails, document p
 
 Reading: the phone's v3 covers most screen furniture; any later student is far better. Link cards remain.
 
+## v6z on the phone (5-6 Dec 2026)
+- Installed in the spike build: `export_tflite.py` (ReLU6, max |tflite - torch| = 0.0, 15 outputs), thresholds from
+  `calibrate.py --write` (severity recalls: reveal 0.90 -> 0.614, strong 0.98 -> 0.343, nude 0.995 -> 0.139, woman 0.99
+  -> 0.20). Backup of the v3 asset: `ml/out/modesty_320_v3_asset_backup.*`. First live scan on the Redmi: GPU backend,
+  2 regions in 26 ms after warm-up (181 ms with the first warm-up).
+- Student tiles (`ml/student_tiles_eval.py`, v6z, nudity in phone layouts): whole 0.708 -> max(whole, 4 corner tiles)
+  0.749. Tiles help the student a little; most of the 0.2 gap to the teacher (0.923) is not resolution alone.
+
+## v6z at 448/512 and with corner tiles, no retraining (6 Dec 2026, 00:50)
+`phone_eval.student` `@448`/`@512`/`@tiles`; outputs `ml/out/phone_eval_v6z_hires.txt`, nudity via `score_sets.py`
+(`ml/out/scores/v6z{448,512,320tiles}_nude.json`, `EVAL_PART=all`).
+- Phone set (507): L2 AUC 320 0.945 / 448 0.940 / 512 0.937 / tiles 0.939; annoying @95% 21 / 31 / 28 / 33%;
+  non-nude over the nude threshold 3 / 4 / 5 / 11%.
+- Nudity clean: 0.869 / 0.864 / 0.852 / 0.846. Whole-screen layouts: 0.708 / 0.720 / 0.716 / 0.749.
+- Reading: a larger input without retraining gives nothing (scale shift; phone crops median 362 px). Tiles help only
+  when a whole screen is scored; on app-like regions they add false covers. Judge high resolution only with a
+  model trained at that size, on full-resolution screens (`make_screen_test_hr.py`, unfinished).

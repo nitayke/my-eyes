@@ -25,9 +25,10 @@ OI_DIR = "/kaggle/tmp/oi"
 OUT = "/kaggle/working"
 NORM = T.Normalize([0.5] * 3, [0.5] * 3)
 TF = T.Compose([T.Resize((224, 224)), T.ToTensor(), NORM])
-PRIMARY = "modesty-teacher-ft3"  # zone teacher (4 Dec); ft2 output stays in modesty-teacher-ft
+PRIMARY = "modesty-teacher-ft7"  # zone teacher (4 Dec); ft2 output stays in modesty-teacher-ft
 BACKBONES = {"modesty-teacher-ft-large": "google/siglip-so400m-patch14-224",
              "modesty-teacher-ft3": "google/siglip-base-patch16-224",
+             "modesty-teacher-ft7": "google/siglip-base-patch16-224",
              "modesty-teacher-ft": "google/siglip-base-patch16-224"}
 
 
@@ -171,6 +172,9 @@ def main():
         rows = [r for r in rows if r["path"] not in drop]
         for r in rows:
             r.update(z["labels"].get(r["path"], {}))
+            if r.get("src") in ("commons2", "nude_synth"):  # their hard labels hurt ft6: students use soft labels only
+                for t in ALL_OUT:
+                    r[t] = None
         print("zone labels merged:", len(z["labels"]), "rows now", len(rows), flush=True)
     print("rows", len(rows), flush=True)
     paths = [r["path"] for r in rows]

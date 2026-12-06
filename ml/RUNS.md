@@ -116,3 +116,24 @@ PhotoRegions finds the photo in 87-99% of layouts (synthetic, clean gutters). Co
 they buy recall (92.6% -> 97.2%) and cost false covers (bikini 51% -> 72%). So for L1 the next lever is the
 student's nude-vs-swimwear separation (distillation: zone soft labels were missing in v6z), not smarter region
 finding. A higher-input model for large regions (direction above) is the way to drop the tiles without the recall loss.
+
+**6 Dec night:** v7 chain `ml/out/kaggle/chain7.sh` (log `ml/out/kaggle/chain7.log`): `modesty-teacher-ft7` (ft3 data + synth_neg + synth_misalign + zones_claude5 + ext_openverse_nude; commons2/nude_synth excluded from teacher hard labels) -> `modesty-ft-label7` (ft7 primary, its own nudity) -> `modesty-student-v7` (Large, 15 outputs, misaligned/phone crops upweighted).
+
+## Proposed changes for the next run (v8), to decide together with the v7 results (6 Dec)
+Decide after v7's phone / nudity / flat numbers. Each item says what it targets and its cost.
+1. **Mixed-resolution student training** (320-512 per batch; v7 trains at a fixed 320). Target: small nudity in
+   phone layouts (student 0.71 vs teacher 0.92). App: pick 320 or 512 by region size (Large 512 = 59 ms on the
+   Redmi GPU). Cost: ~1 h code (`train_student.py` size sampling + eval at 512 + export two sizes).
+2. **Attention pooling head on** (`--attn-pool`, already in `train_student.py`, off in v7). Target: local evidence
+   (a small nude area) not averaged away. Cost: a flag; check GPU-delegate op support after export.
+3. **Feature distillation**: also match the teacher's pooled embedding through a projection (not only its 15
+   scores). Target: the distillation gap. Cost: save ft7 embeddings once in the label kernel (~+20% GPU time).
+4. **Hard-example re-weighting**: score the whole pool with v7, oversample rows where v7 and the teacher disagree
+   most (nudity, swimwear, cut-off). Target: the tail. Cost: one CPU/GPU scoring pass, no new labels.
+5. **Nude threshold from nude_test, not the 37 dev nude rows** (v6z got 0.139 -> 12% of non-nude phone regions
+   covered as nudity; 0.3 gives 3% with 89% clean recall). Target: false "nudity" covers. Cost: `calibrate.py`
+   option; the recall target is the user's call.
+6. **Teacher data**: keep commons2 / nude_synth out of the teacher's hard labels unless a teacher run with them
+   beats ft3/ft7 in phone layouts (ft6: 0.880 vs 0.923). Second-vote labels for `ext_openverse_nude` (most rows have
+   one vote).
+7. **Not proposed**: corner tiles or untrained size changes (no gain for v6z: 448/512/tiles all within noise or worse).

@@ -1,6 +1,6 @@
 {
-  "id": "nitayke/modesty-student-v6z",
-  "title": "modesty-student-v6z",
+  "id": "nitayke/modesty-student-v7",
+  "title": "modesty-student-v7",
   "code_file": "run.py",
   "language": "python",
   "kernel_type": "script",
@@ -15,7 +15,7 @@
   ],
   "competition_sources": [],
   "kernel_sources": [
-    "nitayke/modesty-ft-label3",
+    "nitayke/modesty-ft-label7",
     "nitayke/modesty-oi-fetch",
     "nitayke/modesty-oi-fetch2"
   ]

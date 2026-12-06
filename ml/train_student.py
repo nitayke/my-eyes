@@ -262,6 +262,11 @@ def main():
             w[i] = max(w[i], 6.0 if is_layout_row(r) else 5.0)
         elif "ext_nude_synth" in r.get("path", "").replace("\\", "/"):
             w[i] = max(w[i], 3.0)   # nude-vs-bikini hard negatives in phone layouts
+        pth = r.get("path", "").replace("\\", "/")
+        if "synth_misalign/" in pth or "ext_web4/" in pth or "zones_claude2/" in pth:
+            w[i] = max(w[i], 2.0)   # what the app really classifies: cut / misaligned / phone-layout crops (v7)
+        elif "synth_neg/" in pth:
+            w[i] = max(w[i], 1.5)   # screen furniture: flat, placeholders, chat, link cards
     n = args.max_per_epoch or len(rows)
     sampler = torch.utils.data.WeightedRandomSampler(w, n, replacement=True)
     dl = torch.utils.data.DataLoader(DS(rows, True, zoom_p=args.zoom_p), batch_size=args.bs, sampler=sampler,

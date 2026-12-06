@@ -23,7 +23,11 @@ TARGETS = ["t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude"]
 # OUTPUTS=zones (guide v4): also t_strong and one output per body zone (keep in sync with ml/levels.py ZONES).
 if os.environ.get("OUTPUTS", "zones") == "zones":  # kernels take no env: zones is the default from 4 Dec (ft3)
     TARGETS += ["t_strong"] + ["z_swim", "z_breast", "z_belly", "z_back", "z_shoulder", "z_thigh_up", "z_chest", "z_upper_arm", "z_knee"]
-NOPEOPLE = ("oi_neg", "oi_big_neg")
+# ft6 (5 Dec): the positives-only Commons pull and the nude-vs-swimwear synth crops lowered nudity in phone
+# layouts (0.880 vs ft3 0.923) and phone L2: the teacher trains without their hard labels (students still see
+# the images with teacher soft labels).
+TEACHER_EXCLUDE = ("commons2", "nude_synth")
+NOPEOPLE = ("oi_neg", "oi_big_neg", "synth_neg")  # capped at 10% of the sampling weight together
 OUT = "/kaggle/working"
 EPOCHS, PER_EPOCH, BS = 5, 24000, 64
 NORM = T.Normalize([0.5] * 3, [0.5] * 3)
@@ -162,7 +166,8 @@ def main():
             with tarfile.open(t) as tf:
                 tf.extractall(root)
         have = {r["path"] for r in rows}
-        rows += [r for r in z.get("extra_rows", []) if r["path"] not in have and os.path.exists(r["path"])]
+        rows += [r for r in z.get("extra_rows", []) if r["path"] not in have and os.path.exists(r["path"])
+                 and r.get("src") not in TEACHER_EXCLUDE]
         drop = set(z["drop"])
         rows = [r for r in rows if r["path"] not in drop]
         for r in rows:
