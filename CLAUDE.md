@@ -25,8 +25,16 @@ leaves the device in user builds.
 - The spec and user-facing docs are Hebrew. Code comments, this file and `ml/RESULTS.md` are English.
 
 ## Git
-- Commit directly on `main`. Do not create feature branches (the developer's explicit choice;
-  it overrides any default "branch first" guidance). Commit and push only when asked.
+- Small, quick changes (docs, one-line fixes, results) go directly on `main`.
+- Longer work or experiments that touch shared code (e.g. `PhotoRegions.kt`, `FilterService.kt`, training code)
+  run in their own git worktree on their own branch (developer's decision, 6 Dec 2026), so parallel sessions
+  never build, test or commit each other's half-done edits: `git worktree add ../my-eyes-<topic> -b <topic>`,
+  then link the gitignored heavy dirs instead of copying them (`ml/data`, `ml/out`, `apps/android-spike/tools/build`,
+  `apps/android-spike/app/src/main/assets/*.tflite`; `mklink /J` on Windows) and use the main `ml/.venv`.
+  Merge into `main` when the work is tested; delete the worktree after. The phone, Kaggle and `ml/data` stay
+  shared: the "one session at a time" rule below still applies.
+- In a shared checkout, commit only your own files (another session may have uncommitted edits there).
+- Commit and push only when asked.
 
 ## Parallel sessions (the user talks in one session while another works)
 - **Never block the conversation on a wait.** Kaggle kernels, dataset processing, labeling, training,
