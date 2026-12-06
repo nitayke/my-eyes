@@ -193,7 +193,9 @@ Phone (wireless adb): the connect port (and IP) change when developer options ch
 (`adb pair`). HyperOS also needs "Install via USB" and "USB debugging (Security settings)". Installing an
 update can leave our accessibility service disabled. The first enable after an install often left `windows` empty
 (no app window, nothing scanned until toggled again): `onServiceConnected` now re-sets `serviceInfo` (6 Dec 2026).
-`PhotoRegions.find` costs ~4 ms on the PC JVM but 50-150 ms on the phone's worker thread (logged as `regions:`).
+`PhotoRegions.find` costs ~4 ms on the PC JVM but ~40 ms (p90 ~90) on the phone (logged as `regions:`).
+`Bitmap.getPixels` is slow on the phone (per-pixel conversion, 15-45 ms per scan): read once with
+`copyPixelsToBuffer` (bytes R,G,B,A). The first find after start costs ~500 ms (cold JIT): warmed up at start.
 
 ## Hard-won facts (don't rediscover these)
 - **onnx2tf scrambles the YOLOv8 box decode.** The converter detects the layout against onnxruntime and

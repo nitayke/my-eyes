@@ -60,12 +60,13 @@ object PhotoRegions {
         val gw = sw / CELL
         val gh = sh / CELL
 
-        // Nearest-neighbour sampling, one row at a time (avoids reading the whole bitmap).
-        val row = IntArray(content.width())
+        val raw = readPixels(bmp)
+        val bw = bmp.width
+        // Nearest-neighbour sampling (ARGB for the cell tests; raw keeps the bitmap's byte order).
         val samples = IntArray(sw * sh)
         for (y in 0 until sh) {
-            bmp.getPixels(row, 0, content.width(), content.left, content.top + y * SAMPLE, content.width(), 1)
-            for (x in 0 until sw) samples[y * sw + x] = row[x * SAMPLE]
+            val row = (content.top + y * SAMPLE) * bw + content.left
+            for (x in 0 until sw) samples[y * sw + x] = argb(raw[row + x * SAMPLE])
         }
 
         val mask = BooleanArray(gw * gh)
@@ -169,8 +170,7 @@ object PhotoRegions {
                 if (b[2] == gw) content.right else content.left + b[2] * px,
                 if (b[3] == gh) content.bottom else content.top + b[3] * px
             )
-            val g = Grid(bmp, content, Rect(max(content.left, r.left - GROW_SMOOTH), max(content.top, r.top - GROW_SMOOTH),
-                min(content.right, r.right + GROW_SMOOTH), min(content.bottom, r.bottom + GROW_SMOOTH)), cum, cumF, gw, gh)
+            val g = Grid(raw, bw, content, max(r.width(), r.height()) + 2 * GROW_SMOOTH, cum, cumF, gw, gh)
             grow(g, r)
             split(g, r.left, r.top, r.right, r.bottom, 0, out)
         }
@@ -208,24 +208,48 @@ object PhotoRegions {
         return out
     }
 
-    /** Reused between scans (find() runs on one worker thread): a full screen region is ~10 MB. */
-    private var regionBuf = IntArray(0)
+    /** Reused between scans (find() runs on one worker thread): a full screen is ~10 MB. */
+    private var rawBytes: java.nio.ByteBuffer? = null
+    private var rawPixels = IntArray(0)
 
     /**
-     * Pixels of one region (plus GROW_SMOOTH around it) at full resolution, read with ONE getPixels call (a rect read costs ~2.6 ms
-     * for a full screen on the emulator; 135 one-pixel-wide column reads cost 16 ms).
+     * The whole bitmap as ints in its memory byte order (R, G, B, A bytes: 0xAABBGGRR on little-endian ARM and x86).
+     * One copyPixelsToBuffer is a memory copy; getPixels converts every pixel and cost 15-45 ms per scan on the
+     * Redmi 13 (6 Dec 2026). Lines and seams compare channels with one tolerance, so they read this order as is;
+     * luma and the cell tests convert with [argb] / [luma].
      */
-    private class Grid(bmp: Bitmap, val content: Rect, r: Rect, val cum: IntArray, val cumF: IntArray, val gw: Int, val gh: Int) {
-        val left = r.left
-        val top = r.top
-        val w = r.width()
-        val buf: IntArray
-        val bases = IntArray(max(r.width(), r.height()) / SAMPLE + 1)
-        init {
-            if (regionBuf.size < w * r.height()) regionBuf = IntArray(w * r.height())
-            buf = regionBuf
-            bmp.getPixels(buf, 0, w, left, top, w, r.height())
+    private fun readPixels(bmp: Bitmap): IntArray {
+        val n = bmp.width * bmp.height
+        if (rawPixels.size < n) {
+            rawPixels = IntArray(n)
+            rawBytes = java.nio.ByteBuffer.allocateDirect(n * 4).order(java.nio.ByteOrder.nativeOrder())
         }
+        val bb = rawBytes!!
+        if (bmp.config == Bitmap.Config.ARGB_8888 && bmp.rowBytes == bmp.width * 4 &&
+            java.nio.ByteOrder.nativeOrder() == java.nio.ByteOrder.LITTLE_ENDIAN) {
+            bb.clear()
+            bmp.copyPixelsToBuffer(bb)
+            bb.rewind()
+            bb.asIntBuffer().get(rawPixels, 0, n)
+        } else {
+            bmp.getPixels(rawPixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+            for (i in 0 until n) rawPixels[i] = argb(rawPixels[i])    // ARGB -> the same 0xAABBGGRR order (a swap)
+        }
+        return rawPixels
+    }
+
+    /** 0xAABBGGRR <-> 0xAARRGGBB (swaps the R and B bytes; its own inverse). */
+    private fun argb(p: Int) = (p and 0xFF00FF00.toInt()) or ((p and 0xFF) shl 16) or ((p shr 16) and 0xFF)
+
+    /** Luma of a raw (0xAABBGGRR) pixel. */
+    private fun luma(p: Int) = (299 * (p and 0xFF) + 587 * ((p shr 8) and 0xFF) + 114 * ((p shr 16) and 0xFF)) / 1000
+
+    /** The whole bitmap's pixels (bitmap coordinates: left = top = 0) plus the cell integrals of one find(). */
+    private class Grid(val buf: IntArray, val w: Int, val content: Rect, maxSide: Int, val cum: IntArray, val cumF: IntArray,
+                       val gw: Int, val gh: Int) {
+        val left = 0
+        val top = 0
+        val bases = IntArray(maxSide / SAMPLE + 1)
     }
 
     private fun ceilDiv(a: Int, b: Int) = Math.floorDiv(a + b - 1, b)
@@ -253,8 +277,7 @@ object PhotoRegions {
             var x = x0 + SAMPLE / 2
             val row = (y - g.top) * g.w - g.left
             while (x < x1) {
-                val p = g.buf[row + x]
-                val l = (299 * ((p shr 16) and 0xFF) + 587 * ((p shr 8) and 0xFF) + 114 * (p and 0xFF)) / 1000
+                val l = luma(g.buf[row + x])
                 if (l < lo) lo = l
                 if (l > hi) hi = l
                 if (hi - lo >= TRIM_CONTRAST) return true
@@ -373,8 +396,7 @@ object PhotoRegions {
     private fun lineSmooth(buf: IntArray, bases: IntArray, n: Int, o: Int): Boolean {
         var lo = 255; var hi = 0
         for (j in 0 until n) {
-            val p = buf[bases[j] + o]
-            val l = (((p shr 16) and 0xFF) * 299 + ((p shr 8) and 0xFF) * 587 + (p and 0xFF) * 114) / 1000
+            val l = luma(buf[bases[j] + o])
             if (l < lo) lo = l
             if (l > hi) hi = l
             if (hi - lo >= TRIM_CONTRAST) return false

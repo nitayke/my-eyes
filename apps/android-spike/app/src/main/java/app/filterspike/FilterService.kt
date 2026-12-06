@@ -167,8 +167,27 @@ class FilterService : AccessibilityService() {
                 .onSuccess { Log.i(TAG, "model loaded: ${it.shapeInfo}") }
                 .onFailure { Metrics.lastError = "המודל לא נטען: ${it.message}" ; Log.e(TAG, "model", it) }
                 .getOrNull()
+            warmUpRegions()
         }
         return true
+    }
+
+    /**
+     * The first PhotoRegions.find after start took ~500 ms (cold ART JIT; later scans ~40 ms on the Redmi 13,
+     * 6 Dec 2026), so the first screen waited half a second for its covers. Runs it on a synthetic grid of noisy
+     * tiles first, on the worker thread that scans.
+     */
+    private fun warmUpRegions() = runCatching {
+        val w = 1080; val h = 2400; val rnd = java.util.Random(1)
+        val px = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            if (x % 360 < 16 || y % 480 < 16) -1 else 0xFF000000.toInt() or rnd.nextInt(0x1000000)
+        }
+        val bmp = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+        val t = SystemClock.uptimeMillis()
+        repeat(3) { PhotoRegions.find(bmp, Rect(0, 0, w, h)) }
+        bmp.recycle()
+        Log.i(TAG, "PhotoRegions warm-up: ${SystemClock.uptimeMillis() - t} ms")
     }
 
     /** Called on the main thread when the user accepts or withdraws consent in the app. */

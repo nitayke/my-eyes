@@ -8,6 +8,16 @@ class Rect(@JvmField var left: Int = 0, @JvmField var top: Int = 0, @JvmField va
 }
 
 class Bitmap(val width: Int, val height: Int, val px: IntArray) {
+    enum class Config { ARGB_8888 }
+    val config = Config.ARGB_8888
+    val rowBytes get() = width * 4
+
+    /** Like Android: R, G, B, A bytes per pixel, row after row. */
+    fun copyPixelsToBuffer(dst: java.nio.Buffer) {
+        val b = dst as java.nio.ByteBuffer
+        for (p in px) { b.put((p shr 16).toByte()); b.put((p shr 8).toByte()); b.put(p.toByte()); b.put((p ushr 24).toByte()) }
+    }
+
     fun getPixels(pixels: IntArray, offset: Int, stride: Int, x: Int, y: Int, w: Int, h: Int) {
         require(x >= 0 && y >= 0 && x + w <= width && y + h <= height) { "out of bounds $x $y $w $h" }
         for (j in 0 until h) for (i in 0 until w) pixels[offset + j * stride + i] = px[(y + j) * width + x + i]
