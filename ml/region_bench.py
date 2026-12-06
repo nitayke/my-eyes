@@ -194,6 +194,8 @@ def group_of(row):
     if row.get("layout"):
         return "syn_" + row["layout"].removesuffix("_dark").rstrip("0123456789") + ("_dark" if "dark" in row["layout"] else "")
     u = row["url"]
+    if u.startswith("app:"):  # phone app screens (tools/build/app_bench, labelled by hand or from the UI tree)
+        return "app_" + u[4:]
     if "commons." in u or "pexels." in u:
         return "web_gallery"
     if "wikipedia." in u:
@@ -266,7 +268,19 @@ def aggregate(recs, screens):
             "merged": sum(r["merged"] for r in recs) / n, "split": sum(r["split"] for r in recs) / n,
             "area_covered": sum(r["cov"] for r in recs) / n, "missed(<50%)": sum(r["cov"] < 0.5 for r in recs) / n,
             "content_covered": sum(r["ccov"] for r in recs) / n, "content_miss": sum(r["ccov"] < 0.9 for r in recs) / n,
+            "extra_area": float(np.mean([s["extra"] for s in screens] or [0])),
             "ms_mean": float(t.mean()), "ms_p95": float(np.percentile(t, 95))}
+
+
+def extra_area(photos, regs, h, w):
+    """Share of the screen inside detected regions but outside every true photo (text, reactions, UI
+    covered as if it were a photo). Lower is better; splitting or trimming never raises it."""
+    m = np.zeros((h // 8 + 1, w // 8 + 1), np.int8)
+    for r in regs:
+        m[r[1] // 8:(r[3] + 7) // 8, r[0] // 8:(r[2] + 7) // 8] = 1
+    for p in photos:
+        m[p[1] // 8:(p[3] + 7) // 8, p[0] // 8:(p[2] + 7) // 8] = 0
+    return float(m.sum()) / ((h // 8 + 1) * (w // 8 + 1))
 
 
 def run(root, finder, draw_dir=None):
@@ -284,7 +298,8 @@ def run(root, finder, draw_dir=None):
         for r in sr:
             r.update(file=row["file"], group=g)
         recs += sr
-        screens.append({"file": row["file"], "group": g, "regions": len(regs), "ms": ms, "regs": regs})
+        screens.append({"file": row["file"], "group": g, "regions": len(regs), "ms": ms, "regs": regs,
+                        "extra": extra_area(photos, regs, h, w)})
         if draw_dir:
             from PIL import ImageDraw
             os.makedirs(draw_dir, exist_ok=True)

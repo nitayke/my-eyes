@@ -48,6 +48,9 @@ object PhotoRegions {
     private const val SOFT_RANGE = 3        // 3x3 cell means span >= 3 luma levels (flat buttons/CSS are < 3)
     private const val SOFT_MAX_CRANGE = 40  // high-contrast text on colored bubbles has crange ~150-200; soft skin is < 40
     // Dark photos (night, dim rooms) fail both colour tests: all samples sit in 2-3 coarse bins.
+    private const val TEXT_FLAT = 8         // text on a flat fill: >= 8 of 16 samples within +-6 levels of one value
+    private const val TEXT_RANGE = 120      // ... and a luma range >= 120 (light strokes on it)
+
     private const val DARK_MEAN = 80        // mean luma below 80
     private const val DARK_MAX = 128        // no light text/icons (dark-mode UI is near-black with light strokes)
     private const val DARK_LEVELS = 7       // >= 7 distinct luma levels (2-level steps) among the 16 samples
@@ -522,8 +525,31 @@ object PhotoRegions {
         val colorful = colors >= 6 && grays >= 4 && meanSat > 0.08 && lstd > 6 && maxBin <= 12
         // Black & white / desaturated photos only: flat gray UI cards/clocks with white text have
         // 13-15/16 samples in one gray bin and <= 2 distinct midtone gray bins (phone, 5 Dec 2026).
-        val smoothGray = midtones >= 12 && midGrays >= 3 && meanSat < 0.25 && maxBin <= 11
+        val smoothGray = midtones >= 12 && midGrays >= 3 && meanSat < 0.25 && maxBin <= 11 && !textOnFlat(px)
         return colorful || smoothGray
+    }
+
+    /**
+     * Light text on a mid-gray flat background (Telegram dark-mode bubbles, luma ~44 counts as a midtone):
+     * >= TEXT_FLAT samples within +-6 levels of one value and a luma range >= TEXT_RANGE. Such cells passed
+     * smoothGray, and dilation chained a paragraph's lines into the photo next to it (phone, 6 Dec 2026).
+     * B&W photo cells rarely have both (1% of them on the same screens, vs 90% of the text cells).
+     */
+    private fun textOnFlat(px: IntArray): Boolean {
+        val l = IntArray(px.size)
+        var lo = 255; var hi = 0
+        for (k in px.indices) {
+            val p = px[k]
+            l[k] = (299 * ((p shr 16) and 0xFF) + 587 * ((p shr 8) and 0xFF) + 114 * (p and 0xFF)) / 1000
+            lo = min(lo, l[k]); hi = max(hi, l[k])
+        }
+        if (hi - lo < TEXT_RANGE) return false
+        for (a in l) {
+            var near = 0
+            for (b in l) if (abs(a - b) <= 6) near++
+            if (near >= TEXT_FLAT) return true
+        }
+        return false
     }
 
     /**

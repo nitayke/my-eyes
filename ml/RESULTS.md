@@ -496,3 +496,15 @@ Redmi 13, student v6z (Large 320, ReLU6 export), GPU (OpenCL; the GL backend fai
   "UI-looking => 0" more broadly than the teacher. v8 candidates: put real photos inside link-card / avatar / bar
   layouts as positives with teacher soft labels (not all-0), lower the synth_neg weight (1.5 -> 1.0).
 
+## PhotoRegions on app screens (6 Dec 2026)
+- New app-screen bench (local only, `apps/android-spike/tools/build/app_bench/r3`: 6 Telegram channel screens with hand
+  boxes, 4 WhatsApp chat lists with UI-tree boxes). New metric `extra_area` (region_bench.py): share of the screen inside
+  regions but outside every true photo (text/reactions covered as photo).
+- Telegram (dark doodle wallpaper, gray bubbles): one region ran from the header through photo, reactions and text.
+  Cause: light text on the ~44-luma bubble passed the B&W `smoothGray` test, and dilation chained the lines.
+  `textOnFlat` (>= 8 of 16 samples within +-6 luma and a range >= 120) rejects them: Telegram extra_area 0.551 -> 0.393,
+  iou>=0.5 0.33 -> 0.67; WhatsApp unchanged (0.050); web bench unchanged (iou7 0.828, merged 0.026, split 0.038,
+  content_miss 0.027). A "mostly flat line" gutter rule (90% of samples) broke test_real_news_list: dropped.
+- Still open: reactions (colour emoji) and doodle wallpaper keep photo + text glued (no flat gutter). Next: cut by
+  photo-cell density (a photo is a filled rectangle; text/emoji rows are sparse), judged on both benches.
+
