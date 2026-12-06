@@ -27,7 +27,7 @@ class HomeActivity : AppCompatActivity() {
 
     private lateinit var prefs: Prefs
     private val levelCards = mutableListOf<MaterialCardView>()
-    private val firstLevel = if (BuildConfig.DEBUG_TOOLS) 0 else 1
+    private val firstLevel = 1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -102,9 +102,9 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun buildLevels() {
-        val titles = listOf(R.string.level_0_title, R.string.level_1_title, R.string.level_2_title,
+        val titles = listOf(0, R.string.level_1_title, R.string.level_2_title,
             R.string.level_3_title, R.string.level_4_title)
-        val descs = listOf(R.string.level_0_desc, R.string.level_1_desc, R.string.level_2_desc,
+        val descs = listOf(0, R.string.level_1_desc, R.string.level_2_desc,
             R.string.level_3_desc, R.string.level_4_desc)
         val box = findViewById<LinearLayout>(R.id.levels)
         val inflater = LayoutInflater.from(this)

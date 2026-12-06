@@ -6,9 +6,8 @@
 > Code, identifiers, paths, commands and commit messages stay English.
 
 On-device (Edge AI) image filtering for Android, aimed at the Israeli religious / self-control
-audience. Screenshots are taken through an AccessibilityService, our exposure classifier (and, in
-the internal build, NudeNet) runs locally, and opaque overlays cover what it finds. No image ever
-leaves the device in user builds.
+audience. Screenshots are taken through an AccessibilityService, our exposure classifier runs locally,
+and opaque overlays cover what it finds. No image ever leaves the device in user builds.
 
 - **Product spec (source of truth):** [docs/spec.md](docs/spec.md) (Hebrew). Section numbers are
   stable; refer to them ("spec 3.3.10"). Sections marked 🆕 were added after the original PDF.
@@ -16,7 +15,8 @@ leaves the device in user builds.
   Open decisions: spec chapter 8.
 - **Working name only:** "My Eyes" is NOT the final name (spec 8.1). Keep identifiers neutral;
   don't bake the name into packages, bundle ids or UI strings.
-- **No paid build may contain NudeNet** (AGPL). The goal is to remove it once our nudity recall matches it.
+- **NudeNet (AGPL) is out of every build** since 7 Dec 2026 (v7 alone: 98.1% nude recall; NudeNet added one image,
+  `ml/RESULTS.md`). It stays only as a PC benchmark (`ml/nudenet_compare.py`). Never ship it again.
 
 ## Talking to the user
 - The user writes in Hebrew. **Every reply to a Hebrew message is entirely in Hebrew**: status updates,
@@ -50,7 +50,7 @@ leaves the device in user builds.
 - `apps/android-spike` runs on the user's Redmi 13 (Android 14, HyperOS). Installed: classifier v1
   (4 outputs). The built APK (`assembleSpikeDebug`, 4 Dec) carries student **v3** + its thresholds; not yet
   installed (the phone left). v1 backup: `ml/out/modesty_320_v1_backup.*`. Touch the phone only when the user asks.
-- Pipeline: GPU NudeNet (spike flavor only) + our classifier (`Modesty.kt`) on every photo region (up to
+- Pipeline: our classifier (`Modesty.kt`, FP16 weights since 7 Dec) on every photo region (up to
   `MAX_CLASSIFY`=12 inferences within 800ms; leftovers are covered unclassified; `ScoreCache` reuses scores of
   photos seen before a short scroll; no corner sub-tiles since 6 Dec (they added false covers); thresholds from
   `ModestyThresholds` / `assets/modesty_320.json`). Phone test 4 Dec: classify median 233 ms, p90 674 ms per scan.
@@ -177,20 +177,19 @@ ml/                     classifier pipeline (ml/README.md, results in ml/RESULTS
 
 ## android-spike
 One AccessibilityService: motion, then drop rects and maybe show a veil, then debounce, capture,
-photo regions, classifier (+ NudeNet), rules, covers. Every stage is timed into `Metrics`.
+photo regions, classifier, covers. Every stage is timed into `Metrics`.
 File roles, converter setup and install steps: `apps/android-spike/README.md`.
 
 Build (no system JDK; use the local Temurin 17):
 ```bash
 export JAVA_HOME="/c/Users/user/.jdks/jdk-17.0.21.1+2"
-cd apps/android-spike && ./gradlew assembleSpikeDebug     # internal spike (NudeNet, debug tools)
+cd apps/android-spike && ./gradlew assembleSpikeDebug     # internal spike (debug tools)
 ./gradlew assemblePlayDebug bundlePlayRelease             # Play closed-testing build
 ```
-Flavors (spec 8.4.4): `spike` (`app.filterspike`, NudeNet, dumps, no consent gate) and `play`
-(`app.imagefilter`, permanent Play id, no NudeNet, consent gate, no permissions at all). Release
+Flavors (spec 8.4.4): `spike` (`app.filterspike`, dumps, no consent gate) and `play`
+(`app.imagefilter`, permanent Play id, consent gate, no permissions at all). Release
 signing reads `keystore.properties` (gitignored). UI text lives only in `res/values/strings.xml`.
-`nudenet_320n.tflite` is gitignored (AGPL); its sidecar `.json` is committed (regenerate with
-`tools/convert_nudenet.py`, Python 3.12).
+The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tflite.py`.
 
 Emulator: AVD `spike36` (`emulator -avd spike36 -no-snapshot -no-boot-anim -gpu swiftshader_indirect`).
 Enable the service: `adb shell settings put secure enabled_accessibility_services app.filterspike/app.filterspike.FilterService`.
@@ -207,9 +206,8 @@ installs on 6 Dec (open bug). Phone test scripts must toggle the service off and
 `copyPixelsToBuffer` (bytes R,G,B,A). The first find after start costs ~500 ms (cold JIT): warmed up at start.
 
 ## Hard-won facts (don't rediscover these)
-- **onnx2tf scrambles the YOLOv8 box decode.** The converter detects the layout against onnxruntime and
-  writes `nudenet_320n.json` (`halfwh_doublec`); `Detector` reads it. Ship the `.json` next to the `.tflite`.
-  onnx2tf downloads a pickled `.npy` unless one exists in its cwd: never enable `allow_pickle`.
+- onnx2tf downloads a pickled calibration `.npy` unless one exists in its cwd (`export_tflite.py` writes one):
+  never enable `allow_pickle`.
 - All overlays must be `TYPE_ACCESSIBILITY_OVERLAY` (touches pass through even when opaque).
   `TYPE_APPLICATION_OVERLAY` above 80% opacity blocks touches on Android 12+.
 - `takeScreenshotOfWindow` (API 34+) excludes our overlays, so the veil can stay up during capture.

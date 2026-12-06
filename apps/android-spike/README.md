@@ -20,13 +20,10 @@
 ההוראות המלאות, כולל JDK ויצירת סביבת ה-Python, נמצאות ב-[CLAUDE.md](../../CLAUDE.md#build-windows-git-bash). בקיצור:
 
 ```bash
-cd apps/android-spike
-.venv-convert/Scripts/python tools/convert_nudenet.py
+cd apps/android-spike && ./gradlew assembleSpikeDebug
 ```
 
-```bash
-./gradlew assembleSpikeDebug
-```
+המודל (`app/src/main/assets/modesty_320.tflite`, מחוץ ל-git) נוצר ב-`ml/export_tflite.py`.
 
 ה-APK נוצר ב-`app/build/outputs/apk/spike/debug/app-spike-debug.apk`.
 
@@ -34,7 +31,6 @@ cd apps/android-spike
 | | `spike` | `play` |
 |---|---|---|
 | package | `app.filterspike` | `app.imagefilter` (קבוע ב-Play) |
-| NudeNet | כן (`src/spike/assets`) | לא |
 | מסך גילוי + הסכמה | לא נדרש | חובה לפני שהשירות עושה משהו |
 | dump / metrics.csv / פאנל ניסויים | כן | לא |
 | ABI ב-release | ARM בלבד | ARM בלבד |
@@ -48,7 +44,7 @@ cd apps/android-spike
 1. להתקין את ה-APK (`adb install -r app-spike-debug.apk`, או להעביר את הקובץ לטלפון).
 2. **אנדרואיד 13 ומעלה:** הגדרות ← אפליקציות ← Filter Spike ← תפריט ⋮ ← "Allow restricted settings". בלי השלב הזה אי אפשר להפעיל את שירות הנגישות.
 3. לפתוח את האפליקציה, ללחוץ על "פתח הגדרות נגישות" ולהפעיל את Filter Spike.
-4. לחזור לאפליקציה וללחוץ "בנצ'מרק מודל". התוצאה היא זמן ההסקה הנקי לשני אריחים.
+4. מהירות המודל בטלפון: `tools/bench_phone.sh`.
 
 ## איך בודקים
 
@@ -62,34 +58,29 @@ cd apps/android-spike
 
 ## מה כבר נבדק באמולטור (Android 16 / API 36, x86_64)
 
-- השירות עולה והמודל נטען: קלט `[1,320,320,3]`, ופורמט התיבות זוהה כ-`halfwh_doublec` (ראו הסבר על הממיר בהמשך).
+- השירות עולה והמודל נטען: קלט `[1,320,320,3]`.
 - `takeScreenshotOfWindow` עובד: הצילום נעשה **מתחת** לכיסוי, כלומר `veilAtCapture=true, peekMs=0`.
 - blur-behind עובד על חלון מסוג `TYPE_ACCESSIBILITY_OVERLAY`, ונראה כמו זכוכית חלבית. כצפוי, הטשטוש מכסה גם את שורת הסטטוס.
 - `ACTION_OUTSIDE` מגיע: רוב הסריקות הופעלו מ-`touch`.
 - **הזמנים באמולטור לא מייצגים:** הסקה איטית מאוד (כ-0.7–1.1 שניות) על x86 בלי האצה. המספרים האמיתיים צריכים לבוא מטלפון.
 - **לא נבדק עדיין:** זיהוי אמיתי וציור מלבנים על תוכן. זה דורש תמונות אמיתיות בטלפון.
 
-**הערה על הממיר:** onnx2tf מבלבל את פענוח התיבות בראש של YOLOv8. לכן הסקריפט מפצל את הפלט לתיבות ולציונים, ובודק מול onnxruntime איזה פורמט יצא. התוצאה נכתבת לקובץ `nudenet_320n.json`, והאפליקציה קוראת אותו.
-
 ## מבנה הקוד
 
 | קובץ | תפקיד |
 |---|---|
-| `FilterService.kt` | הלולאה: תנועה ← כיסוי ← השהיה ← צילום ← אריחים ← מודל ← מלבנים |
+| `FilterService.kt` | הלולאה: תנועה ← השהיה ← צילום ← אזורי תמונה ← מסווג ← מלבנים |
 | `Overlay.kt` | שלושה חלונות נגישות: מלבנים, כיסוי חלבי, וחלון 1×1 לזיהוי מגע |
-| `Detector.kt` | NudeNet 320n על LiteRT (GPU, עם fallback ל-CPU), עיבוד מקדים כמו של NudeNet עצמה, ו-NMS |
-| `PhotoRegions.kt` | איתור אזורי תמונה לפי מרקם, וגם לפי "אזורי צבע רכים" (תקריבי עור חלקים), וחלוקה אדפטיבית לאריחים |
+| `PhotoRegions.kt` | איתור אזורי תמונה לפי מרקם, וגם לפי "אזורי צבע רכים" (תקריבי עור חלקים) |
 | `Modesty.kt` | מסווג החשיפה על אזור תמונה שלם (320px) |
 | `ModestyThresholds.kt` | ספי הכיסוי של המודל, מהקובץ `assets/modesty_320.json` שנכתב ב-`ml/calibrate.py --write` |
 | `ScoreCache.kt` | מטמון ציונים: אותה תמונה אחרי גלילה קצרה לא מסווגת שוב (התאמה כמעט מדויקת של תמונה ממוזערת 16×16) |
-| `Rules.kt` | ספים, הקשר גברי מקומי, ריפוד, גודל מינימלי ואיחוד מלבנים |
+| `CoverRect.kt` | מלבן כיסוי: מיקום, הסיבה (לכיתוב) והטשטוש |
 | `Metrics.kt` | מדידת זמנים, סיכום ו-CSV |
-| `tools/convert_nudenet.py` | המרה מ-ONNX ל-LiteRT FP16 ובדיקה מול onnxruntime |
 
 ## מגבלות ידועות של הניסוי
 
-- הספים ב-`Rules.kt` הם ניחוש ראשוני, לא כיול.
 - רשימת ההחרגה של בנקים היא חיפוש מילות מפתח בשם החבילה. יכולות להיות גם החרגות שגויות.
 - אין בדיקת שינוי פיקסלים. סריקות שמופעלות משינוי תוכן מוגבלות לאחת ל-800ms.
 - `FLAG_BLUR_BEHIND` עשוי לטשטש גם את שורת הסטטוס. בדיקה של `setBackgroundBlurRadius` דרך Dialog נשארה לשלב הבא.
-- משקולות NudeNet מופצות תחת AGPL-3.0. מותר לשימוש פנימי. סעיף 7.2.2 באפיון רלוונטי לפני כל הפצה רחבה יותר.
+- 🆕 NudeNet הוסר מהאפליקציה ב-7 בדצמבר 2026: המסווג שלנו לבדו תופס עירום לפחות כמוהו (`ml/RESULTS.md`). אין יותר קוד AGPL באף flavor.

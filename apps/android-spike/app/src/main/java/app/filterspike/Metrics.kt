@@ -22,7 +22,6 @@ data class ScanRecord(
     val inferMs: Long,
     val latencyMs: Long,
     val peekMs: Long?,
-    val detections: Int,
     val rects: Int,
     val mediaDense: Boolean,
     val regions: Int = 0,
@@ -45,7 +44,7 @@ object Metrics {
         if (!BuildConfig.DEBUG_TOOLS) return
         file = File(context.getExternalFilesDir(null) ?: context.filesDir, "metrics.csv").also {
             if (!it.exists()) it.writeText(
-                "trigger,pkg,capture,veil,captureMs,convertMs,inferMs,latencyMs,peekMs,detections,rects,mediaDense\n"
+                "trigger,pkg,capture,veil,captureMs,convertMs,inferMs,latencyMs,peekMs,rects,mediaDense,regions,tiles\n"
             )
         }
     }
@@ -60,7 +59,7 @@ object Metrics {
         runCatching {
             file?.appendText(
                 listOf(r.trigger, r.pkg, r.captureKind, r.veilAtCapture, r.captureMs, r.convertMs,
-                    r.inferMs, r.latencyMs, r.peekMs ?: "", r.detections, r.rects, r.mediaDense, r.regions, r.tiles)
+                    r.inferMs, r.latencyMs, r.peekMs ?: "", r.rects, r.mediaDense, r.regions, r.tiles)
                     .joinToString(",") + "\n"
             )
         }

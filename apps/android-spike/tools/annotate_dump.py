@@ -20,16 +20,16 @@ def annotate(d: Path) -> Image.Image:
     h = lambda b: [v / 2 for v in b]
     for r in scan["regions"]:
         dr.rectangle(h(r), outline=(0, 200, 0), width=2)
-    for b in scan["synthetic"]:
+    for b in scan.get("synthetic", []):
         dr.rectangle(h(b), outline=(230, 0, 230), width=2)
-    for det in scan["detections"]:
+    for det in scan.get("detections", []):
         color = (255, 40, 40) if det["kept"] else (255, 220, 0)
         b = h(det["box"])
         dr.rectangle(b, outline=color, width=1)
         dr.text((b[0] + 2, b[1] + 1), f'{det["label"].replace("female_", "f_")} {det["score"]:.2f}', fill=color)
     for c in scan["covers"]:
         dr.rectangle(h(c), outline=(255, 0, 0), width=4)
-    dr.text((6, 6), f'{d.name}  covers={len(scan["covers"])} dets={len(scan["detections"])}', fill=(255, 255, 255))
+    dr.text((6, 6), f'{d.name}  covers={len(scan["covers"])} dets={len(scan.get("detections", []))}', fill=(255, 255, 255))
     return im
 
 
