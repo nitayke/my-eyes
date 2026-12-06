@@ -1,4 +1,5 @@
-// Parity harness: runs PhotoRegions.find() on the JVM (tools/regions_parity.py).
+// Runs the app's own PhotoRegions.find() on the PC JVM (android.graphics stand-ins in Shims.kt).
+// Driven by tools/photo_regions.py, the only way PC scripts get regions: there is no Python copy of the logic.
 package app.filterspike
 
 import android.graphics.Bitmap
@@ -7,21 +8,43 @@ import java.io.File
 
 object Detector { const val SIZE = 320f }
 
+/** A <name>.rgb file: big-endian u16 width, u16 height, then RGB bytes. */
+private fun readRgb(f: File): Bitmap {
+    val b = f.readBytes()
+    val w = ((b[0].toInt() and 0xFF) shl 8) or (b[1].toInt() and 0xFF)
+    val h = ((b[2].toInt() and 0xFF) shl 8) or (b[3].toInt() and 0xFF)
+    val px = IntArray(w * h) { i ->
+        val o = 4 + i * 3
+        (0xFF shl 24) or ((b[o].toInt() and 0xFF) shl 16) or ((b[o + 1].toInt() and 0xFF) shl 8) or (b[o + 2].toInt() and 0xFF)
+    }
+    return Bitmap(w, h, px)
+}
+
 fun main(args: Array<String>) {
-    // args: dir with <name>.rgb (w h header ints, then RGB bytes); prints "name: l t r b; ..." and ms
-    for (f in File(args[0]).listFiles()!!.filter { it.name.endsWith(".rgb") }.sortedBy { it.name }) {
-        val b = f.readBytes()
-        val w = ((b[0].toInt() and 0xFF) shl 8) or (b[1].toInt() and 0xFF)
-        val h = ((b[2].toInt() and 0xFF) shl 8) or (b[3].toInt() and 0xFF)
-        val px = IntArray(w * h) { i ->
-            val o = 4 + i * 3
-            (0xFF shl 24) or ((b[o].toInt() and 0xFF) shl 16) or ((b[o + 1].toInt() and 0xFF) shl 8) or (b[o + 2].toInt() and 0xFF)
+    if (args.isEmpty() || args[0] == "--serve") {
+        // One request per stdin line: "<file.rgb> <left> <top> <right> <bottom>" (the content rect).
+        // One reply per line: "l t r b;l t r b;..." (empty line = no region), or "ERR <message>".
+        val out = System.out.bufferedWriter()
+        while (true) {
+            val line = readLine() ?: break
+            if (line.isBlank()) continue
+            val reply = runCatching {
+                val p = line.trim().split(" ")
+                val n = p.size
+                val c = Rect(p[n - 4].toInt(), p[n - 3].toInt(), p[n - 2].toInt(), p[n - 1].toInt())
+                PhotoRegions.find(readRgb(File(p.subList(0, n - 4).joinToString(" "))), c).joinToString(";")
+            }.getOrElse { "ERR " + (it.message ?: it.toString()).replace('\n', ' ') }
+            out.write(reply); out.newLine(); out.flush()
         }
-        val bmp = Bitmap(w, h, px)
-        var regs = PhotoRegions.find(bmp, Rect(0, 0, w, h))
+        return
+    }
+    // Batch timing mode: args[0] = dir of .rgb files; prints "name|regions|ms" (whole image as content).
+    for (f in File(args[0]).listFiles()!!.filter { it.name.endsWith(".rgb") }.sortedBy { it.name }) {
+        val bmp = readRgb(f)
+        val c = Rect(0, 0, bmp.width, bmp.height)
+        var regs = PhotoRegions.find(bmp, c)
         val t = System.nanoTime()
-        repeat(5) { regs = PhotoRegions.find(bmp, Rect(0, 0, w, h)) }
-        val ms = (System.nanoTime() - t) / 5e6
-        println(f.name.removeSuffix(".rgb") + "|" + regs.joinToString(";") + "|" + "%.2f".format(ms))
+        repeat(5) { regs = PhotoRegions.find(bmp, c) }
+        println(f.name.removeSuffix(".rgb") + "|" + regs.joinToString(";") + "|" + "%.2f".format((System.nanoTime() - t) / 5e6))
     }
 }

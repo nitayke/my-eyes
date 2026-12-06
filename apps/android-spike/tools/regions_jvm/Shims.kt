@@ -1,4 +1,4 @@
-// JVM stand-ins for android.graphics (tools/regions_parity.py only; never part of the app).
+// JVM stand-ins for android.graphics (tools/photo_regions.py only; never part of the app).
 package android.graphics
 
 class Rect(@JvmField var left: Int = 0, @JvmField var top: Int = 0, @JvmField var right: Int = 0, @JvmField var bottom: Int = 0) {

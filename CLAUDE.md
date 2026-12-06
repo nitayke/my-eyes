@@ -215,6 +215,10 @@ update can leave our accessibility service disabled.
   scroll once, pull `files/dump/`. FP/FN review: `tools/sample_feed.sh` + `tools/annotate_dump.py`. Dumps are
   the user's screen: keep them under `tools/build/` (gitignored). Replay rule changes on `scan.json` in Python
   before porting to Kotlin.
+- **PhotoRegions has one implementation: `PhotoRegions.kt`** (since 6 Dec 2026). PC scripts call
+  `tools/photo_regions.py` `find_regions(img, content)`, which compiles that file for the JVM (stand-ins in
+  `tools/regions_jvm/`, classes cached by source hash) and keeps one JVM server running. Change only the Kotlin;
+  `tools/test_photo_regions.py` (and `--bench`) test it directly. Do not write a Python copy again.
 - Scroll events (spec 3.3.10): Chrome reports each scroll twice (FrameLayout with pixel deltas + WebView
   with scrollY in other units): lock onto one source per gesture. WhatsApp's chat is an old ListView
   (delta 0,0, item indices only): `ListScrollProbe` measures item edges; the first child's top is clipped

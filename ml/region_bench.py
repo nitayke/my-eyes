@@ -1,4 +1,4 @@
-"""Ground-truth benchmark for photo-region detection (PhotoRegions.kt / tools/photo_regions.py).
+"""Ground-truth benchmark for photo-region detection (PhotoRegions.kt, run on the JVM via tools/photo_regions.py).
 
 Public pages only (web_urls_train*.txt, never the test lists), no personal data. Headless Chromium at
 the phone viewport of web_shots.py takes viewport screenshots and, at the same moment, records the

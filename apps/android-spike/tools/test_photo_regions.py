@@ -1,12 +1,11 @@
-"""Regression tests for photo-region detection (photo_regions.py, the twin of PhotoRegions.kt).
+"""Regression tests for photo-region detection: PhotoRegions.kt itself, run on the JVM via photo_regions.py.
 
     python tools/test_photo_regions.py            # synthetic cases, a few seconds
     python tools/test_photo_regions.py --bench    # + the full ground-truth benchmark (~10 min on the PC)
     python tools/test_photo_regions.py --known-gaps   # + cases we know fail (flat illustrations)
 
 The benchmark lives in ml/data/region_bench (gitignored; build it with ml/region_bench.py collect and
-ml/region_synth.py). Its floors are the 3 Dec 2026 results minus a small margin (spec 3.3.3.1). Kotlin parity:
-tools/regions_parity.py.
+ml/region_synth.py). Its floors are the 3 Dec 2026 results minus a small margin (spec 3.3.3.1).
 """
 from __future__ import annotations
 

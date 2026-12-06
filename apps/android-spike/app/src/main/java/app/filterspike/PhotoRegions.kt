@@ -15,7 +15,7 @@ import kotlin.math.sqrt
  * Why: two full-width tiles shrink the screen ~4x, so people in group photos reach the
  * 320px model a few pixels wide and nothing is detected. Cropping to the photo fixes that.
  *
- * Mirrors tools/photo_regions.py; keep the constants and logic identical.
+ * The single implementation: PC scripts run this file on the JVM through tools/photo_regions.py.
  */
 object PhotoRegions {
 
@@ -165,7 +165,7 @@ object PhotoRegions {
     /**
      * Non-photo cells inside a smooth coloured area: the cell and its 8 neighbours are coloured
      * mid-tones, neighbouring means differ by <= SOFT_EDGE, and the 3x3 means (or the cell's own
-     * samples) span >= SOFT_RANGE luma levels. Mirrors _soft_cells in tools/photo_regions.py.
+     * samples) span >= SOFT_RANGE luma levels.
      */
     private fun softCells(mask: BooleanArray, mean: IntArray, crange: IntArray, gw: Int, gh: Int): BooleanArray {
         val n = gw * gh

@@ -2,7 +2,7 @@
 
 Headless Chromium at a phone viewport (412x915 CSS px, DPR 2.625 = 1080x2402 like the Redmi 13)
 scrolls each page, takes viewport screenshots, finds photo regions with the Python twin of
-PhotoRegions.kt (apps/android-spike/tools/photo_regions.py) and saves de-duplicated region crops.
+PhotoRegions.kt (run on the JVM via apps/android-spike/tools/photo_regions.py) and saves de-duplicated region crops.
 The crops look like what the app classifies, so they serve as a realistic labeled test set
 (label with label_gemini.py v2, two models) and, from other sites, as extra training data.
 
