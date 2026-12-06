@@ -453,3 +453,20 @@ Plain GROW 160 on every side ate headline columns (syn_news iou7 0.74 -> 0.56). 
 grid photos glued (syn_shop 0.98 -> 0.75). Cost seen on the phone: a dark graphic thumbnail (light text on dark)
 shreds into several pieces. The fixed night photo (s_carousel_2) had no region at all before.
 
+## PhotoRegions: seam sensitivity (6 Dec 2026)
+Seams (photos touching with no gutter) need >= SEAM_FRAC % of the samples along a line to jump > SEAM_DIFF levels.
+Same bench, after dark cells:
+
+| SEAM_FRAC / SEAM_DIFF | iou>=0.7 | merged | split | content_miss | regions/screen |
+|---|---|---|---|---|---|
+| 85 / 40 (before) | 0.781 | 0.068 | 0.023 | 0.026 | 5.38 |
+| 80 / 40 | 0.811 | 0.041 | 0.032 | 0.026 | 5.56 |
+| **75 / 40 (kept)** | 0.828 | 0.027 | 0.038 | 0.027 | 5.65 |
+| 75 / 30 | 0.833 | 0.016 | 0.050 | 0.027 | 5.77 |
+| 65 / 40 | 0.822 | 0.013 | 0.066 | 0.029 | 5.83 |
+| 85 / 28 | 0.815 | 0.035 | 0.030 | 0.026 | 5.57 |
+
+Web screens only (75/40 vs 85/40): 14 merged photos separated, 13 newly split. About half of the new splits are
+right (collages inside one `<img>`: BuzzFeed, Pexels). The wrong ones are cuts at a horizon or at a caption band.
+Most of the remaining merges are 0 px synthetic grids and real seams with similar colours on both sides.
+

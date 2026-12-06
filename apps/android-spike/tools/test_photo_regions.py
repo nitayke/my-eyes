@@ -288,6 +288,42 @@ def test_real_dark_and_sky():
         assert ok(regs), f"{name}: regions {regs}"
 
 
+def test_seam_with_similar_strip():
+    """Two photos glued with no gutter, where a strip (20% of the width) has the same colours on both sides of the
+    seam (a white wall above a white shirt). At SEAM_FRAC 85 the seam was missed and both photos became one region;
+    since 6 Dec 2026 75% of the samples jumping is enough."""
+    rng = np.random.default_rng(8)
+    img = np.full((H, W, 3), 255, np.uint8)
+    y, x = np.mgrid[0:500, 0:1000]
+    top = np.stack([150 + 50 * np.sin(x / 19.0), 90 + 40 * np.cos(y / 23.0), 60 + 30 * np.sin((x + y) / 29.0)], -1)
+    bot = np.stack([60 + 40 * np.cos(x / 27.0), 150 + 50 * np.sin(y / 17.0), 190 + 40 * np.cos((x - y) / 31.0)], -1)
+    top[:, :200] = 235; bot[:, :200] = 235          # the shared light strip
+    img[500:1000, 40:1040] = np.clip(top + rng.normal(0, 5, top.shape), 0, 255).astype(np.uint8)
+    img[1000:1500, 40:1040] = np.clip(bot + rng.normal(0, 5, bot.shape), 0, 255).astype(np.uint8)
+    regs = pr.find_regions(img, (0, 0, W, H))
+    for photo in ((40, 500, 1040, 1000), (40, 1000, 1040, 1500)):
+        best = max((_iou(r, photo) for r in regs), default=0)
+        assert best >= 0.8, f"photo {photo}: best IoU {best:.2f}, regions {regs}"
+
+
+def test_real_cards_and_collage():
+    """Real Redmi 13 screens (local only): ynet list rows on coloured headline cards must hold only the thumbnail
+    (x >= 600; the card colour meets the photo with no gutter, so only a seam separates them), and a Pexels 2x2 collage splits into its columns."""
+    from PIL import Image
+    # Rows at y 968 and 2030 (one thumbnail each). Known gap: the row at 1773 (two photos on one card) still
+    # starts at x 496, inside the headline.
+    cases = [("ynet_01.png", lambda regs: all(any(abs(r[1] - y) < 20 and r[0] >= 600 for r in regs) for y in (968, 2030))),
+             ("pexels_02.png", lambda regs: sum(1 for r in regs if 250 <= r[1] < 900 and r[2] - r[0] < 600) >= 4)]
+    for name, ok in cases:
+        f = os.path.join(APP_BENCH, name)
+        if not os.path.exists(f):
+            print(f"  (no tools/build/app_bench/r1/{name}: skipped)")
+            continue
+        img = np.asarray(Image.open(f).convert("RGB"))
+        regs = pr.find_regions(img, (0, 104, img.shape[1], img.shape[0] - 68))
+        assert ok(regs), f"{name}: regions {regs}"
+
+
 def test_flat_illustration():
     """A cartoon / drawing: flat colour areas with dark outlines (drawn nudity exists). Covered >= 90%.
     KNOWN GAP (3 Dec 2026): exactly flat fills look like UI to a texture detector; not in the default run."""
@@ -304,10 +340,10 @@ def test_flat_illustration():
     assert cov >= 0.9, f"illustration: only {cov:.0%} covered, regions {regs}"
 
 
-# 6 Dec 2026 results (after dark cells + smooth grow: 0.781 / 0.068 / 0.988 / 0.026) minus a small margin. Coverage is judged on photo CONTENT (region_bench.content_blocks): the
+# 6 Dec 2026 results (after seam 75: iou7 0.828, merged 0.027, split 0.038, content 0.988 / 0.027) minus a small margin. Coverage is judged on photo CONTENT (region_bench.content_blocks): the
 # DOM truth includes white padding bands, plain studio backgrounds and photos hidden under cookie popups, so the
 # old area_covered / missed floors (3 Dec: 0.975 / 0.012) were already failing (0.969 / 0.020) before this change.
-BENCH_FLOORS = {"iou>=0.7": 0.77, "merged": 0.075, "content_covered": 0.983, "content_miss": 0.032}
+BENCH_FLOORS = {"iou>=0.7": 0.81, "merged": 0.035, "split": 0.045, "content_covered": 0.983, "content_miss": 0.032}
 
 
 def test_bench():
@@ -321,6 +357,7 @@ def test_bench():
     print("  " + ", ".join(f"{k} {m[k]:.3f}" for k in BENCH_FLOORS))
     assert m["iou>=0.7"] >= BENCH_FLOORS["iou>=0.7"], m
     assert m["merged"] <= BENCH_FLOORS["merged"], m
+    assert m["split"] <= BENCH_FLOORS["split"], m
     assert m["content_covered"] >= BENCH_FLOORS["content_covered"], m
     assert m["content_miss"] <= BENCH_FLOORS["content_miss"], m
 
@@ -328,7 +365,8 @@ def test_bench():
 if __name__ == "__main__":
     tests = [test_grids, test_partition_and_edges, test_text_not_shredded, test_smooth_skin_closeup,
              test_ui_buttons_not_photo, test_gray_ui_and_tiny_avatar_not_photo, test_colored_text_bubble_not_photo,
-             test_real_news_list, test_dark_photo, test_smooth_band_at_photo_edge, test_real_dark_and_sky]
+             test_real_news_list, test_dark_photo, test_smooth_band_at_photo_edge, test_real_dark_and_sky,
+             test_seam_with_similar_strip, test_real_cards_and_collage]
     if len(sys.argv) > 1 and sys.argv[1] == "--only":
         tests = [globals()[n] for n in sys.argv[2:]]
     if "--known-gaps" in sys.argv:

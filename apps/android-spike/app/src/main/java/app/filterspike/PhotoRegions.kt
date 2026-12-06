@@ -38,7 +38,8 @@ object PhotoRegions {
     private const val MAX_SPLIT_DEPTH = 4   // XY-cut recursion depth
     private const val GROW = 48             // px: push each region edge outward until a flat line (page background)
     private const val GROW_SMOOTH = 160     // px: up/down to here over any line; sideways only over smooth lines (see grow)
-    private const val SEAM_FRAC = 85        // % of samples: photos touching with no gutter split where >= 85% of a line jumps
+    private const val SEAM_FRAC = 75        // % of samples: photos touching with no gutter split where >= 75% of a line jumps (85 missed
+                                            // seams where a strip matches across, e.g. coloured news cards)
     private const val SEAM_DIFF = 40        // a jump: > 40 levels in some channel between the lines on either side
     // Soft colour areas (smooth skin close-ups, studio photos) fail isPhotoCell; see softCells().
     private const val SOFT_SAT100 = 10      // mean saturation >= 0.10 (skin ~0.15-0.45; white/gray ~0)
