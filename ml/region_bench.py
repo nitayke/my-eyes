@@ -219,8 +219,20 @@ def photographic(img, p) -> bool:
     return len(np.unique(a[:, 0] * 64 + a[:, 1] * 8 + a[:, 2])) >= 40
 
 
-def score_screen(photos, regs):
-    """Per-photo records for one screen: iou, cov (area covered by the union of regions), merged, split."""
+def content_blocks(img, p):
+    """8 px blocks of photo p that hold visible content (luma range > 8): flat padding bands and plain studio
+    backgrounds are not content, so leaving them uncovered costs nothing (recall is about content)."""
+    a = img[p[1]:p[3], p[0]:p[2]].astype(np.int16)
+    luma = (a[..., 0] * 299 + a[..., 1] * 587 + a[..., 2] * 114) // 1000
+    h, w = (luma.shape[0] + 7) // 8, (luma.shape[1] + 7) // 8
+    pad = np.pad(luma, ((0, h * 8 - luma.shape[0]), (0, w * 8 - luma.shape[1])), mode="edge")
+    b = pad.reshape(h, 8, w, 8)
+    return (b.max(axis=(1, 3)) - b.min(axis=(1, 3))) > 8
+
+
+def score_screen(photos, regs, img=None):
+    """Per-photo records for one screen: iou, cov (area covered by the union of regions), ccov (content blocks
+    covered, needs img), merged, split."""
     out = []
     for p in photos:
         pa = _area(p)
@@ -235,7 +247,12 @@ def score_screen(photos, regs):
             main = max(regs, key=lambda r: _inter(r, p))
             merged = _inter(main, p) >= 0.5 * pa and any(
                 q is not p and _inter(main, q) >= 0.5 * _area(q) for q in photos)
-        out.append({"photo": p, "iou": best, "cov": float(m.mean()) if m.size else 0.0, "merged": merged,
+        cov = float(m.mean()) if m.size else 0.0
+        ccov = cov
+        if img is not None and m.size:
+            c = content_blocks(img, p)[:m.shape[0], :m.shape[1]]
+            ccov = float(m[c].mean()) if c.any() else 1.0
+        out.append({"photo": p, "iou": best, "cov": cov, "ccov": ccov, "merged": merged,
                     "split": sum(_inter(r, p) >= 0.15 * pa for r in regs) >= 2})
     return out
 
@@ -248,6 +265,7 @@ def aggregate(recs, screens):
             "iou>=0.7": sum(r["iou"] >= 0.7 for r in recs) / n, "iou>=0.5": sum(r["iou"] >= 0.5 for r in recs) / n,
             "merged": sum(r["merged"] for r in recs) / n, "split": sum(r["split"] for r in recs) / n,
             "area_covered": sum(r["cov"] for r in recs) / n, "missed(<50%)": sum(r["cov"] < 0.5 for r in recs) / n,
+            "content_covered": sum(r["ccov"] for r in recs) / n, "content_miss": sum(r["ccov"] < 0.9 for r in recs) / n,
             "ms_mean": float(t.mean()), "ms_p95": float(np.percentile(t, 95))}
 
 
@@ -262,7 +280,7 @@ def run(root, finder, draw_dir=None):
         regs = finder(img, (0, 0, w, h))
         ms = (time.perf_counter() - t) * 1000
         g = group_of(row)
-        sr = score_screen(photos, regs)
+        sr = score_screen(photos, regs, img)
         for r in sr:
             r.update(file=row["file"], group=g)
         recs += sr

@@ -32,6 +32,8 @@ object PhotoRegions {
     private const val SPLIT_TOL = 12        // a gutter line: every sample within 12 levels per channel
     private const val MIN_PIECE = 128       // px, like the smallest region; thinner pieces are merged back
     private const val MIN_PIECE_CELLS = 6   // a piece needs >= 6 photo cells (text lines and margins have fewer)
+    private const val TRIM_CELLS = 2        // an end piece with < 2 found cells (texture + soft) is trimmed, not merged,
+    private const val TRIM_CONTRAST = 120   // ... if it holds text/UI contrast (luma range >= 120); smooth photo edges don't
     private const val MIN_ALONG = 8         // a line needs >= 8 samples along it to be trusted
     private const val MAX_SPLIT_DEPTH = 4   // XY-cut recursion depth
     private const val GROW = 48             // px: push each region edge outward until a flat line (page background)
@@ -145,6 +147,12 @@ object PhotoRegions {
             cum[(y + 1) * (gw + 1) + x + 1] = (if (mask[y * gw + x]) 1 else 0) +
                 cum[y * (gw + 1) + x + 1] + cum[(y + 1) * (gw + 1) + x] - cum[y * (gw + 1) + x]
         }
+        // Same for found cells (texture + soft colour): an end piece with too few of them is text or UI, not photo.
+        val cumF = IntArray((gh + 1) * (gw + 1))
+        for (y in 0 until gh) for (x in 0 until gw) {
+            cumF[(y + 1) * (gw + 1) + x + 1] = (if (found[y * gw + x]) 1 else 0) +
+                cumF[y * (gw + 1) + x + 1] + cumF[(y + 1) * (gw + 1) + x] - cumF[y * (gw + 1) + x]
+        }
         val out = ArrayList<Rect>()
         for (b in boxes) {
             // A box in the last row/column of cells reaches the content edge: the < 1 cell remainder
@@ -155,7 +163,7 @@ object PhotoRegions {
                 if (b[3] == gh) content.bottom else content.top + b[3] * px
             )
             val g = Grid(bmp, content, Rect(max(content.left, r.left - GROW), max(content.top, r.top - GROW),
-                min(content.right, r.right + GROW), min(content.bottom, r.bottom + GROW)), cum, gw, gh)
+                min(content.right, r.right + GROW), min(content.bottom, r.bottom + GROW)), cum, cumF, gw, gh)
             grow(g, r)
             split(g, r.left, r.top, r.right, r.bottom, 0, out)
         }
@@ -200,7 +208,7 @@ object PhotoRegions {
      * Pixels of one region (plus GROW around it) at full resolution, read with ONE getPixels call (a rect read costs ~2.6 ms
      * for a full screen on the emulator; 135 one-pixel-wide column reads cost 16 ms).
      */
-    private class Grid(bmp: Bitmap, val content: Rect, r: Rect, val cum: IntArray, val gw: Int, val gh: Int) {
+    private class Grid(bmp: Bitmap, val content: Rect, r: Rect, val cum: IntArray, val cumF: IntArray, val gw: Int, val gh: Int) {
         val left = r.left
         val top = r.top
         val w = r.width()
@@ -215,15 +223,39 @@ object PhotoRegions {
 
     private fun ceilDiv(a: Int, b: Int) = Math.floorDiv(a + b - 1, b)
 
-    /** Photo cells (not dilated) whose centre lies inside the rect. */
-    private fun photoCells(g: Grid, x0: Int, y0: Int, x1: Int, y1: Int): Int {
+    /** Photo cells (not dilated) whose centre lies inside the rect; [all] counts soft colour cells too. */
+    private fun photoCells(g: Grid, x0: Int, y0: Int, x1: Int, y1: Int, all: Boolean = false): Int {
         val px = SAMPLE * CELL
         val ox = g.content.left + px / 2; val oy = g.content.top + px / 2
         val ca = ceilDiv(x0 - ox, px).coerceIn(0, g.gw); val cb = ceilDiv(x1 - ox, px).coerceIn(0, g.gw)
         val ra = ceilDiv(y0 - oy, px).coerceIn(0, g.gh); val rb = ceilDiv(y1 - oy, px).coerceIn(0, g.gh)
         if (ca >= cb || ra >= rb) return 0
         val w = g.gw + 1
-        return g.cum[rb * w + cb] - g.cum[ra * w + cb] - g.cum[rb * w + ca] + g.cum[ra * w + ca]
+        val c = if (all) g.cumF else g.cum
+        return c[rb * w + cb] - c[ra * w + cb] - c[rb * w + ca] + c[ra * w + ca]
+    }
+
+    /**
+     * Text or UI: some sampled pixels of the piece differ in luma by >= TRIM_CONTRAST (dark strokes on a light
+     * page or the reverse). The edge of a smooth photo (skin, sky) never does, so it is never trimmed.
+     */
+    private fun texty(g: Grid, x0: Int, y0: Int, x1: Int, y1: Int): Boolean {
+        var lo = 255; var hi = 0
+        var y = y0 + SAMPLE / 2
+        while (y < y1) {
+            var x = x0 + SAMPLE / 2
+            val row = (y - g.top) * g.w - g.left
+            while (x < x1) {
+                val p = g.buf[row + x]
+                val l = (299 * ((p shr 16) and 0xFF) + 587 * ((p shr 8) and 0xFF) + 114 * (p and 0xFF)) / 1000
+                if (l < lo) lo = l
+                if (l > hi) hi = l
+                if (hi - lo >= TRIM_CONTRAST) return true
+                x += SAMPLE / 2
+            }
+            y += SAMPLE / 2
+        }
+        return false
     }
 
     /**
@@ -366,6 +398,22 @@ object PhotoRegions {
             if (horizontal) seamCuts(g.buf, g.bases, n, (y0 - g.top) * g.w, g.w, flags, lo, cuts)
             else seamCuts(g.buf, g.bases, n, x0 - g.left, 1, flags, lo, cuts)
             if (cuts.isEmpty()) continue
+            // An end piece beyond a gutter with almost no photo content (texture or soft colour) is a headline or
+            // UI next to the photo: trim it instead of merging it back (the photo then reaches the model larger).
+            var a0 = lo; var b0 = hi
+            while (cuts.isNotEmpty()) {
+                val first = if (horizontal) photoCells(g, x0, a0, x1, cuts[0], true) else photoCells(g, a0, y0, cuts[0], y1, true)
+                val last = if (horizontal) photoCells(g, x0, cuts.last(), x1, b0, true) else photoCells(g, cuts.last(), y0, b0, y1, true)
+                if (first < TRIM_CELLS && (if (horizontal) texty(g, x0, a0, x1, cuts[0]) else texty(g, a0, y0, cuts[0], y1)))
+                    a0 = cuts.removeAt(0)
+                else if (last < TRIM_CELLS && (if (horizontal) texty(g, x0, cuts.last(), x1, b0) else texty(g, cuts.last(), y0, b0, y1)))
+                    b0 = cuts.removeAt(cuts.size - 1)
+                else break
+            }
+            if (a0 != lo || b0 != hi) {   // a trim is not a split level: same depth
+                if (horizontal) split(g, x0, a0, x1, b0, depth, out) else split(g, a0, y0, b0, y1, depth, out)
+                return
+            }
             // Merge away pieces that are too thin or hold too few photo cells (text, margins, a flat band).
             while (cuts.isNotEmpty()) {
                 var bad = -1

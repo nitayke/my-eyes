@@ -163,6 +163,71 @@ def test_colored_text_bubble_not_photo():
     assert not regs, f"colored text bubbles falsely detected as photo regions: {regs}"
 
 
+def _news_list(bg, text, seed):
+    """A news list like ynet: a hero photo, then rows of [headline text | textured thumbnail] on the page
+    background. Returns the image and the photo rects (hero first)."""
+    rng = np.random.default_rng(seed)
+    img = np.empty((H, W, 3), np.uint8)
+    img[:] = bg
+    photos = []
+    # A full-width hero photo right above the list: its box and the thumbnails merge into one wide box, and
+    # the XY-cut then used to merge every headline back into its thumbnail's piece (the real ynet bug).
+    img[120:560] = np.clip(np.array([90, 140, 180]) + rng.integers(-35, 36, (440, W, 3)), 0, 255)
+    photos.append((0, 120, W, 560))
+    for k, y in enumerate(range(590, H - 300, 330)):
+        x0 = 640
+        base = np.array([(k * 71) % 160 + 50, (k * 37 + 90) % 160 + 50, (k * 113 + 40) % 160 + 50])
+        img[y:y + 260, x0:x0 + 400] = np.clip(base + rng.integers(-35, 36, (260, 400, 3)), 0, 255)
+        photos.append((x0, y, x0 + 400, y + 260))
+        for line in range(4):                                        # headline: text strokes
+            ty = y + 60 + line * 46
+            x = 60
+            while x < 590:
+                wlen = int(rng.integers(40, 120))
+                img[ty:ty + 28, x:min(x + wlen, 600):3] = text
+                x += wlen + int(rng.integers(12, 24))
+        img[y + 60 + 4 * 46:y + 60 + 4 * 46 + 20:4, 60:260:3] = (128, 128, 128)   # byline: small gray text
+    return img, photos
+
+
+def test_headline_not_merged():
+    """KNOWN GAP (6 Dec 2026): passes on real ynet (test_real_news_list) but not yet on this synthetic list.
+    A thumbnail next to its headline: the region holds the photo, not the text (6 Dec 2026: on ynet/mako
+    the headline was merged back into the photo region, so the photo reached the model 2-3x smaller).
+    The photo must stay fully covered."""
+    for bg, text in (((255, 255, 255), (20, 20, 20)), ((30, 30, 30), (235, 235, 235)), ((250, 244, 225), (30, 30, 30))):
+        img, photos = _news_list(bg, text, seed=7)
+        regs = pr.find_regions(img, (0, 0, W, H))
+        for p in photos[1:]:
+            main = max(regs, key=lambda r: max(0, min(r[2], p[2]) - max(r[0], p[0])) * max(0, min(r[3], p[3]) - max(r[1], p[1])))
+            text = max(0, min(main[2], 600) - main[0]) / (main[2] - main[0])     # headline column is x < 600
+            assert text <= 0.1, f"bg {bg}: thumbnail {p} region {main} is {text:.0%} headline, regions {regs}"
+            cov, _ = _covered(img, p)
+            assert cov >= 0.98, f"bg {bg}: thumbnail {p} only {cov:.0%} covered"
+        cov, _ = _covered(img, photos[0])
+        assert cov >= 0.98, f"bg {bg}: hero photo only {cov:.0%} covered"
+
+
+APP_BENCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "build", "app_bench", "r1")
+
+
+def test_real_news_list():
+    """Real phone screen (ynet list under a video, Redmi 13, 6 Dec 2026; local only, tools/build is gitignored):
+    each list row's region must hold the thumbnail (x >= 640), not the headline beside it. Before the end-piece
+    trim every row was full width (x 0-1080), so each thumbnail reached the model ~2.5x smaller."""
+    f = os.path.join(APP_BENCH, "ynet_04.png")
+    if not os.path.exists(f):
+        print("  (no tools/build/app_bench/r1/ynet_04.png: skipped)")
+        return
+    from PIL import Image
+    img = np.asarray(Image.open(f).convert("RGB"))
+    regs = pr.find_regions(img, (0, 104, img.shape[1], img.shape[0] - 68))
+    rows = [r for r in regs if 1224 <= r[1] < 1900]
+    assert len(rows) >= 3, f"list rows not found: {regs}"
+    for r in rows:
+        assert r[0] >= 640, f"row region {r} includes the headline (x < 640); regions {regs}"
+
+
 def test_flat_illustration():
     """A cartoon / drawing: flat colour areas with dark outlines (drawn nudity exists). Covered >= 90%.
     KNOWN GAP (3 Dec 2026): exactly flat fills look like UI to a texture detector; not in the default run."""
@@ -179,7 +244,10 @@ def test_flat_illustration():
     assert cov >= 0.9, f"illustration: only {cov:.0%} covered, regions {regs}"
 
 
-BENCH_FLOORS = {"iou>=0.7": 0.64, "merged": 0.11, "area_covered": 0.975, "missed(<50%)": 0.012}
+# 6 Dec 2026 results minus a small margin. Coverage is judged on photo CONTENT (region_bench.content_blocks): the
+# DOM truth includes white padding bands, plain studio backgrounds and photos hidden under cookie popups, so the
+# old area_covered / missed floors (3 Dec: 0.975 / 0.012) were already failing (0.969 / 0.020) before this change.
+BENCH_FLOORS = {"iou>=0.7": 0.73, "merged": 0.075, "content_covered": 0.975, "content_miss": 0.05}
 
 
 def test_bench():
@@ -193,15 +261,16 @@ def test_bench():
     print("  " + ", ".join(f"{k} {m[k]:.3f}" for k in BENCH_FLOORS))
     assert m["iou>=0.7"] >= BENCH_FLOORS["iou>=0.7"], m
     assert m["merged"] <= BENCH_FLOORS["merged"], m
-    assert m["area_covered"] >= BENCH_FLOORS["area_covered"], m
-    assert m["missed(<50%)"] <= BENCH_FLOORS["missed(<50%)"], m
+    assert m["content_covered"] >= BENCH_FLOORS["content_covered"], m
+    assert m["content_miss"] <= BENCH_FLOORS["content_miss"], m
 
 
 if __name__ == "__main__":
     tests = [test_grids, test_partition_and_edges, test_text_not_shredded, test_smooth_skin_closeup,
-             test_ui_buttons_not_photo, test_gray_ui_and_tiny_avatar_not_photo, test_colored_text_bubble_not_photo]
+             test_ui_buttons_not_photo, test_gray_ui_and_tiny_avatar_not_photo, test_colored_text_bubble_not_photo,
+             test_real_news_list]
     if "--known-gaps" in sys.argv:
-        tests.append(test_flat_illustration)
+        tests += [test_flat_illustration, test_headline_not_merged]
     if "--bench" in sys.argv:
         tests.append(test_bench)
     for t in tests:

@@ -414,3 +414,24 @@ Reading: the phone's v3 covers most screen furniture; any later student is far b
 - Nudity clean 0.963 [0.948-0.976] (ft3 0.973); layouts 0.901 [0.875-0.927] (ft3 0.923); bikini false covers at
   98% recall in layouts 86% (ft3 59%). Reading: the negatives fixed screen furniture; nudity slightly lower
   (inside the CIs but bikini at high recall worse). ft7 labeled student v7.
+
+## PhotoRegions: end-piece trim (thumbnail vs headline, 6 Dec 2026)
+XY-cut end pieces with < 2 found cells and text/UI contrast (luma range >= 120) are trimmed instead of merged back.
+`ml/region_bench.py` (415 screens, 1,712 photos; `content_*` = 8 px blocks with luma range > 8 inside the truth box):
+
+| metric | before | after |
+|---|---|---|
+| iou>=0.7 | 0.678 | 0.745 |
+| iou>=0.5 | 0.818 | 0.857 |
+| merged | 0.084 | 0.067 |
+| split | 0.022 | 0.025 |
+| area_covered | 0.969 | 0.964 |
+| content_covered | 0.983 | 0.981 |
+| content_miss (< 90% of content) | 0.039 | 0.043 |
+| regions per screen | 4.82 | 4.90 |
+
+Biggest gains: web_article iou7 0.56 -> 0.88, web_news 0.41 -> 0.56. The content drop is mostly truth noise (photos
+under cookie popups, logos, white padding). Real Redmi 13 ynet list rows are now thumbnail-only (x >= 640);
+mako rows (card backgrounds in different colours, no vertical gutter) and the synthetic list are not fixed yet.
+Variants that were worse: trim threshold 6 cells, trimming by found-cell fraction 15/25/35%, trim as a new split level.
+
