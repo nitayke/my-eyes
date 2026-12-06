@@ -508,3 +508,21 @@ Redmi 13, student v6z (Large 320, ReLU6 export), GPU (OpenCL; the GL backend fai
 - Still open: reactions (colour emoji) and doodle wallpaper keep photo + text glued (no flat gutter). Next: cut by
   photo-cell density (a photo is a filled rectangle; text/emoji rows are sparse), judged on both benches.
 
+
+## Post-training quantization of student v7 (7 Dec 2026, `ml/quant_eval.py`, report `ml/out/quant/report.md`)
+- Variants from the onnx2tf saved_model (the app asset): fp16 weights (6.8 MB), dynamic-range int8 weights `drq`
+  (3.7 MB), full int8 with float I/O calibrated on 400 random training crops (3.9 MB); fp32 = the current asset (13.5 MB).
+  Scored with the TFLite CPU interpreter; paired bootstrap CI of the AUC change vs fp32.
+- **fp16 is identical** (|delta score| max 0.008, every AUC change 0.0000-0.0002, same app-threshold recall except one nude
+  image at the 0.138 threshold edge). The app runs FP16 on the GPU anyway: shipping the fp16 file halves the APK model.
+- **drq is near-lossless**: L2 dev / phone unchanged; nude_test dev AUC -0.004 [-0.008, -0.001].
+- **Full int8 PTQ loses real accuracy**: nude_test dev AUC 0.907 -> 0.862 (-0.042 [-0.064, -0.022]), dev L2 -0.012
+  [-0.023, -0.002], dev FPR@98 L2 44% -> 62%, phone L2s recall at app thresholds 96% -> 91%. MobileNetV3 is PTQ-sensitive.
+  If an int8 CPU path is ever needed (e.g. a cascade beside the GPU), it needs QAT, not PTQ.
+- PC single-thread speed is not representative (int8 82 ms, drq 128 ms vs fp32 31 ms on x86); phone speed unmeasured.
+
+## Does NudeNet add anything to v7 at level 1? (7 Dec 2026)
+- nude_test dev (108 nude / 213 hard negatives), v7 t_nude at the app threshold (0.138) OR NudeNet explicit max >= 0.3:
+  recall 98.1% -> 99.1% (+0.9% [+0.0%, +2.8%]: one image, a male genital close-up), false covers 56.8% -> 60.6%
+  (lingerie 43% -> 49%, shirtless men 61% -> 66%). NudeNet alone: 74% recall at 0.3.
+- So NudeNet buys one male-genital close-up for ~4 points of false covers; the gap is better closed with training data.

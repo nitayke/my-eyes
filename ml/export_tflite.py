@@ -2,7 +2,8 @@
 
 Step 1 (ml venv, needs onnx):      ml/.venv/Scripts/python ml/export_tflite.py onnx ml/out/student_small/best.pt small
 Step 2 (convert venv, has onnx2tf): apps/android-spike/.venv-convert/Scripts/python ml/export_tflite.py tflite
-The FP16 model lands in apps/android-spike/app/src/main/assets/modesty_320.tflite.
+The FP16-weight model lands in apps/android-spike/app/src/main/assets/modesty_320.tflite (half the FP32 size; the
+GPU computes in FP16 anyway; scores identical to FP32 on 1,199 test images, ml/RESULTS.md "Post-training quantization").
 onnx2tf converts NCHW to NHWC, so the app's input is [1,320,320,3]; Modesty.kt handles both.
 Hardsigmoid/hardswish are rewritten with ReLU6 before export (same scores): otherwise onnx2tf emits
 RELU_0_TO_1, the GPU delegate runs 18 of 118 ops, and a region costs 35 ms instead of 11 (Redmi 13).
@@ -64,7 +65,7 @@ def tflite_step():
     np.save(sample, np.random.default_rng(0).random((20, 128, 128, 3), dtype=np.float32))
     subprocess.run([sys.executable, "-m", "onnx2tf", "-i", f"{WORK}/modesty.onnx", "-o", f"{WORK}/tflite", "-n"],
                    check=True, cwd=WORK)
-    fp16 = next(p for p in os.listdir(f"{WORK}/tflite") if p.endswith("_float32.tflite"))
+    fp16 = next(p for p in os.listdir(f"{WORK}/tflite") if p.endswith("_float16.tflite"))
     import tensorflow as tf
     it = tf.lite.Interpreter(model_path=f"{WORK}/tflite/{fp16}")
     it.allocate_tensors()
