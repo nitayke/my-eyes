@@ -50,8 +50,6 @@
     <!-- Home: level -->
     <string name="home_level_title">רמת סינון</string>
     <string name="level_recommended">מומלץ</string>
-    <string name="level_0_title">כבוי</string>
-    <string name="level_0_desc">NudeNet בלבד (גרסת ניסוי)</string>
     <string name="level_1_title">עירום</string>
     <string name="level_1_desc">רק עירום. רשת ביטחון מינימלית.</string>
     <string name="level_2_title">לבוש חושפני</string>

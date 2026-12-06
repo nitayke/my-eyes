@@ -31,7 +31,7 @@ android {
 
     flavorDimensions += "dist"
     productFlavors {
-        // Internal technical spike: NudeNet, debug tools, no consent gate. Keeps the old
+        // Internal technical spike: debug tools, no consent gate. Keeps the old
         // applicationId so it installs next to the Play build without replacing it.
         create("spike") {
             dimension = "dist"
@@ -40,7 +40,7 @@ android {
             buildConfigField("boolean", "DEBUG_TOOLS", "true")
             buildConfigField("boolean", "REQUIRE_CONSENT", "false")
         }
-        // Google Play closed testing. No NudeNet (AGPL, spec 8.3), no debug dumps or metrics
+        // Google Play closed testing. No debug dumps or metrics
         // files, prominent disclosure + consent before the service does anything (spec 8.4.2).
         create("play") {
             dimension = "dist"

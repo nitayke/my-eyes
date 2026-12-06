@@ -34,7 +34,7 @@ import kotlin.math.sign
  *    -> debounce
  *    -> capture: the app window only (API 34+, veil stays up) or the whole display
  *       (veil must come down first, so content is exposed until rects appear)
- *    -> 2 overlapping tiles -> NudeNet -> rules -> padded, merged rects
+ *    -> photo regions -> exposure classifier (Modesty) -> cover rects
  *    -> show rects, drop veil
  *
  * Every stage is timed into [Metrics].
@@ -48,7 +48,6 @@ class FilterService : AccessibilityService() {
     @Volatile private var treeBusy = false
     private lateinit var prefs: Prefs
     private lateinit var overlay: Overlay
-    @Volatile private var detector: Detector? = null
     @Volatile private var modesty: Modesty? = null
     /** Scores of photos already classified by the current model (worker thread only). */
     private val scoreCache = ScoreCache()
@@ -180,11 +179,6 @@ class FilterService : AccessibilityService() {
                     .onSuccess { Log.i(TAG, "modesty model loaded (${it.backend}), nudity output: ${it.hasNude}") }
                     .onFailure { Metrics.lastError = "מודל הצניעות לא נטען: ${it.message}"; Log.e(TAG, "modesty model", it) }
                     .getOrNull()
-                // NudeNet ships only in the internal spike flavor (AGPL, spec 8.3).
-                if (BuildConfig.DEBUG_TOOLS) detector = runCatching { Detector.createBest(this) }
-                    .onSuccess { Log.i(TAG, "model loaded: ${it.shapeInfo}") }
-                    .onFailure { Metrics.lastError = "המודל לא נטען: ${it.message}" ; Log.e(TAG, "model", it) }
-                    .getOrNull()
                 warmUpRegions()
                 modesty?.let { m -> runCatching { m.batchSelfCheck() }
                     .onSuccess { d -> if (d != null) Log.i(TAG, "modesty batch vs single: max score diff %.4f".format(java.util.Locale.US, d)) }
@@ -230,7 +224,6 @@ class FilterService : AccessibilityService() {
         generation++
         overlay.detach()
         worker.execute {
-            detector?.close(); detector = null
             modesty?.close(); modesty = null
             scoreCache.clear()
         }
@@ -244,7 +237,7 @@ class FilterService : AccessibilityService() {
         }
         main.removeCallbacksAndMessages(null)
         if (::overlay.isInitialized) overlay.detach()
-        worker.execute { detector?.close(); modesty?.close() }
+        worker.execute { modesty?.close() }
         worker.shutdown()
         treeWorker.shutdown()
         super.onDestroy()
@@ -424,15 +417,15 @@ class FilterService : AccessibilityService() {
     }
 
     private fun startScan() {
-        if (excluded || !overlay.isAttached || (detector == null && modesty == null)) {
-            if (!excluded && overlay.isAttached && detector == null && modesty == null &&
+        if (excluded || !overlay.isAttached || modesty == null) {
+            if (!excluded && overlay.isAttached && modesty == null &&
                 !modelsLoading && SystemClock.uptimeMillis() - lastModelLoadAttemptAt > 10_000L
             ) {
                 Log.w(TAG, "models not loaded; retrying")
                 loadModels()
             }
             Log.d(TAG, "scan skipped: excluded=$excluded attached=${overlay.isAttached} " +
-                "nudenet=${detector != null} modesty=${modesty != null}")
+                "modesty=${modesty != null}")
             overlay.hideVeil(); return
         }
         Log.d(TAG, "scan start: reason=$scanReason pkg=$currentPkg veil=${overlay.veilShown}")
@@ -565,7 +558,6 @@ class FilterService : AccessibilityService() {
             val dense = mediaDense
             // Only the SMART veil reads it; skip the tree IPC otherwise (scans now run while scrolling).
             if (prefs.veilMode == VeilMode.SMART) refreshMediaDense(display)
-            val det = detector   // null in the play flavor: the exposure classifier alone
             // Window bitmaps are in window coordinates; shift the content area into them.
             val off = windowBounds ?: Rect(0, 0, 0, 0)
             val local = Rect(content).apply {
@@ -585,7 +577,7 @@ class FilterService : AccessibilityService() {
                 Log.d(TAG, "regions: ${regions.size} in %.1f ms (tree=${treeRegions != null}, cs=${bmp.colorSpace?.name}, cfg=${bmp.config})"
                     .format(java.util.Locale.US, (SystemClock.elapsedRealtimeNanos() - tf) / 1e6))
                 tiles = when {
-                    regions.isNotEmpty() -> PhotoRegions.tiles(regions).first
+                    regions.isNotEmpty() -> emptyList()      // the regions themselves are classified
                     // A full-screen video frame can be too dark/flat to count as a "photo";
                     // in video feeds fall back to the coarse full-screen tiles.
                     VIDEO_FEED_PKGS.any { currentPkg.startsWith(it) } -> tilesFor(local)
@@ -609,33 +601,28 @@ class FilterService : AccessibilityService() {
             // Debug (spike flavor only): `adb shell touch <files dir>/dump_next` saves this scan's
             // model inputs. Never compiled into behavior of the play flavor.
             val dumpFlag = java.io.File(getExternalFilesDir(null), "dump_next")
-            val dumping = BuildConfig.DEBUG_TOOLS && det != null && dumpFlag.exists()
-            if (dumping && det != null) {
+            val dumping = BuildConfig.DEBUG_TOOLS && dumpFlag.exists()
+            val dumpDir = if (!dumping) null else
+                java.io.File(getExternalFilesDir(null), "dump").apply { deleteRecursively(); mkdirs() }
+            if (dumpDir != null) {
                 dumpFlag.delete()
-                det.dumpDir = java.io.File(getExternalFilesDir(null), "dump").apply { deleteRecursively(); mkdirs() }
                 // The clean frame (window capture has no overlays), half size, for FP/FN review.
                 runCatching {
                     val half = Bitmap.createScaledBitmap(bmp, bmp.width / 2, bmp.height / 2, true)
-                    java.io.File(det.dumpDir, "screen.jpg").outputStream().use {
+                    java.io.File(dumpDir, "screen.jpg").outputStream().use {
                         half.compress(Bitmap.CompressFormat.JPEG, 85, it)
                     }
                     half.recycle()
                 }
             }
-            val dumpDir = det?.dumpDir
-            val perTile = if (det == null) emptyList() else tiles.map { t -> det.detect(bmp, t).also { r ->
-                if (det.dumpDir != null) Log.d(TAG, "dump tile $t: " + r.joinToString {
-                    "${it.label.name.lowercase()} ${(it.score * 100).toInt()}%" })
-            } }
-            det?.dumpDir = null
             // Exposure classifier on every photo region, largest first. A region that is never
             // classified must not stay visible (cover before classify, spec 4.5.1): past
             // [MAX_CLASSIFY] regions or [CLASSIFY_BUDGET_MS], the rest are covered unclassified.
             // (The old cap of 4 left 5 of 9 grid thumbnails visible and unchecked.)
             val level = prefs.modestyLevel
-            // A model without a nudity output (v1) cannot do level 1 on its own: without NudeNet,
-            // level 1 falls back to the "revealing" output (recall first: also covers swimwear).
-            val nudeByReveal = det == null && modesty?.hasNude == false
+            // A model without a nudity output (v1) cannot do level 1 on its own: level 1 then
+            // falls back to the "revealing" output (recall first: also covers swimwear).
+            val nudeByReveal = modesty?.hasNude == false
             val blockMen = prefs.blockMen
             val mod = modesty
             val th = mod?.thresholds ?: ModestyThresholds()
@@ -720,27 +707,10 @@ class FilterService : AccessibilityService() {
             if (modScores.isNotEmpty()) Log.d(TAG, "modesty: " + modScores.joinToString { (r, s) ->
                 "[${r.left},${r.top} ${r.width()}x${r.height()}] w%.2f c%.2f r%.2f m%.2f n%.2f".format(
                     java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude) } + " (${mod?.lastInvokeMs}ms)")
-            val all = perTile.flatten().map { d ->
-                d.copy(box = android.graphics.RectF(d.box).apply { offset(off.left.toFloat(), off.top.toFloat()) })
-            }
-            val merged = Detector.nms(all, 0.45f)   // the 16% overlap sees some objects twice
             val t2 = SystemClock.uptimeMillis()
-
-            val minSide = Overlay.dp(this, 6).toFloat()   // 12dp dropped real parts of small people in group photos
             val screenRegions = regions.map { Rect(it).apply { offset(off.left, off.top) } }
-            val kept = Rules.decide(merged, prefs.level, minSide, screenRegions)
-            if (Log.isLoggable(TAG, Log.DEBUG) || merged.isNotEmpty()) {
-                Log.d(TAG, "raw: " + merged.joinToString { d ->
-                    val b = d.box
-                    "${d.label.name.lowercase()} ${(d.score * 100).toInt()}%" +
-                        (if (kept.any { it === d }) "*" else "") +
-                        " [${b.left.toInt()},${b.top.toInt()} ${b.width().toInt()}x${b.height().toInt()}]"
-                })
-            }
-            val whyNude = getString(R.string.why_nude)
-            val allRects = Rules.toCoverRects(kept, content, Overlay.dp(this, 72), Overlay.dp(this, 24))
-                .map { it.copy(why = whyNude) } + modCovers
-            // Full-screen video: any finding (incl. a NudeNet box) covers the whole frame, once.
+            val allRects = modCovers
+            // Full-screen video: any finding covers the whole frame, once.
             val plainRects = if (fullScreenVideo && allRects.isNotEmpty())
                 listOf(allRects.maxBy { it.score }.copy(rect = Rect(local).apply { offset(off.left, off.top) }))
             else allRects
@@ -762,14 +732,9 @@ class FilterService : AccessibilityService() {
                     append("{\"pkg\":\"$currentPkg\",\"offset\":[${off.left},${off.top}],")
                     append("\"regions\":[${screenRegions.joinToString(",") { r(it) }}],")
                     append("\"tiles\":[${tiles.joinToString(",") { r(Rect(it).apply { offset(off.left, off.top) }) }}],")
-                    append("\"detections\":[${merged.joinToString(",") { d ->
-                        "{\"label\":\"${d.label.name.lowercase()}\",\"score\":${"%.2f".format(java.util.Locale.US, d.score)}," +
-                            "\"box\":${r(d.box)},\"kept\":${kept.any { it === d }}}"
-                    }}],")
                     append("\"modesty\":[${modScores.joinToString(",") { (rr, sc) ->
                         "{\"region\":${r(Rect(rr).apply { offset(off.left, off.top) })},\"woman\":${sc.woman},\"casual\":${sc.casual},\"reveal\":${sc.reveal},\"man\":${sc.manPartial},\"nude\":${sc.nude}}"
                     }}],")
-                    append("\"synthetic\":[${kept.filter { it.synthetic }.joinToString(",") { r(it.box) }}],")
                     append("\"covers\":[${rects.joinToString(",") { r(it.rect) }}]}")
                 })
             }
@@ -807,7 +772,7 @@ class FilterService : AccessibilityService() {
                             exposedAt != null -> shownAt - exposedAt
                             else -> shownAt - motionAt
                         },
-                        detections = merged.size, rects = rects.size, mediaDense = dense,
+                        rects = rects.size, mediaDense = dense,
                         regions = regions.size, tiles = tiles.size,
                     ))
                 }

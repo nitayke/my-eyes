@@ -4,7 +4,6 @@ import android.content.Context
 
 enum class VeilMode { OFF, SMART, ALWAYS }
 enum class CaptureMode { AUTO, DISPLAY_ONLY }
-enum class Level { BASIC, BALANCED }
 enum class TilingMode { REGIONS, FULL_SCREEN }
 
 /** Spike settings, shared by the activity and the service (same process). */
@@ -24,10 +23,6 @@ class Prefs(context: Context) {
         get() = CaptureMode.valueOf(sp.getString("capture", CaptureMode.AUTO.name)!!)
         set(v) = sp.edit().putString("capture", v.name).apply()
 
-    var level: Level
-        get() = Level.valueOf(sp.getString("level", Level.BALANCED.name)!!)
-        set(v) = sp.edit().putString("level", v.name).apply()
-
     /** REGIONS: tile only photo-like areas (PhotoRegions). FULL_SCREEN: 2 full-width tiles. */
     var tiling: TilingMode
         get() = TilingMode.valueOf(sp.getString("tiling", TilingMode.REGIONS.name)!!)
@@ -35,13 +30,12 @@ class Prefs(context: Context) {
 
     /**
      * Exposure-scale classifier on photo regions (docs/ml-modesty-plan.md section 4):
-     * 0 = off (NudeNet only), 1 = explicit nudity only, 2 = swimwear and revealing,
-     * 3 = also short sleeves / above the knee, 4 = every woman. NudeNet still runs as a safety net
-     * until the classifier's nudity recall is shown to match it (docs/ml-modesty-plan.md).
+     * 1 = explicit nudity only, 2 = swimwear and revealing, 3 = also short sleeves / above the
+     * knee, 4 = every woman. There is no level 0: the classifier is the only model (NudeNet was
+     * removed on 7 Dec 2026, ml/RESULTS.md), so level 0 would filter nothing.
      */
     var modestyLevel: Int
-        // Without NudeNet (play flavor) level 0 would filter nothing at all, so it starts at 1.
-        get() = sp.getInt("modestyLevel", 2).coerceAtLeast(if (BuildConfig.DEBUG_TOOLS) 0 else 1)
+        get() = sp.getInt("modestyLevel", 2).coerceIn(1, 4)
         set(v) = sp.edit().putInt("modestyLevel", v).apply()
 
     /**

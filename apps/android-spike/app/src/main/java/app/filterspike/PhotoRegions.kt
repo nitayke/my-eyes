@@ -3,7 +3,6 @@ package app.filterspike
 import android.graphics.Bitmap
 import android.graphics.Rect
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -25,9 +24,6 @@ object PhotoRegions {
     private const val MIN_CELLS_H = 4
     private const val MIN_CELL_COUNT = 10  // rejects tiny 64px profile avatars dilated to 4x4 cells
     private const val MERGE_GAP = 1
-    const val MIN_SCALE = 0.6f    // objects should reach the model at >= 0.6x
-    const val MAX_TILES = 4       // per screen; beyond that tiles grow and the scale drops (6 cost ~780ms on Instagram)
-    private const val TILE_OVERLAP = 0.15f
     // Splitting merged regions at gutters (one region = one photo; grids glue photos together).
     private const val SPLIT_TOL = 12        // a gutter line: every sample within 12 levels per channel
     private const val MIN_PIECE = 128       // px, like the smallest region; thinner pieces are merged back
@@ -566,34 +562,5 @@ object PhotoRegions {
             bits = bits or (1L shl (l shr 1))
         }
         return sum < DARK_MEAN * px.size && java.lang.Long.bitCount(bits) >= DARK_LEVELS
-    }
-
-    /**
-     * Splits each region into overlapping tiles no larger than 320/MIN_SCALE px, growing the
-     * tile size until the total fits [maxTiles]. Returns the tiles and the scale they give.
-     * Every region gives at least one tile, so with more regions than [maxTiles] only the
-     * largest ones are tiled. (Without that cap the loop never ended: a home screen full of
-     * icons hung the scan and left the veil up.)
-     */
-    fun tiles(regions: List<Rect>, maxTiles: Int = MAX_TILES): Pair<List<Rect>, Float> {
-        val regions = regions.sortedByDescending { it.width().toLong() * it.height() }.take(maxTiles)
-        if (regions.isEmpty()) return emptyList<Rect>() to 1f
-        var side = Detector.SIZE / MIN_SCALE
-        while (true) {
-            val out = ArrayList<Rect>()
-            for (r in regions) {
-                val w = r.width().toFloat(); val h = r.height().toFloat()
-                val nx = max(1, ceil(w / side).toInt()); val ny = max(1, ceil(h / side).toInt())
-                val tw = if (nx > 1) min(w, w / nx * (1 + TILE_OVERLAP)) else w
-                val th = if (ny > 1) min(h, h / ny * (1 + TILE_OVERLAP)) else h
-                for (j in 0 until ny) for (i in 0 until nx) {
-                    val tx = r.left + (w - tw) * (if (nx > 1) i / (nx - 1f) else 0f)
-                    val ty = r.top + (h - th) * (if (ny > 1) j / (ny - 1f) else 0f)
-                    out += Rect(tx.toInt(), ty.toInt(), (tx + tw).toInt(), (ty + th).toInt())
-                }
-            }
-            if (out.size <= maxTiles) return out to Detector.SIZE / side
-            side *= 1.25f
-        }
     }
 }

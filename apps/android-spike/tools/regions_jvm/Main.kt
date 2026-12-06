@@ -6,8 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import java.io.File
 
-object Detector { const val SIZE = 320f }
-
 /** A <name>.rgb file: big-endian u16 width, u16 height, then RGB bytes. */
 private fun readRgb(f: File): Bitmap {
     val b = f.readBytes()
