@@ -407,3 +407,10 @@ Reading: the phone's v3 covers most screen furniture; any later student is far b
 - Reading: a larger input without retraining gives nothing (scale shift; phone crops median 362 px). Tiles help only
   when a whole screen is scored; on app-like regions they add false covers. Judge high resolution only with a
   model trained at that size, on full-resolution screens (`make_screen_test_hr.py`, unfinished).
+
+## Teacher ft7 (6 Dec 2026): ft3 data + synth_neg + synth_misalign + zones_claude5 + ext_openverse_nude
+- Phone set (507): L2 AUC 0.966 (ft3 0.972); annoying at 90/95/100% recall 6/16/42% (ft3 6/12/27%).
+- Screen furniture (`flat_eval.py`): 0% covered (ft3 1%; link cards 2% vs 8%).
+- Nudity clean 0.963 [0.948-0.976] (ft3 0.973); layouts 0.901 [0.875-0.927] (ft3 0.923); bikini false covers at
+  98% recall in layouts 86% (ft3 59%). Reading: the negatives fixed screen furniture; nudity slightly lower
+  (inside the CIs but bikini at high recall worse). ft7 labeled student v7.

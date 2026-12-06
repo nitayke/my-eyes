@@ -29,7 +29,7 @@ if os.environ.get("OUTPUTS", "zones") == "zones":  # kernels take no env: zones 
 TEACHER_EXCLUDE = ("commons2", "nude_synth")
 NOPEOPLE = ("oi_neg", "oi_big_neg", "synth_neg")  # capped at 10% of the sampling weight together
 OUT = "/kaggle/working"
-EPOCHS, PER_EPOCH, BS = 5, 24000, 64
+EPOCHS, PER_EPOCH, BS = 5, 24000, 64  # PER_EPOCH grows with the data (main): one pass over the rows, at least 24k
 NORM = T.Normalize([0.5] * 3, [0.5] * 3)
 TRAIN_TF = T.Compose([T.RandomResizedCrop(224, scale=(0.3, 1.0), ratio=(0.5, 2.0)), T.RandomHorizontalFlip(),
                       T.ColorJitter(0.2, 0.2, 0.2), T.ToTensor(), NORM])
@@ -183,12 +183,14 @@ def main():
     neg = np.sum(~np.isnan(Y), 0) - pos
     pw = torch.tensor(np.clip(neg / np.maximum(pos, 1), 1, 10), dtype=torch.float32).cuda()
     print("pos", pos.tolist(), "neg", neg.tolist(), flush=True)
-    sampler = torch.utils.data.WeightedRandomSampler(w, PER_EPOCH, replacement=True)
+    per_epoch = max(PER_EPOCH, len(rows))  # 6 Dec: a fixed 24k let nude/swimwear rows thin out as the data grew
+    print("samples per epoch", per_epoch, flush=True)
+    sampler = torch.utils.data.WeightedRandomSampler(w, per_epoch, replacement=True)
     dl = torch.utils.data.DataLoader(TrainDS(rows), batch_size=BS, sampler=sampler, num_workers=4, drop_last=True)
     net = Net().cuda()
     opt = torch.optim.AdamW([{"params": net.enc.parameters(), "lr": 2e-5},
                              {"params": net.head.parameters(), "lr": 1e-3}], weight_decay=0.05)
-    steps = EPOCHS * (PER_EPOCH // BS)
+    steps = EPOCHS * (per_epoch // BS)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=[2e-5, 1e-3], total_steps=steps, pct_start=0.1)
     scaler = torch.cuda.amp.GradScaler()
     bce = torch.nn.BCEWithLogitsLoss(pos_weight=pw, reduction="none")

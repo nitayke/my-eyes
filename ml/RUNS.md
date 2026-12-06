@@ -137,3 +137,9 @@ Decide after v7's phone / nudity / flat numbers. Each item says what it targets 
    beats ft3/ft7 in phone layouts (ft6: 0.880 vs 0.923). Second-vote labels for `ext_openverse_nude` (most rows have
    one vote).
 7. **Not proposed**: corner tiles or untrained size changes (no gain for v6z: 448/512/tiles all within noise or worse).
+8. **Teacher regression since ft3** (nudity in layouts 0.923 -> 0.909/0.911/0.880/0.901 for ft4-ft7): likely causes
+   (a) single runs, run-to-run variance never measured; (b) fixed budget of 5 x 24k samples while the data grew, so
+   nude/swimwear rows are seen less; (c) definition drift (guide v5 implied nudity vs Commons-category test labels);
+   (d) single-vote / positives-only labels. Checked: mean(ft3, ft7) nudity = 0.972 clean / 0.922 layouts (= ft3).
+   Proposals: student labels with nudity = mean(ft3, ft7), other outputs from ft7 (no new teacher run); scale the
+   teacher's samples per epoch with the data; train ft3's recipe twice to measure variance; add data one source at a time.
