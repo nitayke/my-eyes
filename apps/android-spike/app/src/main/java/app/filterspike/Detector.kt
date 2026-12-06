@@ -49,7 +49,9 @@ class Detector(
     useGpu: Boolean = false,
 ) : AutoCloseable {
 
-    private val gpu: GpuDelegate? = if (useGpu) GpuDelegate() else null
+    /** Serialized GPU kernels in codeCacheDir (cleared on app update): start ~0.3 s instead of ~1.8 s (see [Modesty]). */
+    private val gpu: GpuDelegate? = if (useGpu) GpuDelegate(GpuDelegate.Options()
+        .setSerializationParams(context.codeCacheDir.absolutePath, "${assetName.substringBefore('.')}_gpu")) else null
 
     /** Time spent in each stage of the last [detect] call, in nanoseconds (for the benchmark). */
     var lastDrawNs = 0L; private set
@@ -86,6 +88,7 @@ class Detector(
     private val tile = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
     private val tileCanvas = Canvas(tile)
     private val pixels = IntArray(SIZE * SIZE)
+    private val tileBytes = ByteBuffer.allocateDirect(4 * SIZE * SIZE).order(ByteOrder.nativeOrder())
     private val floats = FloatArray(SIZE * SIZE * 3)
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
@@ -191,22 +194,29 @@ class Detector(
 
     /** Fills [floats] in plain Kotlin, then copies it into the direct buffer in one bulk put. */
     private fun fillInput() {
-        tile.getPixels(pixels, 0, SIZE, 0, 0, SIZE, SIZE)
+        // copyPixelsToBuffer is a memory copy (getPixels converts per pixel); ints read in little-endian
+        // order from its R,G,B,A bytes are 0xAABBGGRR.
+        val rgba = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN && tile.rowBytes == SIZE * 4
+        if (rgba) {
+            tileBytes.rewind(); tile.copyPixelsToBuffer(tileBytes); tileBytes.rewind()
+            tileBytes.asIntBuffer().get(pixels)
+        } else tile.getPixels(pixels, 0, SIZE, 0, 0, SIZE, SIZE)
+        val rs = if (rgba) 0 else 16; val bs = if (rgba) 16 else 0   // shifts of R and B
         val plane = SIZE * SIZE
         if (nchw) {
             for (i in 0 until plane) {
                 val p = pixels[i]
-                floats[i] = LUT[(p shr 16) and 0xFF]
+                floats[i] = LUT[(p shr rs) and 0xFF]
                 floats[plane + i] = LUT[(p shr 8) and 0xFF]
-                floats[2 * plane + i] = LUT[p and 0xFF]
+                floats[2 * plane + i] = LUT[(p shr bs) and 0xFF]
             }
         } else {
             var j = 0
             for (i in 0 until plane) {
                 val p = pixels[i]
-                floats[j] = LUT[(p shr 16) and 0xFF]
+                floats[j] = LUT[(p shr rs) and 0xFF]
                 floats[j + 1] = LUT[(p shr 8) and 0xFF]
-                floats[j + 2] = LUT[p and 0xFF]
+                floats[j + 2] = LUT[(p shr bs) and 0xFF]
                 j += 3
             }
         }

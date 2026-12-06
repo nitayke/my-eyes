@@ -192,7 +192,8 @@ Phone (wireless adb): the connect port (and IP) change when developer options ch
 `adb mdns services`, then `adb connect`. If the port refuses, ask the user for IP:port and a pairing code
 (`adb pair`). HyperOS also needs "Install via USB" and "USB debugging (Security settings)". Installing an
 update can leave our accessibility service disabled. The first enable after an install often left `windows` empty
-(no app window, nothing scanned until toggled again): `onServiceConnected` now re-sets `serviceInfo` (6 Dec 2026).
+(no app window, nothing scanned until toggled again). Re-setting `serviceInfo` (6 Dec 2026) did NOT fix it: still 3 of 3
+installs on 6 Dec (open bug). Phone test scripts must toggle the service off and on after installing.
 `PhotoRegions.find` costs ~4 ms on the PC JVM but ~40 ms (p90 ~90) on the phone (logged as `regions:`).
 `Bitmap.getPixels` is slow on the phone (per-pixel conversion, 15-45 ms per scan): read once with
 `copyPixelsToBuffer` (bytes R,G,B,A). The first find after start costs ~500 ms (cold JIT): warmed up at start.
@@ -213,6 +214,9 @@ update can leave our accessibility service disabled. The first enable after an i
   (18 of 118 ops on the GPU, 35 ms vs 11 ms per region). `export_tflite.py` rewrites the activations with ReLU6
   and fails if `RELU_0_TO_1` remains. Check any new model with `tools/bench_phone.sh` ("Replacing N out of N").
 - Fill model input from a `FloatArray` with one bulk put (6ms), never per-element `FloatBuffer.put` (170ms).
+- Classifier speed (6 Dec 2026): the invoke is the cost (Large ~32 ms on the GPU), input prep only ~6 ms per region.
+  `Modesty` runs a batch-4 interpreter on the GPU (`resizeInput` on the b1 model, 22 ms per image) and caches the
+  GPU kernels in `codeCacheDir` (`setSerializationParams`: start 1.8 s -> 0.3 s). One GpuDelegate per interpreter.
 - **Object size in the model input is what matters.** Crop to the photo before blaming the model
   (`tools/tiling_experiment.py`).
 - Debug model inputs: `adb shell touch /storage/emulated/0/Android/data/app.filterspike/files/dump_next`,

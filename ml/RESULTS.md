@@ -470,3 +470,16 @@ Web screens only (75/40 vs 85/40): 14 merged photos separated, 13 newly split. A
 right (collages inside one `<img>`: BuzzFeed, Pexels). The wrong ones are cuts at a horizon or at a caption band.
 Most of the remaining merges are 0 px synthetic grids and real seams with similar colours on both sides.
 
+## Classifier speed in the app: GPU batch 4, kernel cache, tile pixel read (6 Dec 2026)
+Redmi 13, student v6z (Large 320, ReLU6 export), GPU (OpenCL; the GL backend fails to init in benchmark_model).
+- In-app stage timing (`classify:` logcat line), before: per region ~2 ms draw, ~2.7 ms `getPixels`, ~1.8 ms
+  float fill, ~34 ms invoke. The model is the cost, not the input preparation.
+- benchmark_model, GPU FP16, ms per call (per image): b1 32.1, b4 87.6 (21.9), b9 178.9 (19.9). Kernel
+  serialization: init 1.8 s -> 0.3 s.
+- The shipped b1 model resizes to batch 4 at runtime (`resizeInput`, scores identical on the PC CPU; on the phone GPU
+  batch vs single max diff 0.0012). 3 regions go as one padded batch (88 < 3 x 32 ms), 1-2 as single calls.
+- Result on the Facebook + TikTok scroll route (38 scans, 165 regions): 28.9 ms per region all-in (invoke 23.8),
+  from ~40 ms (only 2 baseline scans: the A/B baseline run was lost to the empty-window bug). 12 regions 493 -> 307 ms.
+- Next: a clean A/B; GPU + XNNPACK in parallel (estimated ~17 ms/image, more heat); Small first and Large only
+  on uncertain regions.
+

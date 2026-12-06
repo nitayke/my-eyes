@@ -159,7 +159,7 @@ class FilterService : AccessibilityService() {
         worker.execute {
             scoreCache.clear()
             modesty = runCatching { Modesty.createBest(this) }
-                .onSuccess { Log.i(TAG, "modesty model loaded, nudity output: ${it.hasNude}") }
+                .onSuccess { Log.i(TAG, "modesty model loaded (${it.backend}), nudity output: ${it.hasNude}") }
                 .onFailure { Metrics.lastError = "מודל הצניעות לא נטען: ${it.message}"; Log.e(TAG, "modesty model", it) }
                 .getOrNull()
             // NudeNet ships only in the internal spike flavor (AGPL, spec 8.3).
@@ -168,6 +168,9 @@ class FilterService : AccessibilityService() {
                 .onFailure { Metrics.lastError = "המודל לא נטען: ${it.message}" ; Log.e(TAG, "model", it) }
                 .getOrNull()
             warmUpRegions()
+            modesty?.let { m -> runCatching { m.batchSelfCheck() }
+                .onSuccess { d -> if (d != null) Log.i(TAG, "modesty batch vs single: max score diff %.4f".format(java.util.Locale.US, d)) }
+                .onFailure { Log.e(TAG, "modesty batch check", it) } }
         }
         return true
     }
@@ -578,20 +581,36 @@ class FilterService : AccessibilityService() {
                 // scroll) costs no inference and does not count against MAX_CLASSIFY.
                 val fresh = ArrayList<Pair<Rect, ByteArray>>()   // classified now: cached below
                 var invoked = 0
+                var thumbNs = 0L
+                mod.resetTimes()
+                val todo = ArrayList<Pair<Rect, ByteArray>>()
                 for (r in classifyAreas.sortedByDescending { it.width() * it.height() }) {
+                    val tt = System.nanoTime()
                     val thumb = scoreCache.thumb(bmp, r)
+                    thumbNs += System.nanoTime() - tt
                     val cached = scoreCache.get(r, thumb)
                     when {
                         cached != null -> modScores += r to cached
-                        invoked >= MAX_CLASSIFY || !budgetLeft() -> unclassified += r
-                        else -> { modScores += r to mod.classify(bmp, r); invoked++; fresh += r to thumb }
+                        todo.size >= MAX_CLASSIFY -> unclassified += r
+                        else -> todo += r to thumb
                     }
+                }
+                // Then the misses, largest first, a GPU batch at a time (4 images ~88 ms vs 4 x 32, Large):
+                // the budget is checked before each call, so it can be overrun by at most one call.
+                var i = 0
+                while (i < todo.size) {
+                    if (!budgetLeft()) { todo.subList(i, todo.size).forEach { unclassified += it.first }; break }
+                    val part = todo.subList(i, i + mod.chunk(todo.size - i))
+                    val scores = mod.classify(bmp, part.map { it.first })
+                    for ((k, rt) in part.withIndex()) { modScores += rt.first to scores[k]; fresh += rt }
+                    invoked += part.size; i += part.size
                 }
                 // No corner sub-tiles (removed 6 Dec 2026): on app-like regions they raised false covers
                 // (student v6z: non-nude over the nude threshold 3% -> 11%) with no recall gain (ml/RESULTS.md).
                 for ((r, thumb) in fresh) scoreCache.put(r, thumb, modScores.first { it.first === r }.second)
                 Log.d(TAG, "classify: $invoked invoked, cache ${scoreCache.hits}/${scoreCache.hits + scoreCache.misses} hits, " +
-                    "${SystemClock.uptimeMillis() - classifyStart}ms")
+                    "${SystemClock.uptimeMillis() - classifyStart}ms (thumb %.1f, draw %.1f, pixels %.1f, fill %.1f, run %.1f ms)".format(
+                        java.util.Locale.US, thumbNs / 1e6, mod.stageNs[0] / 1e6, mod.stageNs[1] / 1e6, mod.stageNs[2] / 1e6, mod.stageNs[3] / 1e6))
                 if (unclassified.isNotEmpty()) Log.d(TAG, "unclassified: ${unclassified.size} of " +
                     "${unclassified.size + modScores.size} regions covered without a score")
             }

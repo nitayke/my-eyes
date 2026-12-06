@@ -33,19 +33,32 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
     /** Cover thresholds shipped with this model (assets/modesty_320.json, written by ml/calibrate.py). */
     val thresholds: ModestyThresholds = ModestyThresholds.load(context)
 
-    private val gpu: GpuDelegate? = if (useGpu) GpuDelegate(
-        GpuDelegate.Options().setPrecisionLossAllowed(true)   // FP16 on mobile GPU
-    ) else null
+    private val gpus = ArrayList<GpuDelegate>()
     private val interpreter: Interpreter
+    /**
+     * The same model resized to [BATCH] images per call, GPU only: Large 320 on the Redmi 13 costs 32 ms at
+     * batch 1 and 88 ms at batch 4 (22 ms per image, TFLite benchmark_model, 6 Dec 2026). On XNNPACK a batch
+     * saves nothing (ml/RESULTS.md), so the CPU fallback has none.
+     */
+    private val batchInterpreter: Interpreter?
     private val nchw: Boolean
     private val input = ByteBuffer.allocateDirect(4 * 3 * SIZE * SIZE).order(ByteOrder.nativeOrder())
-    private val floats = FloatArray(3 * SIZE * SIZE)
+    private val batchInput: ByteBuffer?
+    private val floats: FloatArray
     private val pixels = IntArray(SIZE * SIZE)
+    /** The tile's raw bytes (R,G,B,A): copyPixelsToBuffer is a memory copy; getPixels converts per pixel. */
+    private val tileBytes = ByteBuffer.allocateDirect(4 * SIZE * SIZE).order(ByteOrder.nativeOrder())
     private val out: Array<FloatArray>
+    private val batchOut: Array<FloatArray>
     private val tile = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
     private val canvas = Canvas(tile)
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     var lastInvokeMs = 0L; private set
+    /** Summed time per stage since [resetTimes], in nanoseconds: draw (scale + letterbox), pixels, float fill, invoke. */
+    val stageNs = LongArray(4)
+    fun resetTimes() = stageNs.fill(0)
+    private val backendName = if (useGpu) "gpu" else "xnnpack ${threads}t"
+    val backend: String get() = backendName + if (batchInterpreter != null) ", batch $BATCH" else ""
     /** True for models with the 5th (explicit nudity) output; v1 has only four. */
     val hasNude: Boolean
 
@@ -53,60 +66,138 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
         val fd = context.assets.openFd(MODEL_ASSET)
         val model = FileInputStream(fd.fileDescriptor).channel
             .map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength)
-        val opts = Interpreter.Options().apply {
+        // The GPU delegate compiles its kernels at start (~1.8 s for Large on the Redmi 13); the serialized
+        // kernels load in ~0.3 s. codeCacheDir is cleared on every app update, so a new model never meets
+        // kernels compiled for the old one. One delegate per interpreter (a delegate cannot be shared).
+        fun options(token: String) = Interpreter.Options().apply {
             // CPU fallback = XNNPACK: Small 320 ~16-27 ms vs ~100 ms with the plain kernels (tools/bench_phone.sh,
             // Redmi 13). LiteRT 1.0.1's XNNPACK may ignore numThreads; speed matters more here.
-            if (gpu != null) addDelegate(gpu) else { numThreads = threads; useXNNPACK = true }
+            if (useGpu) addDelegate(GpuDelegate(GpuDelegate.Options()
+                .setPrecisionLossAllowed(true)   // FP16 on mobile GPU
+                .setSerializationParams(context.codeCacheDir.absolutePath, "${token}_${fd.declaredLength}")
+            ).also { gpus += it })
+            else { numThreads = threads; useXNNPACK = true }
         }
-        interpreter = Interpreter(model, opts)
-        val shape = interpreter.getInputTensor(0).shape()
-        nchw = shape.size == 4 && shape[1] == 3
-        out = Array(1) { FloatArray(interpreter.getOutputTensor(0).shape().last()) }
-        hasNude = out[0].size > 4
+        try {
+            interpreter = Interpreter(model, options("modesty_b1"))
+            val shape = interpreter.getInputTensor(0).shape()
+            nchw = shape.size == 4 && shape[1] == 3
+            val nOut = interpreter.getOutputTensor(0).shape().last()
+            out = Array(1) { FloatArray(nOut) }
+            hasNude = nOut > 4
+            // Resizing a delegated graph undoes the delegate and re-applies it at allocateTensors (once, here).
+            batchInterpreter = if (useGpu) runCatching {
+                Interpreter(model, options("modesty_b$BATCH")).apply {
+                    resizeInput(0, if (nchw) intArrayOf(BATCH, 3, SIZE, SIZE) else intArrayOf(BATCH, SIZE, SIZE, 3))
+                    allocateTensors()
+                }
+            }.getOrNull() else null
+        } catch (e: Throwable) {
+            gpus.forEach { it.close() }; throw e
+        }
+        batchOut = Array(BATCH) { FloatArray(out[0].size) }
+        batchInput = batchInterpreter?.let { ByteBuffer.allocateDirect(4 * 3 * SIZE * SIZE * BATCH).order(ByteOrder.nativeOrder()) }
+        floats = FloatArray(3 * SIZE * SIZE * (if (batchInterpreter != null) BATCH else 1))
     }
 
-    fun classify(src: Bitmap, region: Rect): Scores {
+    /** Images per call for the next [remaining] regions: a padded batch beats 3 single calls (88 vs 96 ms). */
+    fun chunk(remaining: Int): Int = if (batchInterpreter != null && remaining >= 3) minOf(BATCH, remaining) else 1
+
+    fun classify(src: Bitmap, region: Rect): Scores = classify(src, listOf(region))[0]
+
+    /** Scores for up to [BATCH] regions in one model call (one call per region without a batch model). */
+    fun classify(src: Bitmap, regions: List<Rect>): List<Scores> {
+        val batched = regions.size > 1 && batchInterpreter != null
+        if (regions.size > 1 && !batched) return regions.map { classify(src, it) }
+        require(regions.size <= BATCH)
+        for ((k, region) in regions.withIndex()) fillTile(src, region, k * 3 * SIZE * SIZE)
+        val tPut = System.nanoTime()
+        // A short batch is padded with whatever the last call left in the buffer (those scores are dropped).
+        val buf = if (batched) batchInput!! else input
+        buf.rewind()
+        buf.asFloatBuffer().put(floats, 0, 3 * SIZE * SIZE * regions.size)
+        buf.rewind()
+        val o = if (batched) batchOut else out
+        val t = System.nanoTime()
+        (if (batched) batchInterpreter!! else interpreter).run(buf, o)
+        val t4 = System.nanoTime()
+        lastInvokeMs = (t4 - t) / 1_000_000
+        stageNs[2] += t - tPut; stageNs[3] += t4 - t
+        return regions.indices.map { k -> o[k].let {
+            Scores(it[0], it[1], it[2], it[3], if (it.size > 4) it[4] else 0f, if (it.size > 5) it[5] else 0f) } }
+    }
+
+    /**
+     * Largest score difference between one batched call and single calls on the same 4 synthetic photos
+     * (FP16 on the GPU may round them differently), or null without a batch model. Also warms both up.
+     */
+    fun batchSelfCheck(): Float? {
+        if (batchInterpreter == null) return null
+        val bmp = Bitmap.createBitmap(2 * SIZE, 2 * SIZE, Bitmap.Config.ARGB_8888)
+        val rnd = java.util.Random(7)
+        val px = IntArray(bmp.width * bmp.height) { i ->
+            val x = i % bmp.width; val y = i / bmp.width
+            Color.rgb((x * 255 / bmp.width + rnd.nextInt(40)) and 0xFF, (y * 255 / bmp.height) and 0xFF, rnd.nextInt(256))
+        }
+        bmp.setPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+        val rs = listOf(Rect(0, 0, SIZE, SIZE), Rect(SIZE, 0, 2 * SIZE, SIZE), Rect(0, SIZE, 2 * SIZE, 2 * SIZE), Rect(100, 50, 500, 600))
+        val single = rs.map { classify(bmp, it) }
+        val batch = classify(bmp, rs)
+        bmp.recycle()
+        fun v(s: Scores) = floatArrayOf(s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong)
+        return single.indices.maxOf { k -> v(single[k]).zip(v(batch[k])).maxOf { (a, b) -> kotlin.math.abs(a - b) } }
+    }
+
+    /** Letterboxes [region] of [src] into the tile and writes it as RGB 0..1 floats at [at] in [floats]. */
+    private fun fillTile(src: Bitmap, region: Rect, at: Int) {
+        val t0 = System.nanoTime()
         val r = Rect(region).apply { intersect(0, 0, src.width, src.height) }
         canvas.drawColor(Color.BLACK)
         val s = SIZE.toFloat() / max(r.width(), r.height())
         canvas.drawBitmap(src, r, Rect(0, 0, (r.width() * s).toInt(), (r.height() * s).toInt()), paint)
-        tile.getPixels(pixels, 0, SIZE, 0, 0, SIZE, SIZE)
+        val t1 = System.nanoTime()
+        // Ints read in native (little-endian) order from R,G,B,A bytes are 0xAABBGGRR.
+        val rgba = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN && tile.rowBytes == SIZE * 4
+        if (rgba) {
+            tileBytes.rewind(); tile.copyPixelsToBuffer(tileBytes); tileBytes.rewind()
+            tileBytes.asIntBuffer().get(pixels)
+        } else tile.getPixels(pixels, 0, SIZE, 0, 0, SIZE, SIZE)
+        val t2 = System.nanoTime()
+        val rs = if (rgba) 0 else 16; val bs = if (rgba) 16 else 0   // shifts of R and B
         val plane = SIZE * SIZE
         if (nchw) {
             for (i in 0 until plane) {
                 val p = pixels[i]
-                floats[i] = ((p shr 16) and 0xFF) / 255f
-                floats[plane + i] = ((p shr 8) and 0xFF) / 255f
-                floats[2 * plane + i] = (p and 0xFF) / 255f
+                floats[at + i] = LUT[(p shr rs) and 0xFF]
+                floats[at + plane + i] = LUT[(p shr 8) and 0xFF]
+                floats[at + 2 * plane + i] = LUT[(p shr bs) and 0xFF]
             }
         } else {
-            var j = 0
+            var j = at
             for (i in 0 until plane) {
                 val p = pixels[i]
-                floats[j] = ((p shr 16) and 0xFF) / 255f
-                floats[j + 1] = ((p shr 8) and 0xFF) / 255f
-                floats[j + 2] = (p and 0xFF) / 255f
+                floats[j] = LUT[(p shr rs) and 0xFF]
+                floats[j + 1] = LUT[(p shr 8) and 0xFF]
+                floats[j + 2] = LUT[(p shr bs) and 0xFF]
                 j += 3
             }
         }
-        input.rewind()
-        input.asFloatBuffer().put(floats)
-        val t = System.nanoTime()
-        interpreter.run(input, out)
-        lastInvokeMs = (System.nanoTime() - t) / 1_000_000
-        val o = out[0]
-        return Scores(o[0], o[1], o[2], o[3], if (o.size > 4) o[4] else 0f, if (o.size > 5) o[5] else 0f)
+        stageNs[0] += t1 - t0; stageNs[1] += t2 - t1; stageNs[2] += System.nanoTime() - t2
     }
 
     override fun close() {
         interpreter.close()
-        gpu?.close()
+        batchInterpreter?.close()
+        gpus.forEach { it.close() }
         tile.recycle()
     }
 
     companion object {
         const val MODEL_ASSET = "modesty_320.tflite"
         const val SIZE = 320
+        const val BATCH = 4
+        /** x / 255 for every byte: the same floats as the division, without dividing 300k times per region. */
+        private val LUT = FloatArray(256) { it / 255f }
 
         fun createBest(context: Context): Modesty =
             runCatching { Modesty(context, useGpu = true) }.getOrElse { Modesty(context, threads = 4) }
