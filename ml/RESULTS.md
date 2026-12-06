@@ -483,3 +483,10 @@ Redmi 13, student v6z (Large 320, ReLU6 export), GPU (OpenCL; the GL backend fai
 - Next: a clean A/B; GPU + XNNPACK in parallel (estimated ~17 ms/image, more heat); Small first and Large only
   on uncertain regions.
 
+## Student v7 (6 Dec 2026, Large, ft7 labels, + screen-furniture and misaligned-crop data)
+- Phone set (507 regions, 114 L2): L2 AUC 0.947 (v6z 0.945); annoying covers at L2 recall 90/95/100%: 15/25/49% (v6z 11/21/71%).
+- Screen furniture (`flat_eval.py`, 400 held-out): L2 covers 0% (v6z 2%, link cards 18% -> 2%); mean scores 0.01-0.02 (v6z 0.12-0.18).
+- Dev (`eval_report.py`): L2 0.961 (v6z 0.962), fp@95 20.5% (22.4%), fp@98 44% (38%). L2 AUC on the user's feed dump 0.894 vs 0.985: check that slice before installing.
+- Nudity, dev part (108 pos / 213 neg): clean 0.906 [0.868-0.938] (v6z 0.871, NudeNet 0.866); in layouts 0.759 [0.705-0.813] (v6z 0.705, NudeNet 0.773).
+- Files: `ml/out/eval_v7_phone.txt`, `eval_report_v7.txt`, `eval_v7_flat.txt`, `nude_eval_v7.txt`.
+
