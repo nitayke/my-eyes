@@ -65,6 +65,9 @@ class HomeActivity : AppCompatActivity() {
             }
         }
 
+        findViewById<View>(R.id.batteryAction).setOnClickListener {
+            Ui.openBatterySettings(this)
+        }
         findViewById<View>(R.id.privacyPolicy).apply {
             visibility = if (PRIVACY_POLICY_URL.isEmpty()) View.GONE else View.VISIBLE
             setOnClickListener {
@@ -94,6 +97,7 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (prefs.consented) FilterService.instance?.onConsentChanged()
         refresh()
     }
 
@@ -154,6 +158,14 @@ class HomeActivity : AppCompatActivity() {
                 dotColor = R.color.status_wait
                 filled(action, true)
             }
+            FilterService.instance == null -> {
+                title.setText(R.string.status_service_killed_title)
+                body.text = getString(R.string.status_service_killed, getString(R.string.service_label))
+                action.setText(R.string.action_restart_service)
+                action.setOnClickListener { Ui.openAccessibilitySettings(this) }
+                dotColor = R.color.status_off
+                filled(action, true)
+            }
             else -> {
                 title.setText(R.string.status_on_title)
                 body.setText(R.string.status_on)
@@ -164,6 +176,8 @@ class HomeActivity : AppCompatActivity() {
             }
         }
         dot.backgroundTintList = ColorStateList.valueOf(getColor(dotColor))
+        findViewById<View>(R.id.batteryCard).visibility =
+            if (!Ui.isIgnoringBatteryOptimizations(this)) View.VISIBLE else View.GONE
         findViewById<View>(R.id.withdraw).visibility =
             if (BuildConfig.REQUIRE_CONSENT && prefs.consented) View.VISIBLE else View.GONE
     }

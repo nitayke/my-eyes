@@ -121,6 +121,7 @@ finding. A higher-input model for large regions (direction above) is the way to 
 **6 Dec night:** v7 chain `ml/out/kaggle/chain7.sh` (log `ml/out/kaggle/chain7.log`): `modesty-teacher-ft7` (ft3 data + synth_neg + synth_misalign + zones_claude5 + ext_openverse_nude; commons2/nude_synth excluded from teacher hard labels) -> `modesty-ft-label7` (ft7 primary, its own nudity) -> `modesty-student-v7` (Large, 15 outputs, misaligned/phone crops upweighted).
 
 ## Proposed changes for the next run (v8), to decide together with the v7 results (6 Dec)
+Consolidated execution brief for Kaggle: see `docs/v8-plan.md` (includes product priority note: bikini vs nudity FPR on L1 is not a launch blocker).
 Decide after v7's phone / nudity / flat numbers. Each item says what it targets and its cost.
 1. **Mixed-resolution student training** (320-512 per batch; v7 trains at a fixed 320). Target: small nudity in
    phone layouts (student 0.71 vs teacher 0.92). App: pick 320 or 512 by region size (Large 512 = 59 ms on the

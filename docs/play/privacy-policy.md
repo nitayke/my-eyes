@@ -30,7 +30,7 @@
 **מה לא נעשה:**
 - אין שמירה של צילומי מסך או תמונות, לא בטלפון ולא בשום מקום אחר.
 - אין שליחה של שום מידע מהטלפון, ואין שיתוף עם צד שלישי.
-- השירות לא קורא את מה שמקלידים, לא לוחץ בשם המשתמש ולא משנה הגדרות.
+- השירות לא קורא את מה שמקלידים ולא משנה הגדרות; הוא לא מבצע פעולות בשם המשתמש אלא אם המשתמש הפעיל במפורש דילוג אוטומטי על סרטון קצר שכוסה.
 - באפליקציות של בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.
 
 ## מידע שנשמר על הטלפון
@@ -72,8 +72,9 @@ first, and the service does nothing until the user accepts it.
   filter level the user chose. A screenshot is held in memory only for the check and then
   discarded.
 - *Not done:* screenshots and images are never stored or transmitted; nothing is shared with
-  third parties; the service does not read typed text, perform actions for the user, or change
-  settings; no overlay is shown in banking, payment, health-fund and government apps.
+  third parties; the service does not read typed text or change settings, and does not perform
+  actions for the user unless the user explicitly enables optional auto-skip on covered short
+  videos; no overlay is shown in banking, payment, health-fund and government apps.
 
 **Stored on the device:** only the user's settings and their consent to the disclosure.
 

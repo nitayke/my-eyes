@@ -22,7 +22,7 @@
     <string name="disclosure_use_title">מה הוא עושה עם זה</string>
     <string name="disclosure_use_body">מודל בינה מלאכותית שרץ על הטלפון עצמו בודק את אזורי התמונה, ומכסה תמונות לפי רמת הסינון שבחרת. צילום המסך נמחק מהזיכרון מיד אחרי הבדיקה.</string>
     <string name="disclosure_not_title">מה לא קורה</string>
-    <string name="disclosure_not_body">• שום צילום מסך, תמונה, טקסט או מידע על השימוש שלך לא נשמר ולא יוצא מהטלפון, ולא מועבר לאף אחד. לאפליקציה אין בכלל הרשאת אינטרנט.\n• השירות לא קורא את מה שמקלידים, לא לוחץ בשמך ולא משנה הגדרות.\n• באפליקציות בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.</string>
+    <string name="disclosure_not_body">• שום צילום מסך, תמונה, טקסט או מידע על השימוש שלך לא נשמר ולא יוצא מהטלפון, ולא מועבר לאף אחד. לאפליקציה אין בכלל הרשאת אינטרנט.\n• השירות לא קורא את מה שמקלידים ולא משנה הגדרות; הוא לא מבצע פעולות בשמך אלא אם הפעלת במפורש דילוג אוטומטי על סרטון קצר שכוסה.\n• באפליקציות בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.</string>
     <string name="disclosure_off_title">כיבוי והסרה</string>
     <string name="disclosure_off_body">אפשר לכבות את השירות בכל רגע בהגדרות > נגישות, ולהסיר את האפליקציה כרגיל. האפליקציה לא מונעת כיבוי או הסרה.</string>
     <string name="disclosure_agree">אני מסכים/ה, להמשך להפעלה</string>
@@ -38,6 +38,14 @@
     <string name="status_on_title">הסינון פעיל</string>
     <string name="status_on">תמונות מתכסות לפי הרמה שבחרת. אפשר לכבות בכל רגע.</string>
     <string name="action_turn_off">כיבוי בהגדרות הנגישות</string>
+    <string name="status_service_killed_title">השירות נעצר ברקע</string>
+    <string name="status_service_killed">המערכת כיבתה את השירות כדי לחסוך סוללה. כבו והדליקו מחדש את \"%1$s\" בהגדרות הנגישות, והגדירו סוללה ללא הגבלה למטה.</string>
+    <string name="action_restart_service">הפעלה מחדש בהגדרות הנגישות</string>
+
+    <!-- Home: battery optimization -->
+    <string name="battery_title">מניעת כיבוי באמצע היום</string>
+    <string name="battery_body">הטלפון מגביל כרגע את האפליקציה ברקע ועלול לכבות את הסינון. במסך שייפתח בחרו \"סוללה\" ← \"ללא הגבלה\" (במכשירי Xiaomi/Redmi מומלץ להפעיל גם \"הפעלה אוטומטית\").</string>
+    <string name="battery_action">פתיחת הגדרות סוללה</string>
 
     <!-- Home: level -->
     <string name="home_level_title">רמת סינון</string>

@@ -16,7 +16,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from dataset import TARGETS, feed_test  # noqa: E402
+from dataset import TARGETS, feed_test, nude_test  # noqa: E402
 from exp0_eval import auc  # noqa: E402
 from train_student import evaluate, load_net  # noqa: E402
 
@@ -28,11 +28,15 @@ ap.add_argument("ckpt")
 ap.add_argument("arch")
 ap.add_argument("--write", action="store_true")
 ap.add_argument("--recall", type=float, default=None)
+ap.add_argument("--nude-recall", type=float, default=0.98,
+                help="target recall for t_nude on nude_test(dev) (default 0.98; avoids noisy 37-pos feed_test)")
+ap.add_argument("--nude-from-feed", action="store_true",
+                help="legacy: calibrate t_nude on feed_test(dev) instead of nude_test(dev)")
 ap.add_argument("--out", help="write the sidecar here instead of the app asset (a candidate model)")
 args = ap.parse_args()
 # Recall per output by severity (guide section 7). t_reveal relies on t_strong for the severe level-2 cases;
 # a model without a usable t_strong keeps t_reveal at 95% (98% cost student v3 72% false covers on dev).
-RECALL = dict(t_nude=0.995, t_woman=0.99, t_strong=0.98, t_reveal=0.90, t_casual=0.88, t_manpart=0.90)
+RECALL = dict(t_nude=args.nude_recall, t_woman=0.99, t_strong=0.98, t_reveal=0.90, t_casual=0.88, t_manpart=0.90)
 SIDECAR = "apps/android-spike/app/src/main/assets/modesty_320.json"
 net = load_net(args.ckpt, args.arch)  # infers 5 or 6 outputs from the checkpoint
 rows = feed_test(part="dev")
@@ -62,6 +66,18 @@ for j, t in [(j, t) for j, t in enumerate(TARGETS) if t in res]:
     else:
         best[t] = -max(cands)[1]
     print(f"{t:10s} AUC {res[t]:.3f} pos {y.sum():2d}/{len(y)} | " + " | ".join(line))
+nude_cal = "feed_test(dev)"
+if not args.nude_from_feed and "t_nude" in res:
+    nrows = nude_test(part="dev")
+    nres, np_ = evaluate(net, nrows)
+    nj = TARGETS.index("t_nude")
+    ny = np.array([r["t_nude"] for r in nrows], dtype=bool)
+    ns = np_[:, nj]
+    nrec = RECALL["t_nude"]
+    best["t_nude"] = round(float(np.sort(ns[ny])[int(np.floor((1 - nrec) * ny.sum()))]), 3)
+    nude_cal = "nude_test(dev)"
+    print(f"t_nude (nude_test dev) AUC {nres['t_nude']:.3f} pos {ny.sum():3d}/{len(ny)} | "
+          f"@{nrec:.1%}: thr {best['t_nude']:.3f} hard-neg FPR {(ns[~ny] >= best['t_nude']).mean():.0%}")
 print("suggested thresholds:", best)
 if args.write or args.out:
     SIDECAR = args.out or SIDECAR
@@ -69,5 +85,5 @@ if args.write or args.out:
     th = {k: v for k, v in best.items() if k in keep}
     th["t_casual_at_l2"] = max(th.get("t_casual", 0.5), 0.7)
     json.dump(dict(model=args.ckpt.replace("\\", "/").split("/")[-3 if "/out/" in args.ckpt else -2], ckpt=args.ckpt, eval_part="dev",
-                   recall={k: RECALL[k] for k in keep}, thresholds=th), open(SIDECAR, "w", newline="\n"), indent=1)
+                   nude_cal=nude_cal, recall={k: RECALL[k] for k in keep}, thresholds=th), open(SIDECAR, "w", newline="\n"), indent=1)
     print("wrote", SIDECAR)

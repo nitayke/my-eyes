@@ -5,6 +5,8 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
 import android.provider.Settings
 import android.text.TextUtils
 import android.view.View
@@ -57,6 +59,24 @@ object Ui {
             a.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         } catch (e: SecurityException) {
             a.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+    }
+
+    /** True when Android is not restricting this app in Doze / App Standby. */
+    fun isIgnoringBatteryOptimizations(c: Context): Boolean =
+        c.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(c.packageName) == true
+
+    /**
+     * Opens this app's system settings page (Battery -> Unrestricted, and Autostart on HyperOS/MIUI)
+     * without requesting the Play-restricted REQUEST_IGNORE_BATTERY_OPTIMIZATIONS permission.
+     */
+    fun openBatterySettings(a: Activity) {
+        val appInfo = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(Uri.fromParts("package", a.packageName, null))
+        try {
+            a.startActivity(appInfo)
+        } catch (_: ActivityNotFoundException) {
+            runCatching { a.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         }
     }
 }

@@ -2,6 +2,7 @@ package app.filterspike
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -110,6 +111,8 @@ class FilterService : AccessibilityService() {
         prefs = Prefs(this)
         instance = this
         reapplyServiceInfo()
+        // HyperOS sometimes ignores setServiceInfo during initial bind; retry shortly after.
+        main.postDelayed({ if (instance === this) reapplyServiceInfo() }, 500L)
         ensureStarted()
     }
 
@@ -125,6 +128,12 @@ class FilterService : AccessibilityService() {
     }
 
     private var lastReapplyAt = 0L
+    /** Fallback window id from AccessibilityEvent when `windows` is empty on first enable (HyperOS bug). */
+    private var lastAppWindowId = NO_WINDOW_ID
+    /** While `windows` is empty and window capture fails, fall back to display capture until this uptime. */
+    private var windowCaptureFallbackUntil = 0L
+    @Volatile private var modelsLoading = false
+    @Volatile private var lastModelLoadAttemptAt = 0L
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -156,23 +165,34 @@ class FilterService : AccessibilityService() {
         Metrics.init(this)
         overlay = Overlay(this) { onTouch() }
         overlay.attach()
-        worker.execute {
-            scoreCache.clear()
-            modesty = runCatching { Modesty.createBest(this) }
-                .onSuccess { Log.i(TAG, "modesty model loaded (${it.backend}), nudity output: ${it.hasNude}") }
-                .onFailure { Metrics.lastError = "מודל הצניעות לא נטען: ${it.message}"; Log.e(TAG, "modesty model", it) }
-                .getOrNull()
-            // NudeNet ships only in the internal spike flavor (AGPL, spec 8.3).
-            if (BuildConfig.DEBUG_TOOLS) detector = runCatching { Detector.createBest(this) }
-                .onSuccess { Log.i(TAG, "model loaded: ${it.shapeInfo}") }
-                .onFailure { Metrics.lastError = "המודל לא נטען: ${it.message}" ; Log.e(TAG, "model", it) }
-                .getOrNull()
-            warmUpRegions()
-            modesty?.let { m -> runCatching { m.batchSelfCheck() }
-                .onSuccess { d -> if (d != null) Log.i(TAG, "modesty batch vs single: max score diff %.4f".format(java.util.Locale.US, d)) }
-                .onFailure { Log.e(TAG, "modesty batch check", it) } }
-        }
+        loadModels()
         return true
+    }
+
+    private fun loadModels() {
+        if (modelsLoading) return
+        modelsLoading = true
+        lastModelLoadAttemptAt = SystemClock.uptimeMillis()
+        worker.execute {
+            try {
+                scoreCache.clear()
+                modesty = runCatching { Modesty.createBest(this) }
+                    .onSuccess { Log.i(TAG, "modesty model loaded (${it.backend}), nudity output: ${it.hasNude}") }
+                    .onFailure { Metrics.lastError = "מודל הצניעות לא נטען: ${it.message}"; Log.e(TAG, "modesty model", it) }
+                    .getOrNull()
+                // NudeNet ships only in the internal spike flavor (AGPL, spec 8.3).
+                if (BuildConfig.DEBUG_TOOLS) detector = runCatching { Detector.createBest(this) }
+                    .onSuccess { Log.i(TAG, "model loaded: ${it.shapeInfo}") }
+                    .onFailure { Metrics.lastError = "המודל לא נטען: ${it.message}" ; Log.e(TAG, "model", it) }
+                    .getOrNull()
+                warmUpRegions()
+                modesty?.let { m -> runCatching { m.batchSelfCheck() }
+                    .onSuccess { d -> if (d != null) Log.i(TAG, "modesty batch vs single: max score diff %.4f".format(java.util.Locale.US, d)) }
+                    .onFailure { Log.e(TAG, "modesty batch check", it) } }
+            } finally {
+                modelsLoading = false
+            }
+        }
     }
 
     /**
@@ -246,9 +266,15 @@ class FilterService : AccessibilityService() {
         if (pkg != currentPkg && (currentPkg.isEmpty() || e.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED)) {
             onAppChanged(pkg)
         }
+        if (e.windowId != NO_WINDOW_ID) {
+            lastAppWindowId = e.windowId
+        }
         when (e.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
-                if (pkg != currentPkg) onAppChanged(pkg)
+                if (pkg != currentPkg) {
+                    onAppChanged(pkg)
+                    if (e.windowId != NO_WINDOW_ID) lastAppWindowId = e.windowId
+                }
                 onMotion("window", WINDOW_DEBOUNCE_MS)
             }
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> onScrolled(e)
@@ -265,6 +291,7 @@ class FilterService : AccessibilityService() {
 
     private fun onAppChanged(pkg: String) {
         currentPkg = pkg
+        lastAppWindowId = NO_WINDOW_ID
         mediaDense = false
         regionsDense = false
         skipStreak = 0; streakNotified = false   // the runaway guard is per app visit
@@ -306,7 +333,8 @@ class FilterService : AccessibilityService() {
      * API 34+): a display capture would photograph covers that are mid-move.
      */
     private fun canTrack(): Boolean =
-        Build.VERSION.SDK_INT >= 34 && prefs.captureMode == CaptureMode.AUTO && prefs.veilMode != VeilMode.ALWAYS
+        Build.VERSION.SDK_INT >= 34 && prefs.captureMode == CaptureMode.AUTO &&
+            prefs.veilMode != VeilMode.ALWAYS && SystemClock.uptimeMillis() >= windowCaptureFallbackUntil
 
     /**
      * Scrolling without a veil (user, 5 Dec 2026): covers move with the content, and the screen is
@@ -397,6 +425,12 @@ class FilterService : AccessibilityService() {
 
     private fun startScan() {
         if (excluded || !overlay.isAttached || (detector == null && modesty == null)) {
+            if (!excluded && overlay.isAttached && detector == null && modesty == null &&
+                !modelsLoading && SystemClock.uptimeMillis() - lastModelLoadAttemptAt > 10_000L
+            ) {
+                Log.w(TAG, "models not loaded; retrying")
+                loadModels()
+            }
             Log.d(TAG, "scan skipped: excluded=$excluded attached=${overlay.isAttached} " +
                 "nudenet=${detector != null} modesty=${modesty != null}")
             overlay.hideVeil(); return
@@ -423,37 +457,88 @@ class FilterService : AccessibilityService() {
         lastScanStartAt = scanStart
 
         if (Build.VERSION.SDK_INT >= 34 && prefs.captureMode == CaptureMode.AUTO) {
-            val window = activeAppWindow()
-            if (window == null) {
-                // Only SystemUI / notification shade / lock screen is visible (no TYPE_APPLICATION
-                // window): never fall back to captureDisplay(), which scanned the clock & shade
-                // and drew covers over system UI (phone, 5 Dec 2026).
-                scanInFlight = false
-                overlay.clearRects()
-                overlay.hideVeil(immediate = true)
-                return
-            }
-            // Window capture excludes our own overlays: the veil stays up, nothing is exposed.
-            val bounds = Rect().also { window.getBoundsInScreen(it) }
-            captureWindow(window.id) { bmp, err ->
-                // Sample scroll.y when the frame actually arrives (capture takes 50-100ms, during
-                // which a scroll moves 100-250px; sampling at startScan() lagged covers behind).
-                onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, scroll.y)
+            val all = windows
+            if (all.isNotEmpty()) {
+                windowCaptureFallbackUntil = 0L
+                val window = pickAppWindow(all)
+                if (window == null) {
+                    // Only SystemUI / notification shade / lock screen is visible (no TYPE_APPLICATION
+                    // window): never fall back to captureDisplay(), which scanned the clock & shade
+                    // and drew covers over system UI (phone, 5 Dec 2026).
+                    scanInFlight = false
+                    overlay.clearRects()
+                    overlay.hideVeil(immediate = true)
+                    return
+                }
+                // Window capture excludes our own overlays: the veil stays up, nothing is exposed.
+                val bounds = Rect().also { window.getBoundsInScreen(it) }
+                captureWindow(window.id) { bmp, err ->
+                    // Sample scroll.y when the frame actually arrives (capture takes 50-100ms, during
+                    // which a scroll moves 100-250px; sampling at startScan() lagged covers behind).
+                    onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, scroll.y)
+                }
+            } else {
+                // First-enable HyperOS bug: `windows` is completely empty (not even SystemUI).
+                // Re-apply flags, and keep scanning via rootInActiveWindow / event windowId or
+                // display capture so the user does not have to toggle the service off and on.
+                val now = SystemClock.uptimeMillis()
+                if (now - lastReapplyAt > 2000L) {
+                    lastReapplyAt = now
+                    Log.w(TAG, "window list empty: re-applying service flags")
+                    reapplyServiceInfo()
+                }
+                if (isKeyguardLocked() || currentPkg.isEmpty()) {
+                    scanInFlight = false
+                    overlay.clearRects()
+                    overlay.hideVeil(immediate = true)
+                    return
+                }
+                val root = runCatching { rootInActiveWindow }.getOrNull()
+                val rootOk = root != null && root.windowId != NO_WINDOW_ID &&
+                    root.packageName?.toString() == currentPkg
+                val fallbackId = if (rootOk) root!!.windowId else lastAppWindowId
+                if (now >= windowCaptureFallbackUntil && fallbackId != NO_WINDOW_ID) {
+                    val bounds = if (rootOk) {
+                        Rect().also { root!!.getBoundsInScreen(it) }.takeIf { !it.isEmpty } ?: displayBounds()
+                    } else displayBounds()
+                    captureWindow(fallbackId) { bmp, err ->
+                        if (bmp == null && err != "throttled") {
+                            Log.w(TAG, "fallback window capture failed ($err): using display capture")
+                            windowCaptureFallbackUntil = SystemClock.uptimeMillis() + WINDOW_FALLBACK_RETRY_MS
+                            startDisplayCapture(gen, reason, trigger, motionAt, scanStart)
+                        } else {
+                            onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, scroll.y)
+                        }
+                    }
+                } else {
+                    if (now >= windowCaptureFallbackUntil) {
+                        Log.w(TAG, "window list empty (pkg=$currentPkg): falling back to display capture")
+                    }
+                    windowCaptureFallbackUntil = now + WINDOW_FALLBACK_RETRY_MS
+                    startDisplayCapture(gen, reason, trigger, motionAt, scanStart)
+                }
             }
         } else {
-            // Display capture (API 30-33 or explicit DISPLAY_ONLY): would photograph the veil,
-            // so it has to come down first (no fade).
-            val veilWasUp = overlay.veilShown
-            overlay.hideVeil(immediate = true)
-            val exposedAt = SystemClock.uptimeMillis()
-            main.postDelayed({
-                captureDisplay { bmp, err ->
-                    onCaptured(bmp, err, null, "display", false, if (veilWasUp) exposedAt else null,
-                        gen, reason, trigger, motionAt, scanStart, scroll.y)
-                }
-            }, if (veilWasUp) VEIL_DOWN_SETTLE_MS else 0)
+            startDisplayCapture(gen, reason, trigger, motionAt, scanStart)
         }
     }
+
+    private fun startDisplayCapture(gen: Int, reason: String, trigger: String, motionAt: Long, scanStart: Long) {
+        // Display capture (API 30-33, DISPLAY_ONLY, or empty-windows fallback): would photograph
+        // the veil, so it has to come down first (no fade).
+        val veilWasUp = overlay.veilShown
+        overlay.hideVeil(immediate = true)
+        val exposedAt = SystemClock.uptimeMillis()
+        main.postDelayed({
+            captureDisplay { bmp, err ->
+                onCaptured(bmp, err, null, "display", false, if (veilWasUp) exposedAt else null,
+                    gen, reason, trigger, motionAt, scanStart, scroll.y)
+            }
+        }, if (veilWasUp) VEIL_DOWN_SETTLE_MS else 0)
+    }
+
+    private fun isKeyguardLocked(): Boolean =
+        getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
 
     private fun onCaptured(
         bmp: Bitmap?, err: String?, windowBounds: Rect?, kind: String, veilAtCapture: Boolean,
@@ -884,14 +969,7 @@ class FilterService : AccessibilityService() {
         }
     }
 
-    private fun activeAppWindow(): AccessibilityWindowInfo? {
-        val all = windows
-        if (all.isEmpty() && SystemClock.uptimeMillis() - lastReapplyAt > 2000) {
-            // No window at all (not even SystemUI): the window list is not being delivered, see reapplyServiceInfo.
-            lastReapplyAt = SystemClock.uptimeMillis()
-            Log.w(TAG, "window list empty: re-applying service flags")
-            reapplyServiceInfo()
-        }
+    private fun pickAppWindow(all: List<AccessibilityWindowInfo>): AccessibilityWindowInfo? {
         val pick = all.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
             .let { apps -> apps.firstOrNull { it.isActive } ?: apps.firstOrNull() }
         if (pick == null) Log.d(TAG, "no app window in ${all.map { "${it.type}/${it.title}/active=${it.isActive}" }}")
@@ -1048,6 +1126,8 @@ class FilterService : AccessibilityService() {
         const val CONTENT_QUIET_MS = 400L
         const val CONTENT_MIN_GAP_MS = 800L
         const val THROTTLE_RETRY_MS = 120L
+        const val WINDOW_FALLBACK_RETRY_MS = 30_000L
+        const val NO_WINDOW_ID = -1
         const val SCAN_STUCK_MS = 3000L
         const val VEIL_DOWN_SETTLE_MS = 34L     // ~2 frames for the veil to leave the screen
         const val RECENT_DETECTION_MS = 5000L

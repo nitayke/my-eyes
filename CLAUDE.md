@@ -270,6 +270,11 @@ installs on 6 Dec (open bug). Phone test scripts must toggle the service off and
 - App cover thresholds live next to the model (`assets/modesty_320.json`, `calibrate.py --write`), not in code.
 
 ## Product rules that code must respect
+- **Localization / i18n (strict rule):** Never hardcode Hebrew (or any user-facing UI text) in Kotlin
+  code or XML layouts. Every user-facing string MUST live exclusively in `res/values/strings.xml`
+  (referenced via `R.string.*` / `@string/*`), so adding English, Arabic, or any other language is
+  strictly a `res/values-xx/strings.xml` folder. (Internal `spike`-only debug panels are the sole
+  exception, not user-facing screens.)
 - **Privacy:** user/beta builds never upload images (or embeddings). Upload code exists only in a separate
   `collector` flavor, never compiled into others (spec 6.2.2, 6.2.7).
 - No overlay at all in banking, payment, HMO and government apps (spec 3.2.4).
