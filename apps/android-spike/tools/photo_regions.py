@@ -51,6 +51,7 @@ SOFT_SAT = 0.10       # mean saturation of the cell (skin ~0.15-0.45; white/gray
 SOFT_SAT_MAX = 0.65   # cap out neon flat UI buttons (e.g. Facebook blue ~90% sat)
 SOFT_EDGE = 24        # max per-channel difference between the means of neighbouring cells
 SOFT_RANGE = 3        # the 3x3 cell means must span >= 3 luma levels (flat buttons/CSS are < 3)
+SOFT_MAX_CRANGE = 40  # high-contrast text on colored bubbles has crange ~150-200; soft skin is < 40
 
 
 def is_photo_cell(px: np.ndarray) -> bool:
@@ -85,7 +86,7 @@ def _soft_cells(mask: np.ndarray, mean: np.ndarray, crange: np.ndarray) -> np.nd
     out = np.zeros_like(mask)
     for y in range(gh):
         for x in range(gw):
-            if mask[y, x] or not colored[y, x]:
+            if mask[y, x] or not colored[y, x] or crange[y, x] > SOFT_MAX_CRANGE:
                 continue
             ok, lo, hi = True, luma[y, x], luma[y, x]
             for ny in range(max(0, y - 1), min(gh, y + 2)):

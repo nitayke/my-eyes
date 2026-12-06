@@ -107,4 +107,18 @@ class FilterRegressionTest {
         assertFalse(FilterService.isExcludedPackage("com.facebook.katana"))
         assertFalse(FilterService.isExcludedPackage("com.android.chrome"))
     }
+
+    // ---- WhatsApp accessibility-tree image extraction ----------------------------------------
+
+    @Test
+    fun whatsAppTree_matchesPackagesAndImageClassesOnly() {
+        assertTrue(FilterService.isWhatsAppPackage("com.whatsapp"))
+        assertTrue(FilterService.isWhatsAppPackage("com.whatsapp.w4b"))
+        assertFalse(FilterService.isWhatsAppPackage("com.facebook.katana"))
+
+        assertTrue(FilterService.isTreeImageClass("android.widget.ImageView"))
+        assertTrue(FilterService.isTreeImageClass("androidx.appcompat.widget.AppCompatImageView"))
+        assertFalse(FilterService.isTreeImageClass("android.widget.ImageButton"))
+        assertFalse(FilterService.isTreeImageClass("android.widget.TextView"))
+    }
 }

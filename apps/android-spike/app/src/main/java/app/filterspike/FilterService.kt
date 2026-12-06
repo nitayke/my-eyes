@@ -453,7 +453,12 @@ class FilterService : AccessibilityService() {
             val regions: List<Rect>
             val tiles: List<Rect>
             if (prefs.tiling == TilingMode.REGIONS) {
-                regions = PhotoRegions.find(bmp, local)
+                // WhatsApp exposes clean ImageView nodes in its accessibility tree; using them
+                // avoids false regions on the chat doodle wallpaper and gives exact photo bounds.
+                // Falls back to PhotoRegions if the tree walk misses its budget or fails.
+                val treeRegions = if (isWhatsAppPackage(currentPkg))
+                    whatsAppImageRegions(content, off, bmp.width, bmp.height) else null
+                regions = treeRegions ?: PhotoRegions.find(bmp, local)
                 tiles = when {
                     regions.isNotEmpty() -> PhotoRegions.tiles(regions).first
                     // A full-screen video frame can be too dark/flat to count as a "photo";
@@ -884,9 +889,66 @@ class FilterService : AccessibilityService() {
         return count >= 2 || area > screenArea / 4
     }
 
+    /**
+     * Exact photo regions from WhatsApp's accessibility tree (called on worker thread).
+     * Never reads text or contentDescription — only className and bounds. When a ListView or
+     * RecyclerView is present (chat / chat list / gallery), keeps only ImageView descendants
+     * inside it, which cleanly excludes the chat doodle wallpaper and toolbar/FAB icons.
+     * Returns null to fall back to [PhotoRegions] if the tree is unavailable or exceeds budget.
+     */
+    private fun whatsAppImageRegions(content: Rect, off: Rect, bmpW: Int, bmpH: Int): List<Rect>? = runCatching {
+        val root = rootInActiveWindow ?: return null
+        val t0 = SystemClock.uptimeMillis()
+        val deadline = t0 + WA_TREE_BUDGET_MS
+        val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Boolean>>().apply { add(root to false) }
+        val r = Rect()
+        val found = ArrayList<Pair<Rect, Boolean>>()
+        var hasList = false
+        var visited = 0
+        while (queue.isNotEmpty() && visited < MAX_NODES) {
+            if (SystemClock.uptimeMillis() >= deadline) {
+                Log.d(TAG, "wa tree: timeout after ${SystemClock.uptimeMillis() - t0}ms ($visited nodes)")
+                return null   // budget exceeded: fall back to PhotoRegions
+            }
+            val (n, inList) = queue.removeFirst(); visited++
+            val cls = n.className?.toString() ?: ""
+            val isList = cls.contains("ListView") || cls.contains("RecyclerView")
+            if (isList) hasList = true
+            val childInList = inList || isList
+            if (isTreeImageClass(cls)) {
+                n.getBoundsInScreen(r)
+                if (r.intersect(content)) {
+                    r.offset(-off.left, -off.top)
+                    if (r.intersect(0, 0, bmpW, bmpH) && r.width() >= WA_MIN_IMG_PX && r.height() >= WA_MIN_IMG_PX) {
+                        found += Rect(r) to childInList
+                    }
+                }
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it to childInList) }
+        }
+        val res = if (hasList) {
+            // Chat / chat list: only images inside the list (excludes chat wallpaper & chrome).
+            val inside = found.filter { it.second }.map { it.first }
+            // Drop any rect completely contained inside a larger image rect.
+            inside.filter { a -> inside.none { b -> b !== a && b.contains(a) && b != a } }
+        } else {
+            // Full-screen photo / status viewer: keep large images; if none found, fall back to PhotoRegions.
+            val large = found.map { it.first }.filter { it.width() >= WA_VIEWER_MIN_PX && it.height() >= WA_VIEWER_MIN_PX }
+            large.ifEmpty { null }
+        }
+        Log.d(TAG, "wa tree: ${SystemClock.uptimeMillis() - t0}ms, $visited nodes, hasList=$hasList -> ${res?.size ?: "fallback"}")
+        res
+    }.getOrNull()
+
     private fun isExcluded(pkg: String): Boolean = isExcludedPackage(pkg)
 
     companion object {
+        internal fun isWhatsAppPackage(pkg: String): Boolean =
+            pkg == "com.whatsapp" || pkg == "com.whatsapp.w4b"
+
+        internal fun isTreeImageClass(className: String): Boolean =
+            className.endsWith("ImageView") ||
+                className.contains("PhotoView") || className.contains("Thumbnail")
         internal fun isExcludedPackage(pkg: String): Boolean =
             pkg in EXCLUDE_PACKAGES || EXCLUDE_KEYWORDS.any { pkg.contains(it) }
 
@@ -930,6 +992,9 @@ class FilterService : AccessibilityService() {
         const val TILE_OVERLAP = 0.16f
         const val MAX_NODES = 300
         const val TREE_BUDGET_MS = 40L
+        const val WA_TREE_BUDGET_MS = 25L
+        const val WA_MIN_IMG_PX = 120
+        const val WA_VIEWER_MIN_PX = 180
 
         /** At level 2+, a nudity score below this is captioned "revealing" when that fires too. */
         const val NUDE_CAPTION_MIN = 0.5f

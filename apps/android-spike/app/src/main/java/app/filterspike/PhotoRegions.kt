@@ -42,6 +42,7 @@ object PhotoRegions {
     private const val SOFT_SAT100_MAX = 65  // cap out neon flat UI buttons (e.g. Facebook blue ~90% sat)
     private const val SOFT_EDGE = 24        // max per-channel difference between neighbouring cell means
     private const val SOFT_RANGE = 3        // 3x3 cell means span >= 3 luma levels (flat buttons/CSS are < 3)
+    private const val SOFT_MAX_CRANGE = 40  // high-contrast text on colored bubbles has crange ~150-200; soft skin is < 40
 
     /** Photo regions inside [content] (bitmap coordinates), in bitmap coordinates. */
     fun find(bmp: Bitmap, content: Rect): List<Rect> {
@@ -179,7 +180,7 @@ object PhotoRegions {
         val out = BooleanArray(n)
         for (y in 0 until gh) for (x in 0 until gw) {
             val i = y * gw + x
-            if (mask[i] || !colored[i]) continue
+            if (mask[i] || !colored[i] || crange[i] > SOFT_MAX_CRANGE) continue
             var ok = true; var lo = luma[i]; var hi = luma[i]
             for (ny in max(0, y - 1)..min(gh - 1, y + 1)) for (nx in max(0, x - 1)..min(gw - 1, x + 1)) {
                 val j = ny * gw + nx

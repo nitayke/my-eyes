@@ -149,6 +149,21 @@ def test_gray_ui_and_tiny_avatar_not_photo():
     assert not regs, f"gray UI or tiny avatar falsely detected as photo regions: {regs}"
 
 
+def test_colored_text_bubble_not_photo():
+    """Dark-green/colored chat bubbles with crisp white text (e.g. WhatsApp #005C4B) must not
+    trigger softCells or isPhotoCell (phone regression, 5 Dec 2026)."""
+    img = np.full((H, W, 3), 18, np.uint8)  # dark chat background
+    # Two WhatsApp-style dark-green message bubbles with white text strokes
+    for by0, by1 in ((400, 900), (1200, 1800)):
+        img[by0:by1, 60:940] = (0, 92, 75)
+        for ty in range(by0 + 50, by1 - 50, 64):
+            for tx in range(120, 880, 36):
+                img[ty:ty + 28, tx:tx + 18] = 245
+                img[ty - 1:ty, tx:tx + 18] = (120, 170, 160)  # anti-aliasing
+    regs = pr.find_regions(img, (0, 0, W, H))
+    assert not regs, f"colored text bubbles falsely detected as photo regions: {regs}"
+
+
 def test_flat_illustration():
     """A cartoon / drawing: flat colour areas with dark outlines (drawn nudity exists). Covered >= 90%.
     KNOWN GAP (3 Dec 2026): exactly flat fills look like UI to a texture detector; not in the default run."""
@@ -185,7 +200,7 @@ def test_bench():
 
 if __name__ == "__main__":
     tests = [test_grids, test_partition_and_edges, test_text_not_shredded, test_smooth_skin_closeup,
-             test_ui_buttons_not_photo, test_gray_ui_and_tiny_avatar_not_photo]
+             test_ui_buttons_not_photo, test_gray_ui_and_tiny_avatar_not_photo, test_colored_text_bubble_not_photo]
     if "--known-gaps" in sys.argv:
         tests.append(test_flat_illustration)
     if "--bench" in sys.argv:
