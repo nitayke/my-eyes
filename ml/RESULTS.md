@@ -488,5 +488,11 @@ Redmi 13, student v6z (Large 320, ReLU6 export), GPU (OpenCL; the GL backend fai
 - Screen furniture (`flat_eval.py`, 400 held-out): L2 covers 0% (v6z 2%, link cards 18% -> 2%); mean scores 0.01-0.02 (v6z 0.12-0.18).
 - Dev (`eval_report.py`): L2 0.961 (v6z 0.962), fp@95 20.5% (22.4%), fp@98 44% (38%). L2 AUC on the user's feed dump 0.894 vs 0.985: check that slice before installing.
 - Nudity, dev part (108 pos / 213 neg): clean 0.906 [0.868-0.938] (v6z 0.871, NudeNet 0.866); in layouts 0.759 [0.705-0.813] (v6z 0.705, NudeNet 0.773).
-- Files: `ml/out/eval_v7_phone.txt`, `eval_report_v7.txt`, `eval_v7_flat.txt`, `nude_eval_v7.txt`.
+- Files: `ml/out/eval_v7_phone.txt`, `eval_report_v7.txt`, `eval_v7_flat.txt`, `nude_eval_v7.txt`.- Feed slice drop, explained (6 Dec): the slice is tiny (feed 28 regions / 6 L2 pos, feed2 30 / 7); the drop is 3 positives.
+  A thigh under a metallic mini skirt with dark side bars (v6z 0.75 -> v7 0.11, teacher ft7 0.75), a 96px circular
+  story avatar with text, bare shoulders (0.39 -> 0.10, ft7 0.70), and a 64x80 avatar (0.27 -> 0.02, ft7 0.16,
+  ft3 0.13: no model sees it). In the first two the teacher is right and the student is not: they look like the new
+  synthetic negatives (dark bars as in misaligned crops; small circle + text as in link cards), so the student learned
+  "UI-looking => 0" more broadly than the teacher. v8 candidates: put real photos inside link-card / avatar / bar
+  layouts as positives with teacher soft labels (not all-0), lower the synth_neg weight (1.5 -> 1.0).
 
