@@ -228,6 +228,66 @@ def test_real_news_list():
         assert r[0] >= 640, f"row region {r} includes the headline (x < 640); regions {regs}"
 
 
+def _dark_photo(rng, h, w):
+    """A night / dim-room photo: luma ~15-75 with soft shapes and sensor noise, low saturation."""
+    y, x = np.mgrid[0:h, 0:w]
+    base = 40 + 22 * np.sin(x / 70.0) * np.cos(y / 90.0) + 10 * np.sin((x + 2 * y) / 33.0)
+    rgb = np.stack([base * 0.95, base, base * 1.1], -1) + rng.normal(0, 4, (h, w, 3))
+    return np.clip(rgb, 0, 255).astype(np.uint8)
+
+
+def test_dark_photo():
+    """A dark photo (night shot, stage) fails both colour tests of isPhotoCell (2-3 coarse colour/luma bins).
+    Before 6 Dec 2026 a whole night photo got no region at all (region_bench s_carousel_2); dark cells now
+    count. A dark-mode page (flat near-black, light text and icons) must still give no region."""
+    rng = np.random.default_rng(11)
+    for bg in ((255, 255, 255), (18, 18, 18), (0, 0, 0)):
+        img = np.full((H, W, 3), bg, np.uint8)
+        img[500:1300, 90:990] = _dark_photo(rng, 800, 900)
+        cov, regs = _covered(img, (90, 500, 990, 1300))
+        assert cov >= 0.9, f"bg {bg}: dark photo only {cov:.0%} covered, regions {regs}"
+    ui = np.full((H, W, 3), 18, np.uint8)       # dark-mode feed chrome: text lines, icons, dividers
+    for y in range(200, 2300, 110):
+        for x in range(60, 1000, 26):
+            if rng.random() < 0.8:
+                ui[y:y + 30, x:x + 14] = 230 if rng.random() < 0.7 else 140
+        ui[y + 60:y + 62, 40:1040] = 48
+    regs = pr.find_regions(ui, (0, 0, W, H))
+    assert not regs, f"dark-mode UI found as photo: {regs}"
+
+
+def test_smooth_band_at_photo_edge():
+    """A photo whose top 130 px is smooth sky: those cells look flat, and the grow step used to stop 48 px
+    past the textured part, leaving most of the band out (Pexels on the Redmi 13, 6 Dec 2026)."""
+    rng = np.random.default_rng(4)
+    img = np.full((H, W, 3), 255, np.uint8)
+    y, x = np.mgrid[0:130, 0:1000]
+    sky = np.stack([200 + y * 0.2, 210 + y * 0.15, 222 + x * 0.0], -1) + rng.normal(0, 1, (130, 1000, 3))
+    img[600:730, 40:1040] = np.clip(sky, 0, 255).astype(np.uint8)
+    y, x = np.mgrid[0:570, 0:1000]
+    scene = np.stack([120 + 60 * np.sin(x / 23.0) * np.cos(y / 31.0), 110 + 50 * np.sin((x + y) / 41.0),
+                      90 + 40 * np.cos(x / 17.0)], -1) + rng.normal(0, 6, (570, 1000, 3))
+    img[730:1300, 40:1040] = np.clip(scene, 0, 255).astype(np.uint8)
+    cov, regs = _covered(img, (40, 600, 1040, 1300))
+    assert cov >= 0.97, f"smooth band: only {cov:.0%} covered, regions {regs}"
+
+
+def test_real_dark_and_sky():
+    """Real Redmi 13 screens (local only, tools/build is gitignored): a dark stage video on YouTube must be
+    covered edge to edge, and the bright sky band at the top of a Pexels photo (photo top y=1080) included."""
+    from PIL import Image
+    cases = [("yt_home_06.png", lambda regs: any(r[1] <= 110 and r[0] <= 40 and r[2] >= 1040 for r in regs)),
+             ("pexels_00.png", lambda regs: any(1070 <= r[1] <= 1095 and r[3] >= 1600 for r in regs))]
+    for name, ok in cases:
+        f = os.path.join(APP_BENCH, name)
+        if not os.path.exists(f):
+            print(f"  (no tools/build/app_bench/r1/{name}: skipped)")
+            continue
+        img = np.asarray(Image.open(f).convert("RGB"))
+        regs = pr.find_regions(img, (0, 104, img.shape[1], img.shape[0] - 68))
+        assert ok(regs), f"{name}: regions {regs}"
+
+
 def test_flat_illustration():
     """A cartoon / drawing: flat colour areas with dark outlines (drawn nudity exists). Covered >= 90%.
     KNOWN GAP (3 Dec 2026): exactly flat fills look like UI to a texture detector; not in the default run."""
@@ -244,10 +304,10 @@ def test_flat_illustration():
     assert cov >= 0.9, f"illustration: only {cov:.0%} covered, regions {regs}"
 
 
-# 6 Dec 2026 results minus a small margin. Coverage is judged on photo CONTENT (region_bench.content_blocks): the
+# 6 Dec 2026 results (after dark cells + smooth grow: 0.781 / 0.068 / 0.988 / 0.026) minus a small margin. Coverage is judged on photo CONTENT (region_bench.content_blocks): the
 # DOM truth includes white padding bands, plain studio backgrounds and photos hidden under cookie popups, so the
 # old area_covered / missed floors (3 Dec: 0.975 / 0.012) were already failing (0.969 / 0.020) before this change.
-BENCH_FLOORS = {"iou>=0.7": 0.73, "merged": 0.075, "content_covered": 0.975, "content_miss": 0.05}
+BENCH_FLOORS = {"iou>=0.7": 0.77, "merged": 0.075, "content_covered": 0.983, "content_miss": 0.032}
 
 
 def test_bench():
@@ -268,7 +328,9 @@ def test_bench():
 if __name__ == "__main__":
     tests = [test_grids, test_partition_and_edges, test_text_not_shredded, test_smooth_skin_closeup,
              test_ui_buttons_not_photo, test_gray_ui_and_tiny_avatar_not_photo, test_colored_text_bubble_not_photo,
-             test_real_news_list]
+             test_real_news_list, test_dark_photo, test_smooth_band_at_photo_edge, test_real_dark_and_sky]
+    if len(sys.argv) > 1 and sys.argv[1] == "--only":
+        tests = [globals()[n] for n in sys.argv[2:]]
     if "--known-gaps" in sys.argv:
         tests += [test_flat_illustration, test_headline_not_merged]
     if "--bench" in sys.argv:

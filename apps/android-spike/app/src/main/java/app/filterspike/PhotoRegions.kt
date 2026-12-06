@@ -37,6 +37,7 @@ object PhotoRegions {
     private const val MIN_ALONG = 8         // a line needs >= 8 samples along it to be trusted
     private const val MAX_SPLIT_DEPTH = 4   // XY-cut recursion depth
     private const val GROW = 48             // px: push each region edge outward until a flat line (page background)
+    private const val GROW_SMOOTH = 160     // px: up/down to here over any line; sideways only over smooth lines (see grow)
     private const val SEAM_FRAC = 85        // % of samples: photos touching with no gutter split where >= 85% of a line jumps
     private const val SEAM_DIFF = 40        // a jump: > 40 levels in some channel between the lines on either side
     // Soft colour areas (smooth skin close-ups, studio photos) fail isPhotoCell; see softCells().
@@ -45,6 +46,10 @@ object PhotoRegions {
     private const val SOFT_EDGE = 24        // max per-channel difference between neighbouring cell means
     private const val SOFT_RANGE = 3        // 3x3 cell means span >= 3 luma levels (flat buttons/CSS are < 3)
     private const val SOFT_MAX_CRANGE = 40  // high-contrast text on colored bubbles has crange ~150-200; soft skin is < 40
+    // Dark photos (night, dim rooms) fail both colour tests: all samples sit in 2-3 coarse bins.
+    private const val DARK_MEAN = 80        // mean luma below 80
+    private const val DARK_MAX = 128        // no light text/icons (dark-mode UI is near-black with light strokes)
+    private const val DARK_LEVELS = 7       // >= 7 distinct luma levels (2-level steps) among the 16 samples
 
     /** Photo regions inside [content] (bitmap coordinates), in bitmap coordinates. */
     fun find(bmp: Bitmap, content: Rect): List<Rect> {
@@ -73,6 +78,7 @@ object PhotoRegions {
             }
             val i = cy * gw + cx
             mask[i] = isPhotoCell(cell)
+            if (!mask[i]) mask[i] = isDarkCell(cell)
             var sr = 0; var sg = 0; var sb = 0; var lo = 255; var hi = 0
             for (p in cell) {
                 val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
@@ -83,8 +89,8 @@ object PhotoRegions {
             mean[3 * i] = sr / cell.size; mean[3 * i + 1] = sg / cell.size; mean[3 * i + 2] = sb / cell.size
             crange[i] = hi - lo
         }
-        // found = textured photo cells + soft colour cells. Soft cells make regions but never count for
-        // splitting (the integral image below uses mask): a smooth photo has "flat" lines everywhere.
+        // found = textured photo cells (incl. dark ones) + soft colour cells. Soft cells make regions but never count
+        // for splitting (the integral image below uses mask): a smooth photo has "flat" lines everywhere.
         val found = softCells(mask, mean, crange, gw, gh)
         for (i in found.indices) found[i] = found[i] || mask[i]
 
@@ -162,8 +168,8 @@ object PhotoRegions {
                 if (b[2] == gw) content.right else content.left + b[2] * px,
                 if (b[3] == gh) content.bottom else content.top + b[3] * px
             )
-            val g = Grid(bmp, content, Rect(max(content.left, r.left - GROW), max(content.top, r.top - GROW),
-                min(content.right, r.right + GROW), min(content.bottom, r.bottom + GROW)), cum, cumF, gw, gh)
+            val g = Grid(bmp, content, Rect(max(content.left, r.left - GROW_SMOOTH), max(content.top, r.top - GROW_SMOOTH),
+                min(content.right, r.right + GROW_SMOOTH), min(content.bottom, r.bottom + GROW_SMOOTH)), cum, cumF, gw, gh)
             grow(g, r)
             split(g, r.left, r.top, r.right, r.bottom, 0, out)
         }
@@ -205,7 +211,7 @@ object PhotoRegions {
     private var regionBuf = IntArray(0)
 
     /**
-     * Pixels of one region (plus GROW around it) at full resolution, read with ONE getPixels call (a rect read costs ~2.6 ms
+     * Pixels of one region (plus GROW_SMOOTH around it) at full resolution, read with ONE getPixels call (a rect read costs ~2.6 ms
      * for a full screen on the emulator; 135 one-pixel-wide column reads cost 16 ms).
      */
     private class Grid(bmp: Bitmap, val content: Rect, r: Rect, val cum: IntArray, val cumF: IntArray, val gw: Int, val gh: Int) {
@@ -332,29 +338,47 @@ object PhotoRegions {
     }
 
     /**
-     * Pushes each edge of r outward (<= GROW px) until a flat line (page background). Recovers photo
-     * edges whose cells looked flat (dark or white borders). Merged regions are >= 2 cells apart, so
-     * grown regions never overlap.
+     * Pushes each edge of r outward until a flat line (page background). Top and bottom: up to GROW_SMOOTH px (text
+     * above or below a photo has flat gaps between its lines, so they stop there). Left and right: up to GROW px over
+     * any line, then up to GROW_SMOOTH px over smooth lines only (lineSmooth): a vertical line through a headline
+     * column is never flat, so it would be eaten. Recovers photo edges whose cells looked flat (white borders, a
+     * wide band of sky or skin). Merged regions are >= 2 cells apart and grown edges stop at the flat gutter.
      */
     private fun grow(g: Grid, r: Rect) {
         var n = colBases(g, r.left, r.right)
         if (n > 0) {
             var y = r.bottom
-            while (y < min(g.content.bottom, r.bottom + GROW) && !lineFlat(g.buf, g.bases, n, (y - g.top) * g.w)) y++
+            while (y < min(g.content.bottom, r.bottom + GROW_SMOOTH) && !lineFlat(g.buf, g.bases, n, (y - g.top) * g.w)) y++
             val bottom = y
             y = r.top - 1
-            while (y >= max(g.content.top, r.top - GROW) && !lineFlat(g.buf, g.bases, n, (y - g.top) * g.w)) y--
+            while (y >= max(g.content.top, r.top - GROW_SMOOTH) && !lineFlat(g.buf, g.bases, n, (y - g.top) * g.w)) y--
             r.top = y + 1; r.bottom = bottom
         }
         n = rowBases(g, r.top, r.bottom)
         if (n > 0) {
             var x = r.right
-            while (x < min(g.content.right, r.right + GROW) && !lineFlat(g.buf, g.bases, n, x - g.left)) x++
+            while (x < min(g.content.right, r.right + GROW_SMOOTH) && growsInto(g, n, x - g.left, x - r.right)) x++
             val right = x
             x = r.left - 1
-            while (x >= max(g.content.left, r.left - GROW) && !lineFlat(g.buf, g.bases, n, x - g.left)) x--
+            while (x >= max(g.content.left, r.left - GROW_SMOOTH) && growsInto(g, n, x - g.left, r.left - 1 - x)) x--
             r.left = x + 1; r.right = right
         }
+    }
+
+    private fun growsInto(g: Grid, n: Int, o: Int, dist: Int) =
+        !lineFlat(g.buf, g.bases, n, o) && (dist < GROW || lineSmooth(g.buf, g.bases, n, o))
+
+    /** No text/UI contrast along the line: sampled lumas span < TRIM_CONTRAST. */
+    private fun lineSmooth(buf: IntArray, bases: IntArray, n: Int, o: Int): Boolean {
+        var lo = 255; var hi = 0
+        for (j in 0 until n) {
+            val p = buf[bases[j] + o]
+            val l = (((p shr 16) and 0xFF) * 299 + ((p shr 8) and 0xFF) * 587 + (p and 0xFF) * 114) / 1000
+            if (l < lo) lo = l
+            if (l > hi) hi = l
+            if (hi - lo >= TRIM_CONTRAST) return false
+        }
+        return true
     }
 
     /** Middles of internal runs of flat lines (runs touching either end are not gutters). */
@@ -477,6 +501,22 @@ object PhotoRegions {
         // 13-15/16 samples in one gray bin and <= 2 distinct midtone gray bins (phone, 5 Dec 2026).
         val smoothGray = midtones >= 12 && midGrays >= 3 && meanSat < 0.25 && maxBin <= 11
         return colorful || smoothGray
+    }
+
+    /**
+     * Dark photo texture (night, dim rooms, stage shots): mean luma < DARK_MEAN, nothing light (no text or
+     * icons, < DARK_MAX) and >= DARK_LEVELS distinct fine luma levels (dark-mode UI is one flat colour).
+     * Dark cells count as photo cells, splitting included: dark grid photos need them to be cut apart.
+     */
+    private fun isDarkCell(px: IntArray): Boolean {
+        var bits = 0L; var sum = 0
+        for (p in px) {
+            val l = (299 * ((p shr 16) and 0xFF) + 587 * ((p shr 8) and 0xFF) + 114 * (p and 0xFF)) / 1000
+            if (l >= DARK_MAX) return false
+            sum += l
+            bits = bits or (1L shl (l shr 1))
+        }
+        return sum < DARK_MEAN * px.size && java.lang.Long.bitCount(bits) >= DARK_LEVELS
     }
 
     /**

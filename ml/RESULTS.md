@@ -435,3 +435,21 @@ under cookie popups, logos, white padding). Real Redmi 13 ynet list rows are now
 mako rows (card backgrounds in different colours, no vertical gutter) and the synthetic list are not fixed yet.
 Variants that were worse: trim threshold 6 cells, trimming by found-cell fraction 15/25/35%, trim as a new split level.
 
+## PhotoRegions: dark cells + longer grow (6 Dec 2026)
+Dark cells (mean luma < 80, every sample < 128, >= 7 distinct luma/2 levels) count as photo cells; edges grow up
+to 160 px vertically until a flat line, and horizontally up to 48 px over any line, then to 160 px over smooth lines
+only (luma range < 120). Same bench, after the end-piece trim:
+
+| variant | iou>=0.7 | merged | content_covered | content_miss | regions/screen |
+|---|---|---|---|---|---|
+| trim only (before) | 0.745 | 0.067 | 0.981 | 0.043 | 4.90 |
+| GROW 160 every side | 0.728 | 0.069 | 0.985 | 0.029 | 4.94 |
+| vertical 160 + horizontal smooth | 0.745 | 0.069 | 0.982 | 0.036 | - |
+| + dark cells, splitting weight (kept) | 0.781 | 0.068 | 0.988 | 0.026 | 5.38 |
+| + dark cells, region-only (like soft cells) | 0.727 | 0.072 | 0.988 | 0.026 | 5.01 |
+| kept minus the smooth grow | 0.782 | 0.066 | 0.987 | 0.029 | 5.37 |
+
+Plain GROW 160 on every side ate headline columns (syn_news iou7 0.74 -> 0.56). Region-only dark cells keep dark
+grid photos glued (syn_shop 0.98 -> 0.75). Cost seen on the phone: a dark graphic thumbnail (light text on dark)
+shreds into several pieces. The fixed night photo (s_carousel_2) had no region at all before.
+
