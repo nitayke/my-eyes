@@ -134,8 +134,9 @@ Decide after v7's phone / nudity / flat numbers. Each item says what it targets 
    covered as nudity; 0.3 gives 3% with 89% clean recall). Target: false "nudity" covers. Cost: `calibrate.py`
    option; the recall target is the user's call.
 6. **Teacher data**: keep commons2 / nude_synth out of the teacher's hard labels unless a teacher run with them
-   beats ft3/ft7 in phone layouts (ft6: 0.880 vs 0.923). Second-vote labels for `ext_openverse_nude` (most rows have
-   one vote).
+   beats ft3/ft7 in phone layouts (ft6: 0.880 vs 0.923). Second-vote labels for `ext_openverse_nude`: **done (6 Dec)** —
+   all 295/295 images now have independent `voteB` labels (294 kept, 1 dropped minor `ov00144`; 67 `t_nude`, 110 `t_strong`,
+   121 `t_reveal`, 139 `t_woman`, 56 `t_manpart` agreed positives; ready for `pack_zone_labels.py`).
 7. **Not proposed**: corner tiles or untrained size changes (no gain for v6z: 448/512/tiles all within noise or worse).
 8. **Teacher regression since ft3** (nudity in layouts 0.923 -> 0.909/0.911/0.880/0.901 for ft4-ft7): likely causes
    (a) single runs, run-to-run variance never measured; (b) fixed budget of 5 x 24k samples while the data grew, so
