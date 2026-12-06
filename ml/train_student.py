@@ -9,6 +9,7 @@ probability that does not depend on the label, so the model cannot learn "UI => 
     ml/.venv/Scripts/python ml/train_student.py --arch small --epochs 8 --out ml/out/student_small
 """
 import argparse
+import copy
 import io
 import json
 import os
@@ -19,6 +20,7 @@ import time
 import numpy as np
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -72,6 +74,44 @@ def is_layout_row(r):
     return any(m in p for m in LAYOUT_MARKERS)
 
 
+def fake_ui_positive(im, rng):
+    """Paste a real photo into UI-like frames (dark side bars, circular avatar + text, link card)
+    so the student stops over-generalizing 'UI-looking => 0' from synth_neg (v7 feed-slice fix)."""
+    w, h = im.size
+    mode = rng.randrange(3)
+    if mode == 0:  # dark side bars (vertical photo/video pillarboxed)
+        bar = max(16, int(w * rng.uniform(0.15, 0.35)))
+        c = Image.new("RGB", (w + 2 * bar, h), (rng.randrange(25), rng.randrange(25), rng.randrange(25)))
+        c.paste(im, (bar, 0))
+        return c
+    bg = (248, 248, 248) if rng.random() < 0.6 else (24, 24, 24)
+    fg = (30, 30, 30) if bg[0] > 128 else (230, 230, 230)
+    if mode == 1:  # story/chat circular avatar + label below
+        sz = rng.randrange(96, 180)
+        sq = im.resize((sz, sz))
+        mask = Image.new("L", (sz, sz), 0)
+        ImageDraw.Draw(mask).ellipse((0, 0, sz - 1, sz - 1), fill=255)
+        pad = 14
+        c = Image.new("RGB", (sz + 2 * pad, sz + 2 * pad + 32), bg)
+        c.paste(sq, (pad, pad), mask)
+        ImageDraw.Draw(c).text((pad, sz + pad + 4), "".join(rng.choice(HEB) for _ in range(rng.randrange(4, 12))), fill=fg, font=FONT)
+        return c
+    # link card: thumbnail on right/left + headline text
+    tw = rng.randrange(120, 200)
+    th = max(90, int(tw * h / max(w, 1)))
+    th = min(th, 220)
+    thumb = im.resize((tw, th))
+    cw = tw + rng.randrange(140, 240)
+    c = Image.new("RGB", (cw, th + 20), bg)
+    right = rng.random() < 0.5
+    c.paste(thumb, (cw - tw - 10 if right else 10, 10))
+    tx = 12 if right else tw + 20
+    d = ImageDraw.Draw(c)
+    for y in range(16, th, 28):
+        d.text((tx, y), "".join(rng.choice(HEB) for _ in range(rng.randrange(6, 18))), fill=fg, font=FONT)
+    return c
+
+
 def augment(im, rng, is_layout=False):
     if rng.random() < 0.5:
         im = im.transpose(Image.FLIP_LEFT_RIGHT)
@@ -82,8 +122,12 @@ def augment(im, rng, is_layout=False):
         cw, ch = int(w * s), int(h * rng.uniform(0.6, 1.0))
         x, y = rng.randrange(w - cw + 1), rng.randrange(h - ch + 1)
         im = im.crop((x, y, x + cw, y + ch))
-    if not is_layout and rng.random() < 0.3:
-        im = fake_screen(im, rng)
+    if not is_layout:
+        u = rng.random()
+        if u < 0.25:
+            im = fake_screen(im, rng)
+        elif u < 0.37:
+            im = fake_ui_positive(im, rng)
     if rng.random() < 0.3:  # downscale-upscale
         w, h = im.size
         f = rng.uniform(0.3, 0.7)
@@ -118,8 +162,9 @@ def to_tensor(im):
 
 
 class DS(torch.utils.data.Dataset):
-    def __init__(self, rows, train, zoom_p=0.15):
-        self.rows, self.train, self.zoom_p = rows, train, zoom_p
+    def __init__(self, rows, train, zoom_p=0.15, emb=None):
+        self.rows, self.train, self.zoom_p, self.emb = rows, train, zoom_p, emb
+        self.emb_dim = emb.shape[1] if emb is not None else 0
 
     def __len__(self):
         return len(self.rows)
@@ -134,6 +179,7 @@ class DS(torch.utils.data.Dataset):
         # (t_strong on most rows: the ft teachers have 5 outputs) was trained toward 0.5.
         hard = torch.tensor([1.0 if r.get(t) is not None else 0.0 if r.get("soft_" + t) is not None else -1.0
                              for t in TARGETS])
+        zoomed = False
         if self.train:
             layout = is_layout_row(r)
             # Deep zoom on photos with clear negative targets: a crop cannot add skin or people,
@@ -141,6 +187,7 @@ class DS(torch.utils.data.Dataset):
             has_neg = ((hard == 1.0) & (y == 0.0)).any() or ((hard == 0.0) & (y < 0.05)).any()
             if not layout and self.zoom_p > 0 and has_neg and rng.random() < self.zoom_p:
                 im = deep_zoom(im, rng)
+                zoomed = True
                 keep_neg = ((hard == 1.0) & (y == 0.0)) | ((hard == 0.0) & (y < 0.05))
                 hard = torch.where(keep_neg, hard, torch.full_like(hard, -1.0))
             else:
@@ -148,42 +195,72 @@ class DS(torch.utils.data.Dataset):
             from torchvision.transforms import ColorJitter
             im = ColorJitter(0.3, 0.3, 0.3, 0.03)(im)
         x = to_tensor(letterbox(im))
+        if self.emb is not None:
+            eidx = r.get("emb_idx")
+            if eidx is not None and not zoomed and 0 <= eidx < len(self.emb):
+                t_emb = torch.from_numpy(np.array(self.emb[eidx], dtype=np.float32))
+                emb_ok = torch.tensor(1.0, dtype=torch.float32)
+            else:
+                t_emb = torch.zeros(self.emb_dim, dtype=torch.float32)
+                emb_ok = torch.tensor(0.0, dtype=torch.float32)
+            return x, y, hard, t_emb, emb_ok
         return x, y, hard
 
 
 class Net(nn.Module):
     """Backbone + head; input RGB 0..1 (NCHW), normalization inside, sigmoid outputs."""
 
-    def __init__(self, arch, n_out=None, attn_pool=False):
+    def __init__(self, arch, n_out=None, attn_pool=False, feat_dim=0, pretrained=True):
         super().__init__()
-        from torchvision import models
-        if arch == "small":
-            m = models.mobilenet_v3_small(weights=models.MobileNet_V3_Small_Weights.IMAGENET1K_V1)
+        self.arch = arch
+        self.backbone = None
+        self.features = None
+        self.attn = None
+        if arch == "mv4_small":
+            import timm
+            self.backbone = timm.create_model("mobilenetv4_conv_small", pretrained=pretrained, num_classes=0)
+            in_dim = 1280
+            self.head = nn.Sequential(nn.Dropout(0.2), nn.Linear(in_dim, n_out or len(TARGETS)))
         else:
-            m = models.mobilenet_v3_large(weights=models.MobileNet_V3_Large_Weights.IMAGENET1K_V2)
-        self.features = m.features
-        c = m.classifier[0].in_features
-        self.attn = nn.Sequential(nn.Conv2d(c, c // 4, 1), nn.Hardswish(), nn.Conv2d(c // 4, 1, 1)) if attn_pool else None
-        in_dim = 3 * c if attn_pool else 2 * c
-        self.head = nn.Sequential(nn.Linear(in_dim, 256), nn.Hardswish(), nn.Dropout(0.2), nn.Linear(256, n_out or len(TARGETS)))
+            from torchvision import models
+            if arch == "small":
+                m = models.mobilenet_v3_small(weights=models.MobileNet_V3_Small_Weights.IMAGENET1K_V1 if pretrained else None)
+            else:
+                m = models.mobilenet_v3_large(weights=models.MobileNet_V3_Large_Weights.IMAGENET1K_V2 if pretrained else None)
+            self.features = m.features
+            c = m.classifier[0].in_features
+            self.attn = nn.Sequential(nn.Conv2d(c, c // 4, 1), nn.Hardswish(), nn.Conv2d(c // 4, 1, 1)) if attn_pool else None
+            in_dim = 3 * c if attn_pool else 2 * c
+            self.head = nn.Sequential(nn.Linear(in_dim, 256), nn.Hardswish(), nn.Dropout(0.2), nn.Linear(256, n_out or len(TARGETS)))
+        self.feat_proj = nn.Linear(in_dim, feat_dim) if feat_dim > 0 else None
         self.register_buffer("mean", MEAN.view(1, 3, 1, 1))
         self.register_buffer("std", STD.view(1, 3, 1, 1))
 
-    def forward(self, x, logits=False):
-        f = self.features((x - self.mean) / self.std)
-        pooled = [f.mean((2, 3)), f.amax((2, 3))]
-        if self.attn is not None:
-            a = torch.softmax(self.attn(f).flatten(2), dim=-1)   # [B, 1, H*W]
-            pooled.append((f.flatten(2) * a).sum(-1))            # [B, C]
-        z = self.head(torch.cat(pooled, 1))
-        return z if logits else torch.sigmoid(z)
+    def forward(self, x, logits=False, return_feat=False):
+        xn = (x - self.mean) / self.std
+        if self.backbone is not None:
+            h = self.backbone.forward_head(self.backbone.forward_features(xn), pre_logits=True)
+        else:
+            f = self.features(xn)
+            pooled = [f.mean((2, 3)), f.amax((2, 3))]
+            if self.attn is not None:
+                a = torch.softmax(self.attn(f).flatten(2), dim=-1)   # [B, 1, H*W]
+                pooled.append((f.flatten(2) * a).sum(-1))            # [B, C]
+            h = torch.cat(pooled, 1)
+        z = self.head(h)
+        out = z if logits else torch.sigmoid(z)
+        return (out, h) if return_feat else out
 
 
 def load_net(ckpt, arch="small"):
-    """A checkpoint with however many outputs it was trained with (v3: 5, v4: 6 incl. t_strong)."""
+    """A checkpoint with however many outputs it was trained with (v3: 5, v4: 6, v6+: 15)."""
     sd = torch.load(ckpt, map_location="cpu")
-    net = Net(arch, n_out=sd["head.3.weight"].shape[0], attn_pool="attn.0.weight" in sd)
-    net.load_state_dict(sd)
+    sd = {k: v for k, v in sd.items() if not k.startswith("feat_proj.")}
+    if any(k.startswith("backbone.") for k in sd):
+        arch = "mv4_small"
+    n_out = sd["head.1.weight"].shape[0] if "head.1.weight" in sd else sd["head.3.weight"].shape[0]
+    net = Net(arch, n_out=n_out, attn_pool="attn.0.weight" in sd, pretrained=False)
+    net.load_state_dict(sd, strict=True)
     return net
 
 
@@ -223,13 +300,16 @@ def human_crops():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--arch", default="small", choices=["small", "large"])
+    ap.add_argument("--arch", default="small", choices=["small", "large", "mv4_small"])
     ap.add_argument("--epochs", type=int, default=8)
     ap.add_argument("--bs", type=int, default=48)
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--soft-weight", type=float, default=0.5)
     ap.add_argument("--distill-temp", type=float, default=2.0,
                     help="temperature for soft-label distillation on logits (1.0 = plain BCE)")
+    ap.add_argument("--feat-emb", default="", help="optional teacher_emb.npy for Feature Distillation")
+    ap.add_argument("--feat-weight", type=float, default=0.5, help="cosine loss weight for Feature Distillation")
+    ap.add_argument("--ema", type=float, default=0.998, help="EMA decay (0 = disabled)")
     ap.add_argument("--zoom-p", type=float, default=0.15,
                     help="deep-zoom probability on non-layout photos (cures face/hand false covers)")
     ap.add_argument("--attn-pool", action="store_true",
@@ -247,11 +327,14 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     rows = (json.load(open(args.labels)) if args.labels.endswith(".json")
             else [json.loads(l) for l in open(args.labels)])
+    emb = np.load(args.feat_emb, mmap_mode="r") if args.feat_emb and os.path.exists(args.feat_emb) else None
+    if emb is not None:
+        print(f"feature distillation: {args.feat_emb} {emb.shape} weight={args.feat_weight}", flush=True)
     test = json.load(open(args.test_json)) if args.test_json else feed_test(part="all")
     # The checkpoint is picked on the dev part only; the locked test part is logged, never used to choose.
     dev, test = _in_part(list(test), "dev"), _in_part(list(test), "test")
     crops = human_crops()
-    # Rebalance: oversample rare positives and phone-layout nudity/hard negatives.
+    # Rebalance: oversample rare positives, phone-layout nudity, and v7 hard examples.
     w = np.ones(len(rows))
     for i, r in enumerate(rows):
         if r.get("t_reveal") == 1 or r.get("soft_t_reveal", 0) > 0.7:
@@ -264,64 +347,102 @@ def main():
             w[i] = max(w[i], 3.0)   # nude-vs-bikini hard negatives in phone layouts
         pth = r.get("path", "").replace("\\", "/")
         if "synth_misalign/" in pth or "ext_web4/" in pth or "zones_claude2/" in pth:
-            w[i] = max(w[i], 2.0)   # what the app really classifies: cut / misaligned / phone-layout crops (v7)
+            w[i] = max(w[i], 2.0)   # what the app really classifies: cut / misaligned / phone-layout crops
         elif "synth_neg/" in pth:
-            w[i] = max(w[i], 1.5)   # screen furniture: flat, placeholders, chat, link cards
+            w[i] = max(w[i], 1.0)   # v8: lowered from 1.5 to prevent over-learning "UI => 0"
+        ve = float(r.get("v7_err", 0.0) or 0.0)
+        if ve > 0.05:
+            w[i] = min(10.0, w[i] * (1.0 + 2.0 * min(ve, 1.0)))
     n = args.max_per_epoch or len(rows)
     sampler = torch.utils.data.WeightedRandomSampler(w, n, replacement=True)
-    dl = torch.utils.data.DataLoader(DS(rows, True, zoom_p=args.zoom_p), batch_size=args.bs, sampler=sampler,
+    dl = torch.utils.data.DataLoader(DS(rows, True, zoom_p=args.zoom_p, emb=emb), batch_size=args.bs, sampler=sampler,
                                      num_workers=args.workers, persistent_workers=True, drop_last=True)
-    net = Net(args.arch, attn_pool=args.attn_pool).to(DEV)
+    feat_dim = int(emb.shape[1]) if emb is not None else 0
+    net = Net(args.arch, attn_pool=args.attn_pool, feat_dim=feat_dim).to(DEV)
     if args.init:
-        net.load_state_dict(torch.load(args.init, map_location="cpu"))
+        net.load_state_dict(torch.load(args.init, map_location="cpu"), strict=False)
+    ema_net = copy.deepcopy(net).eval() if args.ema > 0 else None
     pw = [float(v) for v in args.pos_weight.split(",")]
     pw += [2.0] * (len(TARGETS) - len(pw))  # zone outputs (OUTPUTS=zones): rarer positives, weight 2
     pw = torch.tensor(pw[:len(TARGETS)]).to(DEV)
     opt = torch.optim.AdamW(net.parameters(), lr=args.lr, weight_decay=1e-4)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, args.lr, total_steps=args.epochs * len(dl), pct_start=0.15)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, args.lr, total_steps=args.epochs * len(dl), pct_start=0.1)
+    use_amp = (DEV == "cuda")
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
     bce = nn.BCEWithLogitsLoss(reduction="none")
     T = max(1.0, float(args.distill_temp))
     best, log = -1, []
+
+    def clean_sd(model):
+        return {k: v.cpu() for k, v in model.state_dict().items() if not k.startswith("feat_proj.")}
+
     for ep in range(args.epochs):
         net.train()
-        t0, tot = time.time(), 0.0
-        for x, y, hard in dl:
-            x, y, hard = x.to(DEV), y.to(DEV), hard.to(DEV)
-            z = net(x, logits=True)
-            is_hard = (hard > 0.5)
-            is_soft = (hard >= -0.5) & ~is_hard
-            # Hard labels: standard recall-weighted BCE.
-            l_hard = bce(z, y) * (1 + (pw - 1) * y)
-            # Soft labels: temperature-scaled distillation on logits preserves dark knowledge
-            # (e.g. 0.001 modest vs 0.05 bikini) without pos_weight distortion.
-            if T > 1.0:
-                yt = torch.sigmoid(torch.logit(y.clamp(1e-5, 1.0 - 1e-5)) / T)
-                l_soft = bce(z / T, yt) * (T * T)
+        t0, tot, tot_f = time.time(), 0.0, 0.0
+        for batch in dl:
+            if emb is not None:
+                x, y, hard, t_emb, emb_ok = batch
+                t_emb, emb_ok = t_emb.to(DEV), emb_ok.to(DEV)
             else:
-                l_soft = bce(z, y)
-            w_mask = torch.where(is_hard, torch.ones_like(hard),
-                                 torch.where(is_soft, torch.full_like(hard, args.soft_weight), torch.zeros_like(hard)))
-            l = torch.where(is_hard, l_hard, l_soft) * w_mask
-            loss = l.sum() / w_mask.sum().clamp(min=1.0)
+                x, y, hard = batch
+                t_emb = emb_ok = None
+            x, y, hard = x.to(DEV), y.to(DEV), hard.to(DEV)
+            with torch.amp.autocast("cuda", enabled=use_amp):
+                z, h = net(x, logits=True, return_feat=True)
+                is_hard = (hard > 0.5)
+                is_soft = (hard >= -0.5) & ~is_hard
+                # Hard labels: standard recall-weighted BCE.
+                l_hard = bce(z, y) * (1 + (pw - 1) * y)
+                # Soft labels: temperature-scaled distillation on logits preserves dark knowledge
+                # (e.g. 0.001 modest vs 0.05 bikini) without pos_weight distortion.
+                if T > 1.0:
+                    yt = torch.sigmoid(torch.logit(y.clamp(1e-5, 1.0 - 1e-5)) / T)
+                    l_soft = bce(z / T, yt) * (T * T)
+                else:
+                    l_soft = bce(z, y)
+                w_mask = torch.where(is_hard, torch.ones_like(hard),
+                                     torch.where(is_soft, torch.full_like(hard, args.soft_weight), torch.zeros_like(hard)))
+                l = torch.where(is_hard, l_hard, l_soft) * w_mask
+                loss = l.sum() / w_mask.sum().clamp(min=1.0)
+                if net.feat_proj is not None and t_emb is not None and emb_ok.sum() > 0:
+                    p_emb = F.normalize(net.feat_proj(h).float(), dim=-1)
+                    l_feat = ((1.0 - (p_emb * t_emb).sum(-1)) * emb_ok).sum() / emb_ok.sum().clamp(min=1.0)
+                    loss = loss + args.feat_weight * l_feat
+                    tot_f += l_feat.item()
             opt.zero_grad()
-            loss.backward()
-            opt.step()
+            scaler.scale(loss).backward()
+            scaler.step(opt)
+            scaler.update()
             sched.step()
+            if ema_net is not None:
+                with torch.no_grad():
+                    d = args.ema
+                    for ep_p, p in zip(ema_net.parameters(), net.parameters()):
+                        ep_p.mul_(d).add_(p, alpha=1.0 - d)
+                    for ep_b, b in zip(ema_net.buffers(), net.buffers()):
+                        ep_b.copy_(b)
             tot += loss.item()
         res, _ = evaluate(net, dev)
-        res_test, _ = evaluate(net, test)
-        line = dict(epoch=ep, loss=round(tot / len(dl), 4), sec=int(time.time() - t0),
-                    **{k: round(v, 3) for k, v in res.items()},
+        score = np.nanmean([res["t_casual"], res["t_reveal"], res.get("t_nude", np.nan)])
+        pick_net, pick_res, pick_tag = net, res, "raw"
+        if ema_net is not None:
+            res_ema, _ = evaluate(ema_net, dev)
+            score_ema = np.nanmean([res_ema["t_casual"], res_ema["t_reveal"], res_ema.get("t_nude", np.nan)])
+            if score_ema >= score:
+                pick_net, pick_res, score, pick_tag = ema_net, res_ema, score_ema, "ema"
+        res_test, _ = evaluate(pick_net, test)
+        line = dict(epoch=ep, pick=pick_tag, loss=round(tot / len(dl), 4), feat=round(tot_f / len(dl), 4),
+                    sec=int(time.time() - t0),
+                    **{k: round(v, 3) for k, v in pick_res.items()},
                     **{"test_" + k: round(v, 3) for k, v in res_test.items()})
         if crops:
-            line["crops_reveal"] = round(auc(evaluate_one(net, crops), np.array([c["t_reveal"] for c in crops], float)), 3)
+            line["crops_reveal"] = round(auc(evaluate_one(pick_net, crops), np.array([c["t_reveal"] for c in crops], float)), 3)
         print(json.dumps(line), flush=True)
         log.append(line)
-        score = np.nanmean([res["t_casual"], res["t_reveal"], res.get("t_nude", np.nan)])
-        torch.save({k: v.cpu() for k, v in net.state_dict().items()}, os.path.join(args.out, "last.pt"))
+        torch.save(clean_sd(pick_net), os.path.join(args.out, "last.pt"))
         if score > best:
             best = score
-            torch.save({k: v.cpu() for k, v in net.state_dict().items()}, os.path.join(args.out, "best.pt"))
+            torch.save(clean_sd(pick_net), os.path.join(args.out, "best.pt"))
     json.dump(dict(args=vars(args), log=log), open(os.path.join(args.out, "log.json"), "w"), indent=1)
 
 

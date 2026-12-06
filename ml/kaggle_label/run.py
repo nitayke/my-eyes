@@ -47,8 +47,10 @@ class Net(torch.nn.Module):
         self.enc = SiglipVisionModel.from_pretrained(model)
         self.head = torch.nn.Linear(self.enc.config.hidden_size, n_out)
 
-    def forward(self, x):
-        return self.head(self.enc(pixel_values=x).pooler_output)
+    def forward(self, x, return_emb=False):
+        e = self.enc(pixel_values=x).pooler_output
+        z = self.head(e)
+        return (z, e) if return_emb else z
 
 
 class DS(torch.utils.data.Dataset):
@@ -88,30 +90,101 @@ def teachers():
 
 def score(nets, paths, bs=24):
     dl = torch.utils.data.DataLoader(DS(paths), batch_size=bs, num_workers=4)
-    P, OK = [], []
+    P, EMB, OK = [], [], []
     with torch.no_grad():
         for k, (x, ok) in enumerate(dl):
             b = x.shape[0]
             xx = x.flatten(0, 1).cuda().half()
-            ps = [torch.sigmoid(n(xx).float()).view(b, 5, -1) for _, n in nets]
-            # 4 Dec: the latest teacher (zoom + phone-layout crops) fixes the phone false covers, but its
-            # nudity ranking on nude_test is a bit lower (0.911 vs 0.927, CI includes 0), and the mean of
-            # both teachers gets it back (0.929). So: nudity = mean of all teachers; every other output =
-            # the latest teacher alone (the mean would bring the phone false covers back).
-            # Teachers may differ in width (5 vs 15 outputs): the extra outputs come from the primary alone.
+            ps = []
+            prim_emb = None
+            for tag, n in nets:
+                if tag == PRIMARY:
+                    z, e = n(xx, return_emb=True)
+                    ps.append(torch.sigmoid(z.float()).view(b, 5, -1))
+                    # Whole-image pooled embedding (crop 0 of 5) for Feature Distillation, L2-normalized fp16.
+                    ew = e.view(b, 5, -1)[:, 0].float()
+                    ew = ew / ew.norm(dim=-1, keepdim=True).clamp(min=1e-6)
+                    prim_emb = ew.half().cpu().numpy()
+                else:
+                    ps.append(torch.sigmoid(n(xx).float()).view(b, 5, -1))
+            # v8: nudity = mean(ft3, ft7) (0.972 clean / 0.922 layouts = ft3); all other 14 outputs = ft7 (0% flat).
             allm = torch.stack([q[:, :, :5] for q in ps]).mean(0)
             prim = [q for (tag, _), q in zip(nets, ps) if tag == PRIMARY] or ps
             w = min(q.shape[2] for q in prim)
             p = torch.stack([q[:, :, :w] for q in prim]).mean(0)
-            if p.shape[2] <= 5:  # ft2-era primary: nudity = mean of all teachers (it was weaker alone)
+            if len(ps) >= 2:
                 p[:, :, 4] = allm[:, :, 4]
-            # zone primary (ft3, 4 Dec): its own nudity is far better in phone layouts (nude_screen_test AUC
-            # 0.923 vs ft2 0.823), so it is used alone
             P.append(torch.maximum(p[:, 0], p[:, 1:].max(1).values).cpu().numpy())
+            if prim_emb is not None:
+                EMB.append(prim_emb)
             OK.append(ok.numpy())
             if k % 200 == 0:
                 print("score", k * bs, "/", len(paths), flush=True)
-    return np.concatenate(P), np.concatenate(OK).astype(bool)
+    emb = np.concatenate(EMB) if EMB else None
+    return np.concatenate(P), emb, np.concatenate(OK).astype(bool)
+
+
+def score_v7_errors(keep):
+    """Score kept rows with student_v7 to compute per-row max error vs teacher (hard-example re-weighting)."""
+    ckpts = glob.glob("/kaggle/input/**/modesty-student-v7/**/best.pt", recursive=True)
+    if not ckpts:
+        print("v7 checkpoint not found; skipping v7_err", flush=True)
+        return
+    from torchvision import models
+    sd = torch.load(ckpts[0], map_location="cpu")
+    n_out = sd["head.3.weight"].shape[0]
+    m = models.mobilenet_v3_large(weights=None)
+    c = m.classifier[0].in_features
+    mean = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
+    std = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
+
+    class V7Net(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.features = m.features
+            self.head = torch.nn.Sequential(
+                torch.nn.Linear(2 * c, 256), torch.nn.Hardswish(), torch.nn.Dropout(0.2), torch.nn.Linear(256, n_out))
+            self.register_buffer("mean", mean)
+            self.register_buffer("std", std)
+        def forward(self, x):
+            f = self.features((x - self.mean) / self.std)
+            return torch.sigmoid(self.head(torch.cat([f.mean((2, 3)), f.amax((2, 3))], 1)))
+
+    net = V7Net()
+    net.load_state_dict(sd, strict=True)
+    net = net.cuda().half().eval()
+
+    class V7DS(torch.utils.data.Dataset):
+        def __init__(self, rows):
+            self.rows = rows
+        def __len__(self):
+            return len(self.rows)
+        def __getitem__(self, i):
+            try:
+                im = Image.open(self.rows[i]["path"]).convert("RGB")
+            except Exception:  # noqa: BLE001
+                im = Image.new("RGB", (320, 320))
+            im.thumbnail((320, 320))
+            cv = Image.new("RGB", (320, 320))
+            cv.paste(im, (0, 0))
+            return torch.from_numpy(np.asarray(cv, dtype=np.float32) / 255).permute(2, 0, 1)
+
+    dl = torch.utils.data.DataLoader(V7DS(keep), batch_size=128, num_workers=4)
+    preds = []
+    with torch.no_grad():
+        for k, x in enumerate(dl):
+            preds.append(net(x.cuda().half()).float().cpu().numpy())
+            if k % 200 == 0:
+                print("v7 score", k * 128, "/", len(keep), flush=True)
+    vp = np.concatenate(preds)
+    # Key targets: t_woman (0), t_reveal (2), t_nude (4), t_strong (5)
+    key_idx = [(0, "soft_t_woman"), (2, "soft_t_reveal"), (4, "soft_t_nude"), (5, "soft_t_strong")]
+    errs = []
+    for i, r in enumerate(keep):
+        d = max(abs(float(vp[i, j]) - float(r.get(k, vp[i, j]))) for j, k in key_idx if j < vp.shape[1] and k in r)
+        r["v7_err"] = round(d, 4)
+        errs.append(d)
+    print(f"v7_err done: mean={np.mean(errs):.3f} p90={np.quantile(errs, 0.9):.3f} >0.3={(np.array(errs)>0.3).mean():.1%}", flush=True)
 
 
 def child_probs(paths):
@@ -180,18 +253,24 @@ def main():
     paths = [r["path"] for r in rows]
     pc = child_probs(paths)
     nets = teachers()
-    P, ok = score(nets, paths)
-    keep = []
+    P, EMB, ok = score(nets, paths)
+    keep, keep_idx = [], []
     for i, r in enumerate(rows):
         r["p_child"] = round(float(pc[i]), 4)
         if not ok[i] or (not r.get("trusted") and pc[i] >= 0.3):
             continue
         for j, t in enumerate(ALL_OUT[:P.shape[1]]):
             r["soft_" + t] = round(float(P[i, j]), 4)
+        r["emb_idx"] = len(keep)
         keep.append(r)
+        keep_idx.append(i)
+    score_v7_errors(keep)
+    if EMB is not None:
+        np.save(f"{OUT}/teacher_emb.npy", EMB[keep_idx])
+        print("saved teacher_emb.npy", EMB[keep_idx].shape, EMB[keep_idx].dtype, flush=True)
     dropped = Counter(r["src"] for i, r in enumerate(rows) if ok[i] and not r.get("trusted") and pc[i] >= 0.3)
     stats = dict(rows=len(rows), kept=len(keep), unreadable=int((~ok).sum()), child_dropped=dict(dropped),
-                 teachers=[n for n, _ in nets],
+                 teachers=[n for n, _ in nets], has_emb=EMB is not None,
                  mean_soft={t: float(np.mean([r["soft_" + t] for r in keep])) for t in ALL_OUT[:P.shape[1]]})
     print(json.dumps(stats), flush=True)
     json.dump(keep, open(f"{OUT}/soft_labels_big.json", "w"))

@@ -1,6 +1,6 @@
 {
-  "id": "nitayke/modesty-ft-label7",
-  "title": "modesty-ft-label7",
+  "id": "nitayke/modesty-ft-label8",
+  "title": "modesty-ft-label8",
   "code_file": "run.py",
   "language": "python",
   "kernel_type": "script",
@@ -17,6 +17,8 @@
   "kernel_sources": [
     "nitayke/modesty-oi-fetch",
     "nitayke/modesty-oi-fetch2",
-    "nitayke/modesty-teacher-ft7"
+    "nitayke/modesty-teacher-ft3",
+    "nitayke/modesty-teacher-ft7",
+    "nitayke/modesty-student-v7"
   ]
 }
