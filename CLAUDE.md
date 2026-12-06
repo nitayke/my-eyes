@@ -44,7 +44,7 @@ leaves the device in user builds.
   installed (the phone left). v1 backup: `ml/out/modesty_320_v1_backup.*`. Touch the phone only when the user asks.
 - Pipeline: GPU NudeNet (spike flavor only) + our classifier (`Modesty.kt`) on every photo region (up to
   `MAX_CLASSIFY`=12 inferences within 800ms; leftovers are covered unclassified; `ScoreCache` reuses scores of
-  photos seen before a short scroll; corner sub-tiles of large regions with the budget left; thresholds from
+  photos seen before a short scroll; no corner sub-tiles since 6 Dec (they added false covers); thresholds from
   `ModestyThresholds` / `assets/modesty_320.json`). Phone test 4 Dec: classify median 233 ms, p90 674 ms per scan.
   Thresholds by severity (5 Dec, guide section 7; `calibrate.py` RECALL): v3 level-4 recall on the phone 94% -> 99.3%.
   Modesty levels 0-4 (0 off, 1 nudity, 2 revealing/swimwear, 3 also short sleeves/above knee/neckline below the collarbones, 4 every woman)

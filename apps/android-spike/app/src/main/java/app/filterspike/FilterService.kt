@@ -534,7 +534,7 @@ class FilterService : AccessibilityService() {
                 fun budgetLeft() = SystemClock.uptimeMillis() - classifyStart <= CLASSIFY_BUDGET_MS
                 // Pass 1: every region whole, largest first. A cache hit (same photo after a short
                 // scroll) costs no inference and does not count against MAX_CLASSIFY.
-                val fresh = ArrayList<Pair<Rect, ByteArray>>()   // classified now: candidates for sub-tiles
+                val fresh = ArrayList<Pair<Rect, ByteArray>>()   // classified now: cached below
                 var invoked = 0
                 for (r in classifyAreas.sortedByDescending { it.width() * it.height() }) {
                     val thumb = scoreCache.thumb(bmp, r)
@@ -545,24 +545,9 @@ class FilterService : AccessibilityService() {
                         else -> { modScores += r to mod.classify(bmp, r); invoked++; fresh += r to thumb }
                     }
                 }
-                // Pass 2, with the budget left: 4 corner tiles (60%) of large regions, score = max
-                // (spec 2.3.4: a woman who fills a small part of a mixed region). Tiles only raise scores,
-                // so skip them for regions already covered by Pass 1 (saves 4 inferences per covered region).
-                for ((r, thumb) in fresh) {
-                    val i = modScores.indexOfFirst { it.first === r }
-                    var s = modScores[i].second
-                    if (why(s) == null && max(r.width(), r.height()) >= SUBTILE_MIN_SIDE) {
-                        val cw = (r.width() * SUBTILE_FRAC).toInt(); val ch = (r.height() * SUBTILE_FRAC).toInt()
-                        var done = true
-                        for (x in intArrayOf(r.left, r.right - cw)) for (y in intArrayOf(r.top, r.bottom - ch)) {
-                            if (!budgetLeft()) { done = false; continue }
-                            s = s.max(mod.classify(bmp, Rect(x, y, x + cw, y + ch)))
-                        }
-                        modScores[i] = r to s
-                        if (!done) continue                     // partial tile scores are not cached
-                    }
-                    scoreCache.put(r, thumb, s)
-                }
+                // No corner sub-tiles (removed 6 Dec 2026): on app-like regions they raised false covers
+                // (student v6z: non-nude over the nude threshold 3% -> 11%) with no recall gain (ml/RESULTS.md).
+                for ((r, thumb) in fresh) scoreCache.put(r, thumb, modScores.first { it.first === r }.second)
                 Log.d(TAG, "classify: $invoked invoked, cache ${scoreCache.hits}/${scoreCache.hits + scoreCache.misses} hits, " +
                     "${SystemClock.uptimeMillis() - classifyStart}ms")
                 if (unclassified.isNotEmpty()) Log.d(TAG, "unclassified: ${unclassified.size} of " +
@@ -932,9 +917,6 @@ class FilterService : AccessibilityService() {
         // Cover thresholds live with the model: ModestyThresholds (assets/modesty_320.json).
         /** Inferences per scan for whole regions; a 3x3 grid fits (user budget: 9 thumbnails < 1 s). Cache hits are free. */
         const val MAX_CLASSIFY = 12
-        /** Regions with a side >= 320 / 0.6 px also get 4 corner tiles (each still reaches the model at >= 1x). */
-        const val SUBTILE_MIN_SIDE = 533
-        const val SUBTILE_FRAC = 0.6f
         /** Stop classifying after this long; the remaining regions are covered unclassified. */
         const val CLASSIFY_BUDGET_MS = 800L
         const val WINDOW_DEBOUNCE_MS = 150L
