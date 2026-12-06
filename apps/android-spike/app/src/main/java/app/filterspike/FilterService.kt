@@ -1,6 +1,7 @@
 package app.filterspike
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -108,8 +109,22 @@ class FilterService : AccessibilityService() {
     override fun onServiceConnected() {
         prefs = Prefs(this)
         instance = this
+        reapplyServiceInfo()
         ensureStarted()
     }
+
+    /**
+     * Sets the service flags again at runtime. On the Redmi 13 (HyperOS, 6 Dec 2026) the first enable after an
+     * install often leaves `windows` empty (the XML flagRetrieveInteractiveWindows not in effect), so no app
+     * window is found and nothing is scanned until the user toggles the service off and on again.
+     */
+    private fun reapplyServiceInfo() {
+        val info = serviceInfo ?: return
+        info.flags = info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        serviceInfo = info
+    }
+
+    private var lastReapplyAt = 0L
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -458,7 +473,10 @@ class FilterService : AccessibilityService() {
                 // Falls back to PhotoRegions if the tree walk misses its budget or fails.
                 val treeRegions = if (isWhatsAppPackage(currentPkg))
                     whatsAppImageRegions(content, off, bmp.width, bmp.height) else null
+                val tf = SystemClock.elapsedRealtimeNanos()
                 regions = treeRegions ?: PhotoRegions.find(bmp, local)
+                Log.d(TAG, "regions: ${regions.size} in %.1f ms (tree=${treeRegions != null}, cs=${bmp.colorSpace?.name}, cfg=${bmp.config})"
+                    .format(java.util.Locale.US, (SystemClock.elapsedRealtimeNanos() - tf) / 1e6))
                 tiles = when {
                     regions.isNotEmpty() -> PhotoRegions.tiles(regions).first
                     // A full-screen video frame can be too dark/flat to count as a "photo";
@@ -830,6 +848,12 @@ class FilterService : AccessibilityService() {
 
     private fun activeAppWindow(): AccessibilityWindowInfo? {
         val all = windows
+        if (all.isEmpty() && SystemClock.uptimeMillis() - lastReapplyAt > 2000) {
+            // No window at all (not even SystemUI): the window list is not being delivered, see reapplyServiceInfo.
+            lastReapplyAt = SystemClock.uptimeMillis()
+            Log.w(TAG, "window list empty: re-applying service flags")
+            reapplyServiceInfo()
+        }
         val pick = all.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
             .let { apps -> apps.firstOrNull { it.isActive } ?: apps.firstOrNull() }
         if (pick == null) Log.d(TAG, "no app window in ${all.map { "${it.type}/${it.title}/active=${it.isActive}" }}")

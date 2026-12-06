@@ -191,7 +191,9 @@ Logs: `adb logcat -s FilterSpike`. Don't accept Chrome's first-run terms. Real t
 Phone (wireless adb): the connect port (and IP) change when developer options change; find it with
 `adb mdns services`, then `adb connect`. If the port refuses, ask the user for IP:port and a pairing code
 (`adb pair`). HyperOS also needs "Install via USB" and "USB debugging (Security settings)". Installing an
-update can leave our accessibility service disabled.
+update can leave our accessibility service disabled. The first enable after an install often left `windows` empty
+(no app window, nothing scanned until toggled again): `onServiceConnected` now re-sets `serviceInfo` (6 Dec 2026).
+`PhotoRegions.find` costs ~4 ms on the PC JVM but 50-150 ms on the phone's worker thread (logged as `regions:`).
 
 ## Hard-won facts (don't rediscover these)
 - **onnx2tf scrambles the YOLOv8 box decode.** The converter detects the layout against onnxruntime and
