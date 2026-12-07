@@ -5,6 +5,8 @@ import android.content.Context
 enum class VeilMode { OFF, SMART, ALWAYS }
 enum class CaptureMode { AUTO, DISPLAY_ONLY }
 enum class TilingMode { REGIONS, FULL_SCREEN }
+/** Who marks photo cells for PhotoRegions: its colour rules, the photo-cell map model (CellMap), or both. */
+enum class RegionFinder { RULES, MODEL, UNION }
 
 /** Spike settings, shared by the activity and the service (same process). */
 class Prefs(context: Context) {
@@ -27,6 +29,16 @@ class Prefs(context: Context) {
     var tiling: TilingMode
         get() = TilingMode.valueOf(sp.getString("tiling", TilingMode.REGIONS.name)!!)
         set(v) = sp.edit().putString("tiling", v.name).apply()
+
+    /**
+     * Photo-cell source for PhotoRegions. Default: the cell map model in both flavors (user, 7 Dec 2026: its test misses
+     * are drawn profile icons and cut strips, no photo of a person; ml/RESULTS.md). The colour rules stay as a fallback
+     * when the model fails to load, and RULES / UNION stay selectable in the spike's debug panel.
+     */
+    var regionFinder: RegionFinder
+        get() = sp.getString("regionFinder", null)?.let { runCatching { RegionFinder.valueOf(it) }.getOrNull() }
+            ?: RegionFinder.MODEL
+        set(v) = sp.edit().putString("regionFinder", v.name).apply()
 
     /**
      * Exposure-scale classifier on photo regions (docs/ml-modesty-plan.md section 4):

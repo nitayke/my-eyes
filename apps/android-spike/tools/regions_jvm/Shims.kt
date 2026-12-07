@@ -11,6 +11,7 @@ class Bitmap(val width: Int, val height: Int, val px: IntArray) {
     enum class Config { ARGB_8888 }
     val config = Config.ARGB_8888
     val rowBytes get() = width * 4
+    val generationId = 0
 
     /** Like Android: R, G, B, A bytes per pixel, row after row. */
     fun copyPixelsToBuffer(dst: java.nio.Buffer) {

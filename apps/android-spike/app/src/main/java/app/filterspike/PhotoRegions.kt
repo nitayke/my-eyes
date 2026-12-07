@@ -55,9 +55,10 @@ object PhotoRegions {
      * Photo regions inside [content] (bitmap coordinates), in bitmap coordinates.
      * [cellMask] (optional, gw x gh row-major on this content's cell grid): photo cells from the photo-cell map model
      * (ml/cellmap.py); it replaces the colour rules (isPhotoCell, isDarkCell, softCells). Boxes, growing and splitting
-     * stay the same. Null = the colour rules, as before.
+     * stay the same. Null = the colour rules, as before. [union]: the colour rules run as before and the model's cells
+     * are added to them (never loses a photo the rules find; costs the extra area of both).
      */
-    fun find(bmp: Bitmap, content: Rect, cellMask: BooleanArray? = null): List<Rect> {
+    fun find(bmp: Bitmap, content: Rect, cellMask: BooleanArray? = null, union: Boolean = false): List<Rect> {
         if (content.width() < SAMPLE * CELL || content.height() < SAMPLE * CELL) return emptyList()
         val sw = content.width() / SAMPLE
         val sh = content.height() / SAMPLE
@@ -84,7 +85,7 @@ object PhotoRegions {
                 cell[k++] = samples[(cy * CELL + dy) * sw + cx * CELL + dx]
             }
             val i = cy * gw + cx
-            if (cellMask != null) { mask[i] = cellMask[i]; continue }
+            if (cellMask != null && !union) { mask[i] = cellMask[i]; continue }
             mask[i] = isPhotoCell(cell)
             if (!mask[i]) mask[i] = isDarkCell(cell)
             var sr = 0; var sg = 0; var sb = 0; var lo = 255; var hi = 0
@@ -99,19 +100,22 @@ object PhotoRegions {
         }
         // found = textured photo cells (incl. dark ones) + soft colour cells. Soft cells make regions but never count
         // for splitting (the integral image below uses mask): a smooth photo has "flat" lines everywhere.
-        val found = if (cellMask != null) mask.copyOf() else softCells(mask, mean, crange, gw, gh)
+        val modelOnly = cellMask != null && !union
+        val found = if (modelOnly) mask.copyOf() else softCells(mask, mean, crange, gw, gh)
         for (i in found.indices) found[i] = found[i] || mask[i]
 
         // Dilate by one cell so flat areas inside a photo (sky, walls) don't split it. Not for the model's mask: it
         // already marks flat photo areas, and dilating it pulls the UI row next to every photo into its region.
         val dil = found.copyOf()
-        if (cellMask == null) for (y in 0 until gh) for (x in 0 until gw) {
+        if (!modelOnly) for (y in 0 until gh) for (x in 0 until gw) {
             if (!found[y * gw + x]) continue
             if (y > 0) dil[(y - 1) * gw + x] = true
             if (y < gh - 1) dil[(y + 1) * gw + x] = true
             if (x > 0) dil[y * gw + x - 1] = true
             if (x < gw - 1) dil[y * gw + x + 1] = true
         }
+        // Union: the model's cells join after the colour rules' dilation (model cells are not dilated, see above).
+        if (cellMask != null && union) for (i in mask.indices) if (cellMask[i]) { mask[i] = true; found[i] = true; dil[i] = true }
 
         // 4-connected components -> boxes in cells (counting found cells, not dilated ones).
         val seen = BooleanArray(gw * gh)
@@ -218,6 +222,8 @@ object PhotoRegions {
     /** Reused between scans (find() runs on one worker thread): a full screen is ~10 MB. */
     private var rawBytes: java.nio.ByteBuffer? = null
     private var rawPixels = IntArray(0)
+    private var rawOf: Bitmap? = null
+    private var rawGen = -1
 
     /**
      * The whole bitmap as ints in its memory byte order (R, G, B, A bytes: 0xAABBGGRR on little-endian ARM and x86).
@@ -225,7 +231,9 @@ object PhotoRegions {
      * Redmi 13 (6 Dec 2026). Lines and seams compare channels with one tolerance, so they read this order as is;
      * luma and the cell tests convert with [argb] / [luma].
      */
-    private fun readPixels(bmp: Bitmap): IntArray {
+    internal fun readPixels(bmp: Bitmap): IntArray {
+        // CellMap reads the same bitmap just before find(): one copy per scan (generationId changes on any edit).
+        if (rawOf === bmp && rawGen == bmp.generationId) return rawPixels
         val n = bmp.width * bmp.height
         if (rawPixels.size < n) {
             rawPixels = IntArray(n)
@@ -242,6 +250,7 @@ object PhotoRegions {
             bmp.getPixels(rawPixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
             for (i in 0 until n) rawPixels[i] = argb(rawPixels[i])    // ARGB -> the same 0xAABBGGRR order (a swap)
         }
+        rawOf = bmp; rawGen = bmp.generationId
         return rawPixels
     }
 
