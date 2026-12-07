@@ -675,6 +675,21 @@ Misses at 0.2: dev = text-only book covers (eBay) and a 144 px album cover; test
 icons (BoJack, blue monster; 6 of 7) and a 140 px strip cut by the top bar. No photo of a person is missed.
 Next: train with flat cells inside photos at weight 0 (not "must be photo"), so white UI stops scoring above zero.
 
+**v5f: flat cells inside photos at weight 0 (`--flatw`, 7 Dec).** Same data and 30 epochs as v4; positive cells whose
+photo part is < 25% content blocks (luma range > 8) get weight 0 (~8% of positive cells). Dev, region level:
+
+| thr | v4 apps missed / extra | v5f apps | v4 web | v5f web |
+|---|---|---|---|---|
+| 0.05 | 1 / 0.252 | 3 / 0.231 | 2 / 0.258 | 2 / 0.204 |
+| 0.1 | 3 / 0.187 | 3 / 0.168 | 2 / 0.185 | 2 / 0.159 |
+| 0.15 | 3 / 0.144 | 5 / 0.133 | 2 / 0.161 | 2 / 0.136 |
+| 0.2 | 4 / 0.120 | 6 / 0.105 | 2 / 0.134 | 2 / 0.118 |
+| 0.3 | 6 / 0.093 | 11 / 0.077 | 3 / 0.100 | 2 / 0.096 |
+
+At equal misses web gains (2 missed: 0.134 -> 0.096 extra) but apps lose (3 missed: 0.144 -> 0.168; more misses at
+every threshold above 0.1). last.pt = best.pt within noise. Not adopted: apps are the product, recall first.
+The release stays `cellmap_v2` at 0.2. `--flatw` stays in the code, off by default.
+
 ## Male close-up training pool (`ext_explicit_train`): fast loop (7 Dec 2026, `ml/ablate_explicit.py`)
 - `ml/fetch_explicit_train.py`: 1,524 Commons photos (penis / male masturbation categories, child gate removed 279,
   disjoint from explicit_test and nude_test by file and photo series). Gemini via Antigravity (Flash = A, Pro = B)
