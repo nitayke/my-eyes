@@ -509,7 +509,6 @@ Redmi 13, student v6z (Large 320, ReLU6 export), GPU (OpenCL; the GL backend fai
   photo-cell density (a photo is a filled rectangle; text/emoji rows are sparse), judged on both benches.
 
 
-<<<<<<< HEAD
 ## Post-training quantization of student v7 (7 Dec 2026, `ml/quant_eval.py`, report `ml/out/quant/report.md`)
 - Variants from the onnx2tf saved_model (the app asset): fp16 weights (6.8 MB), dynamic-range int8 weights `drq`
   (3.7 MB), full int8 with float I/O calibrated on 400 random training crops (3.9 MB); fp32 = the current asset (13.5 MB).
@@ -551,7 +550,7 @@ Redmi 13, student v6z (Large 320, ReLU6 export), GPU (OpenCL; the GL backend fai
   (just under 0.138). The rest: erotic photos, a vulva close-up and a 6-image collage.
 - Lever: male genital close-ups for training (Commons "Erect human penis" etc., photo series disjoint from this
   test), judged first with the teacher in the fast loop.
-=======
+
 ## Photo-cell map v1 (7 Dec 2026, `ml/cellmap.py`, `ml/out/cellmap_v1`)
 
 CellNet: 13k params, 34.5M MACs per 1080 x 2460 screen (input = every 8th pixel), one logit per 32 px cell.
@@ -675,4 +674,3 @@ Region-level sweep (photo missed = < 50% of its content covered):
 Misses at 0.2: dev = text-only book covers (eBay) and a 144 px album cover; test apps = Netflix cartoon profile
 icons (BoJack, blue monster; 6 of 7) and a 140 px strip cut by the top bar. No photo of a person is missed.
 Next: train with flat cells inside photos at weight 0 (not "must be photo"), so white UI stops scoring above zero.
->>>>>>> cell-model
