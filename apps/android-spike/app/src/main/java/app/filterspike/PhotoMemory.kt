@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.min
 
 /**
  * Remembers each classified photo where it sits in the scrolled page (content coordinates: screen y + the
@@ -24,21 +23,41 @@ class PhotoMemory(private val capacity: Int = 48) {
     private val entries = ArrayDeque<Entry>()
     var hits = 0; private set
 
+    /** A remembered photo: where it is on the page (content coordinates) and its scores. */
+    class Hit(val page: Rect, val scores: Modesty.Scores)
+
     /**
-     * Scores for [region] (bitmap coordinates) of [bmp], whose content position is [content] (same size, shifted by
-     * window offset and scroll), or null when no remembered photo contains it with the same pixels.
+     * The remembered photo that contains [region] (bitmap coordinates) of [bmp], whose page position is [content]
+     * (same size, shifted by window offset and scroll), when its pixels still match; null otherwise.
      */
-    fun get(pkg: String, bmp: Bitmap, raw: IntArray, region: Rect, content: Rect): Modesty.Scores? {
+    fun get(pkg: String, bmp: Bitmap, raw: IntArray, region: Rect, content: Rect): Hit? {
+        val dx = region.left - content.left; val dy = region.top - content.top   // page -> bitmap
         val it = entries.iterator()
         while (it.hasNext()) {
             val e = it.next()
             if (e.pkg != pkg || !inside(content, e.rect)) continue
-            if (!samePixels(e, bmp, raw, region, content)) continue
+            if (!samePixels(e, bmp, raw, content, dx, dy)) continue
             it.remove(); entries.addFirst(e)
             hits++
-            return e.scores
+            return Hit(e.rect, e.scores)
         }
         return null
+    }
+
+    /**
+     * Remembered photos that overlap [view] (the visible content, page coordinates; [dx], [dy]: page -> bitmap) and
+     * still show the same pixels there, except [skip]. The finder may cut, merge or miss a photo from one scan to the
+     * next; its remembered box keeps the cover on the photo itself while it scrolls (user, 7 Dec 2026).
+     */
+    fun visible(pkg: String, bmp: Bitmap, raw: IntArray, view: Rect, dx: Int, dy: Int, skip: Set<Rect>): List<Hit> {
+        val out = ArrayList<Hit>()
+        for (e in entries) {
+            if (e.pkg != pkg || e.rect in skip) continue
+            val w = Rect(e.rect)
+            if (!w.intersect(view)) continue
+            if (samePixels(e, bmp, raw, w, dx, dy)) out += Hit(e.rect, e.scores)
+        }
+        return out
     }
 
     fun put(pkg: String, bmp: Bitmap, raw: IntArray, region: Rect, content: Rect, scores: Modesty.Scores) {
@@ -60,17 +79,16 @@ class PhotoMemory(private val capacity: Int = 48) {
         a.left >= b.left - TOL && a.right <= b.right + TOL && a.top >= b.top - TOL && a.bottom <= b.bottom + TOL &&
             a.width() > 0 && a.height() > 0
 
-    /** Mean luma difference over the overlap, sampled on the remembered grid. */
-    private fun samePixels(e: Entry, bmp: Bitmap, raw: IntArray, region: Rect, content: Rect): Boolean {
-        val dx = region.left - content.left; val dy = region.top - content.top   // content -> bitmap
+    /** Mean luma difference over [window] (page coordinates), sampled on the remembered grid. */
+    private fun samePixels(e: Entry, bmp: Bitmap, raw: IntArray, window: Rect, dx: Int, dy: Int): Boolean {
         val gh = e.luma.size / e.gw
         var sum = 0; var n = 0; var bad = 0
         for (y in 0 until gh) {
             val cy = e.rect.top + y * STEP + STEP / 2
-            if (cy < max(content.top, e.rect.top) || cy >= min(content.bottom, e.rect.bottom)) continue
+            if (cy < window.top || cy >= window.bottom) continue
             for (x in 0 until e.gw) {
                 val cx = e.rect.left + x * STEP + STEP / 2
-                if (cx < content.left || cx >= content.right) continue
+                if (cx < window.left || cx >= window.right) continue
                 val bx = cx + dx; val by = cy + dy
                 if (bx < 0 || by < 0 || bx >= bmp.width || by >= bmp.height) continue
                 val d = abs(lumaAt(bmp, raw, bx, by) - (e.luma[y * e.gw + x].toInt() and 0xFF))

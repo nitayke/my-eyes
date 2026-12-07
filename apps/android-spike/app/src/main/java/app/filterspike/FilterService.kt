@@ -691,12 +691,23 @@ class FilterService : AccessibilityService() {
                 val epoch = memoryEpoch
                 if (epoch != memoryEpochSeen || !canTrack()) { photoMemory.clear(); memoryEpochSeen = epoch }
                 val raw = PhotoRegions.readPixels(bmp)
-                fun pageRect(r: Rect) = Rect(r).apply { offset(off.left, off.top + anchorY.toInt()) }
+                val pageDy = off.top + anchorY.toInt()
+                fun pageRect(r: Rect) = Rect(r).apply { offset(off.left, pageDy) }
+                // A remembered photo is covered by its remembered box (clipped to the screen), not by this scan's
+                // region: the cover stays on the photo while it scrolls even when the finder cuts or merges it.
+                fun onScreen(page: Rect) = Rect(page).apply { offset(-off.left, -pageDy); if (!intersect(local)) setEmpty() }
+                val usedPages = HashSet<Rect>()
                 var memoryHits = 0
                 for (r in classifyAreas.sortedByDescending { it.width() * it.height() }) {
                     if (!fullScreenVideo && isAvatarSized(r)) { skippedSmall++; continue }
                     val remembered = photoMemory.get(currentPkg, bmp, raw, r, pageRect(r))
-                    if (remembered != null) { modScores += r to remembered; memoryHits++; continue }
+                    if (remembered != null) {
+                        memoryHits++
+                        if (usedPages.add(remembered.page)) onScreen(remembered.page).takeIf { !it.isEmpty }
+                            ?.let { modScores += it to remembered.scores }
+                        continue
+                    }
+                    usedPages += pageRect(r)
                     val tt = System.nanoTime()
                     val thumb = scoreCache.thumb(bmp, r)
                     thumbNs += System.nanoTime() - tt
@@ -725,7 +736,15 @@ class FilterService : AccessibilityService() {
                     scoreCache.put(r, thumb, sc)
                     photoMemory.put(currentPkg, bmp, raw, r, pageRect(r), sc)
                 }
-                if (memoryHits > 0 || skippedSmall > 0) Log.d(TAG, "page memory: $memoryHits regions reused, $skippedSmall avatar-sized skipped")
+                // Remembered photos still on screen (same pixels) that this scan's finder missed or cut differently.
+                var kept = 0
+                if (!fullScreenVideo) for (h in photoMemory.visible(currentPkg, bmp, raw, pageRect(local), -off.left, -pageDy, usedPages)) {
+                    val sr = onScreen(h.page)
+                    if (sr.isEmpty || modScores.any { Rect.intersects(it.first, sr) && it.first.contains(sr) }) continue
+                    modScores += sr to h.scores; kept++
+                }
+                if (memoryHits > 0 || skippedSmall > 0 || kept > 0)
+                    Log.d(TAG, "page memory: $memoryHits regions reused, $kept kept from memory, $skippedSmall avatar-sized skipped")
                 Log.d(TAG, "classify: $invoked invoked, cache ${scoreCache.hits}/${scoreCache.hits + scoreCache.misses} hits, " +
                     "${SystemClock.uptimeMillis() - classifyStart}ms (thumb %.1f, draw %.1f, pixels %.1f, fill %.1f, run %.1f ms)".format(
                         java.util.Locale.US, thumbNs / 1e6, mod.stageNs[0] / 1e6, mod.stageNs[1] / 1e6, mod.stageNs[2] / 1e6, mod.stageNs[3] / 1e6))
