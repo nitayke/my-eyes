@@ -509,6 +509,7 @@ Redmi 13, student v6z (Large 320, ReLU6 export), GPU (OpenCL; the GL backend fai
   photo-cell density (a photo is a filled rectangle; text/emoji rows are sparse), judged on both benches.
 
 
+<<<<<<< HEAD
 ## Post-training quantization of student v7 (7 Dec 2026, `ml/quant_eval.py`, report `ml/out/quant/report.md`)
 - Variants from the onnx2tf saved_model (the app asset): fp16 weights (6.8 MB), dynamic-range int8 weights `drq`
   (3.7 MB), full int8 with float I/O calibrated on 400 random training crops (3.9 MB); fp32 = the current asset (13.5 MB).
@@ -550,3 +551,128 @@ Redmi 13, student v6z (Large 320, ReLU6 export), GPU (OpenCL; the GL backend fai
   (just under 0.138). The rest: erotic photos, a vulva close-up and a 6-image collage.
 - Lever: male genital close-ups for training (Commons "Erect human penis" etc., photo series disjoint from this
   test), judged first with the teacher in the fast loop.
+=======
+## Photo-cell map v1 (7 Dec 2026, `ml/cellmap.py`, `ml/out/cellmap_v1`)
+
+CellNet: 13k params, 34.5M MACs per 1080 x 2460 screen (input = every 8th pixel), one logit per 32 px cell.
+Trained 30 epochs on the PC (~30 min, CPU): 576 labeled app screens (30 apps, mostly GUI-Odyssey) minus dev apps
++ 392 web2 screens. Checkpoint ep 28 picked on dev. Test = 4 apps never in train (66 screens, 160 photos) +
+the old `region_bench` web set (410 screens, 527 photos after dropping 24 empty DOM rects = unloaded images).
+PhotoRegions = today's regions rasterized to the same cells (binary, so its AUC is not comparable as a ranking).
+
+| test | method | cell recall | false-cell rate | cell AUC | photos missed (< 10% cells) |
+|---|---|---|---|---|---|
+| apps (160 photos) | PhotoRegions | 0.972 [0.960-0.983] | 0.298 [0.247-0.356] | 0.859 | 2 |
+| apps | model, thr 0.143 (dev 95%) | 0.974 [0.964-0.983] | 0.342 [0.286-0.394] | 0.954 [0.945-0.965] | 4 |
+| apps | model, thr 0.022 (dev no-miss) | 0.996 | 0.743 [0.678-0.794] | | 0 |
+| web (527 photos) | PhotoRegions | 0.821 [0.788-0.856] | 0.060 [0.047-0.073] | 0.885 | 78 |
+| web | model, thr 0.143 | 0.887 [0.860-0.914] | 0.092 [0.076-0.108] | 0.939 [0.924-0.953] | 39 |
+| web | model, thr 0.049 (dev 97%) | 0.930 [0.908-0.953] | 0.210 [0.192-0.229] | | 12 |
+
+- Web: at about the same false-cell rate the model finds half of the photos PhotoRegions misses (39 vs 78).
+- Apps: tied at the matched point. The model's 4 misses are one object on 4 near-identical Netflix screens (a drawn
+  profile avatar, 198 px); PhotoRegions' 2 misses are photo strips cut by the screen edge (140-168 px high).
+- At the no-miss threshold the false-cell rate is very high (74% on apps): dark screens (YouTube / Telegram dark
+  mode) light up almost entirely. These are raw cells; PhotoRegions' region building + splitting is not applied
+  to the model yet, so region-level false area is still unmeasured (next step, `docs/cell-model-next.md`).
+- Data note: DOM rects of images that had not loaded (flat boxes) were labeled "photo" in both web sets (23 in
+  train, 11 dev, 24 test); `load_screen` now moves them to ignore.
+
+### Photo-cell map: phone speed by width (7 Dec 2026, Redmi 13, `tools/bench_cellmap.sh`)
+Model invoke only, one 1080 x 2288 content area sampled every 8th px (input 288 x 136), FP32, 100 runs:
+
+| widths | MACs | GPU | XNNPACK 4 thr | CPU 4 thr |
+|---|---:|---:|---:|---:|
+| 16,32,32 | 25M | 5.3 ms | 2.6 ms | 24.0 ms |
+| 16,32,40 (v1/v2) | 32M | 5.9 ms | 2.9 ms | 28.8 ms |
+| 16,32,56 | 50M | 6.9 ms | 4.4 ms | 31.2 ms |
+| 24,48,64 | 71M | 8.5 ms | 5.9 ms | 44.6 ms |
+| 32,64,96 | 141M | 11.2 ms | 10.3 ms | 56.9 ms |
+
+XNNPACK on the CPU is the fastest for this model (the GPU delegate has a ~5 ms floor) and leaves the GPU to the
+classifier. The < 10 ms budget (user, 7 Dec) fits up to 24,48,64. Not measured yet: inside the app (LiteRT 1.0.1
+XNNPACK ignores setNumThreads, Hard-won facts) and while the classifier runs on the GPU at the same time.
+
+### Photo-cell map v2 through PhotoRegions (7 Dec 2026)
+v2 = v1 recipe + 4,000 synthetic screens (`ml/cellmap_synth.py`: 65% dark, 10 scripts, night photos, chats with
+doodle wallpapers, tight grids, popups) + dark-mode conversion of light labeled screens (UI luma inverted, photos
+untouched). Region-level on test (`cellmap.py regions`; "missed" = < 50% of a photo's content covered; web misses
+include DOM rects hidden under cookie pop-ups, e.g. b77, b85):
+
+| test | finder | missed | extra area | regions / screen |
+|---|---|---|---|---|
+| apps (160) | PhotoRegions (colour rules) | 2 | 13.6% | 3.8 |
+| apps | v1 @dev95 | 2 | 32.2% | 10.4 |
+| apps | v2 @dev95 | 1 | 29.6% | 7.6 |
+| apps | v2 @dev95, no dilation | 1 | 24.9% | 6.8 |
+| web (370) | PhotoRegions | 14 | 6.2% | 1.5 |
+| web | v1 @dev97 | 7 | 30.9% | 7.8 |
+| web | v2 @dev97 | 3 | 25.4% | 7.0 |
+| web | v2 @dev97, no dilation | ~5 | 22.8% | 6.1 |
+
+The one app miss is a 140 px strip cut by the top of the screen. PhotoRegions no longer dilates the model's mask
+(the one-cell dilation, meant for flat areas the colour rules miss, pulled the UI row under every photo into its
+region). Open: the model still covers ~2x the extra area of the colour rules (dark Telegram wallpaper, avatar +
+text rows, headers next to photos).
+
+### Cell map v3w: wider CellNet (24,48,64) on corrected train labels (7 Dec 2026)
+47 train "ignore" boxes that were real photos (white-background products, drawings, covers, dark frames) moved to
+photos first; test labels unchanged. Region level on test (no dilation, same protocol as v2):
+
+| finder | apps missed | apps extra area | apps regions/screen | web missed | web extra area | web regions/screen |
+|---|---|---|---|---|---|---|
+| v2 (16,32,40) @dev97 | 0.006 | 0.376 | 10.3 | 0.014 | 0.228 | 6.1 |
+| v3w (24,48,64) @dev97 | 0.006 | 0.368 | 9.7 | 0.014 | 0.217 | 5.9 |
+| v3w @dev95 | 0.025 | 0.217 | 5.8 | 0.046 | 0.124 | 3.1 |
+
+Best dev AUC 0.9724 vs v2 0.9729. Same misses, ~1 pt less extra area: inside the noise, and not worth 2x the
+phone time (5.9 ms vs 2.9 ms XNNPACK). Width is not the limit; the extra area comes from the inputs the model
+cannot tell apart (dark doodle wallpaper, avatar+text rows, headers next to photos).
+
+### Cell map v4 / v4h: hard-negative synth + corrected labels (7 Dec 2026)
+Labels: Antigravity audit 2 (33 train lines, 8 test lines in YouTube: small avatars to ignore, dark / white-background
+photos out of ignore) + open cases decided by Claude. Synth: +4,000 screens (`synth_5..8`) with chat lists, news
+cards with headers / banners glued to photos, dense pattern + gradient wallpapers. v4h adds `--hardneg 2`
+(non-photo cells weigh up to 3x by the model's own photo score). Region level on the new test labels:
+
+| finder | apps missed | apps extra | apps regions/scr | web missed | web extra | web regions/scr |
+|---|---|---|---|---|---|---|
+| v2 @dev97 (re-thresholded on new dev) | 0.006 | 0.388 | 10.9 | 0.011 | 0.239 | 6.4 |
+| v4 @dev97 | 0.006 | 0.399 | 10.5 | 0.014 | 0.226 | 6.3 |
+| v4h @dev97 | 0.006 | 0.388 | 10.3 | 0.011 | 0.233 | 6.9 |
+| v4 @dev95 | 0.006 | 0.261 | 6.5 | 0.046 | 0.140 | 3.4 |
+
+No change beyond noise. Neither the synthetic hard negatives nor hard-negative weighting moves the extra area, and
+width did not either (v3w). Next: error analysis of where the extra area comes from (per app, and how much is the
+32 px cell grid itself: box edges, merged neighbours; "merged" is 0.14 vs 0.07 for PhotoRegions) before any more
+data or training.
+
+### Cell map: where the extra area comes from (v2, 7 Dec 2026; `ml/cellmap_extra.py`)
+Test, threshold dev97 (0.018). Extra area = screen share in regions outside every photo / ignore box.
+
+| source | apps | web |
+|---|---|---|
+| perfect cell map (cells >= 50% photo) through PhotoRegions: grid + box floor | 0.033 | 0.011 |
+| model total | 0.388 | 0.240 |
+| model false cells next to a true photo cell (halo) | 0.032 | 0.014 |
+| model false cells far from any photo | 0.192 | 0.151 |
+| regions that cover no photo at all (phantom) | 0.223 | 0.190 |
+
+The 32 px grid is NOT the problem. The cell-recall threshold is: 97% of photo CELLS forces the flat cells inside photos
+(white product backgrounds, sky) on, so the threshold drops to 0.018 and whole cookie banners, popups and text pages
+light up (worst screens: `cellmap_v2/extra_worst/`). Telegram 0.64, Temu 0.56 worst apps.
+Region-level sweep (photo missed = < 50% of its content covered):
+
+| thr | dev apps missed / extra | dev web missed / extra | test apps missed / extra | test web missed / extra |
+|---|---|---|---|---|
+| 0.018 (dev97 cells) | 1 / 0.404 | 0 / 0.371 | 1 / 0.388 | 4 / 0.239 |
+| 0.073 | 3 / 0.239 | 1 / 0.235 | 1 / 0.272 | 12 / 0.152 |
+| 0.15 | 3 / 0.171 | 2 / 0.163 | 5 / 0.205 | 12 / 0.118 |
+| 0.2 | 4 / 0.146 | 2 / 0.133 | 7 / 0.182 | 13 / 0.105 |
+| 0.3 | 8 / 0.094 | 2 / 0.100 | 8 / 0.141 | 14 / 0.086 |
+| PhotoRegions (colour rules) | | | 3 / 0.136 | 23 / 0.062 |
+
+Misses at 0.2: dev = text-only book covers (eBay) and a 144 px album cover; test apps = Netflix cartoon profile
+icons (BoJack, blue monster; 6 of 7) and a 140 px strip cut by the top bar. No photo of a person is missed.
+Next: train with flat cells inside photos at weight 0 (not "must be photo"), so white UI stops scoring above zero.
+>>>>>>> cell-model

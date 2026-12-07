@@ -91,8 +91,11 @@ def _close() -> None:
     os.rmdir(_tmp)
 
 
-def find_regions(img: np.ndarray, content: tuple[int, int, int, int]) -> list[tuple[int, int, int, int]]:
-    """Photo regions of an RGB uint8 screen (H x W x 3) inside `content`, exactly as the app computes them."""
+def find_regions(img: np.ndarray, content: tuple[int, int, int, int],
+                 cell_mask: np.ndarray | None = None) -> list[tuple[int, int, int, int]]:
+    """Photo regions of an RGB uint8 screen (H x W x 3) inside `content`, exactly as the app computes them.
+    cell_mask: optional bool array (gh x gw) on the content's 32 px cell grid (gw = (width // 8) // 4) that
+    replaces the colour rules (photo-cell map model, ml/cellmap.py)."""
     img = np.ascontiguousarray(img[..., :3], dtype=np.uint8)
     h, w = img.shape[:2]
     with _lock:
@@ -100,8 +103,14 @@ def find_regions(img: np.ndarray, content: tuple[int, int, int, int]) -> list[tu
         with open(p, "wb") as f:
             f.write(struct.pack(">HH", w, h))
             f.write(img.tobytes())
+        prefix = ""
+        if cell_mask is not None:
+            mp = p[:-4] + ".mask"
+            with open(mp, "wb") as f:
+                f.write(np.ascontiguousarray(cell_mask, dtype=np.uint8).tobytes())
+            prefix = f"MASK {mp} "
         s = _server()
-        s.stdin.write(f"{p} {' '.join(str(int(v)) for v in content)}\n")
+        s.stdin.write(f"{prefix}{p} {' '.join(str(int(v)) for v in content)}\n")
         s.stdin.flush()
         reply = s.stdout.readline().rstrip("\n")
     if reply.startswith("ERR "):
