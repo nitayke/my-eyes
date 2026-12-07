@@ -259,15 +259,9 @@ class FilterService : AccessibilityService() {
         if (pkg != currentPkg && (currentPkg.isEmpty() || e.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED)) {
             onAppChanged(pkg)
         }
-        if (e.windowId != NO_WINDOW_ID) {
-            lastAppWindowId = e.windowId
-        }
         when (e.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
-                if (pkg != currentPkg) {
-                    onAppChanged(pkg)
-                    if (e.windowId != NO_WINDOW_ID) lastAppWindowId = e.windowId
-                }
+                if (pkg != currentPkg) onAppChanged(pkg)
                 onMotion("window", WINDOW_DEBOUNCE_MS)
             }
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> onScrolled(e)
@@ -280,6 +274,16 @@ class FilterService : AccessibilityService() {
                 }
             }
         }
+        // After the app switch above, so onAppChanged's reset does not wipe it.
+        rememberAppWindow(pkg, e)
+    }
+
+    /**
+     * Window id for the empty-`windows` fallback, taken only from the app the user is in: a late
+     * event from the previous app must not make the fallback capture that app's (old) window.
+     */
+    private fun rememberAppWindow(pkg: String, e: AccessibilityEvent) {
+        if (pkg == currentPkg && e.windowId != NO_WINDOW_ID) lastAppWindowId = e.windowId
     }
 
     private fun onAppChanged(pkg: String) {

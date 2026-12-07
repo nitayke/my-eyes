@@ -106,8 +106,9 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
      is tight), pseudo-labeled by the stronger teacher; retrain the student there.
   5. Then: train on full phone-sized screenshots too (and classify the whole screen when PhotoRegions finds no
      region but the screen looks photographic); INT8 + speed; remove NudeNet when recall matches.
-- Spike open items: the veil re-appears on Instagram `reason=content` events (autoplay) without
-  scrolling; ~200ms unexplained latency; battery.
+- Spike open items (all shared with the `play` flavor): first-enable empty `windows` (fallback in code, not
+  verified on the phone); the veil re-appearing on Instagram `reason=content` events (by the code, content
+  events no longer raise the veil; SMART mode not re-tested); ~200ms unexplained latency; battery (unmeasured).
 
 ## ML (`ml/`, commands in `ml/README.md`)
 - Data (~26k public images under `ml/data/`, gitignored): Fashionpedia (human attributes are POSITIVES only,
@@ -200,7 +201,9 @@ Phone (wireless adb): the connect port (and IP) change when developer options ch
 (`adb pair`). HyperOS also needs "Install via USB" and "USB debugging (Security settings)". Installing an
 update can leave our accessibility service disabled. The first enable after an install often left `windows` empty
 (no app window, nothing scanned until toggled again). Re-setting `serviceInfo` (6 Dec 2026) did NOT fix it: still 3 of 3
-installs on 6 Dec (open bug). Phone test scripts must toggle the service off and on after installing.
+installs on 6 Dec (open bug). A fallback (window id from `rootInActiveWindow` / the current app's events, else
+display capture for 30 s) is in `FilterService.startScan` but not yet verified on the phone. Until it is, phone
+test scripts must toggle the service off and on after installing.
 `PhotoRegions.find` costs ~4 ms on the PC JVM but ~40 ms (p90 ~90) on the phone (logged as `regions:`).
 `Bitmap.getPixels` is slow on the phone (per-pixel conversion, 15-45 ms per scan): read once with
 `copyPixelsToBuffer` (bytes R,G,B,A). The first find after start costs ~500 ms (cold JIT): warmed up at start.
