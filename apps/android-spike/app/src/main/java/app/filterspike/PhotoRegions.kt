@@ -55,13 +55,19 @@ object PhotoRegions {
     private const val DARK_MAX = 128        // no light text/icons (dark-mode UI is near-black with light strokes)
     private const val DARK_LEVELS = 7       // >= 7 distinct luma levels (2-level steps) among the 16 samples
 
-    /** Photo regions inside [content] (bitmap coordinates), in bitmap coordinates. */
-    fun find(bmp: Bitmap, content: Rect): List<Rect> {
+    /**
+     * Photo regions inside [content] (bitmap coordinates), in bitmap coordinates.
+     * [cellMask] (optional, gw x gh row-major on this content's cell grid): photo cells from the photo-cell map model
+     * (ml/cellmap.py); it replaces the colour rules (isPhotoCell, isDarkCell, softCells). Boxes, growing and splitting
+     * stay the same. Null = the colour rules, as before.
+     */
+    fun find(bmp: Bitmap, content: Rect, cellMask: BooleanArray? = null): List<Rect> {
         if (content.width() < SAMPLE * CELL || content.height() < SAMPLE * CELL) return emptyList()
         val sw = content.width() / SAMPLE
         val sh = content.height() / SAMPLE
         val gw = sw / CELL
         val gh = sh / CELL
+        require(cellMask == null || cellMask.size == gw * gh) { "cellMask ${cellMask?.size} != ${gw}x$gh cells" }
 
         val raw = readPixels(bmp)
         val bw = bmp.width
@@ -82,6 +88,7 @@ object PhotoRegions {
                 cell[k++] = samples[(cy * CELL + dy) * sw + cx * CELL + dx]
             }
             val i = cy * gw + cx
+            if (cellMask != null) { mask[i] = cellMask[i]; continue }
             mask[i] = isPhotoCell(cell)
             if (!mask[i]) mask[i] = isDarkCell(cell)
             var sr = 0; var sg = 0; var sb = 0; var lo = 255; var hi = 0
@@ -96,12 +103,13 @@ object PhotoRegions {
         }
         // found = textured photo cells (incl. dark ones) + soft colour cells. Soft cells make regions but never count
         // for splitting (the integral image below uses mask): a smooth photo has "flat" lines everywhere.
-        val found = softCells(mask, mean, crange, gw, gh)
+        val found = if (cellMask != null) mask.copyOf() else softCells(mask, mean, crange, gw, gh)
         for (i in found.indices) found[i] = found[i] || mask[i]
 
-        // Dilate by one cell so flat areas inside a photo (sky, walls) don't split it.
+        // Dilate by one cell so flat areas inside a photo (sky, walls) don't split it. Not for the model's mask: it
+        // already marks flat photo areas, and dilating it pulls the UI row next to every photo into its region.
         val dil = found.copyOf()
-        for (y in 0 until gh) for (x in 0 until gw) {
+        if (cellMask == null) for (y in 0 until gh) for (x in 0 until gw) {
             if (!found[y * gw + x]) continue
             if (y > 0) dil[(y - 1) * gw + x] = true
             if (y < gh - 1) dil[(y + 1) * gw + x] = true

@@ -1,0 +1,610 @@
+"""Synthetic phone screens with exact photo labels for the photo-cell map (ml/cellmap.py).
+
+Real public photos (Open Images, everyday scenes; no nudity sets) pasted into generated app UIs: feeds, chats with
+dark bubbles and doodle wallpapers, tight shop grids, video pages, lists with avatars, text-only pages. Most screens
+are dark (the test apps are mostly dark mode, and dark UI text was the v1 failure, 7 Dec 2026). Some photos are
+darkened (night shots) so dark is never a shortcut for "not a photo". Text is drawn in many scripts (Latin, Hebrew,
+Arabic, Cyrillic, Greek, CJK, Devanagari, Thai): the app must work in every language.
+
+Each screen is rendered at full resolution (1080 x 2400), then sampled every 8th pixel exactly like PhotoRegions
+(nearest), and stored with its masks at that scale: photo, avatar, ignore (< 128 px images, loading placeholders).
+
+    ml/.venv/Scripts/python ml/cellmap_synth.py ml/out/cellmap_synth 4000 [--preview 12] [--seed 0]
+"""
+import argparse
+import glob
+import os
+import random
+import time
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+W, H = 1080, 2400
+DOWN = 8
+HARD = True  # --classic turns it off: the layout mix of synth_1..4 (before the hard-negative layouts)
+HARD_WEIGHTS = [2, 3, 1.5, 1.5, 1, 1, 3, 3]
+POOL = glob.glob("ml/data/openimages/img/*.jpg") + glob.glob("ml/data/openimages/img_neg/*.jpg")
+F = "C:/Windows/Fonts/"
+SCRIPTS = {  # (font file, characters); words are random runs of these
+    "latin": ("arial.ttf", "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPRSTUVW0123456789"),
+    "hebrew": ("arial.ttf", "אבגדהוזחטיכלמנסעפצקרשתםןץףך"),
+    "arabic": ("arial.ttf", "ابتثجحخدذرزسشصضطظعغفقكلمنهوي"),
+    "cyrillic": ("arial.ttf", "абвгдежзийклмнопрстуфхцчшщыэюя"),
+    "greek": ("arial.ttf", "αβγδεζηθικλμνξοπρστυφχψω"),
+    "chinese": ("msyh.ttc", "的一是不了人我在有他这中大来上个国到说们为子和你地出道也时年得就那要下以生会自着去之过家学对可"),
+    "japanese": ("YuGothM.ttc", "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん日本語"),
+    "korean": ("malgun.ttf", "가나다라마바사아자차카타파하고노도로모보소오조초코토포호구누두루무부수우주"),
+    "hindi": ("Nirmala.ttc", "कखगघचछजझटठडढणतथदधनपफबभमयरलवशसह"),
+    "thai": ("LeelawUI.ttf", "กขคงจฉชซญดตถทธนบปผพฟภมยรลวศษสหอฮ"),
+}
+_fonts = {}
+
+
+def font(script, size, bold=False):
+    path = F + SCRIPTS[script][0]
+    if bold and script in ("latin", "hebrew", "arabic", "cyrillic", "greek"):
+        path = F + "arialbd.ttf"
+    key = (path, size)
+    if key not in _fonts:
+        _fonts[key] = ImageFont.truetype(path, size)
+    return _fonts[key]
+
+
+def words(rng, script, n):
+    chars = SCRIPTS[script][1]
+    cjk = script in ("chinese", "japanese")
+    return ("" if cjk else " ").join("".join(rng.choice(chars) for _ in range(rng.randint(1 if cjk else 2, 4 if cjk else 9)))
+                                     for _ in range(n))
+
+
+class Screen:
+    def __init__(self, rng, dark):
+        self.rng, self.dark = rng, dark
+        r = rng.random()
+        if dark:
+            base = rng.randint(0, 34)
+            tint = [0, 0, 0] if r < 0.6 else [rng.randint(-6, 6) for _ in range(3)]
+            self.bg = tuple(max(0, base + t) for t in tint)
+            self.fg = tuple([rng.randint(205, 245)] * 3)
+            self.fg2 = tuple([rng.randint(130, 175)] * 3)
+            self.card = tuple(min(255, c + rng.randint(10, 32)) for c in self.bg)
+        else:
+            base = rng.randint(238, 255)
+            self.bg = (base, base, base) if r < 0.7 else (base, min(255, base + 2), max(0, base - 8))
+            self.fg = tuple([rng.randint(10, 50)] * 3)
+            self.fg2 = tuple([rng.randint(95, 130)] * 3)
+            self.card = tuple(max(0, c - rng.randint(6, 20)) for c in self.bg)
+        self.accent = rng.choice([(29, 155, 240), (0, 168, 132), (255, 59, 48), (88, 101, 242), (255, 149, 0),
+                                  (37, 211, 102), (225, 48, 108), (24, 119, 242)])
+        self.script = rng.choice(list(SCRIPTS)) if rng.random() < 0.7 else rng.choice(["latin", "hebrew", "arabic"])
+        self.im = Image.new("RGB", (W, H), self.bg)
+        self.d = ImageDraw.Draw(self.im)
+        self.photos, self.avatars, self.ignore, self.covers = [], [], [], []
+
+    # ---- primitives
+    def text(self, x, y, w, size, color=None, n=None, bold=False, script=None):
+        sc = script or self.script
+        f = font(sc, size, bold)
+        s = words(self.rng, sc, n or self.rng.randint(2, 8))
+        rtl = sc in ("hebrew", "arabic")
+        tw = self.d.textlength(s, font=f)
+        while tw > w and len(s) > 2:
+            s = s[: int(len(s) * w / tw) - 1]
+            tw = self.d.textlength(s, font=f)
+        xx = x + w - tw if rtl else x
+        self.d.text((xx, y), s, fill=color or self.fg, font=f)
+        return int(size * 1.35)
+
+    def paragraph(self, x, y, w, lines, size, color=None):
+        for _ in range(lines):
+            y += self.text(x, y, w * self.rng.uniform(0.55, 1.0), size, color, n=self.rng.randint(4, 12))
+        return y
+
+    def photo(self, box, kind="photo", round_=0):
+        l, t, r, b = [int(v) for v in box]
+        w, h = r - l, b - t
+        if w < 8 or h < 8:
+            return
+        rng = self.rng
+        if rng.random() < 0.04:  # loading placeholder: grey box, no content yet
+            g = tuple([rng.randint(40, 70) if self.dark else rng.randint(200, 230)] * 3)
+            self.d.rounded_rectangle(box, radius=round_, fill=g)
+            self.ignore.append((l, t, r, b))
+            return
+        src = Image.open(rng.choice(POOL)).convert("RGB")
+        sw, sh = src.size
+        s = max(w / sw, h / sh)
+        src = src.resize((max(w, int(sw * s + 1)), max(h, int(sh * s + 1))))
+        ox, oy = rng.randint(0, src.width - w), rng.randint(0, src.height - h)
+        src = src.crop((ox, oy, ox + w, oy + h))
+        u = rng.random()
+        if u < 0.22:  # night / dim photo: dark must not mean "not a photo"
+            a = np.asarray(src, np.float32) * rng.uniform(0.12, 0.45)
+            src = Image.fromarray(a.clip(0, 255).astype(np.uint8))
+        elif u < 0.27:  # black and white
+            src = src.convert("L").convert("RGB")
+        if kind == "avatar" or round_:
+            m = Image.new("L", (w, h), 0)
+            md = ImageDraw.Draw(m)
+            if kind == "avatar":
+                md.ellipse((0, 0, w - 1, h - 1), fill=255)
+            else:
+                md.rounded_rectangle((0, 0, w - 1, h - 1), radius=round_, fill=255)
+            self.im.paste(src, (l, t), m)
+        else:
+            self.im.paste(src, (l, t))
+        if kind == "photo" and rng.random() < 0.3:  # title / badge printed on the thumbnail (still a photo)
+            sz = rng.randint(36, 80)
+            if h > sz * 2:
+                yy = t + rng.randint(0, h - sz * 2)
+                self.text(l + 20, yy, w - 40, sz, color=rng.choice([(255, 255, 255), (255, 230, 0), (255, 40, 40)]),
+                          n=rng.randint(1, 4), bold=True)
+        if kind == "photo" and rng.random() < 0.25:  # duration chip / play button
+            self.d.rounded_rectangle((r - 120, b - 60, r - 12, b - 14), 8, fill=(0, 0, 0))
+            self.d.text((r - 108, b - 56), "12:34", fill=(255, 255, 255), font=font("latin", 30))
+        if min(w, h) < 128:
+            self.ignore.append((l, t, r, b))
+        else:
+            (self.avatars if kind == "avatar" else self.photos).append((l, t, r, b))
+
+    def icons(self, x, y, n, size, gap):
+        for i in range(n):
+            xx = x + i * (size + gap)
+            c = self.fg2 if self.rng.random() < 0.7 else self.accent
+            k = self.rng.randrange(4)
+            box = (xx, y, xx + size, y + size)
+            if k == 0:
+                self.d.ellipse(box, outline=c, width=max(2, size // 12))
+            elif k == 1:
+                self.d.rounded_rectangle(box, radius=size // 4, outline=c, width=max(2, size // 12))
+            elif k == 2:
+                self.d.polygon([(xx + size // 2, y), (xx + size, y + size), (xx, y + size)], outline=c, width=3)
+            else:
+                self.d.line([(xx, y + size // 2), (xx + size, y + size // 2)], fill=c, width=max(3, size // 8))
+                self.d.line([(xx + size // 2, y), (xx + size // 2, y + size)], fill=c, width=max(3, size // 8))
+
+    def reactions(self, x, y, n):
+        for i in range(n):
+            xx = x + i * 150
+            self.d.rounded_rectangle((xx, y, xx + 135, y + 56), 28, fill=self.card)
+            col = self.rng.choice([(255, 204, 77), (255, 90, 90), (90, 160, 255), (255, 140, 0)])
+            self.d.ellipse((xx + 10, y + 8, xx + 50, y + 48), fill=col)
+            self.d.ellipse((xx + 20, y + 20, xx + 26, y + 26), fill=(60, 40, 0))
+            self.d.ellipse((xx + 34, y + 20, xx + 40, y + 26), fill=(60, 40, 0))
+            self.d.text((xx + 60, y + 12), str(self.rng.randint(1, 999)) + "K", fill=self.fg, font=font("latin", 30))
+        return 70
+
+    def bars(self):
+        sb = self.rng.randint(60, 110)
+        self.d.text((40, sb // 2 - 18), "%d:%02d" % (self.rng.randint(0, 23), self.rng.randint(0, 59)),
+                    fill=self.fg, font=font("latin", 34))
+        self.icons(W - 260, sb // 2 - 16, 4, 32, 26)
+        nb = self.rng.randint(0, 150)
+        if nb:
+            self.d.rectangle((0, H - nb, W, H), fill=self.card if self.rng.random() < 0.5 else self.bg)
+            self.icons(90, H - nb // 2 - 30, 4, 60, 190)
+        return sb, H - nb
+
+    def doodles(self):
+        c = tuple(min(255, max(0, v + self.rng.choice([-1, 1]) * self.rng.randint(8, 22))) for v in self.bg)
+        for _ in range(self.rng.randint(150, 400)):
+            x, y, s = self.rng.randrange(W), self.rng.randrange(H), self.rng.randint(20, 70)
+            k = self.rng.randrange(3)
+            if k == 0:
+                self.d.ellipse((x, y, x + s, y + s), outline=c, width=3)
+            elif k == 1:
+                self.d.arc((x, y, x + s, y + s), 0, 200, fill=c, width=3)
+            else:
+                self.d.line([(x, y), (x + s, y + s // 2), (x + s // 3, y + s)], fill=c, width=3)
+
+    # ---- layouts
+    def feed(self, y0, y1):
+        y = y0 + self.rng.randint(0, 40)
+        while y < y1:
+            av = self.rng.choice([64, 90, 110, 128, 140])
+            self.photo((30, y, 30 + av, y + av), "avatar")
+            self.text(60 + av, y + 8, 600, 38, bold=True)
+            self.text(60 + av, y + 56, 400, 30, self.fg2)
+            self.icons(W - 80, y + 20, 1, 40, 0)
+            y += av + 20
+            if self.rng.random() < 0.5:
+                y = self.paragraph(30, y, W - 60, self.rng.randint(1, 3), self.rng.randint(32, 42))
+            m = self.rng.choice([0, 0, 20, 40])
+            ph = self.rng.randint(350, 1100)
+            if self.rng.random() < 0.25:  # carousel / two photos side by side
+                g = self.rng.randint(0, 8)
+                mid = W // 2
+                self.photo((m, y, mid - g // 2, y + ph))
+                self.photo((mid + g - g // 2, y, W - m, y + ph))
+            else:
+                self.photo((m, y, W - m, y + ph), round_=self.rng.choice([0, 0, 24]))
+            y += ph + 14
+            if self.rng.random() < 0.6:
+                y += self.reactions(30, y, self.rng.randint(1, 4))
+            self.icons(30, y, 4, 52, 60)
+            y += 90
+            y = self.paragraph(30, y, W - 60, self.rng.randint(0, 3), 32, self.fg2) + 30
+            if self.rng.random() < 0.4:
+                self.d.line([(0, y), (W, y)], fill=self.card, width=3)
+                y += 20
+
+    def chat(self, y0, y1):
+        if self.rng.random() < 0.6:
+            self.wallpaper() if self.rng.random() < 0.7 else self.doodles()
+        hdr = self.rng.randint(110, 170)
+        self.d.rectangle((0, y0, W, y0 + hdr), fill=self.card)
+        av = self.rng.choice([80, 100, 128, 140])
+        self.photo((100, y0 + (hdr - av) // 2, 100 + av, y0 + (hdr - av) // 2 + av), "avatar")
+        self.text(130 + av, y0 + hdr // 2 - 24, 500, 40, bold=True)
+        y = y0 + hdr + 30
+        mine = (0, 92, 75) if self.dark else (217, 253, 211)
+        theirs = (32, 44, 51) if self.dark else (255, 255, 255)
+        if self.rng.random() < 0.4:
+            mine = tuple(min(255, max(0, c + self.rng.randint(-25, 25))) for c in mine)
+        while y < y1 - 150:
+            me = self.rng.random() < 0.5
+            col = mine if me else theirs
+            bw = self.rng.randint(300, 900)
+            x0 = W - 30 - bw if me else 30
+            if self.rng.random() < 0.3:  # photo / video message
+                ph = self.rng.randint(240, 800)
+                self.d.rounded_rectangle((x0, y, x0 + bw, y + ph + 70), 24, fill=col)
+                self.photo((x0 + 8, y + 8, x0 + bw - 8, y + ph), round_=18)
+                self.d.text((x0 + bw - 130, y + ph + 20), "12:4%d" % self.rng.randint(0, 9), fill=self.fg2,
+                            font=font("latin", 28))
+                y += ph + 80
+            elif self.rng.random() < 0.1:  # sticker without a person: not a photo
+                s = self.rng.randint(180, 320)
+                c = self.rng.choice([(255, 204, 77), (120, 200, 255), (255, 120, 160)])
+                self.d.ellipse((x0, y, x0 + s, y + s), fill=c)
+                self.d.ellipse((x0 + s // 4, y + s // 3, x0 + s // 4 + s // 8, y + s // 3 + s // 8), fill=(40, 30, 0))
+                self.d.ellipse((x0 + s * 5 // 8, y + s // 3, x0 + s * 5 // 8 + s // 8, y + s // 3 + s // 8), fill=(40, 30, 0))
+                self.d.arc((x0 + s // 4, y + s // 3, x0 + s * 3 // 4, y + s * 3 // 4), 20, 160, fill=(40, 30, 0), width=8)
+                y += s + 20
+            else:
+                lines = self.rng.randint(1, 5)
+                hh = lines * 52 + 50
+                self.d.rounded_rectangle((x0, y, x0 + bw, y + hh), 24, fill=col)
+                tc = self.fg if (self.dark or col == theirs) else (20, 20, 20)
+                yy = y + 18
+                for _ in range(lines):
+                    yy += self.text(x0 + 24, yy, bw - 48, 38, tc)
+                y += hh + 12
+            if self.rng.random() < 0.2:
+                y += self.reactions(x0, y, self.rng.randint(1, 3)) + 6
+            y += self.rng.randint(8, 30)
+        self.d.rounded_rectangle((20, y1 - 130, W - 140, y1 - 30), 50, fill=self.card)
+        self.text(70, y1 - 105, 500, 36, self.fg2)
+        self.d.ellipse((W - 125, y1 - 130, W - 25, y1 - 30), fill=self.accent)
+
+    def grid(self, y0, y1):
+        cols = self.rng.choice([2, 2, 3, 3, 4])
+        gap = self.rng.choice([0, 2, 4, 8, 16, 24])
+        m = self.rng.choice([0, 0, 16, 30])
+        tw = (W - 2 * m - gap * (cols - 1)) // cols
+        th = int(tw * self.rng.choice([1.0, 1.0, 1.25, 1.5, 1.78]))
+        shop = self.rng.random() < 0.5
+        y = y0 + self.rng.randint(0, 200)
+        if self.rng.random() < 0.5:  # header with search / chips
+            self.d.rounded_rectangle((30, y, W - 30, y + 100), 50, fill=self.card)
+            self.text(100, y + 28, 600, 38, self.fg2)
+            y += 130
+            for i in range(self.rng.randint(3, 6)):
+                self.d.rounded_rectangle((30 + i * 210, y, 220 + i * 210, y + 70), 35, outline=self.fg2, width=2)
+                self.text(55 + i * 210, y + 16, 150, 30)
+            y += 100
+        y -= self.rng.randint(0, th)  # first row cut by the top bar
+        while y < y1:
+            for c in range(cols):
+                x = m + c * (tw + gap)
+                self.photo((x, max(y, y0), x + tw, min(y + th, y1)) if y + th > y0 else (0, 0, 0, 0))
+            y += th + gap
+            if shop:
+                for c in range(cols):
+                    x = m + c * (tw + gap)
+                    self.text(x + 8, y + 6, tw - 16, 32)
+                    self.text(x + 8, y + 50, tw // 2, 36, self.accent, n=1, bold=True, script="latin")
+                y += 110
+
+    def video(self, y0, y1):
+        y = y0
+        if self.rng.random() < 0.6:  # player on top
+            ph = W * 9 // 16
+            self.d.rectangle((0, y, W, y + ph), fill=(0, 0, 0))
+            self.photo((0, y, W, y + ph))
+            self.d.rectangle((0, y + ph - 8, W * self.rng.randint(10, 90) // 100, y + ph), fill=(255, 0, 0))
+            y += ph + 20
+            y = self.paragraph(30, y, W - 60, 2, 42) + 10
+            self.icons(30, y, 6, 60, 110)
+            y += 110
+        while y < y1:
+            if self.rng.random() < 0.5:  # full-width thumbnail + title
+                th = W * 9 // 16
+                self.photo((0, y, W, y + th))
+                y += th + 16
+                av = self.rng.choice([72, 96, 128])
+                self.photo((30, y, 30 + av, y + av), "avatar")
+                yy = self.paragraph(60 + av, y, W - 120 - av, 2, 38)
+                self.text(60 + av, yy, 500, 30, self.fg2)
+                y = max(yy + 50, y + av + 20) + 30
+            else:  # list row: thumbnail left + text
+                tw = self.rng.randint(300, 480)
+                th = tw * 9 // 16
+                self.photo((30, y, 30 + tw, y + th), round_=self.rng.choice([0, 16]))
+                self.paragraph(60 + tw, y, W - 90 - tw, 3, 34)
+                y += th + 40
+
+    def people(self, y0, y1):
+        y = y0 + 20
+        if self.rng.random() < 0.5:  # stories row
+            s = self.rng.choice([120, 140, 170])
+            for i in range(6):
+                x = 30 + i * (s + 40)
+                self.d.ellipse((x - 6, y - 6, x + s + 6, y + s + 6), outline=self.accent, width=5)
+                self.photo((x, y, x + s, y + s), "avatar")
+                self.text(x, y + s + 14, s, 28)
+            y += s + 80
+        while y < y1:
+            av = self.rng.choice([56, 72, 96, 110, 128, 150])
+            self.photo((30, y, 30 + av, y + av), "avatar")
+            self.text(60 + av, y + av // 2 - 50, 600, 40, bold=True)
+            self.text(60 + av, y + av // 2 + 4, 700, 32, self.fg2)
+            self.text(W - 160, y + 10, 130, 28, self.fg2, n=1, script="latin")
+            if self.rng.random() < 0.3:
+                self.d.ellipse((W - 90, y + av // 2, W - 46, y + av // 2 + 44), fill=self.accent)
+            y += max(av, 120) + 36
+
+    def text_page(self, y0, y1):
+        y = y0 + 30
+        while y < y1:
+            k = self.rng.random()
+            if k < 0.45:
+                y = self.paragraph(40, y, W - 80, self.rng.randint(2, 8), self.rng.randint(32, 44)) + 30
+            elif k < 0.7:  # settings rows
+                self.icons(40, y + 10, 1, 56, 0)
+                self.text(130, y + 6, 600, 38)
+                self.text(130, y + 54, 600, 28, self.fg2)
+                if self.rng.random() < 0.5:
+                    on = self.rng.random() < 0.5
+                    self.d.rounded_rectangle((W - 150, y + 20, W - 50, y + 70), 25, fill=self.accent if on else self.card)
+                    self.d.ellipse((W - 95 if on else W - 145, y + 25, W - 55 if on else W - 105, y + 65), fill=(255, 255, 255))
+                y += 130
+            elif k < 0.85:  # coloured card / button with text (not a photo)
+                h = self.rng.randint(120, 400)
+                c = self.rng.choice([self.card, self.accent, tuple(self.rng.randint(0, 255) for _ in range(3))])
+                self.d.rounded_rectangle((30, y, W - 30, y + h), 30, fill=c)
+                tc = (255, 255, 255) if sum(c) < 400 else (20, 20, 20)
+                self.paragraph(70, y + 30, W - 140, max(1, (h - 60) // 60), 40, tc)
+                y += h + 30
+            else:  # small thumbnail next to text
+                s = self.rng.randint(90, 260)
+                self.photo((40, y, 40 + s, y + s), round_=self.rng.choice([0, 12]))
+                self.paragraph(70 + s, y, W - 110 - s, 3, 34)
+                y += s + 40
+
+    def wallpaper(self):
+        """Chat wallpaper (hard negative): a flat or gradient background with a dense pattern of small shapes,
+        as in Telegram and WhatsApp. Not a photo."""
+        rng = self.rng
+        if rng.random() < 0.5:  # vertical gradient between two tints
+            if self.dark:
+                c0 = tuple(rng.randint(5, 45) for _ in range(3))
+                c1 = tuple(rng.randint(5, 45) for _ in range(3))
+            else:
+                c0 = tuple(rng.randint(150, 240) for _ in range(3))
+                c1 = tuple(rng.randint(150, 240) for _ in range(3))
+            a = np.linspace(0, 1, H)[:, None, None]
+            g = (np.array(c0)[None, None] * (1 - a) + np.array(c1)[None, None] * a)
+            g = np.broadcast_to(g, (H, W, 3)).astype(np.uint8)
+            self.im.paste(Image.fromarray(np.ascontiguousarray(g)))
+            self.bg = tuple(int(v) for v in g[H // 2, 0])
+        sign = rng.choice([-1, 1])
+        step = rng.randint(55, 130)
+        for yy in range(0, H, step):
+            for xx in range(0, W, step):
+                base = self.im.getpixel((min(xx, W - 1), min(yy, H - 1)))
+                k = rng.randint(8, 40)
+                c = tuple(min(255, max(0, v + sign * k)) for v in base)
+                if rng.random() < 0.15:
+                    c = self.accent if self.dark else tuple(max(0, v - 50) for v in base)
+                x, y, sz = xx + rng.randint(-15, 15), yy + rng.randint(-15, 15), rng.randint(18, step - 10)
+                kind = rng.randrange(7)
+                box = (x, y, x + sz, y + sz)
+                if kind == 0:
+                    self.d.ellipse(box, outline=c, width=3)
+                elif kind == 1:
+                    self.d.arc(box, rng.randint(0, 180), rng.randint(200, 360), fill=c, width=3)
+                elif kind == 2:
+                    self.d.line([(x, y), (x + sz, y + sz // 2), (x + sz // 3, y + sz)], fill=c, width=3)
+                elif kind == 3:
+                    self.d.rounded_rectangle(box, radius=sz // 4, outline=c, width=3)
+                elif kind == 4:
+                    pts = [(x + sz / 2 + sz / 2 * np.cos(t) * (1 if i % 2 else 0.45),
+                            y + sz / 2 + sz / 2 * np.sin(t) * (1 if i % 2 else 0.45))
+                           for i, t in enumerate(np.linspace(0, 2 * np.pi, 11)[:-1])]
+                    self.d.polygon(pts, outline=c, fill=c if rng.random() < 0.3 else None)
+                elif kind == 5:
+                    self.d.ellipse(box, fill=c)
+                else:
+                    self.d.text((x, y), rng.choice("♥♪★☂✈☕⚽✿☀"), fill=c, font=font("latin", sz))
+
+    def chat_list(self, y0, y1):
+        """Dense list of chats (hard negative around the avatars): avatar, bold name, time, preview line,
+        unread badge, dividers; sometimes a wallpaper or a stories row."""
+        rng = self.rng
+        if rng.random() < 0.2:
+            self.wallpaper()
+        y = y0 + 10
+        self.text(40, y, 500, rng.randint(44, 60), bold=True)
+        y += 90
+        if rng.random() < 0.6:  # search box
+            self.d.rounded_rectangle((30, y, W - 30, y + 90), 45, fill=self.card)
+            self.text(100, y + 24, 500, 34, self.fg2)
+            y += 120
+        if rng.random() < 0.3:
+            for i in range(rng.randint(3, 5)):  # filter chips
+                self.d.rounded_rectangle((30 + i * 200, y, 210 + i * 200, y + 64), 32,
+                                         fill=self.accent if i == 0 else self.card)
+                self.text(55 + i * 200, y + 14, 130, 30)
+            y += 90
+        av = rng.choice([96, 110, 120, 128, 132, 140, 150])
+        row = av + rng.randint(24, 60)
+        div = rng.random() < 0.5
+        while y < y1:
+            self.photo((30, y + (row - av) // 2, 30 + av, y + (row - av) // 2 + av), "avatar")
+            x = 60 + av
+            self.text(x, y + row // 2 - 52, W - x - 220, rng.randint(36, 44), bold=True)
+            self.text(W - 170, y + row // 2 - 48, 140, 28, self.accent if rng.random() < 0.3 else self.fg2,
+                      n=1, script="latin")
+            px = x
+            if rng.random() < 0.15:  # tiny photo preview inside the message line
+                self.photo((x, y + row // 2 + 6, x + 44, y + row // 2 + 50), round_=6)
+                px += 56
+            self.text(px, y + row // 2 + 6, W - px - 140, rng.randint(30, 36), self.fg2)
+            if rng.random() < 0.35:
+                self.d.ellipse((W - 90, y + row // 2 + 4, W - 40, y + row // 2 + 54), fill=self.accent)
+                self.d.text((W - 75, y + row // 2 + 10), str(rng.randint(1, 9)), fill=(255, 255, 255),
+                            font=font("latin", 30))
+            y += row
+            if div:
+                self.d.line([(x, y - 1), (W, y - 1)], fill=self.card, width=2)
+
+    def news(self, y0, y1):
+        """News / shop cards (hard negative next to photos): headers, coloured banners, chips and big bold
+        headlines that touch the photo, and graphic banners with no photo."""
+        rng = self.rng
+        y = y0 + rng.randint(0, 30)
+        while y < y1:
+            m = rng.choice([0, 0, 24, 40])
+            if rng.random() < 0.25:  # graphic banner: gradient or flat colour with text, not a photo
+                h = rng.randint(180, 420)
+                c0 = tuple(rng.randint(0, 255) for _ in range(3))
+                c1 = tuple(rng.randint(0, 255) for _ in range(3))
+                if rng.random() < 0.5:
+                    a = np.linspace(0, 1, W - 2 * m)[None, :, None]
+                    g = np.array(c0)[None, None] * (1 - a) + np.array(c1)[None, None] * a
+                    self.im.paste(Image.fromarray(np.ascontiguousarray(
+                        np.broadcast_to(g, (h, W - 2 * m, 3)).astype(np.uint8))), (m, y))
+                else:
+                    self.d.rounded_rectangle((m, y, W - m, y + h), rng.choice([0, 24]), fill=c0)
+                tc = (255, 255, 255) if sum(c0) < 400 else (20, 20, 20)
+                self.paragraph(m + 40, y + 30, W - 2 * m - 80, max(1, (h - 60) // 70), rng.randint(40, 60), tc)
+                y += h + rng.randint(10, 40)
+                continue
+            if rng.random() < 0.5:  # coloured section header touching the photo
+                hh = rng.randint(60, 120)
+                c = rng.choice([self.accent, self.card, (200, 0, 0), (0, 0, 0), (255, 255, 255)])
+                self.d.rectangle((m, y, W - m, y + hh), fill=c)
+                tc = (255, 255, 255) if sum(c) < 400 else (20, 20, 20)
+                self.text(m + 30, y + hh // 2 - 24, W - 2 * m - 60, rng.randint(34, 46), tc, bold=True)
+                y += hh
+            elif rng.random() < 0.5:  # big bold headline right above the photo
+                y = self.paragraph(m + 20, y, W - 2 * m - 40, rng.randint(1, 3), rng.randint(48, 64))
+            ph = rng.randint(300, 800)
+            self.photo((m, y, W - m, y + ph), round_=rng.choice([0, 0, 20]))
+            if rng.random() < 0.4:  # chip / logo over the photo's bottom edge
+                cy = y + ph - 30
+                self.d.rounded_rectangle((m + 20, cy, m + 260, cy + 64), 20, fill=self.accent)
+                self.text(m + 40, cy + 12, 200, 32, (255, 255, 255), n=1, bold=True)
+            y += ph
+            if rng.random() < 0.5:  # caption band glued under the photo
+                hh = rng.randint(90, 220)
+                self.d.rectangle((m, y, W - m, y + hh), fill=self.card)
+                self.paragraph(m + 24, y + 16, W - 2 * m - 48, max(1, hh // 70), rng.randint(36, 46))
+                y += hh
+            else:
+                y = self.paragraph(m + 20, y + 14, W - 2 * m - 40, rng.randint(1, 3), rng.randint(40, 54))
+            self.text(m + 20, y + 6, 500, 28, self.fg2)
+            y += rng.randint(50, 110)
+
+    def popup(self):
+        """A sheet or dialog over the content: photos under it are not visible."""
+        if self.rng.random() < 0.5:
+            t = self.rng.randint(H // 3, H * 2 // 3)
+            box = (0, t, W, H)
+        else:
+            t = self.rng.randint(400, 1200)
+            box = (60, t, W - 60, t + self.rng.randint(500, 900))
+        self.d.rectangle((0, 0, W, H), fill=None)
+        self.d.rounded_rectangle(box, 36, fill=self.card)
+        self.paragraph(box[0] + 50, box[1] + 60, box[2] - box[0] - 100, 4, 38)
+        self.d.rounded_rectangle((box[0] + 50, box[3] - 160, box[2] - 50, box[3] - 60), 50, fill=self.accent)
+        self.covers.append(box)
+
+    def render(self):
+        top, bot = self.bars()
+        kinds = ["feed", "chat", "grid", "video", "people", "text", "chat_list", "news"]
+        kind = self.rng.choices(kinds, HARD_WEIGHTS if HARD else [3, 3, 2, 2, 1.5, 1.5, 0, 0])[0]
+        getattr(self, {"text": "text_page"}.get(kind, kind))(top, bot)
+        # bars drawn over the content again (content scrolls under them)
+        self.d.rectangle((0, 0, W, top), fill=self.bg)
+        self.text(40, top // 2 - 18, 140, 34, n=1, script="latin")
+        self.icons(W - 260, top // 2 - 16, 4, 32, 26)
+        if bot < H:
+            self.d.rectangle((0, bot, W, H), fill=self.card)
+            self.icons(90, (bot + H) // 2 - 30, 4, 60, 190)
+        if self.rng.random() < 0.12:
+            self.popup()
+        self.covers += [(0, 0, W, top), (0, bot, W, H)]
+        return kind
+
+
+def masks_of(s):
+    """photo, avatar, ignore masks at 1/DOWN, visible parts only (covers cut them)."""
+    h, w = H // DOWN, W // DOWN
+    m = np.zeros((3, h, w), np.uint8)
+    for ch, boxes in enumerate((s.photos, s.avatars, s.ignore)):
+        for l, t, r, b in boxes:
+            m[ch, max(t, 0) // DOWN:(min(b, H) + DOWN - 1) // DOWN, max(l, 0) // DOWN:(min(r, W) + DOWN - 1) // DOWN] = 1
+    for l, t, r, b in s.covers:
+        m[:, t // DOWN:(b + DOWN - 1) // DOWN, l // DOWN:(r + DOWN - 1) // DOWN] = 0
+    return m
+
+
+def make(seed):
+    rng = random.Random(seed)
+    s = Screen(rng, dark=rng.random() < 0.65)
+    kind = s.render()
+    full = np.asarray(s.im)
+    return full[::DOWN, ::DOWN].copy(), masks_of(s), kind, s.dark, s.im
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out")
+    ap.add_argument("n", type=int)
+    ap.add_argument("--preview", type=int, default=12)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--classic", action="store_true", help="old layout mix without chat_list / news")
+    a = ap.parse_args()
+    global HARD
+    HARD = not a.classic
+    os.makedirs(a.out, exist_ok=True)
+    imgs = np.zeros((a.n, H // DOWN, W // DOWN, 3), np.uint8)
+    masks = np.zeros((a.n, 3, H // DOWN, W // DOWN), np.uint8)
+    kinds, darks = [], []
+    t0 = time.time()
+    for i in range(a.n):
+        img, m, kind, dark, im = make(a.seed * 1_000_003 + i)
+        imgs[i], masks[i] = img, m
+        kinds.append(kind); darks.append(dark)
+        if i < a.preview:
+            pv = im.copy()
+            d = ImageDraw.Draw(pv)
+            for ch, col in ((0, (0, 255, 0)), (1, (0, 120, 255)), (2, (150, 150, 150))):
+                ys, xs = np.nonzero(m[ch])
+                for y, x in zip(ys, xs):
+                    d.rectangle((x * DOWN, y * DOWN, x * DOWN + DOWN - 1, y * DOWN + DOWN - 1), outline=col)
+            pv.thumbnail((540, 1200))
+            pv.save(f"{a.out}/preview_{i:02d}_{kind}.jpg", quality=80)
+        if i % 500 == 499:
+            print(f"{i + 1}/{a.n} ({time.time() - t0:.0f}s)", flush=True)
+    np.savez_compressed(f"{a.out}/synth_{a.seed}.npz", imgs=imgs, masks=masks, kinds=np.array(kinds),
+                        dark=np.array(darks))
+    print("done", a.n, "dark share %.2f" % np.mean(darks), {k: kinds.count(k) for k in set(kinds)},
+          f"{time.time() - t0:.0f}s", flush=True)
+
+
+if __name__ == "__main__":
+    main()

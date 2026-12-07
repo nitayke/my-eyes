@@ -1,0 +1,623 @@
+"""Photo-cell map: a tiny fully convolutional model that says, for every 32x32 screen-px cell, "photo" or not
+(spec 3.3.3.2, docs/cell-model-labeling.md). It is meant to replace the hand-tuned colour rules of
+PhotoRegions.isPhotoCell; the region building and splitting stay in PhotoRegions.
+
+Input: every 8th screen pixel (nearest, exactly the samples PhotoRegions already reads: 1080 x 2460 -> 135 x 308),
+RGB 0-1. Output stride 4 on that input = one logit per 32 screen px cell, 2 channels: photo, avatar.
+Phone budget: < 10 ms per screen (user, 7 Dec 2026), so the model is kept near 25M MACs (`macs`).
+
+Data (all local, gitignored):
+  train  apps/android-spike/tools/build/app_bench/cells/<app>/labels.jsonl  (minus DEV_APPS)
+         ml/data/region_bench_web2 (DOM labels, minus dev URLs)
+  dev    DEV_APPS + ~15% of web2 URLs        -> epoch / threshold choice
+  test   app_bench/cells_test (YouTube, Netflix, Temu, Telegram: apps never in train)
+         ml/data/region_bench (older web set, no URL overlap with web2)
+
+    ml/.venv/Scripts/python ml/cellmap.py train ml/out/cellmap_v1 [--epochs 40]
+    ml/.venv/Scripts/python ml/cellmap.py eval ml/out/cellmap_v1 [--part test] [--draw]
+
+Eval metrics are per cell (cells >= 50% inside a photo box = positive, cells touching no box = negative,
+partial and ignore cells skipped), with a 95% bootstrap interval over screens, against PhotoRegions'
+regions rasterized to the same cells.
+"""
+import argparse
+import hashlib
+import json
+import math
+import os
+import sys
+import time
+
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from PIL import Image
+
+APP_BENCH = "apps/android-spike/tools/build/app_bench"
+WEB_TRAIN = "ml/data/region_bench_web2"
+WEB_TEST = "ml/data/region_bench"
+DEV_APPS = {"instagram", "tubi", "ebay", "whatsapp", "google_news", "ynet"}
+DOWN = 8          # screen px per input px (nearest sampling, as PhotoRegions.SAMPLE)
+STRIDE = 4        # input px per output cell  -> 32 screen px cells
+CELL = DOWN * STRIDE
+PHONE_BARS = (104, 68)  # Redmi 13 status / nav bar heights (1080 x 2460 screens)
+
+
+# ---------------------------------------------------------------- data
+
+def _web_dev(url):
+    return int(hashlib.md5(url.encode()).hexdigest(), 16) % 100 < 15
+
+
+def list_rows(part):
+    """(image path, photos, avatars, ignore, group, is_phone) rows of one split."""
+    rows = []
+    if part in ("train", "dev"):
+        for app in sorted(os.listdir(f"{APP_BENCH}/cells")):
+            lab = f"{APP_BENCH}/cells/{app}/labels.jsonl"
+            if not os.path.exists(lab) or (app in DEV_APPS) != (part == "dev"):
+                continue
+            for line in open(lab, encoding="utf8"):
+                r = json.loads(line)
+                rows.append((f"{APP_BENCH}/cells/{app}/{r['file']}", r["photos"], r["avatars"], r["ignore"],
+                             "app:" + app, False))
+        for line in open(f"{WEB_TRAIN}/rects.jsonl", encoding="utf8"):
+            r = json.loads(line)
+            if _web_dev(r["url"]) == (part == "dev"):
+                rows.append((f"{WEB_TRAIN}/{r['file']}", r["photos"], [], [], "web", False))
+    else:
+        for app in sorted(os.listdir(f"{APP_BENCH}/cells_test")):
+            lab = f"{APP_BENCH}/cells_test/{app}/labels.jsonl"
+            if not os.path.exists(lab):
+                continue
+            for line in open(lab, encoding="utf8"):
+                r = json.loads(line)
+                rows.append((f"{APP_BENCH}/cells_test/{app}/{r['file']}", r["photos"], r["avatars"], r["ignore"],
+                             "app:" + app, False))
+        for line in open(f"{WEB_TEST}/rects.jsonl", encoding="utf8"):
+            r = json.loads(line)
+            rows.append((f"{WEB_TEST}/{r['file']}", r["photos"], [], [], "web", False))
+    return rows
+
+
+def _raster(boxes, h, w, scale):
+    m = np.zeros((h, w), np.float32)
+    for l, t, r, b in boxes:
+        l, t = int(math.floor(l / scale)), int(math.floor(t / scale))
+        r, b = int(math.ceil(r / scale)), int(math.ceil(b / scale))
+        m[max(t, 0):max(b, 0), max(l, 0):max(r, 0)] = 1
+    return m
+
+
+def _empty_box(gray, b):
+    """A DOM photo rect that shows no image: not loaded yet (lazy loading) or plain colour. Luma range <= 24
+    over the whole box, or >= 97% of its 8 px blocks flat."""
+    l, t, r, bt = [int(v) for v in b]
+    a = gray[max(t, 0):bt, max(l, 0):r]
+    if a.size == 0 or int(a.max()) - int(a.min()) <= 24:
+        return True
+    h, w = a.shape[0] // 8 * 8, a.shape[1] // 8 * 8
+    if not h or not w:
+        return False
+    blk = a[:h, :w].reshape(h // 8, 8, w // 8, 8)
+    return float(((blk.max((1, 3)) - blk.min((1, 3))) <= 8).mean()) >= 0.97
+
+
+def load_screen(row):
+    """Screen at 1/DOWN scale (uint8 HxWx3) and its masks (photo, avatar, ignore) at the same scale.
+    Web rows (DOM labels): empty photo rects (images not loaded) become ignore (labeling brief 5.1)."""
+    path, photos, avatars, ignore = row[:4]
+    im = Image.open(path).convert("RGB")
+    W, H = im.size
+    if row[4] == "web":
+        gray = np.asarray(im.convert("L"), dtype=np.int16)
+        empty = [b for b in photos if _empty_box(gray, b)]
+        photos = [b for b in photos if b not in empty]
+        ignore = list(ignore) + empty
+    small = np.ascontiguousarray(np.asarray(im)[::DOWN, ::DOWN])
+    h, w = small.shape[:2]
+    sx = DOWN
+    masks = np.stack([_raster(photos, h, w, sx), _raster(avatars, h, w, sx), _raster(ignore, h, w, sx)])
+    return small, masks, (W, H)
+
+
+def cell_targets(masks):
+    """Per-cell coverage of each mask (C x h/8 x w/8), input padded to a multiple of STRIDE."""
+    t = torch.from_numpy(masks)[None]
+    return F.avg_pool2d(_pad8(t), STRIDE)[0]
+
+
+def _pad8(x):
+    h, w = x.shape[-2:]
+    return F.pad(x, (0, (-w) % STRIDE, 0, (-h) % STRIDE))
+
+
+class TrainSet(torch.utils.data.Dataset):
+    """Random crops of labeled screens. synth: (imgs, masks) arrays from ml/cellmap_synth.py, drawn with
+    probability synth_p. dark_p: light real screens get their UI turned to dark mode (photos untouched)."""
+
+    def __init__(self, screens, crop=(192, 128), n=4000, seed=0, synth=None, synth_p=0.5, dark_p=0.5):
+        self.s, self.crop, self.n = screens, crop, n
+        self.synth, self.synth_p, self.dark_p = synth, synth_p, dark_p
+        self.rng = np.random.default_rng(seed)
+
+    def __len__(self):
+        return self.n
+
+    def __getitem__(self, i):
+        rng = np.random.default_rng((self.rng.integers(1 << 31), i))
+        real = self.synth is None or rng.random() >= self.synth_p
+        if real:
+            img, masks = self.s[rng.integers(len(self.s))]
+        else:
+            k = rng.integers(len(self.synth[0]))
+            img, masks = self.synth[0][k], self.synth[1][k].astype(np.float32)
+        x = torch.from_numpy(np.ascontiguousarray(img)).permute(2, 0, 1).float() / 255
+        m = torch.from_numpy(np.ascontiguousarray(masks))
+        if real:
+            ui = m.sum(0) == 0
+            if ui.any():
+                lum = 0.299 * x[0] + 0.587 * x[1] + 0.114 * x[2]
+                if lum[ui].mean() > 0.6 and rng.random() < self.dark_p:
+                    # dark mode: luma L -> 1 - L, chroma kept (white page -> black, dark text -> light text);
+                    # a small lift gives dark grey themes too
+                    d = (1 - 2 * lum) + rng.uniform(0, 0.12)
+                    x = torch.where(ui[None], x + d[None], x)
+                photo = (m[0] + m[1]) > 0
+                if photo.any() and rng.random() < 0.15:  # night photo: dark must not mean "not a photo"
+                    x = torch.where(photo[None], x * rng.uniform(0.15, 0.5), x)
+            x = x.clamp(0, 1)
+        sc = rng.uniform(0.8, 1.25)  # zoom: other densities / font sizes
+        if abs(sc - 1) > 0.02:
+            size = (max(int(x.shape[1] * sc), 16), max(int(x.shape[2] * sc), 16))
+            x = F.interpolate(x[None], size=size, mode="bilinear", align_corners=False, antialias=sc < 1)[0]
+            m = F.interpolate(m[None], size=size, mode="nearest")[0]
+        ch, cw = self.crop
+        H, W = x.shape[1:]
+        if H < ch or W < cw:  # pad with a UI-like flat colour; padded cells are ignored
+            fill = float(rng.choice([0.0, 1.0, rng.uniform()]))
+            px, py = max(cw - W, 0), max(ch - H, 0)
+            x = F.pad(x, (0, px, 0, py), value=fill)
+            m = F.pad(m, (0, px, 0, py))
+            m[2, H:, :] = 1
+            m[2, :, W:] = 1
+            H, W = x.shape[1:]
+        y0, x0 = rng.integers(H - ch + 1), rng.integers(W - cw + 1)
+        x, m = x[:, y0:y0 + ch, x0:x0 + cw], m[:, y0:y0 + ch, x0:x0 + cw]
+        if rng.random() < 0.5:
+            x, m = x.flip(-1), m.flip(-1)
+        # photometric jitter (whole crop: UI and photos alike)
+        x = x * rng.uniform(0.7, 1.3) + rng.uniform(-0.12, 0.12)
+        g = x.mean(0, keepdim=True)
+        x = g + (x - g) * rng.uniform(0.6, 1.4)
+        if rng.random() < 0.1:
+            x = g.expand_as(x)
+        if rng.random() < 0.3:  # JPEG-ish / downscale blur
+            x = F.interpolate(F.interpolate(x[None], scale_factor=0.5, mode="bilinear", antialias=True),
+                              size=x.shape[1:], mode="bilinear")[0]
+        x = x.clamp(0, 1)
+        return x, F.avg_pool2d(m[None], STRIDE)[0]
+
+
+# ---------------------------------------------------------------- model
+
+def _dw(cin, cout, stride=1, dil=1):
+    return nn.Sequential(
+        nn.Conv2d(cin, cin, 3, stride, padding=dil, dilation=dil, groups=cin, bias=False), nn.BatchNorm2d(cin),
+        nn.ReLU6(inplace=True),
+        nn.Conv2d(cin, cout, 1, bias=False), nn.BatchNorm2d(cout), nn.ReLU6(inplace=True))
+
+
+class Res(nn.Module):
+    def __init__(self, c, dil):
+        super().__init__()
+        self.b = _dw(c, c, 1, dil)
+
+    def forward(self, x):
+        return x + self.b(x)
+
+
+class CellNet(nn.Module):
+    """Stride 4 on the 1/8 screen; dilated blocks give context of ~1000 screen px (a doodle wallpaper or a
+    reaction row is judged with its surroundings, not cell by cell). ReLU6 only (GPU delegate friendly)."""
+
+    def __init__(self, w=(16, 32, 40)):
+        super().__init__()
+        self.stem = nn.Sequential(nn.Conv2d(3, w[0], 3, 2, 1, bias=False), nn.BatchNorm2d(w[0]), nn.ReLU6(True))
+        self.body = nn.Sequential(
+            _dw(w[0], w[1], 2), Res(w[1], 1), _dw(w[1], w[2]),
+            Res(w[2], 2), Res(w[2], 4), Res(w[2], 8), Res(w[2], 1))
+        self.head = nn.Conv2d(w[2], 2, 1)
+
+    def forward(self, x):
+        return self.head(self.body(self.stem(x)))
+
+
+# ---------------------------------------------------------------- train / eval
+
+def macs(model, h=308, w=136):
+    """Multiply-accumulates for one phone screen (1080 x 2460 sampled every 8th px)."""
+    total = [0]
+
+    def hook(m, i, o):
+        total[0] += o.numel() * m.in_channels // m.groups * m.kernel_size[0] * m.kernel_size[1]
+    hs = [m.register_forward_hook(hook) for m in model.modules() if isinstance(m, nn.Conv2d)]
+    with torch.no_grad():
+        model.eval()(torch.zeros(1, 3, h, w))
+    for x in hs:
+        x.remove()
+    return total[0]
+
+
+def masked_loss(logits, t, hardneg=0.0):
+    """BCE on soft coverage targets for photo and avatar; ignore cells (any ignore coverage) weigh 0.
+    Positives weigh 2x (recall first). hardneg > 0: a non-photo cell also weighs up to (1 + hardneg) by how
+    sure the model is that it is a photo (online hard negatives: wallpapers, avatar+text rows, headers)."""
+    tgt, ign = t[:, :2], (t[:, 2:3] > 0).float()
+    pos = tgt.amax(1, keepdim=True)
+    w = (1 - ign) * (1 + pos)
+    if hardneg:
+        p = torch.sigmoid(logits.detach()).amax(1, keepdim=True)
+        w = w * (1 + hardneg * p * (pos < 0.05).float())
+    l = F.binary_cross_entropy_with_logits(logits, tgt, reduction="none") * w
+    return l.sum() / w.sum().clamp(min=1) / 2
+
+
+def predict(model, img):
+    x = torch.from_numpy(img).permute(2, 0, 1).float()[None] / 255
+    with torch.no_grad():
+        return torch.sigmoid(model(_pad8(x)))[0].numpy()
+
+
+def load_split(part):
+    rows = list_rows(part)
+    t0 = time.time()
+    data = [load_screen(r) for r in rows]
+    print(f"{part}: {len(rows)} screens loaded in {time.time() - t0:.0f}s", flush=True)
+    return rows, data
+
+
+def cell_eval_arrays(rows, data, scorer):
+    """Per screen: (scores, labels) of the evaluated cells (photo or avatar union)."""
+    out = []
+    for row, (img, masks, (W, H)) in zip(rows, data):
+        cov = cell_targets(masks).numpy()
+        pos = np.maximum(cov[0], cov[1])
+        sc = scorer(row, img, masks, (W, H))[: pos.shape[0], : pos.shape[1]]
+        keep = ((pos >= 0.5) | (pos == 0)) & (cov[2] == 0)
+        if H == 2460 and W == 1080:  # phone status / nav bars hold no photo
+            ys = np.arange(pos.shape[0]) * CELL
+            keep &= ((ys + CELL > PHONE_BARS[0]) & (ys < H - PHONE_BARS[1]))[:, None]
+        # per true photo / avatar (>= 128 px both sides): scores of the cells whose centre lies inside it
+        boxes = []
+        for b in row[1] + row[2]:
+            l, t, r, bt = b
+            if r - l < 128 or bt - t < 128:
+                continue
+            ys, xs = slice(int(t // DOWN), int(bt // DOWN)), slice(int(l // DOWN), int(r // DOWN))
+            if masks[2][ys, xs].mean() > 0.9:  # moved to ignore (empty web rect) or labelled ignore
+                continue
+            cx = (np.arange(sc.shape[1]) + 0.5) * CELL; cy = (np.arange(sc.shape[0]) + 0.5) * CELL
+            inx = (cx >= l) & (cx < r); iny = (cy >= t) & (cy < bt)
+            if inx.any() and iny.any():
+                boxes.append((os.path.basename(row[0]), b, sc[np.ix_(iny, inx)].ravel()))
+        out.append((sc[keep], (pos[keep] >= 0.5).astype(np.int8), row[4], boxes))
+    return out
+
+
+def photo_metrics(arrs, thr):
+    """Per true photo: share of its cells found. found = >= 50% (a solid region), missed = < 10% (all but
+    invisible to region building). Misses are listed so they can be looked at."""
+    fr, miss = [], []
+    for a in arrs:
+        for name, b, s in a[3]:
+            f = float((s >= thr).mean())
+            fr.append(f)
+            if f < 0.1:
+                miss.append((name, b, round(f, 2)))
+    fr = np.array(fr)
+    return {"photos": len(fr), "found50": float((fr >= 0.5).mean()) if len(fr) else float("nan"),
+            "missed": int((fr < 0.1).sum()), "miss_list": miss}
+
+
+def _metrics(arrs, thr):
+    s = np.concatenate([a[0] for a in arrs]); y = np.concatenate([a[1] for a in arrs])
+    p = s >= thr
+    tp = (p & (y == 1)).sum(); fp = (p & (y == 0)).sum(); fn = (~p & (y == 1)).sum()
+    return {"recall": tp / max(tp + fn, 1), "fp_rate": fp / max((y == 0).sum(), 1),
+            "precision": tp / max(tp + fp, 1), "pos": int(y.sum()), "neg": int((y == 0).sum())}
+
+
+def _auc(s, y):
+    npos = int(y.sum()); nneg = len(y) - npos
+    if not npos or not nneg:
+        return float("nan")
+    order = np.argsort(s, kind="mergesort")
+    ranks = np.empty(len(s)); ranks[order] = np.arange(1, len(s) + 1)
+    _, inv, cnt = np.unique(s, return_inverse=True, return_counts=True)  # average ranks of ties
+    csum = np.cumsum(cnt); ranks = (csum - (cnt - 1) / 2)[inv]
+    return (ranks[y == 1].sum() - npos * (npos + 1) / 2) / (npos * nneg)
+
+
+_AUC_CACHE = {}
+
+
+def _auc_ci(arrs, boots=100):
+    """AUC and its bootstrap CI over screens; independent of the threshold, so computed once per set."""
+    key = (id(arrs[0]), len(arrs))
+    if key not in _AUC_CACHE:
+        s = np.concatenate([a[0] for a in arrs]); y = np.concatenate([a[1] for a in arrs])
+        rng = np.random.default_rng(1); v = []
+        for _ in range(boots):
+            sub = [arrs[i] for i in rng.integers(len(arrs), size=len(arrs))]
+            v.append(_auc(np.concatenate([a[0] for a in sub]), np.concatenate([a[1] for a in sub])))
+        _AUC_CACHE[key] = (_auc(s, y), (np.nanpercentile(v, 2.5), np.nanpercentile(v, 97.5)))
+    return _AUC_CACHE[key]
+
+
+def report(arrs, thr, name, boots=300):
+    m = _metrics(arrs, thr)
+    m["auc"], auc_ci = _auc_ci(arrs)
+    rng = np.random.default_rng(0)
+    bs = {"recall": [], "fp_rate": []}
+    for _ in range(boots):
+        sub = [arrs[i] for i in rng.integers(len(arrs), size=len(arrs))]
+        mm = _metrics(sub, thr)
+        bs["recall"].append(mm["recall"]); bs["fp_rate"].append(mm["fp_rate"])
+    ci = {k: (np.nanpercentile(v, 2.5), np.nanpercentile(v, 97.5)) for k, v in bs.items()}
+    ci["auc"] = auc_ci
+    print(f"  {name:<28} recall {m['recall']:.3f} [{ci['recall'][0]:.3f}-{ci['recall'][1]:.3f}]  "
+          f"false-cell rate {m['fp_rate']:.3f} [{ci['fp_rate'][0]:.3f}-{ci['fp_rate'][1]:.3f}]  "
+          f"precision {m['precision']:.3f}  AUC {m['auc']:.3f} [{ci['auc'][0]:.3f}-{ci['auc'][1]:.3f}]  "
+          f"(pos {m['pos']}, neg {m['neg']}, screens {len(arrs)})", flush=True)
+    pm = photo_metrics(arrs, thr)
+    print(f"  {'':<28} photos {pm['photos']}: >= 50% of cells found {pm['found50']:.3f}, "
+          f"missed (< 10% of cells) {pm['missed']}", flush=True)
+    for x in pm["miss_list"][:15]:
+        print(f"  {'':<30} missed {x}", flush=True)
+    m.update(pm)
+    return m
+
+
+def thr_for_recall(arrs, target):
+    s = np.concatenate([a[0] for a in arrs]); y = np.concatenate([a[1] for a in arrs])
+    pos = np.sort(s[y == 1])
+    return float(pos[int((1 - target) * len(pos))]) if len(pos) else 0.5
+
+
+def model_scorer(model):
+    def f(row, img, masks, wh):
+        p = predict(model, img)
+        return np.maximum(p[0], p[1])
+    return f
+
+
+def baseline_scorer():
+    sys.path.insert(0, os.path.abspath("apps/android-spike/tools"))
+    from photo_regions import find_regions
+
+    def f(row, img, masks, wh):
+        W, H = wh
+        full = np.asarray(Image.open(row[0]).convert("RGB"))
+        content = (0, PHONE_BARS[0], W, H - PHONE_BARS[1]) if (W, H) == (1080, 2460) else (0, 0, W, H)
+        regs = find_regions(full, content)
+        m = _raster(regs, masks.shape[1], masks.shape[2], W / masks.shape[2])
+        return cell_targets(m[None])[0].numpy()  # region coverage of each cell; >= 0.5 = covered
+    return f
+
+
+def load_synth(pattern):
+    import glob
+    imgs, masks = [], []
+    for f in sorted(glob.glob(pattern)):
+        z = np.load(f)
+        imgs.append(z["imgs"]); masks.append(z["masks"])
+    if not imgs:
+        return None
+    imgs, masks = np.concatenate(imgs), np.concatenate(masks)
+    print(f"synthetic screens: {len(imgs)}", flush=True)
+    return imgs, masks
+
+
+def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 40), hardneg=0.0):
+    os.makedirs(out, exist_ok=True)
+    torch.manual_seed(seed)
+    torch.set_num_threads(4)
+    trows, tdata = load_split("train")
+    drows, ddata = load_split("dev")
+    synth = load_synth(synth_glob) if synth_glob else None
+    ds = TrainSet([(d[0], d[1]) for d in tdata], n=n_per_epoch, seed=seed, synth=synth,
+                  dark_p=0.5 if synth_glob else 0.0)
+    dl = torch.utils.data.DataLoader(ds, batch_size=16, shuffle=True, num_workers=0)
+    model = CellNet(widths)
+    print("params", sum(p.numel() for p in model.parameters()), "MACs/screen %.1fM" % (macs(model) / 1e6), flush=True)
+    opt = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=1e-4)
+    steps = epochs * len(dl)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=3e-3, total_steps=steps, pct_start=0.1)
+    best, log = -1, []
+    for ep in range(epochs):
+        model.train(); t0 = time.time(); tot = 0
+        for x, t in dl:
+            loss = masked_loss(model(x), t, hardneg)
+            opt.zero_grad(); loss.backward(); opt.step(); sched.step()
+            tot += loss.item()
+        model.eval()
+        arrs = cell_eval_arrays(drows, ddata, model_scorer(model))
+        thr = thr_for_recall(arrs, 0.97)
+        m = _metrics(arrs, thr)
+        s = np.concatenate([a[0] for a in arrs]); y = np.concatenate([a[1] for a in arrs])
+        auc = _auc(s, y)
+        # pick by false-cell rate at 97% dev recall (recall first, then fewer wasted / wrong cells)
+        score = -m["fp_rate"]
+        print(f"ep {ep:2d} loss {tot / len(dl):.4f}  dev AUC {auc:.4f}  fp@97 {m['fp_rate']:.4f} thr {thr:.3f} "
+              f"({time.time() - t0:.0f}s)", flush=True)
+        log.append({"ep": ep, "loss": tot / len(dl), "auc": auc, "fp97": m["fp_rate"], "thr97": thr})
+        if score > best:
+            best = score
+            torch.save({"model": model.state_dict(), "ep": ep, "thr97": thr, "widths": list(widths)}, f"{out}/best.pt")
+    json.dump(log, open(f"{out}/log.json", "w", newline="\n"), indent=1)
+
+
+def evaluate(out, part, draw):
+    ck = torch.load(f"{out}/best.pt")
+    model = CellNet(tuple(ck.get("widths", (16, 32, 40)))); model.load_state_dict(ck["model"]); model.eval()
+    # thresholds come from dev only
+    drows, ddata = load_split("dev")
+    darrs = cell_eval_arrays(drows, ddata, model_scorer(model))
+    thrs = {r: thr_for_recall(darrs, r) for r in (0.95, 0.97, 0.99)}
+    # the highest threshold that misses no dev photo (no photo with < 10% of its cells found)
+    cand = sorted({round(float(v), 3) for v in np.linspace(0.001, 0.9, 300)}, reverse=True)
+    thrs["no-miss"] = next((t for t in cand if photo_metrics(darrs, t)["missed"] == 0), cand[-1])
+    print(f"checkpoint ep {ck['ep']}; dev thresholds " + ", ".join(f"{r}: {t:.3f}" for r, t in thrs.items()))
+    rows, data = (drows, ddata) if part == "dev" else load_split(part)
+    arrs = darrs if part == "dev" else cell_eval_arrays(rows, data, model_scorer(model))
+    t0 = time.time()
+    barrs = cell_eval_arrays(rows, data, baseline_scorer())
+    print(f"baseline PhotoRegions ran in {time.time() - t0:.0f}s")
+    groups = sorted({a[2] for a in arrs})
+    sel = {"all": lambda g: True, "apps": lambda g: g.startswith("app:"), "web": lambda g: g == "web"}
+    sel.update({g: (lambda gg: (lambda g: g == gg))(g) for g in groups if g.startswith("app:")})
+    res = {}
+    for name, f in sel.items():
+        a = [x for x in arrs if f(x[2])]; b = [x for x in barrs if f(x[2])]
+        if not a:
+            continue
+        print(f"== {part} / {name}")
+        res[name] = {"baseline": report(b, 0.5, "PhotoRegions (regions)")}
+        for r, t in thrs.items():
+            res[name][f"model@dev{r}"] = report(a, t, f"model thr {t:.3f} (dev rec {r})")
+    json.dump(res, open(f"{out}/eval_{part}.json", "w", newline="\n"), indent=1, default=float)
+    if draw:
+        d = f"{out}/draw_{part}"; os.makedirs(d, exist_ok=True)
+        from PIL import ImageDraw
+        t = thrs[0.97]
+        for row, (img, masks, wh) in zip(rows, data):
+            p = predict(model, img); p = np.maximum(p[0], p[1])
+            im = Image.fromarray(img).convert("RGBA")
+            ov = Image.new("RGBA", im.size, (0, 0, 0, 0)); dr = ImageDraw.Draw(ov)
+            for cy, cx in zip(*np.nonzero(p >= t)):
+                dr.rectangle([cx * STRIDE, cy * STRIDE, cx * STRIDE + STRIDE - 1, cy * STRIDE + STRIDE - 1],
+                             fill=(255, 0, 0, 70))
+            sx = wh[0] / img.shape[1]
+            for l, tp, r, b in row[1] + row[2]:
+                dr.rectangle([l / sx, tp / sx, r / sx, b / sx], outline=(0, 200, 0, 255), width=1)
+            name = row[4].replace("app:", "") + "_" + os.path.basename(row[0]).rsplit(".", 1)[0]
+            Image.alpha_composite(im, ov).convert("RGB").save(f"{d}/{name}.jpg", quality=85)
+
+
+def content_of(W, H):
+    return (0, PHONE_BARS[0], W, H - PHONE_BARS[1]) if (W, H) == (1080, 2460) else (0, 0, W, H)
+
+
+def model_cell_mask(model, full, content, thr):
+    """Model mask on PhotoRegions' own cell grid: samples every 8th px from the content's top-left corner."""
+    l, t, r, b = content
+    sub = np.ascontiguousarray(full[t:b:DOWN, l:r:DOWN][: (b - t) // DOWN, : (r - l) // DOWN])
+    p = predict(model, sub)
+    gh, gw = sub.shape[0] // STRIDE, sub.shape[1] // STRIDE
+    return np.maximum(p[0], p[1])[:gh, :gw] >= thr
+
+
+def region_eval(out, part, thr_names, draw):
+    """Whole PhotoRegions (boxes, growing, splitting) fed by the colour rules vs by the model's cell mask,
+    scored with ml/region_bench.py's per-photo metrics. Thresholds come from dev (as in `eval`)."""
+    sys.path.insert(0, os.path.abspath("apps/android-spike/tools"))
+    sys.path.insert(0, os.path.abspath("ml"))
+    from photo_regions import find_regions
+    import region_bench as rb
+    ck = torch.load(f"{out}/best.pt")
+    model = CellNet(tuple(ck.get("widths", (16, 32, 40)))); model.load_state_dict(ck["model"]); model.eval()
+    drows, ddata = load_split("dev")
+    darrs = cell_eval_arrays(drows, ddata, model_scorer(model))
+    cand = sorted({round(float(v), 3) for v in np.linspace(0.001, 0.9, 300)}, reverse=True)
+    allthr = {"dev95": thr_for_recall(darrs, 0.95), "dev97": thr_for_recall(darrs, 0.97),
+              "dev99": thr_for_recall(darrs, 0.99),
+              "nomiss": next((t for t in cand if photo_metrics(darrs, t)["missed"] == 0), cand[-1])}
+    thrs = {k: allthr[k] for k in thr_names}
+    print("thresholds", {k: round(v, 3) for k, v in thrs.items()}, flush=True)
+    rows = list_rows(part)
+    finders = {"PhotoRegions": None, **{f"model@{k}": v for k, v in thrs.items()}}
+    recs = {k: [] for k in finders}; screens = {k: [] for k in finders}
+    t0 = time.time()
+    for n, row in enumerate(rows):
+        full = np.asarray(Image.open(row[0]).convert("RGB"))
+        H, W = full.shape[:2]
+        content = content_of(W, H)
+        gray = np.asarray(Image.fromarray(full).convert("L"), dtype=np.int16)
+        boxes = [b for b in row[1] + row[2] if b[2] - b[0] >= 128 and b[3] - b[1] >= 128]
+        ign = list(row[3])
+        if row[4] == "web":
+            empty = [b for b in boxes if _empty_box(gray, b)]
+            ign += empty
+            boxes = [b for b in rb._dedupe(boxes) if b not in empty and rb.photographic(full, b)]
+        group = "apps" if row[4].startswith("app:") else "web"
+        for k, thr in finders.items():
+            ts = time.perf_counter()
+            if thr is None:
+                regs = find_regions(full, content)
+            else:
+                regs = find_regions(full, content, model_cell_mask(model, full, content, thr))
+            ms = (time.perf_counter() - ts) * 1000
+            sr = rb.score_screen(boxes, regs, full)
+            for r in sr:
+                r.update(file=os.path.basename(row[0]), group=group, app=row[4])
+            recs[k] += sr
+            screens[k].append({"file": os.path.basename(row[0]), "group": group, "regions": len(regs), "ms": ms,
+                               "regs": regs, "extra": rb.extra_area(boxes + ign, regs, H, W)})
+            if draw and thr is not None and k == f"model@{thr_names[0]}":
+                from PIL import ImageDraw
+                d = f"{out}/regions_{part}"; os.makedirs(d, exist_ok=True)
+                im = Image.fromarray(full); dr = ImageDraw.Draw(im)
+                for p in boxes:
+                    dr.rectangle(p, outline=(0, 90, 255), width=4)
+                for r in regs:
+                    dr.rectangle(r, outline=(0, 200, 0), width=8)
+                im.thumbnail((540, 1230))
+                im.save(f"{d}/{row[4].replace('app:', '')}_{os.path.basename(row[0]).rsplit('.', 1)[0]}.jpg", quality=80)
+        if n % 100 == 99:
+            print(f"  {n + 1}/{len(rows)} screens ({time.time() - t0:.0f}s)", flush=True)
+    keys = ["photos", "iou>=0.7", "merged", "split", "area_covered", "missed(<50%)", "content_covered",
+            "content_miss", "extra_area", "regions_per_screen"]
+    res = {}
+    for g in ("apps", "web"):
+        print(f"== {part} / {g}")
+        print(f"  {'':22s}" + "".join(f"{x[:12]:>13s}" for x in keys))
+        for k in finders:
+            rr = [r for r in recs[k] if r["group"] == g]; ss = [s for s in screens[k] if s["group"] == g]
+            m = rb.aggregate(rr, ss)
+            res[f"{g}/{k}"] = m
+            print(f"  {k:22s}" + "".join(f"{m[x]:13.3f}" if isinstance(m[x], float) else f"{m[x]:13d}" for x in keys))
+            miss = [(r["app"], r["file"], r["photo"], round(r["ccov"], 2)) for r in rr if r["ccov"] < 0.5]
+            for x in miss[:12]:
+                print(f"  {'':24s}content < 50% covered: {x}")
+            if len(miss) > 12:
+                print(f"  {'':24s}... {len(miss) - 12} more")
+    json.dump(res, open(f"{out}/regions_{part}.json", "w", newline="\n"), indent=1, default=float)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cmd", choices=["train", "eval", "regions"])
+    ap.add_argument("out")
+    ap.add_argument("--epochs", type=int, default=40)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--synth", default=None, help="train: glob of cellmap_synth.py .npz files (+ dark-mode aug)")
+    ap.add_argument("--n-per-epoch", type=int, default=2400)
+    ap.add_argument("--widths", default="16,32,40", help="train: CellNet channel widths (phone speed: RESULTS.md)")
+    ap.add_argument("--hardneg", type=float, default=0.0, help="train: extra weight on confident non-photo cells")
+    ap.add_argument("--part", default="dev", choices=["dev", "test"])
+    ap.add_argument("--draw", action="store_true")
+    ap.add_argument("--thr", default="dev95,dev97,nomiss", help="regions: dev thresholds to compare")
+    a = ap.parse_args()
+    if a.cmd == "train":
+        train(a.out, a.epochs, a.seed, a.synth, a.n_per_epoch, tuple(int(v) for v in a.widths.split(",")),
+              a.hardneg)
+    elif a.cmd == "regions":
+        region_eval(a.out, a.part, a.thr.split(","), a.draw)
+    else:
+        evaluate(a.out, a.part, a.draw)
+
+
+if __name__ == "__main__":
+    main()

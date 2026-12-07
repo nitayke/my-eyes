@@ -103,6 +103,14 @@ different moments). Every box must be checked against the picture.
   the square around it. A sticker without a person (objects, text, emoji-style faces) is not a photo.
 - **background photo with UI on top** (stories, video pages, cover photos, full-screen players): one photo box
   over the whole visible photo area, the buttons and text drawn on it included.
+- **A plain background never makes a photo "ignore"** (added 7 Dec 2026 after an audit): a product on a white
+  background, a book cover, a drawing, a dark night photo or a blurred video frame is a **photo**, even when most of
+  its box is flat. The `check` warning "_flat_share > 0.6" only asks you to look again (is the box misplaced?); it is
+  not a reason to move a real image to ignore. The first round had 47 such boxes in train (fixed).
+- **Every profile picture gets a box** (added 7 Dec 2026 after an audit): in chat lists, comments, feed headers,
+  share sheets and stories rows, each avatar is either `avatars` (128 px and up) or `ignore` (smaller). An avatar
+  with no box is trained as "not a photo", which teaches the model to skip real faces. The first round left most
+  small avatars unboxed (Facebook, Messenger, Threads, X). Plain default silhouettes and app icons are not avatars.
 - **ignore**: photos or avatars smaller than **128 px** on either side (the app does not look for them),
   **grey or plain loading placeholders** with no content yet, and anything you cannot decide. The model is not
   trained on these cells.
