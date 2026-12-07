@@ -187,6 +187,13 @@ class TrainSet(torch.utils.data.Dataset):
         x, m = x[:, y0:y0 + ch, x0:x0 + cw], m[:, y0:y0 + ch, x0:x0 + cw]
         if rng.random() < 0.5:
             x, m = x.flip(-1), m.flip(-1)
+        # photo content (measured before jitter / blur): luma range over 3x3 samples (~24 screen px) > 8/255,
+        # the same test region_bench.content_blocks uses for "content". Channel 3 of the target = photo content
+        # coverage of the cell; --flatw drops cells whose photo part is mostly flat from the loss.
+        lum = (0.299 * x[0] + 0.587 * x[1] + 0.114 * x[2])[None, None]
+        rngl = (F.max_pool2d(lum, 3, 1, 1) + F.max_pool2d(-lum, 3, 1, 1))[0, 0]
+        content = ((rngl > 8 / 255) & ((m[0] + m[1]) > 0)).float()
+        m = torch.cat([m, content[None]])
         # photometric jitter (whole crop: UI and photos alike)
         x = x * rng.uniform(0.7, 1.3) + rng.uniform(-0.12, 0.12)
         g = x.mean(0, keepdim=True)
@@ -250,13 +257,18 @@ def macs(model, h=308, w=136):
     return total[0]
 
 
-def masked_loss(logits, t, hardneg=0.0):
+def masked_loss(logits, t, hardneg=0.0, flatw=False):
     """BCE on soft coverage targets for photo and avatar; ignore cells (any ignore coverage) weigh 0.
     Positives weigh 2x (recall first). hardneg > 0: a non-photo cell also weighs up to (1 + hardneg) by how
     sure the model is that it is a photo (online hard negatives: wallpapers, avatar+text rows, headers)."""
     tgt, ign = t[:, :2], (t[:, 2:3] > 0).float()
     pos = tgt.amax(1, keepdim=True)
     w = (1 - ign) * (1 + pos)
+    if flatw and t.shape[1] > 3:
+        # a cell whose photo part is mostly flat (white product background, sky, padding) is neither "must be
+        # photo" nor "not photo": weight 0, so flat UI is not pulled up with it (RESULTS.md, extra-area analysis)
+        flat = (pos > 0) & (t[:, 3:4] < 0.25 * t[:, :2].sum(1, keepdim=True).clamp(max=1))
+        w = w * (~flat).float()
     if hardneg:
         p = torch.sigmoid(logits.detach()).amax(1, keepdim=True)
         w = w * (1 + hardneg * p * (pos < 0.05).float())
@@ -420,7 +432,7 @@ def load_synth(pattern):
     return imgs, masks
 
 
-def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 40), hardneg=0.0):
+def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 40), hardneg=0.0, flatw=False):
     os.makedirs(out, exist_ok=True)
     torch.manual_seed(seed)
     torch.set_num_threads(4)
@@ -439,7 +451,7 @@ def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 
     for ep in range(epochs):
         model.train(); t0 = time.time(); tot = 0
         for x, t in dl:
-            loss = masked_loss(model(x), t, hardneg)
+            loss = masked_loss(model(x), t, hardneg, flatw)
             opt.zero_grad(); loss.backward(); opt.step(); sched.step()
             tot += loss.item()
         model.eval()
@@ -456,6 +468,8 @@ def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 
         if score > best:
             best = score
             torch.save({"model": model.state_dict(), "ep": ep, "thr97": thr, "widths": list(widths)}, f"{out}/best.pt")
+    torch.save({"model": model.state_dict(), "ep": epochs - 1, "thr97": thr, "widths": list(widths)},
+               f"{out}/last.pt")
     json.dump(log, open(f"{out}/log.json", "w", newline="\n"), indent=1)
 
 
@@ -606,13 +620,14 @@ def main():
     ap.add_argument("--n-per-epoch", type=int, default=2400)
     ap.add_argument("--widths", default="16,32,40", help="train: CellNet channel widths (phone speed: RESULTS.md)")
     ap.add_argument("--hardneg", type=float, default=0.0, help="train: extra weight on confident non-photo cells")
+    ap.add_argument("--flatw", action="store_true", help="train: flat cells inside photos weigh 0")
     ap.add_argument("--part", default="dev", choices=["dev", "test"])
     ap.add_argument("--draw", action="store_true")
     ap.add_argument("--thr", default="dev95,dev97,nomiss", help="regions: dev thresholds to compare")
     a = ap.parse_args()
     if a.cmd == "train":
         train(a.out, a.epochs, a.seed, a.synth, a.n_per_epoch, tuple(int(v) for v in a.widths.split(",")),
-              a.hardneg)
+              a.hardneg, a.flatw)
     elif a.cmd == "regions":
         region_eval(a.out, a.part, a.thr.split(","), a.draw)
     else:
