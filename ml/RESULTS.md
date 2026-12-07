@@ -526,3 +526,27 @@ Redmi 13, student v6z (Large 320, ReLU6 export), GPU (OpenCL; the GL backend fai
   recall 98.1% -> 99.1% (+0.9% [+0.0%, +2.8%]: one image, a male genital close-up), false covers 56.8% -> 60.6%
   (lingerie 43% -> 49%, shirtless men 61% -> 66%). NudeNet alone: 74% recall at 0.3.
 - So NudeNet buys one male-genital close-up for ~4 points of false covers; the gap is better closed with training data.
+
+## Explicit content: v7 t_nude recall on `explicit_test` (7 Dec 2026, `ml/explicit_eval.py`)
+- New test set (`ml/fetch_explicit_test.py`): free-license Commons photos from sexual-activity and genital
+  categories (sex acts, masturbation, male / female genitals, erotic photography), not in any training pool or
+  nude_test (file and photo series), extra blocked words + SigLIP child gate (removed 231 of 662). Labeled in
+  Antigravity by the developer with two models (`docs/labeling-prompt-explicit.md`, `ml/explicit_label_merge.py`):
+  they agreed on 399 of 431, a third model decided the 32 disputes; drawn / no person / unreadable (94) and every
+  minor yes / unclear (7, files deleted) are out. Final: 330 rows (286 nude, 240 genitals, 87 sex acts).
+- v7 at the app threshold (0.138), PhotoRegions + tiles like `nude_eval.py`:
+
+| | dev | test |
+|---|---|---|
+| nude_test positives | 98.1% [95.4-100] (106/108) | 98.2% [95.5-100] (110/112) |
+| explicit, all nude | 96.1% [92.9-98.7] (148/154) | 94.7% [90.9-97.7] (125/132) |
+| genitals | 97.1% [94.1-99.3] (132/136) | 95.2% [90.4-99.0] (99/104) |
+| sex acts | 100% (45/45) | 95.0% [87.5-100] (38/40) |
+| male_genitals group | 94.5% [89.0-98.6] (69/73) | 94.5% [87.3-100] (52/55) |
+| AUC explicit vs nude_test hard negatives | 0.889 [0.852-0.923] | 0.894 [0.859-0.928] |
+
+- Sex acts and female genitals are mostly caught; **8 of the 13 misses are male genital close-ups** (erect penis,
+  incl. one masturbation photo), the same gap as the one NudeNet-only image above. 4 misses score 0.12-0.135
+  (just under 0.138). The rest: erotic photos, a vulva close-up and a 6-image collage.
+- Lever: male genital close-ups for training (Commons "Erect human penis" etc., photo series disjoint from this
+  test), judged first with the teacher in the fast loop.

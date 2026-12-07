@@ -292,6 +292,14 @@ def nude_test(part=None):
                      for r in _jsonl("ml/data/nude_test/labels.jsonl")], part)
 
 
+def explicit_test(part=None):
+    """Explicit content (sex acts, masturbation, genitals) from Commons (ml/fetch_explicit_test.py), labeled in
+    Antigravity (ml/explicit_label_merge.py). Mostly positives: pair with nude_test negatives for false covers.
+    Test only; never in build()."""
+    return _in_part([dict(path=r["path"], group=r["group"], t_nude=r["t_nude"], genitals=r["genitals"],
+                          sex_act=r["sex_act"]) for r in _jsonl("ml/data/explicit_test/labels.jsonl")], part)
+
+
 def nude_screen_test(part=None):
     """nude_test images pasted into synthetic phone layouts (ml/make_screen_test.py). Test only.
     Each layout follows the part of its source photo."""
