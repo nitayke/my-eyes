@@ -92,6 +92,15 @@ def from_commons(r):
     return t
 
 
+def from_explicit(r):
+    """explicit_label_merge.py rows: only nudity is answered; a male group with genitals shows a man's genitals."""
+    t = dict.fromkeys(TARGETS)
+    t["t_nude"] = r["t_nude"]
+    if r["genitals"] and r["group"].startswith("male"):
+        t["t_manpart"] = 1
+    return t
+
+
 def _jsonl(p):
     return [json.loads(l) for l in open(p, encoding="utf-8")] if os.path.exists(p) else []
 
@@ -130,6 +139,8 @@ def build(exclude_leaks=True):
             add(r["path"], "commons", from_commons(r), False)
     for r in _jsonl("ml/data/ext_commons2/labels.jsonl"):  # 2nd Commons pull (4 Dec), disjoint from nude_test; training only
         add(r["path"], "commons2", from_commons(r), False)
+    for r in _jsonl("ml/data/ext_explicit_train/labels.jsonl"):  # male genital close-ups, 2 Gemini votes (fetch_explicit_train.py)
+        add(r["path"], "explicit_train", from_explicit(r), True)
     for r in _jsonl("ml/data/synth_misalign/labels.jsonl"):  # misaligned chat crops (make_misaligned_crops.py); 1s unknown
         add(r["path"], "misalign", {t: r.get(t) for t in ALL_TARGETS}, True)
     for r in _jsonl("ml/data/synth_neg/labels.jsonl"):  # flat / placeholder / UI negatives (make_flat_negatives.py)

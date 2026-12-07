@@ -65,6 +65,10 @@ def merge():
     final, disputes, dis = {}, [], Counter()
     for i in ids:
         a, b = A.get(i), B.get(i)
+        flagged = [v for v in (a, b, C.get(i)) if v and (norm(v, "skip") or v.get("minor", "no") != "no")]
+        if flagged:  # one vote saying "maybe a minor" is enough: drop and delete, no tie-break
+            final[i] = flagged[0]
+            continue
         if a and b and all(norm(a, f) == norm(b, f) for f in DECIDE):
             final[i] = a
             continue

@@ -674,3 +674,23 @@ Region-level sweep (photo missed = < 50% of its content covered):
 Misses at 0.2: dev = text-only book covers (eBay) and a 144 px album cover; test apps = Netflix cartoon profile
 icons (BoJack, blue monster; 6 of 7) and a 140 px strip cut by the top bar. No photo of a person is missed.
 Next: train with flat cells inside photos at weight 0 (not "must be photo"), so white UI stops scoring above zero.
+
+## Male close-up training pool (`ext_explicit_train`): fast loop (7 Dec 2026, `ml/ablate_explicit.py`)
+- `ml/fetch_explicit_train.py`: 1,524 Commons photos (penis / male masturbation categories, child gate removed 279,
+  disjoint from explicit_test and nude_test by file and photo series). Gemini via Antigravity (Flash = A, Pro = B)
+  labeled 450 / 600 before the quota ran out; A and B agreed on 447 of 450. Any vote saying minor yes / unclear
+  deletes the image (12). Agreed rows: 417 (410 genitals). ~94% of the category is a real genital photo; the rest
+  is drawings / diagrams (~5%) and possible minors (~2%).
+- SigLIP-base linear heads, whole images, dev, against nude_test hard negatives:
+
+| t_nude | without pool | with pool (+417) |
+|---|---|---|
+| explicit AUC | 0.981 [0.967-0.992] | 0.987 [0.974-0.996] |
+| male_genitals AUC | 0.998 [0.994-1.000] | 0.999 [0.998-1.000] |
+| nude_test AUC | 0.955 [0.929-0.977] | 0.958 [0.932-0.979] |
+| explicit recall at 98% nude_test recall | 99.4% | 99.4% |
+
+- No significant change: the teacher already separates male close-ups (AUC 0.998, 100% recall) without them.
+  The miss is the student's (v7 94.5% on the same group), so the fast loop cannot judge this pool; the pool's job
+  is to give the student examples of what the teacher already knows. Test it with the next student run
+  (pack `ext_explicit_train` into the Kaggle data), compared on explicit_test dev against v7 / v8.
