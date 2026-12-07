@@ -34,7 +34,8 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   Merge into `main` when the work is tested; delete the worktree after. The phone, Kaggle and `ml/data` stay
   shared: the "one session at a time" rule below still applies.
 - In a shared checkout, commit only your own files (another session may have uncommitted edits there).
-- Commit and push only when asked.
+- **Commit (user, 7 Dec 2026): commit at your own discretion, without asking** (finished, tested pieces of work,
+  doc updates; only your own files). **Push only when asked.**
 
 ## Parallel sessions (the user talks in one session while another works)
 - **Never block the conversation on a wait.** Kaggle kernels, dataset processing, labeling, training,
@@ -58,7 +59,7 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   Modesty levels 0-4 (0 off, 1 nudity, 2 revealing/swimwear, 3 also short sleeves/above knee/neckline below the collarbones, 4 every woman)
   + "block men" toggle. Level definitions: `docs/labeling-guide.md` (v5: 1/10 size bar for women/nudity, implied nudity, girls 12+, drawings; `ml/levels.py`).
   Guide v4 (4 Dec): per-zone outputs (`levels.ZONES`, `OUTPUTS=zones`), L2 recall reported as strong /
-  shoulders-only / cut-off (spec 2.3.4), test labels = 2 Haiku votes + Opus on disputes (`ml/phone_label_merge.py`).
+  shoulders-only / cut-off (spec 2.3.4), test labels were 2 Haiku votes + Opus on disputes (`ml/phone_label_merge.py`; historical, Claude no longer labels since 7 Dec).
 - **Classifier** ([docs/ml-modesty-plan.md](docs/ml-modesty-plan.md)): MobileNetV3 at 320px letterbox,
   5 sigmoids `t_woman, t_casual, t_reveal, t_manpart, t_nude` (`ml/dataset.py` TARGETS also has `t_strong`,
   not trained yet). Whole region classified and covered, no detector. Small: 30-56ms/region on the phone.
@@ -66,7 +67,7 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   4 Dec in short: teacher ft2 (zoom + phone-layout crops) reaches 13% annoying covers at 95% L2 recall on
   real phone regions; Small students stay near 29-32%; the Large student (v4l) is clearly better on dev.
   Running: labels for ~190k images (`modesty-ft-label`), then student v5l (Large) auto-pushes (`ml/out/kaggle/chain5.log`).
-- **Phone test set:** `ml/phone_label_set.py` + Haiku agents + `ml/phone_label_eval.py` (290 regions). Grow it.
+- **Phone test set:** `ml/phone_label_set.py` + `ml/phone_label_eval.py` (290 regions, labeled earlier by Haiku agents). Grow it with Gemini labels via Antigravity (7 Dec), not Claude labels.
 - **User priorities:** recall first (a missed revealing/nude photo is unacceptable; extra covers are OK;
   confusing level 2 with 3 is OK). A nude photo must never be visible (cover before classify). A grid of
   9 thumbnails must be classified in < 1 s on the Redmi 13. App thresholds: `assets/modesty_320.json` (`ModestyThresholds.kt`).
@@ -120,13 +121,23 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   (spec 6.2.7): never upload crops the model suspects are nude; chats are never collected.
 - **Test set (never trained on):** `dataset.feed_test()` = feed + feed2 (user's phone dumps, LOCAL ONLY) +
   web_test + every 6th Commons file (`is_holdout`). Labels = two Gemini models agreeing (prompt v2).
-- **Test labels (from 4 Dec):** objective visible-skin answers per `docs/labeling-guide.md`, levels derived in
-  `ml/levels.py`. Labeled by Claude agents (Haiku 5.5, checked against Claude's own labels on a sample); the
-  developer does not label. Phone regions never go to Gemini.
-- **Gemini:** user allowance on 3 Dec: up to $10 more (~$5 spent by 16:00), batches of ~1,500 with a fast-loop check
-  after each; stop a source when it stops helping. Flash-Lite for training labels; test labels need two models
-  agreeing. **Never generate images with Gemini.** Gemini may refuse nude images: nudity labels come from
-  Commons categories. Don't spend on re-labeling (label noise is not the bottleneck) or on more plain web crops.
+- **Labeling (user, 7 Dec 2026): ALL image labeling is done by Gemini only (Flash and Pro). Claude (any model,
+  any agent) no longer labels images** and does not write label files by hand; it only writes and runs the
+  labeling scripts, merges results and checks agreement. Objective visible-skin answers per
+  `docs/labeling-guide.md`, levels derived in `ml/levels.py`. The developer does not label.
+  Flash-Lite/Flash for training labels, Pro for disputes and test labels (two models agreeing, prompt v2).
+  Phone regions (the user's own screen: feed dumps, `ml/phone_label_set.py`) MAY go to Gemini (user, 7 Dec 2026:
+  does not mind his screen being sent). Still: never other people's chats, and never collector data from friends.
+- **Gemini tool = Google Antigravity (user, 7 Dec 2026).** The user labels with Gemini through his Antigravity
+  subscription, not a pay-per-token API key. It is a subscription he is not otherwise using, so batches can be much
+  bigger than ~1,500 (no per-image cost; mind the plan's rate limits). **Workflow (user, 7 Dec 2026):** Claude
+  prepares (a) a folder of images and (b) a task `.md` file written fresh for every batch (instructions, the label
+  schema from `docs/labeling-guide.md`, the exact output file name and jsonl format, which images to cover). The user
+  only tells Antigravity's Gemini "look at that .md". Gemini writes the labels file; Claude then merges and checks
+  them with scripts. Write the task `.md` so it is self-contained (Gemini has no other context), and keep each
+  batch folder under `ml/out/` or `tools/build/` (gitignored), never in git.
+  Fast-loop check after each batch; stop a source when it stops helping. **Never generate images with Gemini.**
+  Gemini may refuse nude images: nudity labels come from Commons categories. Don't spend on more plain web crops.
 - **Kaggle (free T4):** user `nitayke`; token in `~/.kaggle/access_token` (never print it). Dataset
   `nitayke/modesty-train-data` = `ml/kaggle_pack.py` output (public training data + the whole test set; feed
   crops allowed there as TEST only; raw dumps under `apps/.../tools/build` never leave the PC). Student job
