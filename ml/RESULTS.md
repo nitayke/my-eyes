@@ -709,3 +709,37 @@ The release stays `cellmap_v2` at 0.2. `--flatw` stays in the code, off by defau
   The miss is the student's (v7 94.5% on the same group), so the fast loop cannot judge this pool; the pool's job
   is to give the student examples of what the teacher already knows. Test it with the next student run
   (pack `ext_explicit_train` into the Kaggle data), compared on explicit_test dev against v7 / v8.
+
+## Student v8 (7-8 Dec 2026, MobileNetV4 conv-small, feature distillation, `ml/eval_report.py`, dev part)
+Run: kernel `nitayke/modesty-v8-r3` (stage 2 only; labels and teacher embeddings from the private dataset
+`nitayke/modesty-v8-state`, produced by stage 1 of `modesty-v8-all2`). 18 epochs x ~578 s on a T4, no resume needed.
+Settings: `--arch mv4_small --bs 96 --lr 2e-3 --max-per-epoch 60000 --soft-weight 1.0 --ema 0.998 --feat-emb teacher_emb.npy
+--feat-weight 0.5`, `OUTPUTS=zones`. The log curves flatten from epoch ~13 (t_nude 0.945 -> 0.948, t_reveal 0.941 -> 0.947).
+
+Dev, same 579 images as v7 (`ml/out/eval_report_v7.txt` vs `ml/out/eval_report_v8.txt`), no confidence intervals computed:
+
+| metric | v7 (Large) | v8 (mv4 small) |
+|---|---|---|
+| L1 AUC / FPR@98 (37 pos) | 0.990 / 26% | 0.986 / 31% |
+| L2 AUC (214 pos) | 0.961 | 0.949 |
+| L2 FPR@95 / FPR@98 | 20.5% / 44% | 29.8% / 41.5% |
+| L3 AUC | 0.960 | 0.947 |
+| L4 AUC | 0.935 | 0.928 |
+| men AUC | 0.959 | 0.953 |
+| L2 app rule recall / FPR | 92.5% / 17.9% | 94.4% / 28.4% |
+| L2 AUC feed / feed2 / web_test | 0.894 / 0.882 / 0.957 | 0.871 / 0.907 / 0.901 |
+| per output t_woman / casual / reveal / manpart / nude / strong | 0.931 / 0.958 / 0.959 / 0.959 / 0.990 / 0.956 | 0.926 / 0.943 / 0.948 / 0.953 / 0.986 / 0.943 |
+
+Conclusion: v8 is **not better** than v7. Worst gap: L2 FPR@95 (+9 points of false covers). v8 is a bit better at
+FPR@98 and in the app-rule recall; those differences and the AUC gaps are within the usual dev noise (+-0.02-0.03 with
+~200 positives), but no paired bootstrap was run yet.
+Open hypotheses, none tested (v8 changed many things at once, against the ML process rules):
+1. The gap is noise (needs a paired bootstrap v7 vs v8 on the same rows).
+2. Architecture: from memory of the MobileNetV4 paper, conv-small has ImageNet top-1 ~73.8% vs MobileNetV3-Large ~75.2%
+   (V4 is faster, not more accurate) and fewer parameters than the v3 Large student. Not verified here.
+3. Feature distillation (weight 0.5): the 768-d SigLIP embedding carries much that is unrelated to clothing and may take
+   capacity from the 15 scores (`feat` fell only to 0.15). Cheapest test: `--feat-weight 0`.
+4. Label change: nudity = mean(ft3, ft7) instead of ft7 only, plus v7 hard-example re-weighting.
+5. Hyperparameters: lr 2e-3 with bs 96, EMA 0.998; curves plateau from epoch ~13.
+Next: paired bootstrap v7 vs v8 (no GPU); if v8 is really worse, one change per run, `--feat-weight 0` first.
+Phone speed of mv4_small (GPU delegate support, ms per region) is not measured.

@@ -81,3 +81,8 @@
   3. `ml/phone_label_eval.py` (507 אזורי טלפון): כיסויים מעצבנים ב-`95%` L2 recall יורדים מ-`25%` לכיוון **`≤20%`** (יעד `spec 2.3.4`).
   4. `ml/nude_eval.py` (`dev`) + `ml/region_miss.py`: שיפור על פני `v7` (`0.906` נקי / `0.759` בפריסות גולמיות).
   5. `ml/export_tflite.py`: `max |tflite - torch| < 1e-3`, ללא `RELU_0_TO_1`, ומהירות על ה-Redmi נשארת מתחת ל-`~35ms` לאזור ב-GPU batch-4.
+
+## Status (8 Dec 2026)
+v8 was trained (`mv4_small`, feature distillation, new labels; Kaggle `modesty-v8-r3`, ~2.9 h GPU) and is **not better than v7** on dev
+(L2 AUC 0.949 vs 0.961, FPR@95 29.8% vs 20.5%; details and open hypotheses in `ml/RESULTS.md` "Student v8", ledger row in `ml/RUNS.md`).
+Not installed on the phone and not calibrated. Next: paired bootstrap v7 vs v8, then one change per run.

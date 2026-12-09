@@ -39,7 +39,8 @@ print(f"stage 2 rows: {len(rows)}, present: {len(keep)}", flush=True)
 if len(keep) < 0.9 * len(rows):
     raise SystemExit("more than 10% of labeled images missing")
 if zl:
-    keep = [r for r in keep if r["path"] not in set(json.load(open(zl[0]))["drop"])]
+    drop = set(json.load(open(zl[0]))["drop"])
+    keep = [r for r in keep if r["path"] not in drop]
 labels = "/kaggle/working/labels_present.json"
 json.dump(keep, open(labels, "w"))
 

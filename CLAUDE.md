@@ -285,6 +285,14 @@ test scripts must toggle the service off and on after installing.
   "copies"). `ml/test_leak.py` confirms with a 256-bit dHash + 8x8 colour.
 - Texture alone misses smooth skin close-ups (no region at all): PhotoRegions "soft colour cells" fix it. Soft cells
   must not count for XY-cut pieces, or a smooth photo shreds into dozens of regions. Flat illustrations remain a gap.
+- **Never build a set (or reload a JSON) inside a list comprehension over ~190k rows** (`[r for r in keep if r['path'] not in set(json.load(...)['drop'])]`):
+  the v8 stage 2 froze before `train args:` and burned 12 GPU hours with 0 epochs. Hoist it out of the loop (`kaggle_v8_all/run.py`).
+  Check for `train args:` and the first epoch line within ~20 min of any kernel start.
+- **Kaggle kernel chains:** a cancelled kernel is "not a valid kernel source"; pass big intermediate files (labels, embeddings, `last.pt`)
+  through a private dataset instead (`nitayke/modesty-v8-state`). Weekly GPU quota is 30 h (28.6 h were used on 7 Dec); with a nearly empty
+  quota a kernel waited ~10 h in QUEUED. The reset time is unverified. `ml/kaggle_v8_resume/make_resume.py` (resume kernel, `--init last.pt`
+  is a warm restart: optimizer, EMA and LR schedule restart) and `orchestrator.py` (watchdog that pushes a resume after a 9 h end) exist;
+  the orchestrator's resume path was never tested end to end (v8 finished in one run).
 - App cover thresholds live next to the model (`assets/modesty_320.json`, `calibrate.py --write`), not in code.
 
 ## Product rules that code must respect
