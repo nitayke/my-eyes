@@ -4,11 +4,14 @@
      (takeScreenshotOfWindow) and counting image nodes. canTakeScreenshot: takeScreenshot /
      takeScreenshotOfWindow. No gestures, no global actions, no view ids, no text events.
      isAccessibilityTool="false": the flag is reserved for apps that support people with
-     disabilities (spec 8.4.1); we declare the API use in Play Console instead. -->
+     disabilities (spec 8.4.1); we declare the API use in Play Console instead.
+     flagIncludeNotImportantViews: YouTube's feed RecyclerView is "not important for accessibility",
+     so without it no TYPE_VIEW_SCROLLED reached us and covers stood still while the feed moved
+     (phone, 7 Dec 2026; `uiautomator events` showed 16 scroll events per swipe, we got 0). -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeViewScrolled|typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagRetrieveInteractiveWindows"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
     android:canRetrieveWindowContent="true"
     android:canTakeScreenshot="true"
     android:description="@string/service_description"

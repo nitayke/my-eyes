@@ -1,0 +1,5 @@
+{
+ "model": "cellmap_v2 (ml/out/cellmap_release/cellmap_v2.pt, ep 23)",
+ "thr": 0.2,
+ "note": "max(photo, avatar) cell probability; region-level sweep on dev, ml/RESULTS.md"
+}

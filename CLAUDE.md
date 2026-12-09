@@ -252,6 +252,12 @@ test scripts must toggle the service off and on after installing.
   (delta 0,0, item indices only): `ListScrollProbe` measures item edges; the first child's top is clipped
   to the list's top, so use unclipped edges. Facebook's RecyclerView reports deltas. WhatsApp's doodle
   wallpaper is detected as photo regions (wasted inferences).
+- **YouTube sends no scroll events without `flagIncludeNotImportantViews`** (its feed RecyclerView is not important for
+  accessibility): covers stood still and jumped at the next scan (phone, 7 Dec 2026). Check `uiautomator events` vs our
+  `scroll` log lines when covers lag in an app.
+- Toggling the service off/on via `settings put` in quick succession can leave the process with NO overlay windows while
+  scans keep running (`ScanRecord rects=N`, nothing on screen, none of our windows in `dumpsys window windows`).
+  Test scripts: `am force-stop app.filterspike` between off and on (open bug, 7 Dec 2026).
 - Accessibility-tree walks are IPC (over 1 s in Chrome): never on the scan path (`treeWorker`, 40ms budget).
 - **litert-gpu-api 1.0.1 has no targetSdk in its manifest**, so the merger adds `READ_PHONE_STATE` and storage
   permissions; the main manifest strips them. Check `merged_manifest/playRelease` after any dependency

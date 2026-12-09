@@ -49,8 +49,17 @@ class FilterService : AccessibilityService() {
     private lateinit var prefs: Prefs
     private lateinit var overlay: Overlay
     @Volatile private var modesty: Modesty? = null
+    /** Photo-cell map model for PhotoRegions (Prefs.regionFinder); null = colour rules only. Worker thread only. */
+    private var cellMap: CellMap? = null
+    /** The last scan's cell mask and finder, for the debug dump. */
+    private var lastCellMask: BooleanArray? = null
+    private var lastFinder = ""
     /** Scores of photos already classified by the current model (worker thread only). */
     private val scoreCache = ScoreCache()
+    /** Classified photos by page position (worker thread); [memoryEpoch] changes (main thread) invalidate it. */
+    private val photoMemory = PhotoMemory()
+    @Volatile private var memoryEpoch = 0
+    private var memoryEpochSeen = 0
     private var scanReason = "start"
 
     private var currentPkg = ""
@@ -122,7 +131,8 @@ class FilterService : AccessibilityService() {
      */
     private fun reapplyServiceInfo() {
         val info = serviceInfo ?: return
-        info.flags = info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        info.flags = info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
+            AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
         serviceInfo = info
     }
 
@@ -179,6 +189,10 @@ class FilterService : AccessibilityService() {
                     .onSuccess { Log.i(TAG, "modesty model loaded (${it.backend}), nudity output: ${it.hasNude}") }
                     .onFailure { Metrics.lastError = "מודל הצניעות לא נטען: ${it.message}"; Log.e(TAG, "modesty model", it) }
                     .getOrNull()
+                cellMap?.close()
+                cellMap = runCatching { CellMap(this) }
+                    .onFailure { Log.e(TAG, "cellmap model (colour rules stay)", it) }
+                    .getOrNull()
                 warmUpRegions()
                 modesty?.let { m -> runCatching { m.batchSelfCheck() }
                     .onSuccess { d -> if (d != null) Log.i(TAG, "modesty batch vs single: max score diff %.4f".format(java.util.Locale.US, d)) }
@@ -195,7 +209,7 @@ class FilterService : AccessibilityService() {
      * tiles first, on the worker thread that scans.
      */
     private fun warmUpRegions() = runCatching {
-        val w = 1080; val h = 2400; val rnd = java.util.Random(1)
+        val w = 1080; val h = 2460; val rnd = java.util.Random(1)   // Redmi 13 screen: the cell map warms up at its real size
         val px = IntArray(w * h) { i ->
             val x = i % w; val y = i / w
             if (x % 360 < 16 || y % 480 < 16) -1 else 0xFF000000.toInt() or rnd.nextInt(0x1000000)
@@ -203,8 +217,10 @@ class FilterService : AccessibilityService() {
         val bmp = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         val t = SystemClock.uptimeMillis()
         repeat(3) { PhotoRegions.find(bmp, Rect(0, 0, w, h)) }
+        val t2 = SystemClock.uptimeMillis()
+        cellMap?.let { cm -> repeat(3) { cm.mask(bmp, Rect(0, 104, w, h - 68)) } }
         bmp.recycle()
-        Log.i(TAG, "PhotoRegions warm-up: ${SystemClock.uptimeMillis() - t} ms")
+        Log.i(TAG, "PhotoRegions warm-up: ${t2 - t} ms, cellmap warm-up: ${SystemClock.uptimeMillis() - t2} ms (last ${"%.1f".format(java.util.Locale.US, cellMap?.lastMs ?: 0.0)} ms)")
     }
 
     /** Called on the main thread when the user accepts or withdraws consent in the app. */
@@ -225,6 +241,7 @@ class FilterService : AccessibilityService() {
         overlay.detach()
         worker.execute {
             modesty?.close(); modesty = null
+            cellMap?.close(); cellMap = null
             scoreCache.clear()
         }
     }
@@ -288,6 +305,7 @@ class FilterService : AccessibilityService() {
 
     private fun onAppChanged(pkg: String) {
         currentPkg = pkg
+        memoryEpoch++
         lastAppWindowId = NO_WINDOW_ID
         mediaDense = false
         regionsDense = false
@@ -319,6 +337,7 @@ class FilterService : AccessibilityService() {
         lastMotionAt = SystemClock.uptimeMillis()
         lastMotionKind = kind
         generation++
+        memoryEpoch++   // untracked motion: page positions are no longer comparable
         // System trigger: rects never follow moving content, they just go.
         overlay.clearRects()
         if (shouldVeil()) overlay.showVeil()
@@ -577,9 +596,15 @@ class FilterService : AccessibilityService() {
                 val treeRegions = if (isWhatsAppPackage(currentPkg))
                     whatsAppImageRegions(content, off, bmp.width, bmp.height) else null
                 val tf = SystemClock.elapsedRealtimeNanos()
-                regions = treeRegions ?: PhotoRegions.find(bmp, local)
-                Log.d(TAG, "regions: ${regions.size} in %.1f ms (tree=${treeRegions != null}, cs=${bmp.colorSpace?.name}, cfg=${bmp.config})"
-                    .format(java.util.Locale.US, (SystemClock.elapsedRealtimeNanos() - tf) / 1e6))
+                val finder = prefs.regionFinder
+                val cm = cellMap
+                val cellMask = if (treeRegions != null || finder == RegionFinder.RULES || cm == null || local.isEmpty) null
+                    else runCatching { cm.mask(bmp, local) }.onFailure { Log.e(TAG, "cellmap", it) }.getOrNull()
+                lastCellMask = cellMask
+                lastFinder = if (cellMask == null) "rules" else finder.name.lowercase()
+                regions = treeRegions ?: PhotoRegions.find(bmp, local, cellMask, finder == RegionFinder.UNION)
+                Log.d(TAG, "regions: ${regions.size} in %.1f ms (finder=$lastFinder, cellmap %.1f ms, tree=${treeRegions != null}, cs=${bmp.colorSpace?.name}, cfg=${bmp.config})"
+                    .format(java.util.Locale.US, (SystemClock.elapsedRealtimeNanos() - tf) / 1e6, if (cellMask != null) cm!!.lastMs else 0.0))
                 tiles = when {
                     regions.isNotEmpty() -> emptyList()      // the regions themselves are classified
                     // A full-screen video frame can be too dark/flat to count as a "photo";
@@ -650,6 +675,7 @@ class FilterService : AccessibilityService() {
             }
             val modScores = ArrayList<Pair<Rect, Modesty.Scores>>()
             val unclassified = ArrayList<Rect>()
+            var skippedSmall = 0
             if (mod != null && (level > 0 || blockMen)) {
                 val classifyStart = SystemClock.uptimeMillis()
                 fun budgetLeft() = SystemClock.uptimeMillis() - classifyStart <= CLASSIFY_BUDGET_MS
@@ -660,11 +686,33 @@ class FilterService : AccessibilityService() {
                 var thumbNs = 0L
                 mod.resetTimes()
                 val todo = ArrayList<Pair<Rect, ByteArray>>()
+                // Page memory (PhotoMemory): a region inside a photo already classified at this page position, with
+                // the same pixels, reuses its scores (slices of a photo leaving the screen are never classified alone).
+                val epoch = memoryEpoch
+                if (epoch != memoryEpochSeen || !canTrack()) { photoMemory.clear(); memoryEpochSeen = epoch }
+                val raw = PhotoRegions.readPixels(bmp)
+                val pageDy = off.top + anchorY.toInt()
+                fun pageRect(r: Rect) = Rect(r).apply { offset(off.left, pageDy) }
+                // A remembered photo is covered by its remembered box (clipped to the screen), not by this scan's
+                // region: the cover stays on the photo while it scrolls even when the finder cuts or merges it.
+                fun onScreen(page: Rect) = Rect(page).apply { offset(-off.left, -pageDy); if (!intersect(local)) setEmpty() }
+                val usedPages = HashSet<Rect>()
+                var memoryHits = 0
                 for (r in classifyAreas.sortedByDescending { it.width() * it.height() }) {
+                    if (!fullScreenVideo && isAvatarSized(r)) { skippedSmall++; continue }
+                    val remembered = photoMemory.get(currentPkg, bmp, raw, r, pageRect(r))
+                    if (remembered != null) {
+                        memoryHits++
+                        if (usedPages.add(remembered.page)) onScreen(remembered.page).takeIf { !it.isEmpty }
+                            ?.let { modScores += it to remembered.scores }
+                        continue
+                    }
+                    usedPages += pageRect(r)
                     val tt = System.nanoTime()
                     val thumb = scoreCache.thumb(bmp, r)
                     thumbNs += System.nanoTime() - tt
                     val cached = scoreCache.get(r, thumb)
+                    if (cached != null) photoMemory.put(currentPkg, bmp, raw, r, pageRect(r), cached)
                     when {
                         cached != null -> modScores += r to cached
                         todo.size >= MAX_CLASSIFY -> unclassified += r
@@ -683,7 +731,20 @@ class FilterService : AccessibilityService() {
                 }
                 // No corner sub-tiles (removed 6 Dec 2026): on app-like regions they raised false covers
                 // (student v6z: non-nude over the nude threshold 3% -> 11%) with no recall gain (ml/RESULTS.md).
-                for ((r, thumb) in fresh) scoreCache.put(r, thumb, modScores.first { it.first === r }.second)
+                for ((r, thumb) in fresh) {
+                    val sc = modScores.first { it.first === r }.second
+                    scoreCache.put(r, thumb, sc)
+                    photoMemory.put(currentPkg, bmp, raw, r, pageRect(r), sc)
+                }
+                // Remembered photos still on screen (same pixels) that this scan's finder missed or cut differently.
+                var kept = 0
+                if (!fullScreenVideo) for (h in photoMemory.visible(currentPkg, bmp, raw, pageRect(local), -off.left, -pageDy, usedPages)) {
+                    val sr = onScreen(h.page)
+                    if (sr.isEmpty || modScores.any { Rect.intersects(it.first, sr) && it.first.contains(sr) }) continue
+                    modScores += sr to h.scores; kept++
+                }
+                if (memoryHits > 0 || skippedSmall > 0 || kept > 0)
+                    Log.d(TAG, "page memory: $memoryHits regions reused, $kept kept from memory, $skippedSmall avatar-sized skipped")
                 Log.d(TAG, "classify: $invoked invoked, cache ${scoreCache.hits}/${scoreCache.hits + scoreCache.misses} hits, " +
                     "${SystemClock.uptimeMillis() - classifyStart}ms (thumb %.1f, draw %.1f, pixels %.1f, fill %.1f, run %.1f ms)".format(
                         java.util.Locale.US, thumbNs / 1e6, mod.stageNs[0] / 1e6, mod.stageNs[1] / 1e6, mod.stageNs[2] / 1e6, mod.stageNs[3] / 1e6))
@@ -734,6 +795,8 @@ class FilterService : AccessibilityService() {
                 fun r(b: Rect) = "[${b.left},${b.top},${b.right},${b.bottom}]"
                 java.io.File(dumpDir, "scan.json").writeText(buildString {
                     append("{\"pkg\":\"$currentPkg\",\"offset\":[${off.left},${off.top}],")
+                    append("\"finder\":\"$lastFinder\",\"content\":${r(Rect(local).apply { offset(off.left, off.top) })},")
+                    lastCellMask?.let { m -> append("\"cellmask\":\"${m.joinToString("") { if (it) "1" else "0" }}\",\"cellmap_thr\":${cellMap?.threshold},") }
                     append("\"regions\":[${screenRegions.joinToString(",") { r(it) }}],")
                     append("\"tiles\":[${tiles.joinToString(",") { r(Rect(it).apply { offset(off.left, off.top) }) }}],")
                     append("\"modesty\":[${modScores.joinToString(",") { (rr, sc) ->
@@ -856,6 +919,16 @@ class FilterService : AccessibilityService() {
      * Facebook/Instagram, which previously triggered full-screen cover + auto-skip into the side
      * drawer, phone, 5 Dec 2026). Worker thread ([currentPkg] is only read).
      */
+    /**
+     * Profile pictures and icons (WhatsApp chat list avatars are ~184 x 209 regions): the cell map finds them, and the
+     * classifier on a face this small scored at random (phone, 7 Dec 2026: 51 WhatsApp avatars, 8 covered for nothing).
+     * Misses on tiny avatars are acceptable (user, 7 Dec 2026). Both sides must be small: a strip of a large photo is not.
+     */
+    private fun isAvatarSized(r: Rect): Boolean {
+        val lim = Overlay.dp(this, AVATAR_MAX_DP)
+        return r.width() <= lim && r.height() <= lim
+    }
+
     private fun isShortVideoScreen(regions: List<Rect>, content: Rect): Boolean =
         isShortVideoLayout(currentPkg, regions.map { intArrayOf(it.width(), it.height()) }, content.width(), content.height())
 
@@ -1087,6 +1160,8 @@ class FilterService : AccessibilityService() {
         const val MAX_LEAD_DP = 120
         // Cover thresholds live with the model: ModestyThresholds (assets/modesty_320.json).
         /** Inferences per scan for whole regions; a 3x3 grid fits (user budget: 9 thumbnails < 1 s). Cache hits are free. */
+        /** Regions at most this size on both sides (dp) are avatars / icons: not classified, not covered. 92 dp = 253 px on the Redmi 13. */
+        const val AVATAR_MAX_DP = 92
         const val MAX_CLASSIFY = 12
         /** Stop classifying after this long; the remaining regions are covered unclassified. */
         const val CLASSIFY_BUDGET_MS = 800L

@@ -59,6 +59,12 @@ class MainActivity : Activity() {
             prefs.tiling = TilingMode.entries[it]
         })
 
+        title("מאתר תמונות")
+        col.addView(radio(RegionFinder.entries.map { it.name }, prefs.regionFinder.ordinal,
+            listOf("כללי צבע (הישן)", "מודל תאים (CellNet)", "איחוד: שניהם")) {
+            prefs.regionFinder = RegionFinder.entries[it]
+        })
+
         title("רמת סינון")
         col.addView(radio(listOf("1", "2", "3", "4"), prefs.modestyLevel - 1,
             listOf("1", "2", "3", "4")) { prefs.modestyLevel = it + 1 })

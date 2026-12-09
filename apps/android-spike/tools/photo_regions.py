@@ -92,7 +92,7 @@ def _close() -> None:
 
 
 def find_regions(img: np.ndarray, content: tuple[int, int, int, int],
-                 cell_mask: np.ndarray | None = None) -> list[tuple[int, int, int, int]]:
+                 cell_mask: np.ndarray | None = None, union: bool = False) -> list[tuple[int, int, int, int]]:
     """Photo regions of an RGB uint8 screen (H x W x 3) inside `content`, exactly as the app computes them.
     cell_mask: optional bool array (gh x gw) on the content's 32 px cell grid (gw = (width // 8) // 4) that
     replaces the colour rules (photo-cell map model, ml/cellmap.py)."""
@@ -108,7 +108,7 @@ def find_regions(img: np.ndarray, content: tuple[int, int, int, int],
             mp = p[:-4] + ".mask"
             with open(mp, "wb") as f:
                 f.write(np.ascontiguousarray(cell_mask, dtype=np.uint8).tobytes())
-            prefix = f"MASK {mp} "
+            prefix = f"{'MASKU' if union else 'MASK'} {mp} "
         s = _server()
         s.stdin.write(f"{prefix}{p} {' '.join(str(int(v)) for v in content)}\n")
         s.stdin.flush()

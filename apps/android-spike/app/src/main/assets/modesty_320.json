@@ -8,16 +8,17 @@
   "t_casual": 0.88,
   "t_woman": 0.99,
   "t_manpart": 0.9,
-  "t_nude": 0.98,
-  "t_strong": 0.98
+  "t_nude": 0.944,
+  "t_strong": 0.9
  },
  "thresholds": {
   "t_woman": 0.034,
   "t_casual": 0.539,
   "t_reveal": 0.49,
   "t_manpart": 0.313,
-  "t_nude": 0.138,
-  "t_strong": 0.154,
+  "t_nude": 0.3,
+  "t_strong": 0.4,
   "t_casual_at_l2": 0.7
- }
+ },
+ "note": "7 Dec 2026 (user: too many false covers on the phone): t_nude 0.138 -> 0.3 (nude_test dev recall 98.1% -> 94.4%, hard-neg false covers 57% -> 36%; feed dev false covers 10% -> 4.5%), t_strong 0.154 -> 0.4 (feed dev recall 98% -> 90%, false covers 35% -> 17%). Others from calibrate.py."
 }
