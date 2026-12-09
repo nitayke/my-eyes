@@ -41,8 +41,16 @@ except OSError:
 HEB = "אבגדהוזחטיכלמנסעפצקרשת "
 
 
+# LETTERBOX=stretch scales every image so its long side is exactly `size` (up or down), like the app
+# (Modesty.fillTile). Default "pad" only shrinks: a smaller image sits at its own size in the black canvas.
+LETTERBOX = os.environ.get("LETTERBOX", "pad")
+
+
 def letterbox(im, size=SIZE):
     im = im.copy()
+    if LETTERBOX == "stretch" and max(im.size) != size:
+        f = size / max(im.size)
+        im = im.resize((max(1, round(im.width * f)), max(1, round(im.height * f))), Image.BILINEAR)
     im.thumbnail((size, size))
     canvas = Image.new("RGB", (size, size))
     canvas.paste(im, (0, 0))

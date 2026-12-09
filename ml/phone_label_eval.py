@@ -46,7 +46,12 @@ def auc(s, yy):
 print(f"{len(rows)} regions | L2 pos {int(y['t_reveal'].sum())} (strong {(kind == 'strong').sum()}, shoulders only "
       f"{(kind == 'shoulders').sum()}, cut off {(cut & y['t_reveal'].astype(bool)).sum()}) | L3 pos {int(y['t_casual'].sum())} women {int(y['t_woman'].sum())} nude {int(y['t_nude'].sum())}")
 for name, f in models.items():
-    S = np.array([f(Image.open(IMG[i]).convert("RGB")) for i, _ in rows])
+    # PHONE_SCALE=2: the label_set crops come from screen.jpg at half the phone's pixels; upscale them back to the
+    # region's real size on the Redmi (matters only for LETTERBOX=pad, where small regions are not stretched).
+    sc = float(os.environ.get("PHONE_SCALE", "1"))
+    op = lambda i: (lambda im: im.resize((round(im.width * sc), round(im.height * sc)), Image.BILINEAR) if sc != 1 else im)(  # noqa: E731
+        Image.open(IMG[i]).convert("RGB"))
+    S = np.array([f(op(i)) for i, _ in rows])
     s2 = np.maximum(S[:, 2], S[:, 4])
     y2 = y["t_reveal"].astype(bool)
     cov2 = (s2 >= th["t_reveal"]) | (S[:, 1] >= th["t_casual_at_l2"]) | (S[:, 4] >= th["t_nude"])

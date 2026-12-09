@@ -748,3 +748,23 @@ Paired bootstrap v7 vs v8 (8 Dec, `ml/paired_bootstrap.py`, 2,000 resamples of t
 So v8 is slightly but really worse in ranking at levels 2-3; the false-cover differences at fixed recall are not resolvable with ~200 positives.
 Next: if v8 is pursued, one change per run, `--feat-weight 0` first (hypothesis 3).
 Phone speed of mv4_small (GPU delegate support, ms per region) is not measured.
+
+## Small regions: pad at native size vs stretch to 320 (10 Dec 2026, v7, no retraining)
+Training's `letterbox` only shrinks (a 200 px crop sits at 200 px in the black 320 canvas); the app
+(`Modesty.fillTile`) stretches every region to 320. `LETTERBOX=stretch` (env, `train_student.py`) switches eval to the
+app's rule; `PHONE_SCALE=2` (`phone_label_eval.py`) restores the label-set crops to the phone's real pixels (they come
+from the half-size `screen.jpg`). Outputs: `ml/out/padstretch/`.
+- Real phone sizes: only 31 of 509 labeled regions have a long side under 320 px; at the dump's half size 140 did,
+  so all earlier phone-set numbers padded far more than the phone ever does.
+
+| phone set (507, 114 L2) | L2 AUC | annoying @90/95/100% | app thr recall / annoying |
+|---|---|---|---|
+| A: half-size crop, pad (earlier evals) | 0.947 | 15 / 25 / 49% | 88% / 16% |
+| B: stretch (the app) | 0.952 | 14 / 23 / 51% | 89% / 18% |
+| C: real size, pad | 0.952 | 13 / 21 / 54% | 90% / 16% |
+
+- Nudity in layouts (`region_miss.py --no-subtiles`, dev, 108 nude / 213 hard neg): app AUC pad 0.906 [0.871-0.936]
+  vs stretch 0.902 [0.866-0.933]; clean 0.907 vs 0.903; at 98% clean recall app recall 99.1% vs 98.1%, bikini false
+  covers 59% vs 57%.
+- Reading: every difference is inside the noise. On the Redmi (1080 px wide) small regions are rare, so pad vs stretch
+  is not a lever; the app's stretch rule is fine. No reason to change training or the app for this.
