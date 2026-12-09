@@ -768,3 +768,37 @@ from the half-size `screen.jpg`). Outputs: `ml/out/padstretch/`.
   covers 59% vs 57%.
 - Reading: every difference is inside the noise. On the Redmi (1080 px wide) small regions are rare, so pad vs stretch
   is not a lever; the app's stretch rule is fine. No reason to change training or the app for this.
+
+## v8 (MobileNetV4 conv-small) vs v7 (Large): phone set by kind, nudity, phone speed (10 Dec 2026)
+**Phone set by kind** (`ml/phone_cut_compare.py`, 507 regions, score max(t_reveal, t_nude), equal recall; `ml/out/phone_cut_v7_v8.txt`).
+L2 AUC vs the annoying pool, paired bootstrap v8 - v7:
+- all L2 (114): 0.953 vs 0.943, -0.010 [-0.027, +0.004]; whole, not cut (34): 0.964 vs 0.969, +0.006 [-0.005, +0.020];
+  cut off (80): 0.948 vs 0.931, -0.017 [-0.040, +0.001]; strong (57): -0.021 [-0.051, -0.002] (significant, mostly cut).
+- Annoying covers with the threshold set on WHOLE positives only, 90/95/100% recall: v7 15/21/24%, v8 11/16/16%.
+  With all L2 at 100%: v7 49%, v8 89%, driven by one cut close-up (`tiktok3_s4_0199`, v7 0.32, v8 0.01).
+- So on level 2 v8 loses only on cut-off people; on whole people it is not worse (n = 34, so "not worse", not "better").
+
+**Nudity** (`ml/nude_eval.py --student-regions`, nude_test dev 108 pos / 213 hard neg, app pipeline; `ml/out/nude_eval_v7_v8.txt`).
+These are whole, uncut Commons photos, so the gap is NOT an edge-case effect:
+
+| | v7 | v8 | NudeNet |
+|---|---|---|---|
+| clean AUC | 0.905 [0.867-0.937] | 0.858 [0.810-0.900] | 0.866 |
+| bikini / lingerie / shirtless false covers @98% | 59 / 42 / 61% | 90 / 80 / 80% | 85 / 65 / 87% |
+| in phone layouts AUC | 0.884 [0.844-0.920] | 0.819 [0.772-0.868] | 0.773 |
+
+Leading hypothesis (untested): v8's timm head pools by mean only (+ one Linear); v7 pools mean + max (+ MLP). Nudity is a small
+local cue that a mean dilutes. `ml/head_probe.py` tests it (logistic probes on each backbone's mean / max / mean+max pooled
+features, trained on build() nude vs hard negatives, scored on nude_test dev). Started 10 Dec, stopped at v7 train features
+5120/9225 (no cache is written until a feature pass ends): rerun it from the start.
+
+**Phone speed** (`BENCH_QUICK=1 tools/bench_phone.sh`, Redmi 13, ReLU6 export, 40 runs, ms per image; order v8, Large, v8 again,
+v8 repeat within 0.5 ms; v8 66/66 ops and Large 130/130 ops on the GPU; raw `apps/android-spike/tools/build/bench_v8`, `bench_large`):
+
+| ms / image | v8 320 | v8 320 b9 | v8 448 | v8 512 | Large 320 | Large 320 b9 | Large 448 | Large 512 |
+|---|---|---|---|---|---|---|---|---|
+| GPU | 23.2 | 15.8 | 39 | 45.5 | 32.8 | 19.8 | 51.1 | 58.1 |
+| CPU XNNPACK 4t | 47.5 | 45.6 | 91 | 123 | 73.4 | 71.6 | 153 | 199 |
+
+v8 saves ~20-30% on the GPU (a 3x3 grid ~140 vs ~180 ms) and ~35% on the CPU, still ~2x Small on CPU (27 ms). Not worth its nudity loss
+as trained; worth it only if a fixed head (mean + max) closes the nudity gap.
