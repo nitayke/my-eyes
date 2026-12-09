@@ -138,6 +138,12 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         refresh()
     }
 
+    /** Same covers with updated fields (e.g. holes): keeps the scroll anchor they were measured at. */
+    fun replaceRects(rects: List<CoverRect>) = setRects(rects, rectView.anchorY)
+
+    /** How far the content scrolled since the current covers were captured (0 = they line up). */
+    val scrollShift: Float get() = rectView.anchorY - rectView.contentY
+
     /**
      * The content's current scroll offset, and how much to stretch each cover towards the side
      * new content comes from ([leadPx] > 0: content moves up, so covers grow upwards).
@@ -268,7 +274,27 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         }
         private val clip = android.graphics.Path()
         private val caption = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(240, 255, 255, 255); textSize = 12 * d; textAlign = Paint.Align.CENTER
+            color = Color.argb(245, 255, 255, 255); textSize = 13 * d; textAlign = Paint.Align.CENTER
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        }
+        /** Soft card shadow under covers that do not fill the screen width. */
+        private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = context.getColor(R.color.cover)
+            setShadowLayer(10 * d, 0f, 2 * d, Color.argb(70, 0, 0, 0))
+        }
+        private val scrim = Paint()
+        private val hairline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 1 * d; color = Color.argb(45, 255, 255, 255)
+        }
+        /** Erases a hole in the cover layer with a feathered edge (fades in over ~8 dp). */
+        private val erase = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
+            maskFilter = android.graphics.BlurMaskFilter(8 * d, android.graphics.BlurMaskFilter.Blur.NORMAL)
+        }
+        /** Frosted chip behind the mark and caption. */
+        private val chip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(95, 20, 20, 24) }
+        private val chipEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 1 * d; color = Color.argb(60, 255, 255, 255)
         }
         private val mark = context.getDrawable(R.drawable.ic_eye_off)!!.mutate().apply {
             setTint(context.getColor(R.color.cover_mark))
@@ -288,10 +314,18 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
             // Content scrolled down by (contentY - anchorY) since capture: everything moved up.
             canvas.translate(0f, anchorY - contentY)
             for (b in debugBoxes) canvas.drawRect(RectF(b), outline)
-            val r = 12 * d
+            val sw = resources.displayMetrics.widthPixels
             for (c in rects) {
                 val rf = RectF(c.rect)
                 if (leadPx > 0) rf.top -= leadPx else rf.bottom -= leadPx
+                // Edge to edge covers (a full-screen video) get square corners: a rounded card
+                // inset from nothing looked like a glitch. Smaller covers are soft cards.
+                val full = c.rect.width() >= sw - 2 * d
+                val r = if (full) 0f else 14 * d
+                if (!full) canvas.drawRoundRect(rf, r, r, shadow)
+                // Holes need their own layer: they erase the cover, not what is below it.
+                val layered = c.holes.isNotEmpty()
+                if (layered) canvas.saveLayer(rf, null)
                 val blur = c.blur
                 if (blur != null) {
                     // Opaque fill first (blurred pixels are opaque too; this only guards the edges).
@@ -299,27 +333,47 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
                     clip.reset(); clip.addRoundRect(rf, r, r, android.graphics.Path.Direction.CW)
                     canvas.save(); canvas.clipPath(clip)
                     canvas.drawBitmap(blur, null, rf, blurPaint)
+                    // A calm darkening towards the bottom gives depth and keeps white marks readable.
+                    scrim.shader = android.graphics.LinearGradient(0f, rf.top, 0f, rf.bottom,
+                        Color.argb(20, 0, 0, 0), Color.argb(90, 0, 0, 0), android.graphics.Shader.TileMode.CLAMP)
+                    canvas.drawRect(rf, scrim)
                     canvas.restore()
+                    if (!full) canvas.drawRoundRect(rf, r, r, hairline)
                 } else {
                     canvas.drawRoundRect(rf, r, r, fill)
                 }
+                if (layered) {
+                    // Soft-edged cut-outs over the app's own text and buttons (FilterService.chromeHoles).
+                    for (h in c.holes) {
+                        canvas.drawRoundRect(RectF(h), 10 * d, 10 * d, erase)
+                    }
+                    canvas.restore()
+                }
                 val minSide = minOf(c.rect.width(), c.rect.height())
-                val s = (if (minSide >= 120 * d) 24 * d else 18 * d).toInt()
                 if (minSide >= 40 * d) {
-                    val cx = c.rect.centerX(); val cy = c.rect.centerY()
-                    // A soft disc behind the mark keeps it readable on any blurred colour.
+                    val cx = c.rect.exactCenterX(); val cy = c.rect.exactCenterY()
                     val m = if (blur != null) blurMark else mark
-                    if (blur != null) canvas.drawCircle(cx.toFloat(), cy.toFloat(), s * 0.85f, disc)
-                    m.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
-                    m.draw(canvas)
-                    // What the model saw, in a small pill under the mark (big covers only).
-                    if (c.why.isNotEmpty() && minSide >= 110 * d && c.rect.width() >= 140 * d) {
+                    val big = c.why.isNotEmpty() && minSide >= 110 * d && c.rect.width() >= 140 * d
+                    if (big) {
+                        // One glass chip: the mark and what the model saw, side by side.
+                        val s = 16 * d
+                        val gap = 6 * d
                         val tw = caption.measureText(c.why)
-                        val ty = cy + s * 0.85f + 20 * d
-                        val pad = 9 * d
-                        val pill = RectF(cx - tw / 2 - pad, ty - 15 * d, cx + tw / 2 + pad, ty + 6 * d)
-                        canvas.drawRoundRect(pill, pill.height() / 2, pill.height() / 2, disc)
-                        canvas.drawText(c.why, cx.toFloat(), ty, caption)
+                        val w = s + gap + tw + 2 * 12 * d
+                        val h = 32 * d
+                        val pill = RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+                        canvas.drawRoundRect(pill, h / 2, h / 2, chip)
+                        canvas.drawRoundRect(pill, h / 2, h / 2, chipEdge)
+                        // RTL: the mark on the right, text to its left.
+                        val ml = pill.right - 12 * d - s
+                        m.setBounds(ml.toInt(), (cy - s / 2).toInt(), (ml + s).toInt(), (cy + s / 2).toInt())
+                        m.draw(canvas)
+                        canvas.drawText(c.why, ml - gap - tw / 2, cy - (caption.descent() + caption.ascent()) / 2, caption)
+                    } else {
+                        val s = 18 * d
+                        if (blur != null) canvas.drawCircle(cx, cy, s * 0.85f, chip)
+                        m.setBounds((cx - s / 2).toInt(), (cy - s / 2).toInt(), (cx + s / 2).toInt(), (cy + s / 2).toInt())
+                        m.draw(canvas)
                     }
                 }
                 if (showLabels) {

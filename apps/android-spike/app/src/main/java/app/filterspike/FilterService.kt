@@ -765,7 +765,7 @@ class FilterService : AccessibilityService() {
                 val (whyRes, score) = hit
                 CoverRect(Rect(r).apply { offset(off.left, off.top) },
                     "modesty w%.2f c%.2f r%.2f m%.2f n%.2f s%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong),
-                    why = getString(whyRes), score = score)
+                    why = getString(whyRes), score = score, openable = s.nude < th.nude)
             } + unclassified.map {
                 CoverRect(Rect(it).apply { offset(off.left, off.top) }, "unclassified", why = getString(R.string.why_unclassified))
             }
@@ -777,7 +777,8 @@ class FilterService : AccessibilityService() {
             val allRects = modCovers
             // Full-screen video: any finding covers the whole frame, once.
             val plainRects = if (fullScreenVideo && allRects.isNotEmpty())
-                listOf(allRects.maxBy { it.score }.copy(rect = Rect(local).apply { offset(off.left, off.top) }))
+                listOf(allRects.maxBy { it.score }.copy(rect = Rect(local).apply { offset(off.left, off.top) },
+                    openable = allRects.all { it.openable }))
             else allRects
             // Covers show a heavy blur of what they hide (user, 4 Dec 2026), from this same frame.
             // The whole content area is blurred too: it becomes the next scroll curtain.
@@ -821,6 +822,7 @@ class FilterService : AccessibilityService() {
                         overlay.setRects(rects, anchorY)
                     }
                     maybeSkip(rects, content, fullScreenVideo)
+                    requestChromeHoles(gen)
                     overlay.setDebugBoxes(regions.map { Rect(it).apply { offset(off.left, off.top) } })
                     overlay.hideVeil()
                     if (frame != null && (kind == "window" || reason != "content")) {
@@ -1122,6 +1124,73 @@ class FilterService : AccessibilityService() {
         res
     }.getOrNull()
 
+    /**
+     * A cover over most of the screen (a full-screen video) hid the app's own text and buttons
+     * too, which looked broken (user, TikTok, 10 Dec 2026). For such covers, finds those controls
+     * in the accessibility tree on [treeWorker] (never on the scan path) and cuts soft holes for
+     * them. Only [CoverRect.openable] covers (no nudity), only near the cover's edges.
+     */
+    private fun requestChromeHoles(gen: Int) {
+        val dm = resources.displayMetrics
+        val screenArea = dm.widthPixels.toLong() * dm.heightPixels
+        val big = overlay.currentRects.filter {
+            it.openable && it.holes.isEmpty() && it.rect.width().toLong() * it.rect.height() >= screenArea * BIG_COVER_PCT / 100
+        }
+        if (big.isEmpty() || overlay.scrollShift != 0f) return
+        treeWorker.execute {
+            val t0 = SystemClock.uptimeMillis()
+            val found = big.map { c -> c to runCatching { chromeHoles(c.rect) }.getOrDefault(emptyList()) }
+            Log.d(TAG, "holes: ${SystemClock.uptimeMillis() - t0}ms -> ${found.sumOf { it.second.size }}")
+            main.post {
+                // Content moved since: the holes no longer line up with the app's controls.
+                if (gen != generation || overlay.scrollShift != 0f) return@post
+                val cur = overlay.currentRects
+                if (found.none { (b, h) -> h.isNotEmpty() && cur.any { it === b } }) return@post
+                overlay.replaceRects(cur.map { c ->
+                    found.firstOrNull { it.first === c }?.second?.takeIf { it.isNotEmpty() }?.let { c.copy(holes = it) } ?: c
+                })
+            }
+        }
+    }
+
+    /**
+     * Bounds of the app's own text and controls inside [cover] (display coordinates): nodes with
+     * text, or leaf buttons/icons with a description, that are not media. Only the presence of
+     * text is checked, never its content. Kept to the edge bands (top, bottom, sides), small, and
+     * at most [HOLES_MAX_PCT] of the cover in total, so the middle of the photo stays hidden.
+     */
+    private fun chromeHoles(cover: Rect): List<Rect> {
+        val root = rootInActiveWindow ?: return emptyList()
+        val deadline = SystemClock.uptimeMillis() + HOLES_TREE_BUDGET_MS
+        val coverArea = cover.width().toLong() * cover.height()
+        val pad = Overlay.dp(this, 4)
+        val out = ArrayList<Rect>()
+        val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+        val r = Rect()
+        var visited = 0
+        while (queue.isNotEmpty() && visited < HOLES_MAX_NODES && SystemClock.uptimeMillis() < deadline) {
+            val n = queue.removeFirst(); visited++
+            for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
+            if (!n.isVisibleToUser) continue
+            val cls = n.className?.toString() ?: ""
+            if (isTreeImageClass(cls) || cls.contains("Video") || cls.contains("Surface")) continue
+            val leaf = n.childCount == 0
+            val control = !n.text.isNullOrEmpty() ||
+                (leaf && (!n.contentDescription.isNullOrEmpty() || n.isClickable))
+            if (!control) continue
+            n.getBoundsInScreen(r)
+            if (r.isEmpty || !Rect.intersects(r, cover)) continue
+            if (r.width().toLong() * r.height() > coverArea * HOLE_MAX_NODE_PCT / 100) continue
+            val cx = r.exactCenterX(); val cy = r.exactCenterY()
+            val inBand = cy >= cover.bottom - cover.height() * 0.38f || cy <= cover.top + cover.height() * 0.12f ||
+                cx >= cover.right - cover.width() * 0.2f || cx <= cover.left + cover.width() * 0.2f
+            if (!inBand) continue
+            out += Rect(r).apply { inset(-pad, -pad); intersect(cover) }
+        }
+        val total = out.sumOf { it.width().toLong() * it.height() }
+        return if (total > coverArea * HOLES_MAX_PCT / 100) emptyList() else out
+    }
+
     private fun isExcluded(pkg: String): Boolean = isExcludedPackage(pkg)
 
     companion object {
@@ -1200,6 +1269,13 @@ class FilterService : AccessibilityService() {
         const val SKIP_MIN_GAP_MS = 1500L
         const val SKIP_MAX_STREAK = 8
         const val SKIP_TREE_BUDGET_MS = 300L
+        /** Chrome holes ([chromeHoles]): only covers over this % of the screen; tree walk limits. */
+        const val BIG_COVER_PCT = 55
+        const val HOLES_TREE_BUDGET_MS = 250L
+        const val HOLES_MAX_NODES = 800
+        /** One hole at most this % of the cover; all holes together at most [HOLES_MAX_PCT] %. */
+        const val HOLE_MAX_NODE_PCT = 8
+        const val HOLES_MAX_PCT = 25
         const val SKIP_SWIPE_MS = 220L
 
         /** Vertical short-video feeds where a full-screen cover means "skip this one". */
