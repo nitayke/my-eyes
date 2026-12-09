@@ -132,6 +132,12 @@
             app:contentPaddingBottom="6dp"
             app:contentPaddingTop="6dp">
 
+            <!-- The card is a FrameLayout: without this wrapper the switches draw on top of each other. -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
             <com.google.android.material.materialswitch.MaterialSwitch
                 android:id="@+id/blockMen"
                 android:layout_width="match_parent"
@@ -155,6 +161,7 @@
                 android:text="@string/home_auto_skip"
                 android:textAppearance="?attr/textAppearanceBodyLarge"
                 android:textColor="@color/ink" />
+            </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
         <!-- Veil -->
