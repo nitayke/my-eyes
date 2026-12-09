@@ -10,9 +10,21 @@ Each screen is rendered at full resolution (1080 x 2400), then sampled every 8th
 (nearest), and stored with its masks at that scale: photo, avatar, ignore (< 128 px images, loading placeholders).
 
     ml/.venv/Scripts/python ml/cellmap_synth.py ml/out/cellmap_synth 4000 [--preview 12] [--seed 0]
+    ml/.venv/Scripts/python ml/cellmap_synth.py ml/out/cellmap_synth2 1000 --seed 9 --mix shapes [--part test]
+
+--mix shapes (9 Dec 2026) adds the kinds the first synth lacked: frameless person stickers (rembg cut-outs,
+ml/cutouts.py), big circles and other shapes, rotated and overlapping photos (collages, polaroids, profile
+headers with an avatar over the cover photo), people cut out on promo banners, fashion models on white tiles.
+Their labels are the exact shape (cells touched by the visible photo pixels), not the bounding box. Every photo
+also gets kind tags (`tags` in the .npz, with an instance map `inst`), so recall can be measured per kind.
+--part test draws photos and cut-outs only from the held-out sixth of the sources (md5 of the file name, see
+ml/cutouts.py) that no train screen uses: a synthetic per-kind test set.
 """
 import argparse
 import glob
+import hashlib
+import json
+import math
 import os
 import random
 import time
@@ -25,6 +37,27 @@ DOWN = 8
 HARD = True  # --classic turns it off: the layout mix of synth_1..4 (before the hard-negative layouts)
 HARD_WEIGHTS = [2, 3, 1.5, 1.5, 1, 1, 3, 3]
 POOL = glob.glob("ml/data/openimages/img/*.jpg") + glob.glob("ml/data/openimages/img_neg/*.jpg")
+CUTS = []  # RGBA person cut-outs (ml/cutouts.py), set by use_part()
+MIX = "classic"
+
+
+def _held_out(path):
+    return int(hashlib.md5(os.path.basename(path).encode()).hexdigest(), 16) % 6 == 0
+
+
+def use_part(part, cut_dir="ml/out/cutouts"):
+    """train: the old pool + the non-held-out people photos; test: held-out people photos only (img_train, never
+    in any train pool). Cut-outs follow their source photo's split."""
+    global POOL, CUTS
+    extra = glob.glob("ml/data/openimages/img_train/*.jpg")
+    names = {os.path.splitext(os.path.basename(p))[0] for p in extra}
+    cut_all = glob.glob(f"{cut_dir}/train/*.png") + glob.glob(f"{cut_dir}/test/*.png")
+    if part == "test":
+        POOL = [p for p in extra if _held_out(p)]
+        CUTS = [c for c in cut_all if "/test" in c.replace("\\", "/") and os.path.splitext(os.path.basename(c))[0] in names]
+    else:
+        POOL = POOL + [p for p in extra if not _held_out(p)]
+        CUTS = [c for c in cut_all if not ("/test" in c.replace("\\", "/") and os.path.splitext(os.path.basename(c))[0] in names)]
 F = "C:/Windows/Fonts/"
 SCRIPTS = {  # (font file, characters); words are random runs of these
     "latin": ("arial.ttf", "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPRSTUVW0123456789"),
@@ -81,6 +114,56 @@ class Screen:
         self.im = Image.new("RGB", (W, H), self.bg)
         self.d = ImageDraw.Draw(self.im)
         self.photos, self.avatars, self.ignore, self.covers = [], [], [], []
+        self.lab = np.zeros((3, H // DOWN, W // DOWN), np.uint8)  # photo, avatar, ignore (1/DOWN scale)
+        self.inst = np.zeros((H // DOWN, W // DOWN), np.uint16)    # visible photo id (1-based), top one wins
+        self.tags = []                                             # tags of photo id i+1
+
+    # ---- labels
+    def mark(self, ch, mask, l, t, tags=()):
+        """Label the cells (DOWN px blocks) touched by mask (bool, full res) placed at (l, t). Photos and avatars
+        below 128 px on the short side go to ignore, as in the box labels."""
+        l, t = int(l), int(t)
+        h, w = mask.shape
+        ys, xs = np.nonzero(mask)
+        if not len(ys):
+            return
+        bw, bh = xs.max() - xs.min() + 1, ys.max() - ys.min() + 1
+        if ch < 2 and min(bw, bh) < 128:
+            ch, tags = 2, ()
+        y0, x0 = t // DOWN, l // DOWN
+        pt, pl = t - y0 * DOWN, l - x0 * DOWN
+        gh, gw = (pt + h + DOWN - 1) // DOWN, (pl + w + DOWN - 1) // DOWN
+        m = np.zeros((gh * DOWN, gw * DOWN), bool)
+        m[pt:pt + h, pl:pl + w] = mask
+        blk = m.reshape(gh, DOWN, gw, DOWN).any((1, 3))
+        Y0, X0 = max(y0, 0), max(x0, 0)
+        Y1, X1 = min(y0 + gh, H // DOWN), min(x0 + gw, W // DOWN)
+        if Y1 <= Y0 or X1 <= X0:
+            return
+        blk = blk[Y0 - y0:Y1 - y0, X0 - x0:X1 - x0]
+        self.lab[ch, Y0:Y1, X0:X1] |= blk
+        if ch < 2:
+            if ch == 0:  # a photo on top of an avatar / ignore part: those cells are now this photo
+                self.lab[1:, Y0:Y1, X0:X1][:, blk] = 0
+            self.tags.append(sorted(set(tags) | {"avatar" if ch == 1 else "photo"}))
+            self.inst[Y0:Y1, X0:X1][blk] = len(self.tags)
+
+    def paste_src(self, w, h, src=None):
+        """A random pool photo cropped to w x h (cover fit), with the night / b&w variants."""
+        rng = self.rng
+        src = src or Image.open(rng.choice(POOL)).convert("RGB")
+        sw, sh = src.size
+        sc = max(w / sw, h / sh)
+        src = src.resize((max(w, int(sw * sc + 1)), max(h, int(sh * sc + 1))))
+        ox, oy = rng.randint(0, src.width - w), rng.randint(0, src.height - h)
+        src = src.crop((ox, oy, ox + w, oy + h))
+        u = rng.random()
+        if u < 0.22:
+            a = np.asarray(src, np.float32) * rng.uniform(0.12, 0.45)
+            src = Image.fromarray(a.clip(0, 255).astype(np.uint8))
+        elif u < 0.27:
+            src = src.convert("L").convert("RGB")
+        return src
 
     # ---- primitives
     def text(self, x, y, w, size, color=None, n=None, bold=False, script=None):
@@ -111,6 +194,7 @@ class Screen:
             g = tuple([rng.randint(40, 70) if self.dark else rng.randint(200, 230)] * 3)
             self.d.rounded_rectangle(box, radius=round_, fill=g)
             self.ignore.append((l, t, r, b))
+            self.mark(2, np.ones((h, w), bool), l, t)
             return
         src = Image.open(rng.choice(POOL)).convert("RGB")
         sw, sh = src.size
@@ -147,6 +231,8 @@ class Screen:
             self.ignore.append((l, t, r, b))
         else:
             (self.avatars if kind == "avatar" else self.photos).append((l, t, r, b))
+        tags = ["rounded"] if round_ and kind != "avatar" else []
+        self.mark(1 if kind == "avatar" else 0, np.ones((h, w), bool), l, t, tags)
 
     def icons(self, x, y, n, size, gap):
         for i in range(n):
@@ -254,6 +340,10 @@ class Screen:
                 self.d.text((x0 + bw - 130, y + ph + 20), "12:4%d" % self.rng.randint(0, 9), fill=self.fg2,
                             font=font("latin", 28))
                 y += ph + 80
+            elif MIX == "shapes" and CUTS and self.rng.random() < 0.12:  # person sticker (frameless photo)
+                sw, sh = self.sticker(x0 if not me else W - 30 - int(self.rng.randint(300, 520) * 0.7),
+                                      y, self.rng.randint(280, 520))
+                y += sh + 20
             elif self.rng.random() < 0.1:  # sticker without a person: not a photo
                 s = self.rng.randint(180, 320)
                 c = self.rng.choice([(255, 204, 77), (120, 200, 255), (255, 120, 160)])
@@ -518,6 +608,282 @@ class Screen:
             self.text(m + 20, y + 6, 500, 28, self.fg2)
             y += rng.randint(50, 110)
 
+    # ---- new kinds (--mix shapes, 9 Dec 2026)
+    def cutout(self, h):
+        """A random person cut-out (RGBA) scaled to height h."""
+        im = Image.open(self.rng.choice(CUTS)).convert("RGBA")
+        sc = h / im.height
+        im = im.resize((max(8, int(im.width * sc)), max(8, int(h))), Image.LANCZOS)
+        if self.rng.random() < 0.5:
+            im = im.transpose(Image.FLIP_LEFT_RIGHT)
+        if self.rng.random() < 0.2:
+            a = np.asarray(im).astype(np.float32)
+            a[..., :3] *= self.rng.uniform(0.3, 0.6)
+            im = Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
+        return im
+
+    def sticker(self, x, y, h, tags=("sticker", "frameless"), outline=None, shadow=None):
+        """A frameless person (no box around it), optionally with a white sticker outline and a soft shadow.
+        Label: the person's own pixels."""
+        if not CUTS:
+            return 0, 0
+        im = self.cutout(h)
+        alpha = im.getchannel("A")
+        outline = self.rng.random() < 0.5 if outline is None else outline
+        shadow = self.rng.random() < 0.3 if shadow is None else shadow
+        k = max(4, int(h * 0.025))
+        if outline or shadow:
+            from PIL import ImageFilter
+            grown = alpha.filter(ImageFilter.MaxFilter(2 * (k // 2) + 1)).point(lambda v: 255 if v > 60 else 0)
+            if shadow:
+                sh = grown.filter(ImageFilter.GaussianBlur(k)).point(lambda v: int(v * 0.5))
+                self.im.paste((0, 0, 0), (int(x) + k, int(y) + k), sh)
+            if outline:
+                self.im.paste((255, 255, 255), (int(x), int(y)), grown)
+        self.im.paste(im, (int(x), int(y)), im)
+        self.mark(0, np.asarray(alpha) > 100, x, y, tags)
+        return im.width, im.height
+
+    def shape_mask(self, w, h, shape):
+        m = Image.new("L", (w, h), 0)
+        d = ImageDraw.Draw(m)
+        if shape == "circle":
+            d.ellipse((0, 0, w - 1, h - 1), fill=255)
+        elif shape == "hexagon":
+            d.polygon([(w * 0.25, 0), (w * 0.75, 0), (w - 1, h / 2), (w * 0.75, h - 1), (w * 0.25, h - 1), (0, h / 2)],
+                      fill=255)
+        elif shape == "arch":
+            d.rounded_rectangle((0, 0, w - 1, h - 1 + w // 2), radius=w // 2, fill=255)
+        elif shape == "blob":
+            pts = []
+            ph = [self.rng.uniform(0, 6.28) for _ in range(3)]
+            for i in range(48):
+                a = 2 * math.pi * i / 48
+                rr = 0.42 + 0.06 * sum(math.sin((j + 2) * a + ph[j]) for j in range(3))
+                pts.append((w / 2 + w * rr * math.cos(a), h / 2 + h * rr * math.sin(a)))
+            d.polygon(pts, fill=255)
+        elif shape == "heart":
+            pts = [(w / 2 + w * 0.031 * 16 * math.sin(t) ** 3,
+                    h * 0.42 - h * 0.031 * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)))
+                   for t in np.linspace(0, 2 * math.pi, 80)]
+            d.polygon(pts, fill=255)
+        elif shape == "diagonal":
+            c = int(w * self.rng.uniform(0.1, 0.3))
+            d.polygon([(c, 0), (w - 1, 0), (w - 1 - c, h - 1), (0, h - 1)], fill=255)
+        else:
+            d.rectangle((0, 0, w - 1, h - 1), fill=255)
+        return m
+
+    def shaped_photo(self, x, y, w, h, shape, ring=None, tags=()):
+        """A photo inside a non-rectangular shape (big circle, hexagon, arch, blob, heart, diagonal cut)."""
+        w, h = int(w), int(h)
+        m = self.shape_mask(w, h, shape)
+        if ring:
+            from PIL import ImageFilter
+            k = max(4, w // 40)
+            big = Image.new("L", (w + 2 * k, h + 2 * k), 0)
+            big.paste(m, (k, k))
+            self.im.paste(ring, (int(x) - k, int(y) - k), big.filter(ImageFilter.MaxFilter(2 * (k // 2) + 1)))
+        self.im.paste(self.paste_src(w, h), (int(x), int(y)), m)
+        self.mark(0, np.asarray(m) > 128, x, y, ("shape", shape) + tuple(tags))
+
+    def rotated_photo(self, cx, cy, w, h, angle, frame=False, tags=()):
+        """A rotated photo (polaroid / collage). The white polaroid frame is not part of the label."""
+        w, h = int(w), int(h)
+        src = self.paste_src(w, h)
+        if frame:
+            b, bb = max(12, w // 18), max(40, w // 5)
+            card = Image.new("RGB", (w + 2 * b, h + b + bb), (250, 250, 247))
+            card.paste(src, (b, b))
+            pm = Image.new("L", card.size, 0)
+            pm.paste(255, (b, b, b + w, b + h))
+            src = card
+        else:
+            pm = Image.new("L", (w, h), 255)
+        full = Image.new("L", src.size, 255)
+        rs = src.rotate(angle, Image.BICUBIC, expand=True)
+        rm = full.rotate(angle, Image.NEAREST, expand=True)
+        rp = pm.rotate(angle, Image.NEAREST, expand=True)
+        x, y = int(cx - rs.width / 2), int(cy - rs.height / 2)
+        if self.rng.random() < 0.4:  # drop shadow
+            from PIL import ImageFilter
+            sh = rm.filter(ImageFilter.GaussianBlur(10)).point(lambda v: int(v * 0.45))
+            self.im.paste((0, 0, 0), (x + 10, y + 12), sh)
+        self.im.paste(rs, (x, y), rm)
+        self.mark(0, np.asarray(rp) > 128, x, y, ("rotated",) + (("polaroid",) if frame else ()) + tuple(tags))
+        return rs.size
+
+    def profile(self, y0, y1):
+        """Profile page: cover photo, a big round avatar over the cover's bottom edge (overlap), name, bio,
+        a row of big round highlights, then a tight photo grid (some tiles round or shaped)."""
+        rng = self.rng
+        y = y0
+        if rng.random() < 0.8:
+            ch = rng.randint(380, 700)
+            self.photo((0, y, W, y + ch))
+            y += ch
+            s = rng.randint(220, 420)
+            x = rng.choice([40, (W - s) // 2])
+            self.shaped_photo(x, y - s // 2, s, s, "circle", ring=self.bg, tags=("big_circle", "overlap"))
+            y += s // 2 + 20
+        else:
+            s = rng.randint(200, 380)
+            self.shaped_photo(40, y + 30, s, s, "circle", tags=("big_circle",))
+            self.text(80 + s, y + 60, W - 120 - s, 44, bold=True)
+            y += s + 60
+        self.text(40, y, 700, 46, bold=True)
+        y = self.paragraph(40, y + 70, W - 80, rng.randint(1, 3), 34, self.fg2) + 30
+        if rng.random() < 0.7:  # highlights: big circles in a row
+            s = rng.choice([150, 180, 200, 240])
+            for i in range(6):
+                x = 30 + i * (s + 36)
+                if x > W:
+                    break
+                self.d.ellipse((x - 6, y - 6, x + s + 6, y + s + 6), outline=self.fg2, width=4)
+                self.shaped_photo(x, y, s, s, "circle", tags=("big_circle",))
+                self.text(x, y + s + 14, s, 28)
+            y += s + 80
+        cols = rng.choice([2, 3, 3])
+        gap = rng.choice([2, 3, 4, 8])
+        tw = (W - gap * (cols - 1)) // cols
+        th = int(tw * rng.choice([1.0, 1.25, 1.33]))
+        while y < y1:
+            for c in range(cols):
+                x = c * (tw + gap)
+                u = rng.random()
+                if u < 0.1:
+                    self.shaped_photo(x, y, tw, th, rng.choice(["circle", "hexagon", "arch", "blob"]))
+                elif u < 0.2 and CUTS:  # a sticker-style post: a person on a flat colour
+                    self.d.rectangle((x, y, x + tw, y + th), fill=tuple(rng.randint(0, 255) for _ in range(3)))
+                    self.sticker(x + tw * 0.1, y + th * 0.1, th * 0.85, tags=("sticker", "frameless", "on_colour"))
+                else:
+                    self.photo((x, y, x + tw, min(y + th, y1)))
+            y += th + gap
+
+    def collage(self, y0, y1):
+        """Photos scattered over a background: rotated, overlapping, some polaroids, plus person stickers and a
+        cartoon sticker (not a photo), as in story editors, scrapbooks and greeting pages."""
+        rng = self.rng
+        if rng.random() < 0.5:
+            self.wallpaper()
+        elif rng.random() < 0.5:
+            self.doodles()
+        n = rng.randint(2, 6)
+        for _ in range(n):
+            w = rng.randint(260, 760)
+            h = int(w * rng.choice([0.75, 1.0, 1.25, 1.5]))
+            cx, cy = rng.randint(100, W - 100), rng.randint(y0 + 150, max(y0 + 151, y1 - 150))
+            self.rotated_photo(cx, cy, w, h, rng.uniform(-28, 28), frame=rng.random() < 0.4, tags=("collage",))
+        for _ in range(rng.randint(0, 3)):
+            if CUTS:
+                hh = rng.randint(260, 900)
+                self.sticker(rng.randint(-100, W - 200), rng.randint(y0, max(y0 + 1, y1 - hh)), hh)
+        if rng.random() < 0.6:
+            for _ in range(rng.randint(1, 3)):
+                self.text(rng.randint(30, 500), rng.randint(y0, y1 - 80), 600, rng.randint(50, 90),
+                          color=rng.choice([(255, 255, 255), (255, 220, 0), (20, 20, 20)]), bold=True)
+
+    def banner(self, y0, y1):
+        """Promo banners and posters: gradient / flat colour, big headline, a person cut out on top of it
+        (frameless, sometimes in front of a coloured circle or sticking out of the banner), a button."""
+        rng = self.rng
+        y = y0 + rng.randint(0, 40)
+        while y < y1:
+            m = rng.choice([0, 24, 40])
+            h = rng.randint(380, 900)
+            c0 = tuple(rng.randint(0, 255) for _ in range(3))
+            c1 = tuple(rng.randint(0, 255) for _ in range(3))
+            a = np.linspace(0, 1, W - 2 * m)[None, :, None]
+            g = np.array(c0)[None, None] * (1 - a) + np.array(c1)[None, None] * a
+            self.im.paste(Image.fromarray(np.ascontiguousarray(np.broadcast_to(g, (h, W - 2 * m, 3)).astype(np.uint8))),
+                          (m, y))
+            tc = (255, 255, 255) if sum(c0) < 400 else (20, 20, 20)
+            right = rng.random() < 0.5
+            tx = m + 40 if right else W // 2
+            self.paragraph(tx, y + 40, W // 2 - 80, rng.randint(2, 4), rng.randint(48, 72), tc)
+            self.d.rounded_rectangle((tx, y + h - 150, tx + 300, y + h - 60), 45, fill=tc)
+            if CUTS:
+                ph = int(h * rng.uniform(0.75, 1.15))
+                px = W - m - int(ph * 0.75) if right else m + 10
+                if rng.random() < 0.4:  # coloured disc behind the person
+                    dsz = int(ph * 0.8)
+                    self.d.ellipse((px, y + h - dsz - 10, px + dsz, y + h - 10), fill=c1)
+                self.sticker(px, y + h - ph, ph, tags=("banner_person", "frameless"), outline=False, shadow=False)
+            y += h + rng.randint(20, 80)
+            if rng.random() < 0.5:
+                y = self.paragraph(40, y, W - 80, rng.randint(1, 3), 36) + 30
+
+    def shop_white(self, y0, y1):
+        """Fashion shop grid: models photographed on white / light grey (a photo whose border is flat), in light
+        and dark themes, with price rows; some tiles show the model without any tile edge at all."""
+        rng = self.rng
+        cols = rng.choice([2, 2, 3])
+        gap = rng.choice([0, 4, 8, 16])
+        m = rng.choice([0, 16, 24])
+        tw = (W - 2 * m - gap * (cols - 1)) // cols
+        th = int(tw * rng.choice([1.25, 1.33, 1.5]))
+        y = y0 + rng.randint(0, 200) - rng.randint(0, th // 2)
+        tile = rng.choice([(255, 255, 255), (246, 246, 246), (240, 238, 235), (250, 245, 240)])
+        while y < y1:
+            for c in range(cols):
+                x = m + c * (tw + gap)
+                if not CUTS or rng.random() < 0.3:
+                    self.photo((x, max(y, y0), x + tw, min(y + th, y1)))
+                    continue
+                self.d.rectangle((x, y, x + tw, y + th), fill=tile)
+                im = self.cutout(int(th * rng.uniform(0.8, 0.97)))
+                px = x + (tw - im.width) // 2
+                py = y + th - im.height - rng.randint(0, 20)
+                self.im.paste(im, (px, py), im)
+                # label: the whole tile (a product photo on white is a photo), clipped to the screen part shown
+                self.mark(0, np.ones((th, tw), bool), x, y, ("white_bg",))
+            y += th + gap
+            for c in range(cols):
+                x = m + c * (tw + gap)
+                self.text(x + 8, y + 6, tw - 16, 30)
+                self.text(x + 8, y + 48, tw // 2, 34, self.accent, n=1, bold=True, script="latin")
+            y += 110
+
+    def shapes_row(self, y0, y1):
+        """Category rows and cards with shaped photos: round category icons with photos, hexagons, arches,
+        stacked overlapping cards (dating / stories), avatars overlapping a photo's corner."""
+        rng = self.rng
+        y = y0 + 20
+        while y < y1:
+            k = rng.random()
+            if k < 0.35:  # row of round / shaped category photos with labels
+                s = rng.choice([140, 180, 220, 260])
+                shape = rng.choice(["circle", "circle", "hexagon", "arch", "blob", "heart"])
+                gap = rng.randint(20, 50)
+                for i in range(W // (s + gap) + 1):
+                    self.shaped_photo(20 + i * (s + gap), y, s, s, shape)
+                    self.text(20 + i * (s + gap), y + s + 12, s, 28)
+                y += s + 80
+            elif k < 0.6:  # stacked cards (each card overlaps the one under it)
+                w, h = rng.randint(600, 900), rng.randint(800, 1200)
+                for j in range(rng.randint(2, 3), 0, -1):
+                    ang = rng.uniform(-8, 8) * j
+                    self.rotated_photo(W // 2 + j * 20, y + h // 2 + j * 15, w, h, ang, tags=("overlap", "stacked"))
+                y += h + 120
+            elif k < 0.8:  # photo with a big avatar over its corner + diagonal-cut hero
+                ph = rng.randint(400, 800)
+                if rng.random() < 0.5:
+                    self.shaped_photo(0, y, W, ph, "diagonal")
+                else:
+                    self.photo((30, y, W - 30, y + ph), round_=rng.choice([0, 30]))
+                s = rng.randint(150, 260)
+                self.shaped_photo(rng.choice([60, W - 60 - s]), y + ph - s // 2, s, s, "circle", ring=self.bg,
+                                  tags=("big_circle", "overlap"))
+                y += ph + s // 2 + 60
+            else:  # chat-style person sticker on the page background
+                if CUTS:
+                    hh = rng.randint(250, 700)
+                    self.sticker(rng.randint(20, W - 400), y, hh)
+                    y += hh + 40
+                else:
+                    y += 100
+            y = self.paragraph(30, y, W - 60, rng.randint(0, 2), 34, self.fg2) + 20
+
     def popup(self):
         """A sheet or dialog over the content: photos under it are not visible."""
         if self.rng.random() < 0.5:
@@ -535,7 +901,11 @@ class Screen:
     def render(self):
         top, bot = self.bars()
         kinds = ["feed", "chat", "grid", "video", "people", "text", "chat_list", "news"]
-        kind = self.rng.choices(kinds, HARD_WEIGHTS if HARD else [3, 3, 2, 2, 1.5, 1.5, 0, 0])[0]
+        weights = HARD_WEIGHTS if HARD else [3, 3, 2, 2, 1.5, 1.5, 0, 0]
+        if MIX == "shapes":  # new kinds dominate; the old ones stay so the mix is not all collages
+            kinds = kinds + ["profile", "collage", "banner", "shop_white", "shapes_row"]
+            weights = [1, 2.5, 1, 1, 0.5, 0.5, 0.5, 1] + [3, 3, 2.5, 2.5, 3]
+        kind = self.rng.choices(kinds, weights)[0]
         getattr(self, {"text": "text_page"}.get(kind, kind))(top, bot)
         # bars drawn over the content again (content scrolls under them)
         self.d.rectangle((0, 0, W, top), fill=self.bg)
@@ -551,14 +921,12 @@ class Screen:
 
 
 def masks_of(s):
-    """photo, avatar, ignore masks at 1/DOWN, visible parts only (covers cut them)."""
-    h, w = H // DOWN, W // DOWN
-    m = np.zeros((3, h, w), np.uint8)
-    for ch, boxes in enumerate((s.photos, s.avatars, s.ignore)):
-        for l, t, r, b in boxes:
-            m[ch, max(t, 0) // DOWN:(min(b, H) + DOWN - 1) // DOWN, max(l, 0) // DOWN:(min(r, W) + DOWN - 1) // DOWN] = 1
+    """photo, avatar, ignore masks at 1/DOWN, visible parts only (covers cut them); same cells as the old box
+    rasterizer for boxes, the exact shape for stickers / circles / rotated photos."""
+    m = s.lab.copy()
     for l, t, r, b in s.covers:
         m[:, t // DOWN:(b + DOWN - 1) // DOWN, l // DOWN:(r + DOWN - 1) // DOWN] = 0
+        s.inst[t // DOWN:(b + DOWN - 1) // DOWN, l // DOWN:(r + DOWN - 1) // DOWN] = 0
     return m
 
 
@@ -567,7 +935,8 @@ def make(seed):
     s = Screen(rng, dark=rng.random() < 0.65)
     kind = s.render()
     full = np.asarray(s.im)
-    return full[::DOWN, ::DOWN].copy(), masks_of(s), kind, s.dark, s.im
+    m = masks_of(s)
+    return full[::DOWN, ::DOWN].copy(), m, kind, s.dark, s.im, s.inst, s.tags
 
 
 def main():
@@ -577,22 +946,29 @@ def main():
     ap.add_argument("--preview", type=int, default=12)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--classic", action="store_true", help="old layout mix without chat_list / news")
+    ap.add_argument("--mix", default="classic", choices=["classic", "shapes"])
+    ap.add_argument("--part", default="train", choices=["train", "test"])
     a = ap.parse_args()
-    global HARD
+    global HARD, MIX
     HARD = not a.classic
+    MIX = a.mix
+    use_part(a.part)
+    print(f"pool {len(POOL)} photos, {len(CUTS)} cut-outs ({a.part})", flush=True)
     os.makedirs(a.out, exist_ok=True)
     imgs = np.zeros((a.n, H // DOWN, W // DOWN, 3), np.uint8)
     masks = np.zeros((a.n, 3, H // DOWN, W // DOWN), np.uint8)
-    kinds, darks = [], []
+    inst = np.zeros((a.n, H // DOWN, W // DOWN), np.uint16)
+    kinds, darks, tags = [], [], []
     t0 = time.time()
     for i in range(a.n):
-        img, m, kind, dark, im = make(a.seed * 1_000_003 + i)
-        imgs[i], masks[i] = img, m
+        img, m, kind, dark, im, ins, tg = make(a.seed * 1_000_003 + i)
+        imgs[i], masks[i], inst[i] = img, m, ins
+        tags.append(json.dumps(tg))
         kinds.append(kind); darks.append(dark)
         if i < a.preview:
             pv = im.copy()
             d = ImageDraw.Draw(pv)
-            for ch, col in ((0, (0, 255, 0)), (1, (0, 120, 255)), (2, (150, 150, 150))):
+            for ch, col in ((0, (0, 255, 0)), (1, (0, 120, 255)), (2, (150, 150, 150))):  # cell outlines
                 ys, xs = np.nonzero(m[ch])
                 for y, x in zip(ys, xs):
                     d.rectangle((x * DOWN, y * DOWN, x * DOWN + DOWN - 1, y * DOWN + DOWN - 1), outline=col)
@@ -601,7 +977,7 @@ def main():
         if i % 500 == 499:
             print(f"{i + 1}/{a.n} ({time.time() - t0:.0f}s)", flush=True)
     np.savez_compressed(f"{a.out}/synth_{a.seed}.npz", imgs=imgs, masks=masks, kinds=np.array(kinds),
-                        dark=np.array(darks))
+                        dark=np.array(darks), inst=inst, tags=np.array(tags))
     print("done", a.n, "dark share %.2f" % np.mean(darks), {k: kinds.count(k) for k in set(kinds)},
           f"{time.time() - t0:.0f}s", flush=True)
 

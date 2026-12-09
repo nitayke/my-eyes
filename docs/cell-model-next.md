@@ -78,3 +78,33 @@ Width (v3w), hard-negative synth and hard-negative weighting (v4, v4h) did not c
 (0.018) lights up cookie banners, popups and text. A region-level threshold of 0.2 halves the extra area and misses
 no photo of a person on dev or test (misses: text-only book covers, cartoon Netflix profile icons, a cut strip).
 Next: train with flat cells inside photos at weight 0, then choose the threshold by photos found on dev.
+
+## Update 9-10 Dec 2026: photo kinds (stickers, shapes, rotated, overlap) - in progress
+Goal (user): the cell map must not miss any kind of photo. Work so far, all on the PC, no Gemini:
+- `ml/cellmap_types.py`: automatic kind tags per labeled photo (size, rect / rounded / circle / frameless, dark,
+  white_bg, cut, overlap, avatar). Real test gaps found: test apps have 0 circles, 0 overlaps, 5 white-background
+  photos (160 photos, 4 apps). Big real circles (Instagram / WhatsApp profiles, stories) still need phone screens.
+- `ml/cutouts.py`: person cut-outs with rembg's u2net_human_seg ONNX (`ml/out/models/rembg/`, training data only,
+  never shipped). Stopped at 855 train + 172 test cut-outs (enough; test = held-out sixth of the sources).
+- `ml/cellmap_synth.py --mix shapes [--part test]`: frameless person stickers (outline / shadow), big circles,
+  hexagon / arch / blob / heart / diagonal shapes, rotated photos, polaroids, collages, stacked cards, profile
+  headers with an avatar over the cover, people cut out on banners, models on white tiles. Labels = exact shape;
+  `inst` + `tags` per photo. Generated: `ml/out/cellmap_synth2/synth_9..12.npz` (4,000 train) and
+  `ml/out/cellmap_synth2_test/synth_20.npz` (1,000 test, people never in train).
+- `ml/cellmap.py kinds`: recall per kind on synthetic (`--synth`) or real test screens (no `--synth`; counts only
+  content cells, web rects must be photographic). Logs: `ml/out/cellmap_kinds_synth_v2v4.log`,
+  `ml/out/cellmap_v2_kinds_real.log`.
+- Baseline v2 @0.2 on the 1,000 synthetic test screens: 1.8% of 6,649 photos missed (< 10% of cells). Stickers 0.7%,
+  rotated / collage / stacked ~0%, big circles 1.5%, white_bg 3.8%, small round category photos 4.2%, hexagon 4.8%,
+  blob 5.9%, heart 8.8%. v4 is not better. Real test: no proven model miss; the web "misses" checked were photos
+  hidden under cookie dialogs (SoundCloud, HELLO!) or an "Access Denied" page (DOM label noise).
+- `ml/region_bench_kinds.py`: new web test pages (test only, domains of train lists refused) with DOM kinds and a
+  hide-images-and-rescreenshot visibility check. The recapture with that check was stopped halfway and its folder
+  deleted: rerun `collect ml/data/region_bench_kinds --screens 3`.
+
+Next (in order):
+1. Train v6: `ml/cellmap.py train ml/out/cellmap_v6 --epochs 30 --synth "ml/out/cellmap_synth/synth_1.npz,ml/out/cellmap_synth/synth_2.npz,ml/out/cellmap_synth/synth_5.npz,ml/out/cellmap_synth/synth_6.npz,ml/out/cellmap_synth2/synth_*.npz"`
+   (8,000 synth like v4, half new; ~1 h on the CPU; RAM is tight, 7.4 GB).
+2. Compare v6 vs v2: `kinds --synth ml/out/cellmap_synth2_test/synth_20.npz --thr 0.2,0.4`, real `kinds`, and the
+   dev region sweep (misses / extra area) as in RESULTS. Adopt only if dev apps do not lose.
+3. Real phone screens for big circles / stories / stickers in chats when the phone is available (Gemini labels).

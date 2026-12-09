@@ -422,7 +422,7 @@ def baseline_scorer():
 def load_synth(pattern):
     import glob
     imgs, masks = [], []
-    for f in sorted(glob.glob(pattern)):
+    for f in sorted({f for pt in pattern.split(",") for f in glob.glob(pt)}):  # comma-separated globs
         z = np.load(f)
         imgs.append(z["imgs"]); masks.append(z["masks"])
     if not imgs:
@@ -610,9 +610,164 @@ def region_eval(out, part, thr_names, draw):
     json.dump(res, open(f"{out}/regions_{part}.json", "w", newline="\n"), indent=1, default=float)
 
 
+def kinds_eval(outs, synth_glob, thrs):
+    """Recall per photo KIND on held-out synthetic screens (ml/cellmap_synth.py --part test, which records an
+    instance map and kind tags). Per photo: its cells = cells >= 50% covered by its visible pixels (or every
+    touched cell when none is); found = share of them scoring >= thr; missed = < 10% found (the photo_metrics
+    rule). Several checkpoints side by side, each at the given thresholds."""
+    import glob
+    files = sorted(glob.glob(synth_glob))
+    data = []
+    for f in files:
+        z = np.load(f)
+        for img, ins, tg in zip(z["imgs"], z["inst"], z["tags"]):
+            data.append((img, ins, json.loads(str(tg))))
+    print(f"{len(data)} synthetic test screens from {len(files)} files", flush=True)
+    models = {}
+    for o in outs:
+        ck = torch.load(o if o.endswith(".pt") else f"{o}/best.pt")
+        m = CellNet(tuple(ck.get("widths", (16, 32, 40)))); m.load_state_dict(ck["model"]); m.eval()
+        models[o] = m
+    stats = {}  # (model, thr) -> tag -> [found shares]
+    for img, ins, tags in data:
+        h, w = ins.shape
+        ids = [i for i in range(1, len(tags) + 1)]
+        covs = {}
+        for i in ids:
+            m = torch.from_numpy((ins == i).astype(np.float32))[None, None]
+            if not m.any():
+                continue  # fully hidden (popup, bars)
+            c = F.avg_pool2d(_pad8(m), STRIDE)[0, 0].numpy()
+            sel = c >= 0.5
+            covs[i] = sel if sel.any() else c > 0
+        for o, model in models.items():
+            p = predict(model, img); p = np.maximum(p[0], p[1])
+            for i, sel in covs.items():
+                sc = p[: sel.shape[0], : sel.shape[1]][sel[: p.shape[0], : p.shape[1]]]
+                for t in thrs:
+                    f = float((sc >= t).mean()) if sc.size else 0.0
+                    d = stats.setdefault((o, t), {})
+                    for tag in tags[i - 1] + ["all"]:
+                        d.setdefault(tag, []).append(f)
+    tags_all = sorted({t for d in stats.values() for t in d}, key=lambda t: (t != "all", t))
+    res = {}
+    print(f"{'kind':<16}{'n':>6} " + " ".join(f"{os.path.basename(o.rstrip('/'))[:14] + '@' + str(t):>24}"
+                                          for (o, t) in stats))
+    for tag in tags_all:
+        n = max(len(d.get(tag, [])) for d in stats.values())
+        cells = []
+        for k, d in stats.items():
+            v = np.array(d.get(tag, []))
+            miss = int((v < 0.1).sum()); f50 = float((v >= 0.5).mean()) if len(v) else float("nan")
+            cells.append(f"miss {miss:4d} ({miss / max(len(v), 1):5.1%}) f50 {f50:.2f}")
+            res.setdefault(f"{k[0]}@{k[1]}", {})[tag] = {"n": len(v), "missed": miss, "found50": f50}
+        print(f"{tag:<16}{n:>6} " + " ".join(f"{c:>24}" for c in cells))
+    return res
+
+
+WEB_KINDS = "ml/data/region_bench_kinds"  # test only (ml/region_bench_kinds.py, DOM labels + DOM kinds)
+
+
+def real_kinds_eval(outs, thrs):
+    """Recall per photo kind on REAL test screens: cells_test apps, region_bench web and region_bench_kinds.
+    Kinds = pixel kinds (ml/cellmap_types.py) + DOM kinds (circle, rounded, shaped, rotated, png) where known.
+    Same per-photo rule as photo_metrics (cells whose centre is inside the box; missed = < 10% found)."""
+    sys.path.insert(0, os.path.abspath("ml"))
+    sys.path.insert(0, os.path.abspath("apps/android-spike/tools"))
+    import cellmap_types as ct
+    import region_bench as rb
+    rows = list_rows("test")
+    dom = {}
+    if os.path.exists(f"{WEB_KINDS}/rects.jsonl"):
+        for l in open(f"{WEB_KINDS}/rects.jsonl", encoding="utf8"):
+            r = json.loads(l)
+            rows.append((f"{WEB_KINDS}/{r['file']}", r["photos"], [], [], "web", False))
+            dom[f"{WEB_KINDS}/{r['file']}"] = {tuple(b): k for b, k in zip(r["photos"], r["kinds"])}
+    models = {}
+    for o in outs:
+        ck = torch.load(o if o.endswith(".pt") else f"{o}/best.pt")
+        m = CellNet(tuple(ck.get("widths", (16, 32, 40)))); m.load_state_dict(ck["model"]); m.eval()
+        models[o] = m
+    stats, misses = {}, {}
+    t0 = time.time()
+    for n, row in enumerate(rows):
+        img, masks, (W, H) = load_screen(row)
+        full = np.asarray(Image.open(row[0]).convert("RGB"))
+        if row[4] == "web":
+            g = np.asarray(Image.fromarray(full).convert("L"), dtype=np.int16)
+            # as region_eval: no empty rects (not loaded), only photo-like images (no logos / flat graphics)
+            photos = [b for b in row[1] if not _empty_box(g, b) and rb.photographic(full, b)]
+        else:
+            photos = list(row[1])
+        boxes = photos + list(row[2])
+        src = "webk" if row[0].startswith(WEB_KINDS) else ("app" if row[4].startswith("app:") else "web")
+        items = []
+        for i, b in enumerate(boxes):
+            l, t, r, bt = b
+            if r - l < 128 or bt - t < 128:
+                continue
+            tg = ct.tags_of(full, b, boxes, i >= len(photos), H, W)
+            if tg is None:
+                continue
+            tg |= set(dom.get(row[0], {}).get(tuple(b), [])) | {"src:" + src, "all"}
+            # content cells: >= 50% of the cell's 8 px blocks inside the photo hold content (luma range > 8),
+            # so white studio backgrounds and padding inside a box are not counted as missed
+            cb = rb.content_blocks(full, [int(v) for v in b])
+            items.append((b, tg, cb))
+        for o, model in models.items():
+            p = predict(model, img); p = np.maximum(p[0], p[1])
+            cx = (np.arange(p.shape[1]) + 0.5) * CELL; cy = (np.arange(p.shape[0]) + 0.5) * CELL
+            for b, tg, cb in items:
+                l, t, r, bt = [int(v) for v in b]
+                inx = np.nonzero((cx >= l) & (cx < r))[0]; iny = np.nonzero((cy >= t) & (cy < bt))[0]
+                if not (len(inx) and len(iny)):
+                    continue
+                keep = []
+                for yi in iny:
+                    for xi in inx:
+                        by0, bx0 = (yi * CELL - t) // 8, (xi * CELL - l) // 8
+                        blk = cb[max(by0, 0):max(by0 + 4, 0), max(bx0, 0):max(bx0 + 4, 0)]
+                        if blk.size and blk.mean() >= 0.5:
+                            keep.append(p[yi, xi])
+                if not keep:
+                    continue  # no content cell at all (flat image): nothing to find
+                sc = np.array(keep)
+                for th in thrs:
+                    f = float((sc >= th).mean())
+                    d = stats.setdefault((o, th), {})
+                    for k in tg:
+                        d.setdefault(k, []).append(f)
+                    if f < 0.1:
+                        misses.setdefault((o, th), []).append((os.path.basename(row[0]), b, sorted(tg - {"all"})))
+        if n % 200 == 199:
+            print(f"  {n + 1}/{len(rows)} screens ({time.time() - t0:.0f}s)", flush=True)
+    order = ["all", "src:app", "src:web", "src:webk"] + ct.KEYS + ["shaped", "rotated", "png"]
+    keys = order + sorted({k for d in stats.values() for k in d} - set(order))
+    print(f"{'kind':<12}{'n':>6} " + " ".join(f"{os.path.basename(o.rstrip('/'))[:14] + '@' + str(t):>24}"
+                                          for (o, t) in stats))
+    res = {}
+    for k in keys:
+        n = max(len(d.get(k, [])) for d in stats.values())
+        if not n:
+            continue
+        cells = []
+        for key, d in stats.items():
+            v = np.array(d.get(k, []))
+            miss = int((v < 0.1).sum()); f50 = float((v >= 0.5).mean()) if len(v) else float("nan")
+            cells.append(f"miss {miss:4d} ({miss / max(len(v), 1):5.1%}) f50 {f50:.2f}")
+            res.setdefault(f"{key[0]}@{key[1]}", {})[k] = {"n": len(v), "missed": miss, "found50": f50}
+        print(f"{k:<12}{n:>6} " + " ".join(f"{c:>24}" for c in cells))
+    for key, ms in misses.items():
+        print(f"misses {key[0]}@{key[1]}: {len(ms)}")
+        for x in ms[:40]:
+            print("   ", x)
+    res["misses"] = {f"{k[0]}@{k[1]}": v for k, v in misses.items()}
+    return res
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["train", "eval", "regions"])
+    ap.add_argument("cmd", choices=["train", "eval", "regions", "kinds"])
     ap.add_argument("out")
     ap.add_argument("--epochs", type=int, default=40)
     ap.add_argument("--seed", type=int, default=0)
@@ -623,11 +778,19 @@ def main():
     ap.add_argument("--flatw", action="store_true", help="train: flat cells inside photos weigh 0")
     ap.add_argument("--part", default="dev", choices=["dev", "test"])
     ap.add_argument("--draw", action="store_true")
-    ap.add_argument("--thr", default="dev95,dev97,nomiss", help="regions: dev thresholds to compare")
+    ap.add_argument("--thr", default="dev95,dev97,nomiss", help="regions: dev thresholds to compare; "
+                    "kinds: plain numbers, e.g. 0.1,0.2")
+    ap.add_argument("--models", default=None, help="kinds: comma-separated run dirs or .pt files (default: out)")
     a = ap.parse_args()
     if a.cmd == "train":
         train(a.out, a.epochs, a.seed, a.synth, a.n_per_epoch, tuple(int(v) for v in a.widths.split(",")),
               a.hardneg, a.flatw)
+    elif a.cmd == "kinds":
+        ms, th = (a.models or a.out).split(","), [float(v) for v in a.thr.split(",")]
+        res = kinds_eval(ms, a.synth, th) if a.synth else real_kinds_eval(ms, th)
+        tag = "kinds_synth" if a.synth else "kinds_real"
+        json.dump(res, open(f"{a.out.rstrip('/')}_{tag}.json" if a.out.endswith(".pt") else f"{a.out}/{tag}.json",
+                            "w", newline="\n"), indent=1)
     elif a.cmd == "regions":
         region_eval(a.out, a.part, a.thr.split(","), a.draw)
     else:
