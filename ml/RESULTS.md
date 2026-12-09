@@ -741,5 +741,10 @@ Open hypotheses, none tested (v8 changed many things at once, against the ML pro
    capacity from the 15 scores (`feat` fell only to 0.15). Cheapest test: `--feat-weight 0`.
 4. Label change: nudity = mean(ft3, ft7) instead of ft7 only, plus v7 hard-example re-weighting.
 5. Hyperparameters: lr 2e-3 with bs 96, EMA 0.998; curves plateau from epoch ~13.
-Next: paired bootstrap v7 vs v8 (no GPU); if v8 is really worse, one change per run, `--feat-weight 0` first.
+Paired bootstrap v7 vs v8 (8 Dec, `ml/paired_bootstrap.py`, 2,000 resamples of the same dev rows, `ml/out/paired_v7_v8.txt`), v8 - v7, 95% interval:
+- L1 AUC -0.004 [-0.011, +0.002]; FPR@98 +4.7 pts [-1.9, +8.5] (37 pos): no significant difference.
+- **L2 AUC -0.013 [-0.024, -0.002]: significant** (v8 worse). L2 FPR@95 +9.4 pts [-3.1, +21.8], FPR@98 -2.6 pts [-28.4, +19.0]: the FPR gaps are inside the noise.
+- **L3 AUC -0.013 [-0.025, -0.003]: significant.** L4 AUC -0.007 [-0.019, +0.004]: not significant.
+So v8 is slightly but really worse in ranking at levels 2-3; the false-cover differences at fixed recall are not resolvable with ~200 positives.
+Next: if v8 is pursued, one change per run, `--feat-weight 0` first (hypothesis 3).
 Phone speed of mv4_small (GPU delegate support, ms per region) is not measured.
