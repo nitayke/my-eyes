@@ -175,6 +175,9 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   Always run a watchdog (Monitor) on dataset/kernel status with a heartbeat; never assume a push happened.
 - The Qwen2.5-VL KV-cache shortcut in `ml/kaggle_vlm_label` fails (attention-mask size mismatch) and falls
   back to ~4 s/image per T4: 100 GPU-min gave ~2.9k labels. Gemini Batch is cheaper per useful label.
+- **Teacher labeling on Kaggle CPU** (4 cores, `ml/kaggle_label_cpu_bench`, 10 Dec 2026): one fine-tuned SigLIP-base teacher,
+  fp32, whole image = ~3 img/s (~9 h per 100k); whole + 4 corner tiles = 0.57 img/s (~49 h per 100k per teacher).
+  Dynamic INT8 (`quantize_dynamic` on Linear) is only 1.3x faster and wrecks the scores (p99 abs diff 0.37): never use it for labels.
 
 ## Repository layout
 ```
