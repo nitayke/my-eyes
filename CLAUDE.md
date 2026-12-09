@@ -271,8 +271,9 @@ test scripts must toggle the service off and on after installing.
 - AGP downloads a missing SDK platform by itself when the license file exists.
 - NudeNet does not measure modesty (deep-V dress breast_covered 0.24, plain T-shirt 0.37): no thresholds fix that.
 - Phone feeds (user, 5 Dec 2026): the assistant MAY open and screenshot the user's own YouTube feed
-  (incl. Shorts) for testing. TikTok: never the user's For You feed (unrepresentative content); search
-  for new content instead. WhatsApp and Facebook (user, 5 Dec 2026): the assistant MAY open them on
+  (incl. Shorts) for testing. TikTok (user, 10 Dec 2026): the assistant MAY open TikTok on the phone,
+  scroll the For You feed and search, and screenshot them for testing, whenever it needs to (read and
+  scroll only, as below; for training data prefer searched content, the For You feed is unrepresentative). WhatsApp and Facebook (user, 5 Dec 2026): the assistant MAY open them on
   the phone, scroll the chat list, chats and the feed, and screenshot them for testing, whenever it
   needs to. Read and scroll only: never type, send, react, call or change anything there, and never
   copy chat content into the repo or docs. Other personal apps: still off limits; prefer public pages.
