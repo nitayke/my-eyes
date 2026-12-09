@@ -802,3 +802,18 @@ v8 repeat within 0.5 ms; v8 66/66 ops and Large 130/130 ops on the GPU; raw `app
 
 v8 saves ~20-30% on the GPU (a 3x3 grid ~140 vs ~180 ms) and ~35% on the CPU, still ~2x Small on CPU (27 ms). Not worth its nudity loss
 as trained; worth it only if a fixed head (mean + max) closes the nudity gap.
+
+## Is the teacher's lead over the student the corner tiles? (10 Dec 2026, from saved `ft_scores_e5.json`)
+`kaggle_ft` saved each test image's whole-image and 4-tile scores, so whole vs max(whole, tiles) is a paired comparison
+on the same rows (bootstrap 95% CI of the AUC difference, tiles - whole). No new inference.
+
+| teacher | set | AUC whole | AUC tiles | diff CI | FPR@95 whole / tiles |
+|---|---|---|---|---|---|
+| ft3 | nude_test dev (108 pos) | 0.961 | 0.966 | [-0.004, +0.013] | 20 / 18% |
+| ft3 | feed_test dev L2 (191 pos) | 0.981 | 0.983 | [-0.005, +0.008] | 12 / 8% |
+| ft7 | nude_test dev | 0.957 | 0.958 | [-0.010, +0.014] | 18 / 11% |
+| ft7 | feed_test dev L2 | 0.984 | 0.986 | [-0.003, +0.007] | 7 / 5% |
+
+- Reading: tiles add nothing measurable to the teacher's ranking. Whole-image teacher (one 224 px look) is still
+  ~0.96 on nudity vs the student's ~0.91 at 320: the teacher's lead is the model, not tiles or resolution.
+  Not covered here: the phone label set and full phone layouts (`ml/tiles_vs_whole.py` covers the phone set).
