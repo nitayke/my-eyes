@@ -789,8 +789,22 @@ These are whole, uncut Commons photos, so the gap is NOT an edge-case effect:
 
 Leading hypothesis (untested): v8's timm head pools by mean only (+ one Linear); v7 pools mean + max (+ MLP). Nudity is a small
 local cue that a mean dilutes. `ml/head_probe.py` tests it (logistic probes on each backbone's mean / max / mean+max pooled
-features, trained on build() nude vs hard negatives, scored on nude_test dev). Started 10 Dec, stopped at v7 train features
-5120/9225 (no cache is written until a feature pass ends): rerun it from the start.
+features, trained on build() nude vs hard negatives, scored on nude_test dev). Result (10 Dec, `ml/out/head_probe_v7_v8.txt`; train 9,225 = 5,225 nude + 4,000 hard negatives; nude_test dev 321):
+
+| probe on backbone features | mean | mean+max | max | the model's own head |
+|---|---|---|---|---|
+| v7 AUC | 0.892 [0.849-0.929] | 0.910 [0.872-0.941] | **0.932** [0.902-0.955] | 0.905 |
+| v8 AUC | 0.911 [0.875-0.941] | 0.913 [0.876-0.943] | 0.892 [0.854-0.924] | 0.858 |
+| bikini false covers @98% (v7 / v8) | 61 / 56% | 51 / 56% | 38 / 44% | 59 / 90% |
+
+- The pooling hypothesis is wrong for v8: a mean-only linear probe on v8's features already reaches 0.911 (= v7). The nude-vs-swimwear
+  information IS in v8's backbone; v8's trained head/objective loses it (-0.05). Likely suspect: feature distillation, whose
+  projection reads the same 1280-d pre-logit vector as the score head (`feat_proj` on `in_dim`), so matching SigLIP's embedding
+  shapes the very vector the nudity score is read from; or the averaged nudity labels. Next v8-type run: `--feat-weight 0` only.
+- For v7, a max-pooled probe beats its own head (0.932 vs 0.905, bikini false covers 38% vs 59%): a nudity head that reads max-pooled
+  features may help the Large student too (unpaired CIs overlap: suggestive, not proven).
+- Caveat: the probes train on hard Commons-category labels, the same source as nude_test's labels; the students learned from teacher
+  soft labels. Compare probes with probes; the probe-vs-own-head gap is partly that label match (v7's is only +0.005).
 
 **Phone speed** (`BENCH_QUICK=1 tools/bench_phone.sh`, Redmi 13, ReLU6 export, 40 runs, ms per image; order v8, Large, v8 again,
 v8 repeat within 0.5 ms; v8 66/66 ops and Large 130/130 ops on the GPU; raw `apps/android-spike/tools/build/bench_v8`, `bench_large`):
