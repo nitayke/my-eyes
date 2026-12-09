@@ -817,3 +817,23 @@ on the same rows (bootstrap 95% CI of the AUC difference, tiles - whole). No new
 - Reading: tiles add nothing measurable to the teacher's ranking. Whole-image teacher (one 224 px look) is still
   ~0.96 on nudity vs the student's ~0.91 at 320: the teacher's lead is the model, not tiles or resolution.
   Not covered here: the phone label set and full phone layouts (`ml/tiles_vs_whole.py` covers the phone set).
+
+## Student v7 vs its teacher: fit or generalization? (10 Dec 2026, `ml/distill_gap.py`, log `ml/out/distill_gap_v7.log`)
+Teacher label on both sides = the v8 recipe (nudity mean(ft3, ft7), others ft7, max over whole + 4 tiles). v7 was
+trained on ft7-only nudity, so the train-side nudity gap is slightly overstated. "agree" = AUC of v7 against teacher > 0.5.
+
+| rows | woman MAE / agree | reveal MAE / agree | nude MAE / agree / err>0.3 |
+|---|---|---|---|
+| train random (1,500) | 0.072 / 0.982 | 0.076 / 0.979 | 0.035 / 0.995 / 1.9% |
+| train boundary (980, teacher reveal or nude > 0.5) | 0.040 / 0.977 | 0.076 / 0.967 | 0.048 / 0.992 / 3.9% |
+| train Commons (912) | 0.063 / 0.976 | 0.056 / 0.982 | 0.088 / 0.963 / 9.9% |
+| test nude_test dev (321, held-out Commons) | 0.089 / 0.970 | 0.082 / 0.981 | 0.148 / 0.911 / 17.1% |
+| test feed_test dev (579) | 0.124 / 0.935 | 0.110 / 0.953 | 0.060 / 0.967 / 5.5% |
+
+True-label AUC on test: nudity teacher 0.965 / v7 0.906; feed L2 (reveal) 0.985 / 0.959; feed woman 0.978 / 0.931.
+- Reading: mostly a generalization gap. v7 copies the teacher closely on its training images (agree 0.97-0.99) and
+  about twice as badly on unseen images of the same kind (Commons nudity 0.963 -> 0.911; feed crops 0.94-0.95).
+  Nudity is also partly under-fit on train (Commons 0.963, 10% of rows off by > 0.3), where the pool is small
+  (~3.3k Commons rows; only 8% of random pool rows are teacher-nude).
+- Lever: more images for distillation where it fails (nudity-domain photos, phone-feed-like crops), labeled by the
+  teacher; not a bigger student or a higher input size.
