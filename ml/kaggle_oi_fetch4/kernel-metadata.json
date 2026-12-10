@@ -1,0 +1,17 @@
+{
+  "id": "nitayke/modesty-oi-fetch4",
+  "title": "modesty-oi-fetch4",
+  "code_file": "run.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": true,
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": [
+    "nitayke/modesty-oi-fetch",
+    "nitayke/modesty-oi-fetch2",
+    "nitayke/modesty-oi-fetch3"
+  ]
+}

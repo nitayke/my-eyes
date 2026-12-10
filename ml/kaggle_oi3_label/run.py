@@ -6,7 +6,8 @@ Teacher: ft7 alone, whole image only (no corner tiles: ml/tiles_vs_whole.py), it
 v7 label recipe otherwise. Child gate: SigLIP-base zero-shot, rows with p_child >= 0.3 are dropped (ml/kaggle_label).
 Output: soft_labels_oi3_p{PART}.json, rows in the soft_labels_big.json format (path /kaggle/tmp/oi/<id>.jpg,
 src oi_big_<group>, untrusted, soft_<output> for the 15 ft7 outputs, p_child), and label_stats_p{PART}.json.
-Written by ml/kaggle_oi3_label/make_parts.py: PART and NPARTS below are filled in per part folder.
+Written by ml/kaggle_oi3_label/make_parts.py: PART, NPARTS and PREFIX below are filled in per part folder.
+Also labels fetch4 (PREFIX oi4, swimwear by machine labels).
 """
 import glob
 import io
@@ -22,6 +23,7 @@ import torchvision.transforms as T
 from PIL import Image
 
 PART, NPARTS = 0, 3
+PREFIX = "oi3"  # fetch output prefix: oi3 (fetch3) or oi4 (fetch4)
 LIMIT = int(os.environ.get("LIMIT", "0"))  # local smoke test only
 TARGETS = ["t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude"]
 ALL_OUT = TARGETS + ["t_strong"] + ["z_swim", "z_breast", "z_belly", "z_back", "z_shoulder", "z_thigh_up", "z_chest",
@@ -45,12 +47,12 @@ class Net(torch.nn.Module):
 
 def load_images():
     """(id, group, PIL image) for this part, read straight from the fetch3 tars (nothing unpacked to disk)."""
-    meta = [json.loads(l) for p in glob.glob(f"{IN}/**/oi3_meta.jsonl", recursive=True) for l in open(p)]
+    meta = [json.loads(l) for p in glob.glob(f"{IN}/**/{PREFIX}_meta.jsonl", recursive=True) for l in open(p)]
     group = {m["id"]: m["group"] for m in meta}
     ids = sorted(group)
     mine = set(ids[PART::NPARTS][:LIMIT or None])
     out = []
-    for t in sorted(glob.glob(f"{IN}/**/oi3_*.tar", recursive=True)):
+    for t in sorted(glob.glob(f"{IN}/**/{PREFIX}_*.tar", recursive=True)):
         with tarfile.open(t) as tf:
             for m in tf:
                 iid = os.path.basename(m.name)[:-4]
@@ -126,8 +128,8 @@ def main():
                  child_dropped=dict(dropped), groups=dict(Counter(g for _, g, _ in items)),
                  mean_soft={t: round(float(np.mean([r["soft_" + t] for r in keep])), 4) for t in ALL_OUT[:P.shape[1]]})
     print(json.dumps(stats), flush=True)
-    json.dump(keep, open(f"{OUT}/soft_labels_oi3_p{PART}.json", "w"))
-    json.dump(stats, open(f"{OUT}/label_stats_p{PART}.json", "w"))
+    json.dump(keep, open(f"{OUT}/soft_labels_{PREFIX}_p{PART}.json", "w"))
+    json.dump(stats, open(f"{OUT}/label_stats_{PREFIX}_p{PART}.json", "w"))
     print("DONE", flush=True)
 
 
