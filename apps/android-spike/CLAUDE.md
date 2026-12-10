@@ -33,6 +33,22 @@ signing reads `keystore.properties` (gitignored); without it, sideload builds ar
 (`zipalign -P 16 4` + `apksigner`, build-tools 36.0.0). UI text lives only in `res/values/strings.xml`.
 The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tflite.py`.
 
+## UI (Compose since 11 Dec 2026, branch `compose-ui`)
+- Home, Welcome and Disclosure are Jetpack Compose (`ui/screens/`), built from `ui/components/NiComponents.kt` and
+  `ui/theme/` tokens only. Design rules: `docs/design/design-system.md`; phased plan: `docs/design/compose-refactor-plan.md`.
+  The accessibility overlays, `MainActivity` (spike panel) and the collector's `ReportActivity` stay plain Views; the
+  collector's home card is hosted in Compose through `AndroidView` (`FlavorHooks.onHomeCreate`).
+- Phase 4 is open: the old XML layouts, `OrbView.kt` and unused drawables are still in the tree, to be deleted only after
+  the user checks the Compose screens on his phone.
+- Fonts are not bundled yet: `NiFonts` falls back to the system sans. Adding the IBM Plex Sans Hebrew / Inter TTFs to
+  `res/font/` (names in the plan, section 3) is a one-place change in `ui/theme/Type.kt`.
+- Hero images: `res/drawable-nodpi/hero_lens_{active,paused}.png`, 720 px, blacks crushed to 0 (JPEG noise showed a
+  faint square around the lens on OLED). Originals in `docs/design/`.
+- Layout direction comes from `ui_language` (`NiTheme`), like `Ui.applyLanguageDirection` for Views.
+- Compose added `app.imagefilter.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core's own signature permission,
+  not a user permission) to the merged manifest; no other permission changed. Debug APK 49 -> 63 MB, Play AAB ~20 MB
+  (R8 still off).
+
 ## Emulator
 AVD `spike36` (`emulator -avd spike36 -no-snapshot -no-boot-anim -gpu swiftshader_indirect`).
 Enable the service: `adb shell settings put secure enabled_accessibility_services app.filterspike/app.filterspike.FilterService`.

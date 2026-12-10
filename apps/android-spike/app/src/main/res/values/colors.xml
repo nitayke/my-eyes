@@ -2,7 +2,7 @@
 <!-- App screens are always dark: a night ground, one glowing jade accent, tiles. The overlay colours
      at the bottom follow the phone's light/dark mode (values-night), because they sit on other apps. -->
 <resources>
-    <color name="bg">#050706</color>
+    <color name="bg">#000000</color>   <!-- pure OLED black, same as NiColors.BgPureBlack -->
     <color name="surface">#0F1412</color>
     <color name="surface_dim">#1A211E</color>
     <color name="surface_raised">#18201D</color>
