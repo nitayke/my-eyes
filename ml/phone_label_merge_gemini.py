@@ -1,0 +1,69 @@
+"""Merge two Gemini votes (Flash + Pro, via Antigravity) on phone label-set regions into the label sets.
+
+Used after the 10 Dec 2026 loss of tools/build: the recovered labels (labels_v4_recovered.jsonl, kept as is)
+plus the regions relabeled by Gemini (ml/out/gemini_relabel_phone/TASK.md). A Gemini region is kept only
+when both models agree on every deciding field (CLAUDE.md: test labels = two models agreeing); the rest
+are listed as disputes and left out.
+
+    ml/.venv/Scripts/python ml/phone_label_merge_gemini.py [ml/out/gemini_relabel_phone]
+
+Writes <set>/labels_v4.jsonl = recovered rows + agreed Gemini rows (source "gemini2"), for every set named
+in batch.txt (column 3), and <dir>/disputes.jsonl.
+"""
+import json
+import os
+import sys
+from collections import Counter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from phone_label_merge import DECIDING, norm  # noqa: E402
+
+BUILD = "apps/android-spike/tools/build"
+FIELDS = DECIDING + ("implied_nudity", "drawn")
+
+
+def load(p):
+    out = {}
+    for l in open(p, encoding="utf-8"):
+        l = l.strip()
+        if l:
+            try:
+                r = json.loads(l)
+                out[r["id"]] = r
+            except (ValueError, KeyError):
+                print("bad line in", p, ":", l[:80])
+    return out
+
+
+def main():
+    d = sys.argv[1] if len(sys.argv) > 1 else "ml/out/gemini_relabel_phone"
+    sets = {}
+    for l in open(f"{d}/batch.txt", encoding="utf-8"):
+        if l.strip():
+            i, _, s = l.rstrip("\n").split("\t")
+            sets[i] = s
+    A, B = load(f"{d}/labels_flash.jsonl"), load(f"{d}/labels_pro.jsonl")
+    print(f"batch {len(sets)} | flash {len(A)} | pro {len(B)} | both {len(set(A) & set(B) & set(sets))}")
+    agreed, disputes, why = {}, [], Counter()
+    for i in sorted(set(A) & set(B) & set(sets)):
+        diff = {f: [A[i].get(f), B[i].get(f)] for f in FIELDS if norm(A[i].get(f)) != norm(B[i].get(f))}
+        if diff:
+            disputes.append(dict(id=i, disputed=diff))
+            why.update(diff)
+        else:
+            agreed[i] = dict(A[i], source="gemini2")
+    print(f"agreed {len(agreed)} | disputed {len(disputes)} | fields: {dict(why.most_common(8))}")
+    with open(f"{d}/disputes.jsonl", "w", encoding="utf-8", newline="\n") as fh:
+        for r in disputes:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    for s in sorted(set(sets.values())):
+        base = load(f"{BUILD}/{s}/labels_v4_recovered.jsonl")
+        add = {i: r for i, r in agreed.items() if sets[i] == s and i not in base}
+        with open(f"{BUILD}/{s}/labels_v4.jsonl", "w", encoding="utf-8", newline="\n") as fh:
+            for r in list(base.values()) + list(add.values()):
+                fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+        print(f"{s}: {len(base)} recovered + {len(add)} Gemini = {len(base) + len(add)} regions")
+
+
+if __name__ == "__main__":
+    main()

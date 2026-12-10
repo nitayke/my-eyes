@@ -71,6 +71,11 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   real phone regions; Small students stay near 29-32%; the Large student (v4l) is clearly better on dev.
   Running: labels for ~190k images (`modesty-ft-label`), then student v5l (Large) auto-pushes (`ml/out/kaggle/chain5.log`).
 - **Phone test set:** `ml/phone_label_set.py` + `ml/phone_label_eval.py` (290 regions, labeled earlier by Haiku agents). Grow it with Gemini labels via Antigravity (7 Dec), not Claude labels.
+  **10 Dec 2026: `tools/build` was wiped and partly recovered from Claude/Antigravity history** (`tools/build/RECOVERY.md`):
+  all label_set/label_set_r3 crops are back but only 188 of 509 regions have labels (321 wait for Gemini:
+  `ml/out/gemini_relabel_phone/TASK.md`, then `ml/phone_label_merge_gemini.py`). Cell-map labels are back
+  (`app_bench/cells*/labels.jsonl`, 596 screens) but the clean screens are lost (only grid-drawn copies):
+  no cell-map retraining on real screens until they are recollected. Raw phone dumps (`phone_test`) are lost.
 - **User priorities:** recall first (a missed revealing/nude photo is unacceptable; extra covers are OK;
   confusing level 2 with 3 is OK). A nude photo must never be visible (cover before classify). A grid of
   9 thumbnails must be classified in < 1 s on the Redmi 13. App thresholds: `assets/modesty_320.json` (`ModestyThresholds.kt`).
