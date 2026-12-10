@@ -166,5 +166,9 @@ Goal: the next student = the v7 recipe unchanged + these rows (one change: more 
 | summer_fit | 4,117 | 69% | 50% | 42% | 33% | 4% |
 | closeup | 159 | 29% | 7% | 4% | 2% | 2% |
 
+Where the labels live: private Kaggle dataset `nitayke/modesty-oi34-labels` (the 6 soft_labels_*.json + stats; the
+durable copy), local copy `ml/out/kaggle/oi3_labels`, `ml/out/kaggle/oi4_labels` (gitignored). Images: kernel outputs of
+`modesty-oi-fetch3` / `modesty-oi-fetch4` only (oi3_*.tar / oi4_*.tar). **Never re-push those fetch kernels or the
+label kernels: a new version replaces their output.**
 Next (needs GPU quota): student = v7 recipe + these 45k rows (images = fetch3/fetch4 kernel outputs, labels = the
 label kernels' soft_labels_oi3_p*.json / soft_labels_oi4_p*.json), compared to v7 with `ml/paired_bootstrap.py`.
