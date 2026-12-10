@@ -31,7 +31,10 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   never build, test or commit each other's half-done edits: `git worktree add ../my-eyes-<topic> -b <topic>`,
   then link the gitignored heavy dirs instead of copying them (`ml/data`, `ml/out`, `apps/android-spike/tools/build`,
   `apps/android-spike/app/src/main/assets/*.tflite`; `mklink /J` on Windows) and use the main `ml/.venv`.
-  Merge into `main` when the work is tested; delete the worktree after. The phone, Kaggle and `ml/data` stay
+  Merge into `main` when the work is tested; delete the worktree after. **Before deleting a worktree, remove every
+  junction in it first (`cmd /c rmdir <junction>`, which removes only the link), then `git worktree remove` WITHOUT
+  `--force`.** `git worktree remove --force` follows junctions and deletes the real folder's contents: on 10 Dec 2026
+  it emptied the main `apps/android-spike/tools/build` (phone dumps, label_set, app_bench). The phone, Kaggle and `ml/data` stay
   shared: the "one session at a time" rule below still applies.
 - In a shared checkout, commit only your own files (another session may have uncommitted edits there).
 - **Commit (user, 7 Dec 2026): commit at your own discretion, without asking** (finished, tested pieces of work,
