@@ -35,10 +35,13 @@ object ReportBuffer {
     const val SCALE = 0.5f
 
     /**
-     * Reports only from browsers, social and news apps (spec 6.2.3). Chats, mail, SMS, gallery, banks and every
-     * other app keep no frame at all, so nothing from them can ever reach a report.
+     * Reports only from browsers, social, news and (since 11 Dec 2026, user's decision, spec 6.2.7) the WhatsApp
+     * and Telegram chats: collector friends agree that whatever they report is collected, and only a report
+     * they save leaves a crop. Mail, SMS, gallery, banks and every other app keep no frame at all.
      */
     private val ALLOWED_PKGS = listOf(
+        // chats (images in a report only; the nudity gate still applies)
+        "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "org.telegram.plus", "org.thunderdog.challegram",
         // browsers
         "com.android.chrome", "com.chrome.", "org.mozilla.", "com.sec.android.app.sbrowser", "com.microsoft.emmx",
         "com.brave.browser", "com.opera.", "com.mi.globalbrowser", "com.android.browser", "com.duckduckgo.mobile",
