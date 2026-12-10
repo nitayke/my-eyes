@@ -32,3 +32,5 @@ node_modules/
 # ML pipeline data and outputs (docs/ml-modesty-plan.md): never commit images, labels or weights
 ml/data/
 ml/out/
+# Add generated per-run kernel folders
+ml/kaggle_v8_resume/modesty-v8-r*/
