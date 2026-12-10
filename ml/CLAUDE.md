@@ -34,7 +34,8 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   (`apps/android-spike/tools/build/RECOVERY.md`) all label_set/label_set_r3 crops are back but only 188 of 509 regions
   have labels (321 wait for Gemini: `ml/out/gemini_relabel_phone/TASK.md`, then `ml/phone_label_merge_gemini.py`).
   Cell-map labels are back (`app_bench/cells*/labels.jsonl`, 596 screens) but the clean screens are lost: no cell-map
-  retraining on real screens until they are recollected.
+  retraining on real screens until they are recollected. The PNGs there now are REBUILT from grid renders
+  (`ml/ungrid_cells.py`): training on them lost to v2 on real screens, and app numbers on them are biased (RESULTS.md).
 - **Open Images human-verified labels are used up for skin photos** (fetch3, 10 Dec 2026): after fetch1 + fetch2, 0 new
   people photos with swimwear/beach/fitness labels and 195 close-ups remained (31k dressed women, 42k men left).
 - **Open Images machine labels find skin photos, but most are not hosted** (fetch4, 10 Dec 2026): 38k picks (18k

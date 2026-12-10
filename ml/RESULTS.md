@@ -690,6 +690,37 @@ At equal misses web gains (2 missed: 0.134 -> 0.096 extra) but apps lose (3 miss
 every threshold above 0.1). last.pt = best.pt within noise. Not adopted: apps are the product, recall first.
 The release stays `cellmap_v2` at 0.2. `--flatw` stays in the code, off by default.
 
+### Cell map on screens rebuilt from grid renders (11 Dec 2026, after the tools/build wipe)
+The clean app_bench screens were lost; `ml/ungrid_cells.py` rebuilds them from the surviving `grid/*.jpg` renders
+(upscaled to 1080 wide from ~878 x 2000 JPEGs, grid lines, number boxes and yellow candidate dashes inpainted).
+596 screens (maps has no labels: 761 train screens vs 801 for v2). The synth `.npz` files had been deleted from
+`ml/out` by then; `synth_1..4` were regenerated with the same seeds (`--classic`).
+
+Fidelity: the release v2 on rebuilt vs original test-app screens (same labels), thr 0.018: extra +0.055 per screen.
+Denoising (fastNlMeans 3-10) or sharpening did not close the gap. Sweep of v2 on rebuilt screens (originals in the
+table above):
+
+| thr | test apps original missed / extra | test apps rebuilt | dev apps original | dev apps rebuilt |
+|---|---|---|---|---|
+| 0.15 | 5 / 0.205 | 1 / 0.340 | 3 / 0.171 | 1 / 0.282 |
+| 0.2 | 7 / 0.182 | 4 / 0.306 | 4 / 0.146 | 2 / 0.239 |
+| 0.3 | 8 / 0.141 | 9 / 0.249 | 8 / 0.094 | 6 / 0.183 |
+
+Retraining with the v2 recipe (30 epochs, synth 1-4) on rebuilt screens (`ml/out/cellmap_ungrid`), web test = real
+clean screens, the only fair comparison:
+
+| thr | web test v2 missed / extra | web test rebuilt-trained | test apps (rebuilt) v2 | test apps (rebuilt) rebuilt-trained |
+|---|---|---|---|---|
+| 0.073 | 12 / 0.152 | 12 / 0.178 | 1 / 0.387 | 1 / 0.365 |
+| 0.15 | 12 / 0.118 | 13 / 0.132 | 1 / 0.340 | 5 / 0.286 |
+| 0.2 | 13 / 0.105 | 17 / 0.114 | 4 / 0.306 | 5 / 0.249 |
+| 0.3 | 14 / 0.086 | 19 / 0.092 | 9 / 0.249 | 5 / 0.210 |
+
+Best dev AUC 0.961 vs 0.973. On real screens the rebuilt-trained model is worse (more misses, more extra area);
+it only wins on rebuilt screens, i.e. it learned their artifacts. Without synth it was worse still
+(`cellmap_ungrid_nosynth`). **Rebuilt screens are not a substitute: the release stays v2, and cell-map numbers
+measured on rebuilt app screens are biased (+0.05-0.12 extra area). Real retraining needs recollected screens.**
+
 ## Male close-up training pool (`ext_explicit_train`): fast loop (7 Dec 2026, `ml/ablate_explicit.py`)
 - `ml/fetch_explicit_train.py`: 1,524 Commons photos (penis / male masturbation categories, child gate removed 279,
   disjoint from explicit_test and nude_test by file and photo series). Gemini via Antigravity (Flash = A, Pro = B)
