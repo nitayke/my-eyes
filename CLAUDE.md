@@ -138,7 +138,10 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   batch folder under `ml/out/` or `tools/build/` (gitignored), never in git.
   Fast-loop check after each batch; stop a source when it stops helping. **Never generate images with Gemini.**
   Gemini may refuse nude images: nudity labels come from Commons categories. Don't spend on more plain web crops.
-- **Kaggle (free T4):** user `nitayke`; token in `~/.kaggle/access_token` (never print it). Dataset
+- **Kaggle (free T4):** user `nitayke`; token in `~/.kaggle/access_token` (never print it). Second account
+  `shvushon2` (the user's wife's, given 10 Dec 2026 for spare GPU hours): token in `~/.kaggle/access_token_2`, used per command with
+  `KAGGLE_API_TOKEN="$(cat ~/.kaggle/access_token_2)" ml/.venv/Scripts/kaggle ...` (never print it). It cannot read
+  `nitayke`'s private datasets until they are shared with it (web UI) or re-uploaded under it. Dataset
   `nitayke/modesty-train-data` = `ml/kaggle_pack.py` output (public training data + the whole test set; feed
   crops allowed there as TEST only; raw dumps under `apps/.../tools/build` never leave the PC). Student job
   `nitayke/modesty-student-train` (`ml/kaggle_kernel/`, `kaggle kernels push -p .`; results:
