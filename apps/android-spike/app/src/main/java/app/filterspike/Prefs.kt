@@ -58,6 +58,11 @@ class Prefs(context: Context) {
         get() = !BuildConfig.REQUIRE_CONSENT || sp.getBoolean("consented", false)
         set(v) = sp.edit().putBoolean("consented", v).putLong("consentedAt", System.currentTimeMillis()).apply()
 
+    /** The animated first-launch welcome ([WelcomeActivity]) was shown once. */
+    var welcomeSeen: Boolean
+        get() = sp.getBoolean("welcomeSeen", false)
+        set(v) = sp.edit().putBoolean("welcomeSeen", v).apply()
+
     /** Also cover photos of men who are shirtless or in swimwear/underwear. */
     var blockMen: Boolean
         get() = sp.getBoolean("blockMen", false)

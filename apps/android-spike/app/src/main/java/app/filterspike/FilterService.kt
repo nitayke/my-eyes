@@ -172,6 +172,7 @@ class FilterService : AccessibilityService() {
             screenOffRegistered = true
         }
         Metrics.init(this)
+        Stats.markActive(this)
         overlay = Overlay(this) { onTouch() }
         overlay.attach()
         loadModels()
@@ -676,6 +677,7 @@ class FilterService : AccessibilityService() {
             val modScores = ArrayList<Pair<Rect, Modesty.Scores>>()
             val unclassified = ArrayList<Rect>()
             var skippedSmall = 0
+            var newlyCovered = 0   // classified fresh in this scan and covered: the home screen's "covered today"
             if (mod != null && (level > 0 || blockMen)) {
                 val classifyStart = SystemClock.uptimeMillis()
                 fun budgetLeft() = SystemClock.uptimeMillis() - classifyStart <= CLASSIFY_BUDGET_MS
@@ -736,6 +738,7 @@ class FilterService : AccessibilityService() {
                     scoreCache.put(r, thumb, sc)
                     photoMemory.put(currentPkg, bmp, raw, r, pageRect(r), sc)
                 }
+                newlyCovered = fresh.count { (r, _) -> why(modScores.first { it.first === r }.second) != null }
                 // Remembered photos still on screen (same pixels) that this scan's finder missed or cut differently.
                 var kept = 0
                 if (!fullScreenVideo) for (h in photoMemory.visible(currentPkg, bmp, raw, pageRect(local), -off.left, -pageDy, usedPages)) {
@@ -772,6 +775,8 @@ class FilterService : AccessibilityService() {
             if (modScores.isNotEmpty()) Log.d(TAG, "modesty: " + modScores.joinToString { (r, s) ->
                 "[${r.left},${r.top} ${r.width()}x${r.height()}] w%.2f c%.2f r%.2f m%.2f n%.2f".format(
                     java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude) } + " (${mod?.lastInvokeMs}ms)")
+            Stats.markActive(this)
+            Stats.addCovered(this, newlyCovered)
             val t2 = SystemClock.uptimeMillis()
             val screenRegions = regions.map { Rect(it).apply { offset(off.left, off.top) } }
             val allRects = modCovers
