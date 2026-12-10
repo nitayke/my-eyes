@@ -15,8 +15,10 @@ import json
 import os
 import random
 import tarfile
+import time
+import urllib.error
 import urllib.request
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
@@ -93,21 +95,32 @@ def main():
         print(f"group {g}: candidates {len(cand)}, picked {len(got)}", flush=True)
     random.shuffle(pick)
 
+    errors = Counter()
+
     def dl(item):
+        """Download with retries: v1 lost 75% of 38k picks (errors not logged); 404s are final, the rest back off."""
         iid, g = item
-        try:
-            data = urllib.request.urlopen(URL.format(iid), timeout=30).read()
-            im = Image.open(io.BytesIO(data)).convert("RGB")
-            im.thumbnail((512, 512))
-            b = io.BytesIO()
-            im.save(b, "JPEG", quality=88)
-            return iid, g, b.getvalue()
-        except Exception:  # noqa: BLE001
-            return iid, g, None
+        for attempt in range(4):
+            try:
+                data = urllib.request.urlopen(URL.format(iid), timeout=30).read()
+                im = Image.open(io.BytesIO(data)).convert("RGB")
+                im.thumbnail((512, 512))
+                b = io.BytesIO()
+                im.save(b, "JPEG", quality=88)
+                return iid, g, b.getvalue()
+            except urllib.error.HTTPError as e:
+                err = f"http{e.code}"
+                if e.code == 404:
+                    break
+            except Exception as e:  # noqa: BLE001
+                err = type(e).__name__
+            time.sleep(2 ** attempt + random.random())
+        errors[err] += 1
+        return iid, g, None
 
     meta = open(f"{OUT}/oi4_meta.jsonl", "w")
     shard, tf, n = 0, None, 0
-    with ThreadPoolExecutor(64) as ex:
+    with ThreadPoolExecutor(24) as ex:
         for iid, g, data in ex.map(dl, pick):
             if data is None:
                 continue
@@ -122,9 +135,10 @@ def main():
             meta.write(json.dumps(dict(id=iid, group=g, labels=sorted(desc.get(m, m) for m in tags[iid]))) + "\n")
             n += 1
             if n % 5000 == 0:
-                print("downloaded", n, flush=True)
+                print("downloaded", n, "errors", dict(errors), flush=True)
     tf.close()
     meta.close()
+    print("errors", dict(errors), flush=True)
     print("done", n, "images in", shard, "shards", flush=True)
 
 
