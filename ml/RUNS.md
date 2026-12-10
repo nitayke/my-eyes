@@ -172,3 +172,76 @@ durable copy), local copy `ml/out/kaggle/oi3_labels`, `ml/out/kaggle/oi4_labels`
 label kernels: a new version replaces their output.**
 Next (needs GPU quota): student = v7 recipe + these 45k rows (images = fetch3/fetch4 kernel outputs, labels = the
 label kernels' soft_labels_oi3_p*.json / soft_labels_oi4_p*.json), compared to v7 with `ml/paired_bootstrap.py`.
+
+## Older status notes moved from CLAUDE.md (written 3-7 Dec 2026, partly stale)
+Kept for history when CLAUDE.md was split (11 Dec 2026). The current status is in the sections above; where
+they disagree, the sections above win. Stale on purpose: "Installed: classifier v1", v3 not installed, NudeNet
+removal (done 7 Dec), Haiku labels (Claude no longer labels since 7 Dec).
+
+- `apps/android-spike` runs on the user's Redmi 13 (Android 14, HyperOS). Installed: classifier v1
+  (4 outputs). The built APK (`assembleSpikeDebug`, 4 Dec) carries student **v3** + its thresholds; not yet
+  installed (the phone left). v1 backup: `ml/out/modesty_320_v1_backup.*`. Touch the phone only when the user asks.
+- Pipeline: our classifier (`Modesty.kt`, FP16 weights since 7 Dec) on every photo region (up to
+  `MAX_CLASSIFY`=12 inferences within 800ms; leftovers are covered unclassified; `ScoreCache` reuses scores of
+  photos seen before a short scroll; no corner sub-tiles since 6 Dec (they added false covers); thresholds from
+  `ModestyThresholds` / `assets/modesty_320.json`). Phone test 4 Dec: classify median 233 ms, p90 674 ms per scan.
+  Thresholds by severity (5 Dec, guide section 7; `calibrate.py` RECALL): v3 level-4 recall on the phone 94% -> 99.3%.
+  Modesty levels 0-4 (0 off, 1 nudity, 2 revealing/swimwear, 3 also short sleeves/above knee/neckline below the collarbones, 4 every woman)
+  + "block men" toggle. Level definitions: `docs/labeling-guide.md` (v5: 1/10 size bar for women/nudity, implied nudity, girls 12+, drawings; `ml/levels.py`).
+  Guide v4 (4 Dec): per-zone outputs (`levels.ZONES`, `OUTPUTS=zones`), L2 recall reported as strong /
+  shoulders-only / cut-off (spec 2.3.4), test labels were 2 Haiku votes + Opus on disputes (`ml/phone_label_merge.py`; historical, Claude no longer labels since 7 Dec).
+- **Classifier** ([docs/ml-modesty-plan.md](docs/ml-modesty-plan.md)): MobileNetV3 at 320px letterbox,
+  5 sigmoids `t_woman, t_casual, t_reveal, t_manpart, t_nude` (`ml/dataset.py` TARGETS also has `t_strong`,
+  not trained yet). Whole region classified and covered, no detector. Small: 30-56ms/region on the phone.
+- **Training runs, sizes, data and scores: `ml/RUNS.md` (the ledger; read it before planning a run).**
+  4 Dec in short: teacher ft2 (zoom + phone-layout crops) reaches 13% annoying covers at 95% L2 recall on
+  real phone regions; Small students stay near 29-32%; the Large student (v4l) is clearly better on dev.
+  Running: labels for ~190k images (`modesty-ft-label`), then student v5l (Large) auto-pushes (`ml/out/kaggle/chain5.log`).
+- **Phone test set:** `ml/phone_label_set.py` + `ml/phone_label_eval.py` (290 regions, labeled earlier by Haiku agents). Grow it with Gemini labels via Antigravity (7 Dec), not Claude labels.
+  **10 Dec 2026: `tools/build` was wiped and partly recovered from Claude/Antigravity history** (`tools/build/RECOVERY.md`):
+  all label_set/label_set_r3 crops are back but only 188 of 509 regions have labels (321 wait for Gemini:
+  `ml/out/gemini_relabel_phone/TASK.md`, then `ml/phone_label_merge_gemini.py`). Cell-map labels are back
+  (`app_bench/cells*/labels.jsonl`, 596 screens) but the clean screens are lost (only grid-drawn copies):
+  no cell-map retraining on real screens until they are recollected. Raw phone dumps (`phone_test`) are lost.
+- **User priorities:** recall first (a missed revealing/nude photo is unacceptable; extra covers are OK;
+  confusing level 2 with 3 is OK). A nude photo must never be visible (cover before classify). A grid of
+  9 thumbnails must be classified in < 1 s on the Redmi 13. App thresholds: `assets/modesty_320.json` (`ModestyThresholds.kt`).
+- **Paid-launch targets:** spec 2.3.4 (L1 nudity recall >= 99% with <= 10% false covers; L2 recall >= 97% with
+  <= 10% annoying covers). Main open problem: false covers at ~98% recall. Results so far: `ml/RESULTS.md`.
+- **Next ML steps:** the ordered list is at the bottom of `ml/RUNS.md`. Older notes:
+  1. (v4 trained 4 Dec WITHOUT it; open) 6th output `t_strong` (swimwear/underwear, belly, cleavage, upper thigh; level 2 except
+     "bare shoulders only"), labels from existing Gemini v2 attributes (plan section 4); VLM labels on the
+     ~12k hard images (`ml/kaggle_vlm_label`, <= 100 GPU-min per T4). Teacher: fine-tuned SigLIP (`ml/kaggle_ft`)
+     beats linear heads; score = max(whole region, 4 corner tiles) for large regions.
+  2. Data gaps (3 Dec, in progress). Done: `active5` = 1,500 Flash-Lite labels on swimwear/lingerie/shirtless
+     images (`pick_active.py nude_neg`, labels applied in place via `map.json` / `dataset.ACTIVE_DIRS`):
+     bikini false covers at 98% nude recall 54% -> 20% (`ablate_active.py`). `web_test3` (514 agreed crops,
+     +134 L2 positives; only 7 men-partial, 0 nude) is in `feed_test`. `nude_test` = 220 nude / 414 hard
+     negatives (Commons lists fewer files on reruns: the script now merges labels). `nude_screen_test` (same
+     photos in phone layouts, `make_screen_test.py`) + `nude_eval.py`: teacher-tiles nude AUC 0.968 clean vs
+     0.90 in layouts (NudeNet 0.89 / 0.75); in layouts, 98% recall costs 68-83% false covers: small nudity
+     inside grids is the open L1 problem. `ml/data/openverse` (`fetch_openverse.py`, 2,382 CC photos in gap
+     buckets incl. 303 nude-query, Flash-Lite labeled): no measurable change for the base linear heads (all
+     metrics inside the CI, `ml/out/ablate_openverse.log`); judge it with the fine-tuned teacher before
+     buying more. Final nude report (220 pos): clean teacher-tiles 0.974 [0.960-0.984] vs NudeNet 0.869;
+     in layouts 0.880 [0.852-0.907] vs 0.773, weakest = 3x3 grids. Superseded 5 Dec (`ml/region_miss.py`): through PhotoRegions the student is near its
+     clean-photo ceiling; the L1 limit is nude-vs-swimwear separation, not region splitting. Gemini
+     spent from the $10: ~$5. Second test-label model is now gemini-3.5-flash-lite (user, cost).
+     Left: `pick_active.py hard ml/data/active6 1500`; more Commons nudity for training (`fetch_commons.py`,
+     backup `ml/out/commons_labels_v2_backup.jsonl`). PhotoRegions is not final and keeps changing (user, 5 Dec):
+     never train on its exact crops; train on randomized crops around photos (jittered margins, partial cuts,
+     UI around, as `fake_screen`) so the model fits any splitter. Test sets keep full screens + photo boxes;
+     PhotoRegions crops are derived by a re-runnable script (`nude_screen_test_hr`).
+  3. Per-use-case test slices (spec 4.5.3) before buying more data.
+  3b. Review fixes (3 Dec, done, see `ml/RESULTS.md` "Evaluation hygiene"): dev/test split, leak check (no
+     inflation), `ml/make_review.py` page ready (the user should label it, ideally someone from the audience
+     and a woman). Open: a permissively licensed NSFW model (e.g. GantMan/nsfw_model MIT,
+     Falconsai/nsfw_image_detection Apache-2.0; verify the licenses) as an extra TEACHER only, scored on
+     nude_test dev in the fast loop before any use; it needs a model download (ask the user first).
+  4. On Kaggle (agreed earlier): 50-100k diverse everyday Open Images photos, downloaded inside Kaggle (PC disk
+     is tight), pseudo-labeled by the stronger teacher; retrain the student there.
+  5. Then: train on full phone-sized screenshots too (and classify the whole screen when PhotoRegions finds no
+     region but the screen looks photographic); INT8 + speed; remove NudeNet when recall matches.
+- Spike open items (all shared with the `play` flavor): first-enable empty `windows` (fallback in code, not
+  verified on the phone); the veil re-appearing on Instagram `reason=content` events (by the code, content
+  events no longer raise the veil; SMART mode not re-tested); ~200ms unexplained latency; battery (unmeasured).
