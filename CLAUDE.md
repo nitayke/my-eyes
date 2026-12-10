@@ -126,8 +126,9 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   assistant MAY view adult nudity to label or debug (developer's decision); anything that may show a minor
   is dropped unviewed), phone-sized screenshots of public sites (`web_shots.py`). **No porn datasets.**
 - Real phone data only from a `collector` build on the developer's and a few consenting friends' phones
-  (spec 6.2.7): never upload crops the model suspects are nude. Chats: since 11 Dec 2026 (user) a collector report MAY carry a
-  WhatsApp/Telegram crop the friend chose to report and save; nothing else from chats, and none of it goes to Gemini or Kaggle.
+  (spec 6.2.7): never upload crops the model suspects are nude. Since 11 Dec 2026 (user) a collector report MAY come from
+  any scanned app (chats and gallery included; banks etc. are never scanned): only crops the friend chose to report and
+  save, and none of them go to Gemini or Kaggle.
 - **Test set (never trained on):** `dataset.feed_test()` = feed + feed2 (user's phone dumps, LOCAL ONLY) +
   web_test + every 6th Commons file (`is_holdout`). Labels = two Gemini models agreeing (prompt v2).
 - **Labeling (user, 7 Dec 2026): ALL image labeling is done by Gemini only (Flash and Pro). Claude (any model,

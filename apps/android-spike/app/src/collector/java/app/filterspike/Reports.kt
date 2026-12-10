@@ -35,30 +35,12 @@ object ReportBuffer {
     const val SCALE = 0.5f
 
     /**
-     * Reports only from browsers, social, news and (since 11 Dec 2026, user's decision, spec 6.2.7) the WhatsApp
-     * and Telegram chats: collector friends agree that whatever they report is collected, and only a report
-     * they save leaves a crop. Mail, SMS, gallery, banks and every other app keep no frame at all.
+     * Every app the service scans can be reported from (user, 11 Dec 2026, spec 6.2.7): collector friends agree that
+     * whatever they report is collected, and only a report they save leaves a crop (the nudity gate still applies).
+     * Banking, payment, HMO and government apps are never scanned (FilterService.isExcludedPackage), so they have
+     * no frame to report. An empty package (no app known yet) is not reportable.
      */
-    private val ALLOWED_PKGS = listOf(
-        // chats (images in a report only; the nudity gate still applies)
-        "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "org.telegram.plus", "org.thunderdog.challegram",
-        // browsers
-        "com.android.chrome", "com.chrome.", "org.mozilla.", "com.sec.android.app.sbrowser", "com.microsoft.emmx",
-        "com.brave.browser", "com.opera.", "com.mi.globalbrowser", "com.android.browser", "com.duckduckgo.mobile",
-        "com.google.android.googlequicksearchbox",
-        // social and video
-        "com.instagram.android", "com.instagram.barcelona", "com.facebook.katana", "com.facebook.lite",
-        "com.zhiliaoapp.musically", "com.ss.android.ugc", "com.google.android.youtube", "com.twitter.android",
-        "com.reddit.frontpage", "com.pinterest", "com.tumblr", "com.linkedin.android",
-        // news
-        "com.google.android.apps.magazines", "flipboard.app", "com.yahoo.mobile.client.android.yahoo",
-    )
-    /** Israeli news apps, by a word in the package name. */
-    private val ALLOWED_WORDS = listOf("ynet", "walla", "mako", "haaretz", "maariv", "kikar", "srugim",
-        "calcalist", "globes", "bhol", "israelhayom", "news")
-
-    fun allowed(pkg: String): Boolean =
-        ALLOWED_PKGS.any { pkg == it || pkg.startsWith(it) } || ALLOWED_WORDS.any { pkg.contains(it) }
+    fun allowed(pkg: String): Boolean = pkg.isNotEmpty() && !FilterService.isExcludedPackage(pkg)
 
     fun fresh(): ReportFrame? = last?.takeIf { System.currentTimeMillis() - it.at <= MAX_AGE_MS }
 }
