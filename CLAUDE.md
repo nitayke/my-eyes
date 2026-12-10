@@ -141,7 +141,9 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
 - **Kaggle (free T4):** user `nitayke`; token in `~/.kaggle/access_token` (never print it). Second account
   `shvushon2` (the user's wife's, given 10 Dec 2026 for spare GPU hours): token in `~/.kaggle/access_token_2`, used per command with
   `KAGGLE_API_TOKEN="$(cat ~/.kaggle/access_token_2)" ml/.venv/Scripts/kaggle ...` (never print it). It cannot read
-  `nitayke`'s private datasets until they are shared with it (web UI) or re-uploaded under it. Dataset
+  `nitayke`'s private datasets until they are shared with it (web UI) or re-uploaded under it. **Not usable for runs
+  (10 Dec 2026): the account is not phone-verified and verification failed, so its kernels have no internet and no GPU.**
+  It holds private copies of `modesty-v8-state` (labels only) and `modesty-zone-labels`; nothing else. Dataset
   `nitayke/modesty-train-data` = `ml/kaggle_pack.py` output (public training data + the whole test set; feed
   crops allowed there as TEST only; raw dumps under `apps/.../tools/build` never leave the PC). Student job
   `nitayke/modesty-student-train` (`ml/kaggle_kernel/`, `kaggle kernels push -p .`; results:

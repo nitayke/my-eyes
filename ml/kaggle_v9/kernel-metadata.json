@@ -1,5 +1,5 @@
 {
-  "id": "shvushon2/modesty-v9",
+  "id": "nitayke/modesty-v9",
   "title": "modesty-v9",
   "code_file": "run.py",
   "language": "python",
@@ -9,14 +9,14 @@
   "enable_internet": true,
   "machine_shape": "NvidiaTeslaT4",
   "dataset_sources": [
-    "shvushon2/modesty-train-bin",
-    "shvushon2/modesty-phone-synth",
-    "shvushon2/modesty-zone-labels",
-    "shvushon2/modesty-v8-state"
+    "nitayke/modesty-train-bin",
+    "nitayke/modesty-phone-synth",
+    "nitayke/modesty-zone-labels",
+    "nitayke/modesty-v8-state"
   ],
   "competition_sources": [],
   "kernel_sources": [
-    "shvushon2/modesty-oi-fetch",
-    "shvushon2/modesty-oi-fetch2"
+    "nitayke/modesty-oi-fetch",
+    "nitayke/modesty-oi-fetch2"
   ]
 }
