@@ -90,6 +90,8 @@ class HomeActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.version).text = getString(R.string.home_version,
             BidiFormatter.getInstance().unicodeWrap(BuildConfig.VERSION_NAME))
 
+        FlavorHooks.onHomeCreate(this, findViewById(R.id.column))
+
         if (introPending && !prefs.welcomeSeen) {
             startActivity(Intent(this, WelcomeActivity::class.java))
             @Suppress("DEPRECATION")
@@ -106,6 +108,7 @@ class HomeActivity : AppCompatActivity() {
         Stats.prefs(this).registerOnSharedPreferenceChangeListener(statsListener)
         showStats(animate = true)
         if (intro) Motion.stagger(findViewById(R.id.column), startMs = 120, stepMs = 70)
+        FlavorHooks.onHomeResume(this)
     }
 
     override fun onPause() {

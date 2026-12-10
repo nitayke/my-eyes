@@ -47,6 +47,22 @@ android {
             buildConfigField("boolean", "DEBUG_TOOLS", "false")
             buildConfigField("boolean", "REQUIRE_CONSENT", "true")
         }
+        // Error reports with images, for a few consenting adult friends only (spec 6.2.7). Sideloaded APK,
+        // never uploaded to Play. Its code lives only in src/collector; the other flavors compile the no-op
+        // FlavorHooks from src/noCollector. Still no INTERNET permission: reports leave the phone only when
+        // the user shares a ZIP through Android's share sheet (user, 10 Dec 2026).
+        create("collector") {
+            dimension = "dist"
+            applicationId = "app.imagefilter.collector"
+            versionNameSuffix = "-collector"
+            buildConfigField("boolean", "DEBUG_TOOLS", "false")
+            buildConfigField("boolean", "REQUIRE_CONSENT", "true")
+        }
+    }
+
+    sourceSets {
+        getByName("spike").java.srcDir("src/noCollector/java")
+        getByName("play").java.srcDir("src/noCollector/java")
     }
 
     signingConfigs {

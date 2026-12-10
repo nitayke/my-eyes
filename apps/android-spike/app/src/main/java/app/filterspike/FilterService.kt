@@ -176,7 +176,31 @@ class FilterService : AccessibilityService() {
         overlay = Overlay(this) { onTouch() }
         overlay.attach()
         loadModels()
+        FlavorHooks.onServiceStarted(this)
         return true
+    }
+
+    // ---- collector flavor: error reports (spec 6.2.7); no-ops elsewhere ----------------------
+
+    /** A report screen opened (main thread): drop the covers and stop scanning until [resumeAfterReport]. */
+    fun pauseForReport() {
+        if (!started) return
+        main.removeCallbacks(scanRunnable)
+        generation++
+        overlay.clearRects()
+        overlay.hideVeil(immediate = true)
+    }
+
+    fun resumeAfterReport() {
+        if (started && !excluded) scheduleScan(WINDOW_DEBOUNCE_MS, "report")
+    }
+
+    /** Scores one box of a report frame on the worker thread; null when no model is loaded. */
+    fun classifyForReport(bmp: Bitmap, r: Rect, done: (Modesty.Scores?) -> Unit) {
+        worker.execute {
+            val s = runCatching { modesty?.classify(bmp, r) }.getOrNull()
+            main.post { done(s) }
+        }
     }
 
     private fun loadModels() {
@@ -233,6 +257,7 @@ class FilterService : AccessibilityService() {
     private fun stopFiltering() {
         if (!started) return
         started = false
+        FlavorHooks.onServiceStopped(this)
         if (screenOffRegistered) {
             runCatching { unregisterReceiver(screenOffReceiver) }
             screenOffRegistered = false
@@ -249,6 +274,7 @@ class FilterService : AccessibilityService() {
 
     override fun onDestroy() {
         instance = null
+        if (started) FlavorHooks.onServiceStopped(this)
         if (screenOffRegistered) {
             runCatching { unregisterReceiver(screenOffReceiver) }
             screenOffRegistered = false
@@ -441,6 +467,7 @@ class FilterService : AccessibilityService() {
     }
 
     private fun startScan() {
+        if (FlavorHooks.scanPaused) return   // a report screen is open (collector)
         if (excluded || !overlay.isAttached || modesty == null) {
             if (!excluded && overlay.isAttached && modesty == null &&
                 !modelsLoading && SystemClock.uptimeMillis() - lastModelLoadAttemptAt > 10_000L
@@ -793,6 +820,16 @@ class FilterService : AccessibilityService() {
             }
             val frame = if (blurCovers) Blur.of(bmp, local, getColor(R.color.curtain), Blur.SCREEN_CELLS) else null
             val frameRect = Rect(local).apply { offset(off.left, off.top) }
+            if (FlavorHooks.wantsFrames) runCatching {
+                // Collector: the frame as the user saw it, for an error report. Boxes in bitmap coordinates.
+                val coverBoxes = plainRects.map { Rect(it.rect).apply { offset(-off.left, -off.top) } }
+                fun covered(r: Rect) = coverBoxes.any { it.contains(r.centerX(), r.centerY()) }
+                val known = modScores.map { (r, s) -> FrameRegion(Rect(r), s, covered(r)) } +
+                    unclassified.map { FrameRegion(Rect(it), null, true) }
+                val rest = regions.filter { r -> known.none { Rect.intersects(it.rect, r) } }
+                    .map { FrameRegion(Rect(it), null, covered(it)) }
+                FlavorHooks.onFrame(this, bmp, Rect(off), currentPkg, known + rest, level, blockMen, th.nude)
+            }.onFailure { Log.e(TAG, "report frame", it) }
             bmp.recycle()
             if (dumping && dumpDir != null) runCatching {
                 // Coordinates are in screen pixels; the PC annotator halves them for screen.jpg.

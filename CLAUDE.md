@@ -221,7 +221,10 @@ cd apps/android-spike && ./gradlew assembleSpikeDebug     # internal spike (debu
 ./gradlew assemblePlayDebug bundlePlayRelease             # Play closed-testing build
 ```
 Flavors (spec 8.4.4): `spike` (`app.filterspike`, dumps, no consent gate) and `play`
-(`app.imagefilter`, permanent Play id, consent gate, no permissions at all). Release
+(`app.imagefilter`, permanent Play id, consent gate, no permissions at all), plus `collector`
+(`app.imagefilter.collector`, sideloaded APK for consenting friends, spec 6.2.7: image error reports
+saved on the phone and shared as a ZIP, still no INTERNET; its code lives only in `src/collector`, the
+others compile the no-op `src/noCollector/FlavorHooks.kt`; ingest with `ml/collector_ingest.py`). Release
 signing reads `keystore.properties` (gitignored). UI text lives only in `res/values/strings.xml`.
 The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tflite.py`.
 
