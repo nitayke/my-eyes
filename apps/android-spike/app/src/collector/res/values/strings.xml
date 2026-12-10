@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Collector flavor (spec 6.2.7): overrides the name and the parts of the disclosure that change, and adds the
+     report screens. Everything else comes from src/main/res/values/strings.xml. -->
+<resources>
+    <string name="app_name">מסנן תמונות (דיווחים)</string>
+
+    <!-- Disclosure: what changes in this version. -->
+    <string name="disclosure_not_body">• זו גרסת בדיקה שאפשר לדווח בה על טעויות. דיווח נשמר רק כשבוחרים \"פספוס\" או \"כיסוי מיותר\" בהתראה ולוחצים \"שמירה\": התמונה שסימנת (מוקטנת), האפליקציה שבה זה קרה והציונים של המודל. בלי שמות, בלי טקסט ובלי חשבון.\n• תמונה שהמודל חושד בה בעירום, או שסימנת כעירום, לא נשמרת בכלל: נשמר רק שהיה דיווח.\n• אפשר לדווח רק מדפדפנים, רשתות חברתיות ואתרי חדשות. מוואטסאפ, טלגרם, מייל, הודעות, גלריה ובנקים לא נשמר כלום.\n• לאפליקציה אין הרשאת אינטרנט. הדיווחים יוצאים מהטלפון רק כשאת/ה שולח/ת אותם בעצמך (כפתור \"שליחת הדיווחים\"), ורק למי שבחרת. הם משמשים רק לבדיקה ולשיפור המודל, אצל המפתח, ולא מועברים לאף אחד אחר בלי לשאול אותך.\n• אפשר למחוק את כל הדיווחים השמורים בכל רגע, ולבקש מהמפתח למחוק את מה שכבר נשלח.\n• השירות לא קורא את מה שמקלידים ולא משנה הגדרות. באפליקציות בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.</string>
+    <string name="home_privacy_headline">דיווחים נשמרים רק כשבוחרים לשמור</string>
+    <string name="home_privacy_note">כל הבדיקה נעשית על הטלפון. רק דיווח ששמרת נשמר, ויוצא מהטלפון רק כשאת/ה שולח/ת אותו. לאפליקציה אין הרשאת אינטרנט. תמונה שחשודה בעירום אף פעם לא נשמרת.</string>
+
+    <!-- Notification -->
+    <string name="report_channel">דיווח על טעויות</string>
+    <string name="report_notif_title">ראית טעות? אפשר לדווח</string>
+    <string name="report_notif_body">פספוס: תמונה שהיה צריך לכסות. כיסוי מיותר: כיסוי שלא היה צריך.</string>
+    <string name="report_kind_fn">פספוס</string>
+    <string name="report_kind_fp">כיסוי מיותר</string>
+
+    <!-- Report screen -->
+    <string name="report_no_frame">אין מסך אחרון לדיווח. דיווח אפשרי רק מדפדפנים, רשתות חברתיות ואתרי חדשות, עד 10 דקות אחרי שהמסך נבדק. חזרו לאפליקציה, גללו מעט ונסו שוב.</string>
+    <string name="report_hint_fn">זה המסך האחרון שנבדק. הקישו על התמונה שלא כוסתה. אם היא לא מסומנת בקו, גררו עליה מלבן.</string>
+    <string name="report_hint_fp">זה המסך האחרון שנבדק. הקישו על הכיסוי שלא היה צריך להיות שם.</string>
+    <string name="report_what_fn">מה היה בתמונה?</string>
+    <string name="report_what_fp">מה יש בתמונה?</string>
+    <string name="report_cat_nude">עירום</string>
+    <string name="report_cat_reveal">לבוש חושפני</string>
+    <string name="report_cat_casual">לבוש קצר</string>
+    <string name="report_cat_woman">אישה בלבוש צנוע</string>
+    <string name="report_cat_man">גבר בלבוש חלקי</string>
+    <string name="report_cat_no_person">אין אנשים</string>
+    <string name="report_cat_modest">לבוש צנוע</string>
+    <string name="report_cat_man_dressed">גבר לבוש</string>
+    <string name="report_cat_drawing">ציור, טקסט או לוגו</string>
+    <string name="report_cat_other">אחר</string>
+    <string name="report_peek">להציג את התמונה כדי לוודא</string>
+    <string name="report_unpeek">לכסות שוב</string>
+    <string name="report_no_image_nude">התמונה עצמה לא תישמר (חשד לעירום). יישמר רק שהיה דיווח.</string>
+    <string name="report_save">שמירה</string>
+    <string name="report_cancel">ביטול</string>
+    <string name="report_saved">הדיווח נשמר. תודה!</string>
+    <string name="report_saved_no_image">הדיווח נשמר, בלי התמונה. תודה!</string>
+
+    <!-- Home card -->
+    <string name="report_home_title">דיווח על טעויות</string>
+    <string name="report_home_how">ראית תמונה שלא כוסתה, או כיסוי שלא היה צריך? משכו את וילון ההתראות ובחרו \"פספוס\" או \"כיסוי מיותר\". הדיווחים נשמרים בטלפון עד שתשלחו אותם.</string>
+    <string name="report_count_none">אין דיווחים שמורים.</string>
+    <plurals name="report_count">
+        <item quantity="one">דיווח אחד שמור בטלפון.</item>
+        <item quantity="two">%d דיווחים שמורים בטלפון.</item>
+        <item quantity="other">%d דיווחים שמורים בטלפון.</item>
+    </plurals>
+    <string name="report_send">שליחת הדיווחים</string>
+    <string name="report_delete_all">מחיקת כל הדיווחים</string>
+    <string name="report_delete_confirm">כל הדיווחים השמורים בטלפון יימחקו. דיווחים שכבר שלחת נשארים אצל מי שקיבל אותם (אפשר לבקש ממנו למחוק).</string>
+    <string name="report_delete_yes">מחיקה</string>
+</resources>
