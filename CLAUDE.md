@@ -186,6 +186,9 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
 - **Open Images human-verified labels are used up for skin photos** (fetch3, 10 Dec 2026): after fetch1 + fetch2, 0 new
   people photos with swimwear/beach/fitness labels and 195 close-ups remained (31k dressed women, 42k men left). More
   swimwear needs another source (e.g. OI machine-generated labels). Kaggle ran 3 CPU kernels of one account at once.
+- **Open Images machine labels find skin photos, but most are not hosted** (fetch4, 10 Dec 2026): 38k picks (18k
+  swimwear, 20k summer/fitness), 75% returned HTTP 404 from the S3 image host (all errors were 404, retries change
+  nothing); 9.4k downloaded. Random machine-labeled ids 404 only ~15%. Open Images is about used up for swimwear.
 
 ## Repository layout
 ```
