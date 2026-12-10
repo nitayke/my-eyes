@@ -123,7 +123,7 @@ def fake_ui_positive(im, rng):
 def augment(im, rng, is_layout=False):
     if rng.random() < 0.5:
         im = im.transpose(Image.FLIP_LEFT_RIGHT)
-    # Avoid cropping out small subjects on pre-composed phone layouts (teacher labels are max over tiles).
+    # Avoid cropping out small subjects on pre-composed phone layouts (older teacher labels were max over corner tiles).
     if not is_layout and rng.random() < 0.5:  # tile-like crop
         w, h = im.size
         s = rng.uniform(0.6, 1.0)

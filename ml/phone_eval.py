@@ -41,13 +41,10 @@ def teacher(ckpt):
     net.eval()
     tf = T.Compose([T.Resize((224, 224)), T.ToTensor(), T.Normalize([0.5] * 3, [0.5] * 3)])
 
-    def score(im):  # max over the whole region and 4 corner tiles (60%), as in ml/kaggle_ft
-        W, H = im.size
-        w, h = int(W * .6), int(H * .6)
-        crops = [im] + [im.crop((x, y, x + w, y + h)) for x in (0, W - w) for y in (0, H - h)]
+    def score(im):  # whole region only (no corner tiles since 10 Dec 2026, ml/tiles_vs_whole.py)
         with torch.no_grad():
-            p = torch.sigmoid(net(torch.stack([tf(c) for c in crops]))).numpy()
-        return p.max(0).round(3).tolist()
+            p = torch.sigmoid(net(tf(im)[None])).numpy()
+        return p[0].round(3).tolist()
     return score
 
 

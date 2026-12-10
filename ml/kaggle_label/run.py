@@ -2,8 +2,8 @@
 
 Inputs: dataset modesty-train-data, kernel modesty-oi-fetch (Open Images shards), and one or more
 fine-tuned teachers (kernel outputs of modesty-teacher-ft / modesty-teacher-ft-large, ft_last.pt).
-Each image is scored like the teacher was evaluated: max(whole region, 4 corner tiles), averaged
-over the teachers present. Untrusted rows whose SigLIP-base zero-shot child probability is >= 0.3
+Each image is scored on the whole image only (10 Dec 2026: the 4 corner tiles changed nothing on any test
+set, ml/RESULTS.md, and cost 5x), averaged over the teachers present. Untrusted rows whose SigLIP-base zero-shot child probability is >= 0.3
 are dropped (same gate as ml/kaggle_teacher). Writes soft_labels_big.json in the format the student
 kernel (ml/kaggle_kernel) already reads, plus label_stats.json.
 """
@@ -66,9 +66,7 @@ class DS(torch.utils.data.Dataset):
             ok = 1
         except Exception:  # noqa: BLE001
             im, ok = Image.new("RGB", (224, 224)), 0
-        W, H = im.size
-        w, h = int(W * .6), int(H * .6)
-        crops = [im] + [im.crop((x, y, x + w, y + h)) for x in (0, W - w) for y in (0, H - h)]
+        crops = [im]  # whole image only, no corner tiles (ml/tiles_vs_whole.py)
         return torch.stack([TF(c) for c in crops]), ok
 
 
@@ -100,13 +98,13 @@ def score(nets, paths, bs=24):
             for tag, n in nets:
                 if tag == PRIMARY:
                     z, e = n(xx, return_emb=True)
-                    ps.append(torch.sigmoid(z.float()).view(b, 5, -1))
-                    # Whole-image pooled embedding (crop 0 of 5) for Feature Distillation, L2-normalized fp16.
-                    ew = e.view(b, 5, -1)[:, 0].float()
+                    ps.append(torch.sigmoid(z.float()).view(b, 1, -1))
+                    # Whole-image pooled embedding for Feature Distillation, L2-normalized fp16.
+                    ew = e.view(b, 1, -1)[:, 0].float()
                     ew = ew / ew.norm(dim=-1, keepdim=True).clamp(min=1e-6)
                     prim_emb = ew.half().cpu().numpy()
                 else:
-                    ps.append(torch.sigmoid(n(xx).float()).view(b, 5, -1))
+                    ps.append(torch.sigmoid(n(xx).float()).view(b, 1, -1))
             # v8: nudity = mean(ft3, ft7) (0.972 clean / 0.922 layouts = ft3); all other 14 outputs = ft7 (0% flat).
             allm = torch.stack([q[:, :, :5] for q in ps]).mean(0)
             prim = [q for (tag, _), q in zip(nets, ps) if tag == PRIMARY] or ps
@@ -114,7 +112,7 @@ def score(nets, paths, bs=24):
             p = torch.stack([q[:, :, :w] for q in prim]).mean(0)
             if len(ps) >= 2:
                 p[:, :, 4] = allm[:, :, 4]
-            P.append(torch.maximum(p[:, 0], p[:, 1:].max(1).values).cpu().numpy())
+            P.append(p[:, 0].cpu().numpy())
             if prim_emb is not None:
                 EMB.append(prim_emb)
             OK.append(ok.numpy())
