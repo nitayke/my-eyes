@@ -138,12 +138,6 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         refresh()
     }
 
-    /** Same covers with updated fields (e.g. holes): keeps the scroll anchor they were measured at. */
-    fun replaceRects(rects: List<CoverRect>) = setRects(rects, rectView.anchorY)
-
-    /** How far the content scrolled since the current covers were captured (0 = they line up). */
-    val scrollShift: Float get() = rectView.anchorY - rectView.contentY
-
     /**
      * The content's current scroll offset, and how much to stretch each cover towards the side
      * new content comes from ([leadPx] > 0: content moves up, so covers grow upwards).
@@ -286,11 +280,6 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         private val hairline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE; strokeWidth = 1 * d; color = Color.argb(45, 255, 255, 255)
         }
-        /** Erases a hole in the cover layer with a feathered edge (fades in over ~8 dp). */
-        private val erase = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
-            maskFilter = android.graphics.BlurMaskFilter(8 * d, android.graphics.BlurMaskFilter.Blur.NORMAL)
-        }
         /** Frosted chip behind the mark and caption. */
         private val chip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(95, 20, 20, 24) }
         private val chipEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -323,9 +312,6 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
                 val full = c.rect.width() >= sw - 2 * d
                 val r = if (full) 0f else 14 * d
                 if (!full) canvas.drawRoundRect(rf, r, r, shadow)
-                // Holes need their own layer: they erase the cover, not what is below it.
-                val layered = c.holes.isNotEmpty()
-                if (layered) canvas.saveLayer(rf, null)
                 val blur = c.blur
                 if (blur != null) {
                     // Opaque fill first (blurred pixels are opaque too; this only guards the edges).
@@ -341,13 +327,6 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
                     if (!full) canvas.drawRoundRect(rf, r, r, hairline)
                 } else {
                     canvas.drawRoundRect(rf, r, r, fill)
-                }
-                if (layered) {
-                    // Soft-edged cut-outs over the app's own text and buttons (FilterService.chromeHoles).
-                    for (h in c.holes) {
-                        canvas.drawRoundRect(RectF(h), 10 * d, 10 * d, erase)
-                    }
-                    canvas.restore()
                 }
                 val minSide = minOf(c.rect.width(), c.rect.height())
                 if (minSide >= 40 * d) {
