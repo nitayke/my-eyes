@@ -147,3 +147,24 @@ Decide after v7's phone / nudity / flat numbers. Each item says what it targets 
    (d) single-vote / positives-only labels. Checked: mean(ft3, ft7) nudity = 0.972 clean / 0.922 layouts (= ft3).
    Proposals: student labels with nudity = mean(ft3, ft7), other outputs from ft7 (no new teacher run); scale the
    teacher's samples per epoch with the data; train ft3's recipe twice to measure variance; add data one source at a time.
+
+## 10 Dec 2026: more teacher-labeled images, CPU only (no GPU quota)
+Goal: the next student = the v7 recipe unchanged + these rows (one change: more teacher-labeled images).
+- Tiles dropped from teacher labels: whole image = whole + 4 tiles on every set (`ml/tiles_vs_whole.py`, RESULTS.md).
+- `modesty-oi-fetch3` (human-verified labels): 41,251 images (women_dressed 31k, men 10k, closeup 195; 0 swimwear
+  left in Open Images' verified labels). `modesty-oi-fetch4` (machine labels, conf >= 0.7, stricter child rule):
+  38k picked, 75% HTTP 404 on the image host, 9,415 downloaded (swim + summer_fit).
+- Labels: `modesty-oi3-label-p0..2`, `modesty-oi4-label-p0..2` (`ml/kaggle_oi3_label`, Kaggle CPU, ft7 whole image,
+  15 outputs, SigLIP child gate >= 0.3). 50,666 images -> 45,431 kept (5,235 child-gate drops, 10%).
+  Share of rows with teacher score > 0.5:
+
+| group | rows | t_woman | t_casual | t_reveal | t_strong | t_nude |
+|---|---|---|---|---|---|---|
+| women_dressed | 27,928 | 93% | 44% | 29% | 15% | 1% |
+| men | 9,216 | 55% | 21% | 10% | 4% | 1% |
+| swim | 4,011 | 70% | 66% | 62% | 62% | 2% |
+| summer_fit | 4,117 | 69% | 50% | 42% | 33% | 4% |
+| closeup | 159 | 29% | 7% | 4% | 2% | 2% |
+
+Next (needs GPU quota): student = v7 recipe + these 45k rows (images = fetch3/fetch4 kernel outputs, labels = the
+label kernels' soft_labels_oi3_p*.json / soft_labels_oi4_p*.json), compared to v7 with `ml/paired_bootstrap.py`.
