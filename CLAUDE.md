@@ -183,6 +183,9 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
 - **Teacher labeling on Kaggle CPU** (4 cores, `ml/kaggle_label_cpu_bench`, 10 Dec 2026): one fine-tuned SigLIP-base teacher,
   fp32, whole image = ~3 img/s (~9 h per 100k); whole + 4 corner tiles = 0.57 img/s (~49 h per 100k per teacher).
   Dynamic INT8 (`quantize_dynamic` on Linear) is only 1.3x faster and wrecks the scores (p99 abs diff 0.37): never use it for labels.
+- **Open Images human-verified labels are used up for skin photos** (fetch3, 10 Dec 2026): after fetch1 + fetch2, 0 new
+  people photos with swimwear/beach/fitness labels and 195 close-ups remained (31k dressed women, 42k men left). More
+  swimwear needs another source (e.g. OI machine-generated labels). Kaggle ran 3 CPU kernels of one account at once.
 
 ## Repository layout
 ```
