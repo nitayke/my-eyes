@@ -26,6 +26,11 @@
             </intent-filter>
         </activity>
 
+        <!-- First launch: short animated welcome, then back to HomeActivity. -->
+        <activity
+            android:name=".WelcomeActivity"
+            android:exported="false" />
+
         <!-- Prominent disclosure + consent, before accessibility settings (spec 8.4.2). -->
         <activity
             android:name=".DisclosureActivity"

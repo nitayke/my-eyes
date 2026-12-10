@@ -1,17 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Home: the glowing orb and status, setup steps while off, today's numbers, level tiles, options,
+     scroll cover, privacy, footer. Every direct child of @id/column rises in on first open. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?android:attr/colorBackground"
+    android:background="@color/bg"
     android:clipToPadding="false"
     android:paddingHorizontal="20dp"
-    android:paddingVertical="16dp">
+    android:paddingTop="16dp"
+    android:paddingBottom="28dp">
 
     <LinearLayout
+        android:id="@+id/column"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:clipChildren="false"
         android:orientation="vertical">
 
         <TextView
@@ -19,295 +24,520 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="@string/app_name"
-            android:textAppearance="?attr/textAppearanceLabelLarge"
-            android:textColor="@color/ink_muted" />
+            android:textColor="@color/ink"
+            android:textSize="15sp"
+            android:textStyle="bold" />
 
-        <!-- Status -->
-        <com.google.android.material.card.MaterialCardView
+        <!-- Hero -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            app:contentPadding="20dp">
+            android:layout_marginTop="4dp"
+            android:clipChildren="false"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <app.filterspike.OrbView
+                android:id="@+id/orb"
+                android:layout_width="250dp"
+                android:layout_height="250dp"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:id="@+id/statusTitle"
+                style="@style/Text.Display"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:accessibilityHeading="true"
+                android:gravity="center" />
 
             <LinearLayout
-                android:layout_width="match_parent"
+                android:id="@+id/statusLine"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <View
-                        android:id="@+id/statusDot"
-                        android:layout_width="10dp"
-                        android:layout_height="10dp"
-                        android:layout_marginEnd="10dp"
-                        android:background="@drawable/dot" />
-
-                    <TextView
-                        android:id="@+id/statusTitle"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:textAppearance="?attr/textAppearanceHeadlineSmall"
-                        android:textColor="@color/ink" />
-                </LinearLayout>
+                <View
+                    android:id="@+id/statusDot"
+                    android:layout_width="8dp"
+                    android:layout_height="8dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/dot" />
 
                 <TextView
-                    android:id="@+id/statusBody"
-                    style="@style/Body"
-                    android:layout_width="match_parent"
+                    android:id="@+id/statusLevel"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/action"
-                    android:layout_width="match_parent"
-                    android:layout_height="56dp"
-                    android:layout_marginTop="18dp"
-                    android:textAppearance="?attr/textAppearanceTitleSmall"
-                    app:cornerRadius="14dp" />
+                    android:textColor="@color/ink_muted"
+                    android:textSize="15sp" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+
+            <TextView
+                android:id="@+id/statusBody"
+                style="@style/Text.Sub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center"
+                android:maxWidth="320dp"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <!-- Setup steps (filter not running yet) -->
+        <LinearLayout
+            android:id="@+id/steps"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/step1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_tile"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="16dp">
+
+                <TextView
+                    android:id="@+id/step1Num"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:background="@drawable/bg_badge_step"
+                    android:gravity="center"
+                    android:text="1"
+                    android:textColor="@color/on_pill"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Text.Title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/step_consent_title"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        style="@style/Text.Sub"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/step_consent_sub"
+                        android:textSize="12.5sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/step2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_tile"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="16dp">
+
+                <TextView
+                    android:id="@+id/step2Num"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:background="@drawable/bg_badge"
+                    android:gravity="center"
+                    android:text="2"
+                    android:textColor="@color/ink"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Text.Title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/step_enable_title"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/step2Sub"
+                        style="@style/Text.Sub"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/step_enable_sub"
+                        android:textSize="12.5sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/action"
+            style="@style/PillButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" />
 
         <!-- Battery optimization warning (hidden once unrestricted) -->
-        <com.google.android.material.card.MaterialCardView
+        <LinearLayout
             android:id="@+id/batteryCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:visibility="gone"
-            app:contentPadding="18dp">
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card_warn"
+            android:orientation="vertical"
+            android:padding="18dp"
+            android:visibility="gone">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_battery"
+                    android:tint="@color/status_wait" />
 
                 <TextView
-                    android:layout_width="match_parent"
+                    style="@style/Text.Title"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/battery_title"
-                    android:textAppearance="?attr/textAppearanceTitleMedium"
-                    android:textColor="@color/ink" />
-
-                <TextView
-                    style="@style/Body"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="@string/battery_body" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/batteryAction"
-                    style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginTop="14dp"
-                    android:text="@string/battery_action"
-                    app:cornerRadius="12dp" />
+                    android:layout_marginStart="10dp"
+                    android:text="@string/battery_title" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+
+            <TextView
+                style="@style/Text.Sub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/battery_body" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/batteryAction"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="14dp"
+                android:text="@string/battery_action"
+                android:textColor="@color/status_wait"
+                app:cornerRadius="26dp"
+                app:strokeColor="@color/warn_line" />
+        </LinearLayout>
+
+        <!-- Today -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/bg_tile"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    style="@style/Text.Sub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/stats_covered_today" />
+
+                <TextView
+                    android:id="@+id/statCovered"
+                    style="@style/Text.Stat"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="0" />
+            </LinearLayout>
+
+            <Space
+                android:layout_width="12dp"
+                android:layout_height="1dp" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/bg_tile"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    style="@style/Text.Sub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/stats_streak" />
+
+                <TextView
+                    android:id="@+id/statStreak"
+                    style="@style/Text.Stat"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="0" />
+            </LinearLayout>
+        </LinearLayout>
 
         <!-- Level -->
-        <TextView
-            style="@style/SectionTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/home_level_title" />
-
         <LinearLayout
-            android:id="@+id/levels"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical" />
+            android:layout_marginTop="32dp"
+            android:clipChildren="false"
+            android:orientation="vertical">
 
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            app:contentPaddingBottom="6dp"
-            app:contentPaddingTop="6dp">
-
-            <!-- The card is a FrameLayout: without this wrapper the switches draw on top of each other. -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:layout_marginBottom="12dp"
+                android:gravity="bottom"
+                android:orientation="horizontal">
 
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/blockMen"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/home_block_men"
-                android:textAppearance="?attr/textAppearanceBodyLarge"
-                android:textColor="@color/ink" />
+                <TextView
+                    style="@style/Text.Section"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:accessibilityHeading="true"
+                    android:text="@string/home_level_title" />
 
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/blurCovers"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/home_blur_covers"
-                android:textAppearance="?attr/textAppearanceBodyLarge"
-                android:textColor="@color/ink" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/autoSkip"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/home_auto_skip"
-                android:textAppearance="?attr/textAppearanceBodyLarge"
-                android:textColor="@color/ink" />
+                <TextView
+                    style="@style/Text.Sub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/home_level_hint" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
 
-        <!-- Veil -->
-        <TextView
-            style="@style/SectionTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/home_veil_title" />
+            <!-- Two rows of two tiles, built by HomeActivity. -->
+            <LinearLayout
+                android:id="@+id/levels"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:orientation="vertical" />
+        </LinearLayout>
 
-        <com.google.android.material.button.MaterialButtonToggleGroup
-            android:id="@+id/veil"
+        <!-- Options -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:selectionRequired="true"
-            app:singleSelection="true">
+            android:layout_marginTop="32dp"
+            android:orientation="vertical">
 
-            <Button
-                android:id="@+id/veilOff"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="0dp"
+            <TextView
+                style="@style/Text.Section"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/home_veil_off" />
+                android:layout_marginBottom="12dp"
+                android:accessibilityHeading="true"
+                android:text="@string/home_options_title" />
 
-            <Button
-                android:id="@+id/veilSmart"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="0dp"
+            <LinearLayout
+                android:id="@+id/options"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/home_veil_smart" />
+                android:background="@drawable/bg_tile"
+                android:divider="@drawable/divider"
+                android:orientation="vertical"
+                android:showDividers="middle">
 
-            <Button
-                android:id="@+id/veilAlways"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/home_veil_always" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
+                <include
+                    android:id="@+id/optMen"
+                    layout="@layout/item_option" />
 
-        <TextView
-            android:id="@+id/veilNote"
-            style="@style/Body"
+                <include
+                    android:id="@+id/optBlur"
+                    layout="@layout/item_option" />
+
+                <include
+                    android:id="@+id/optSkip"
+                    layout="@layout/item_option" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Scroll cover -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp" />
+            android:layout_marginTop="32dp"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/Text.Section"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:accessibilityHeading="true"
+                android:text="@string/home_veil_title" />
+
+            <!-- Segmented pill: a white thumb slides under the chosen label. -->
+            <FrameLayout
+                android:id="@+id/veil"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:background="@drawable/bg_segment_track"
+                android:padding="4dp">
+
+                <View
+                    android:id="@+id/veilThumb"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_segment_thumb" />
+
+                <LinearLayout
+                    android:id="@+id/veilOptions"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/veilOff"
+                        style="@style/Segment"
+                        android:text="@string/home_veil_off" />
+
+                    <TextView
+                        android:id="@+id/veilSmart"
+                        style="@style/Segment"
+                        android:text="@string/home_veil_smart" />
+
+                    <TextView
+                        android:id="@+id/veilAlways"
+                        style="@style/Segment"
+                        android:text="@string/home_veil_always" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/veilNote"
+                style="@style/Text.Sub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp" />
+        </LinearLayout>
 
         <!-- Privacy -->
-        <TextView
-            style="@style/SectionTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/home_privacy_title" />
-
-        <com.google.android.material.card.MaterialCardView
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:cardBackgroundColor="@color/accent_soft"
-            app:strokeWidth="0dp">
+            android:layout_marginTop="32dp"
+            android:background="@drawable/bg_card_accent"
+            android:orientation="horizontal"
+            android:padding="18dp">
+
+            <ImageView
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_icon_chip_accent"
+                android:importantForAccessibility="no"
+                android:padding="10dp"
+                android:src="@drawable/ic_lock"
+                android:tint="@color/accent_bright" />
 
             <LinearLayout
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
-                    android:layout_width="match_parent"
+                    style="@style/Text.Title"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/home_privacy_headline"
-                    android:textAppearance="?attr/textAppearanceTitleSmall"
-                    android:textColor="@color/on_accent_soft" />
+                    android:text="@string/home_privacy_headline" />
 
                 <TextView
+                    style="@style/Text.Sub"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:lineSpacingMultiplier="1.15"
+                    android:layout_marginTop="4dp"
                     android:text="@string/home_privacy_note"
-                    android:textAppearance="?attr/textAppearanceBodyMedium"
                     android:textColor="@color/on_accent_soft" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/privacyPolicy"
-                    style="@style/Widget.Material3.Button.TextButton"
+                    style="@style/LinkButton"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="0dp"
-                    android:text="@string/home_privacy_policy" />
+                    android:text="@string/home_privacy_policy"
+                    android:textColor="@color/accent_bright" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
 
         <!-- Beta -->
         <TextView
-            style="@style/SectionTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/home_beta_title" />
-
-        <TextView
-            style="@style/Body"
+            style="@style/Text.Sub"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/home_beta_note" />
+            android:layout_marginTop="24dp"
+            android:text="@string/home_beta_note"
+            android:textColor="@color/ink_faint" />
 
         <!-- Footer -->
-        <View
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginTop="24dp"
-            android:background="@color/line" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/withdraw"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:paddingHorizontal="0dp"
-            android:text="@string/home_withdraw" />
+            android:layout_marginTop="16dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/licenses"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:paddingHorizontal="0dp"
-            android:text="@string/home_licenses_title" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/turnOff"
+                style="@style/LinkButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/action_turn_off" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/spikePanel"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:paddingHorizontal="0dp"
-            android:text="@string/home_spike_panel" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/withdraw"
+                style="@style/LinkButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/home_withdraw" />
 
-        <TextView
-            android:id="@+id/version"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:layout_marginBottom="16dp"
-            android:textAppearance="?attr/textAppearanceBodySmall"
-            android:textColor="@color/ink_muted" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/licenses"
+                style="@style/LinkButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/home_licenses_title" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/spikePanel"
+                style="@style/LinkButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/home_spike_panel" />
+
+            <TextView
+                android:id="@+id/version"
+                style="@style/Text.Small"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

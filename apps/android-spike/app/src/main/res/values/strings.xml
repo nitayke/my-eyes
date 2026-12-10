@@ -15,7 +15,8 @@
 
     <!-- Prominent disclosure (Play User Data policy, AccessibilityService API). Keep the same
          wording in docs/play/privacy-policy.md and docs/play/play-console.md. -->
-    <string name="disclosure_title">לפני ההפעלה: איך האפליקציה משתמשת בשירות הנגישות</string>
+    <string name="disclosure_chip">לפני ההפעלה</string>
+    <string name="disclosure_title">איך האפליקציה משתמשת בשירות הנגישות</string>
     <string name="disclosure_intro">האפליקציה משתמשת ב-API של שירותי הנגישות של אנדרואיד (AccessibilityService). זו הדרך היחידה שבה היא יכולה לראות מה מוצג על המסך ולכסות תמונות בזמן אמת, בכל אפליקציה.</string>
     <string name="disclosure_collect_title">מה השירות אוסף</string>
     <string name="disclosure_collect_body">• צילומי מסך של האפליקציה הפתוחה, בכל פעם שהמסך משתנה (גלילה, מעבר בין מסכים).\n• רשימת החלונות שעל המסך ושם החבילה של האפליקציה הפתוחה, כדי לצלם רק אותה ולדעת מתי לא להציג כיסוי.\n• מבנה החלון (איפה יש תמונות וסרטונים), כדי לדעת מתי המסך עמוס בתמונות.</string>
@@ -25,8 +26,28 @@
     <string name="disclosure_not_body">• שום צילום מסך, תמונה, טקסט או מידע על השימוש שלך לא נשמר ולא יוצא מהטלפון, ולא מועבר לאף אחד. לאפליקציה אין בכלל הרשאת אינטרנט.\n• השירות לא קורא את מה שמקלידים ולא משנה הגדרות; הוא לא מבצע פעולות בשמך אלא אם הפעלת במפורש דילוג אוטומטי על סרטון קצר שכוסה.\n• באפליקציות בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.</string>
     <string name="disclosure_off_title">כיבוי והסרה</string>
     <string name="disclosure_off_body">אפשר לכבות את השירות בכל רגע בהגדרות > נגישות, ולהסיר את האפליקציה כרגיל. האפליקציה לא מונעת כיבוי או הסרה.</string>
-    <string name="disclosure_agree">אני מסכים/ה, להמשך להפעלה</string>
+    <string name="disclosure_agree">אני מסכים/ה, להמשך</string>
     <string name="disclosure_decline">לא עכשיו</string>
+
+    <!-- First launch: a short animated welcome before the home screen. -->
+    <string name="welcome_line">כל יום עוברות מול העיניים מאות תמונות. את רובן לא בחרת לראות.</string>
+    <string name="welcome_title">מעכשיו, המסנן מכסה אותן בשבילך.</string>
+    <string name="welcome_body">בכל אפליקציה, לפי הרמה שבחרת. שום דבר לא יוצא מהטלפון.</string>
+    <string name="welcome_start">בואו נתחיל</string>
+    <string name="welcome_skip">דילוג</string>
+
+    <!-- Home: today, counted on the phone only -->
+    <string name="stats_covered_today">כוסו היום</string>
+    <string name="stats_streak">ימים ברצף</string>
+
+    <!-- Home: setup steps while the filter is off -->
+    <string name="setup_intro">שני צעדים קצרים, ותמונות לא צנועות יתכסו בכל אפליקציה.</string>
+    <string name="step_consent_title">לקרוא מה השירות רואה</string>
+    <string name="step_consent_sub">ולאשר. שום דבר לא יוצא מהטלפון.</string>
+    <string name="step_enable_title">להדליק בהגדרות הנגישות</string>
+    <string name="step_enable_sub">נפתח לך ישר את המסך הנכון.</string>
+    <string name="status_level">רמה %1$d · %2$s</string>
+    <string name="off_anytime">אפשר לכבות בכל רגע</string>
 
     <!-- Home: status -->
     <string name="status_no_consent_title">הסינון כבוי</string>
@@ -58,9 +79,14 @@
     <string name="level_3_desc">גם שרוול קצר, וחצאית או מכנסיים מעל הברך.</string>
     <string name="level_4_title">כל אישה</string>
     <string name="level_4_desc">כל תמונה שיש בה אישה, בלי קשר ללבוש.</string>
-    <string name="home_block_men">לכסות גם גברים בלבוש חלקי</string>
-    <string name="home_blur_covers">כיסוי מטושטש (במקום מלבן אטום)</string>
-    <string name="home_auto_skip">דילוג אוטומטי על סרטון קצר שמכוסה</string>
+    <string name="home_level_hint">אפשר לשנות בכל רגע</string>
+    <string name="home_options_title">אפשרויות</string>
+    <string name="home_block_men">לכסות גם גברים</string>
+    <string name="home_block_men_sub">בלבוש חלקי</string>
+    <string name="home_blur_covers">כיסוי מטושטש</string>
+    <string name="home_blur_covers_sub">במקום מלבן אטום</string>
+    <string name="home_auto_skip">דילוג על סרטון קצר</string>
+    <string name="home_auto_skip_sub">כשהוא מכוסה, עוברים אוטומטית לבא</string>
 
     <!-- What the model saw: cover caption and skip notice -->
     <string name="why_nude">עירום</string>
