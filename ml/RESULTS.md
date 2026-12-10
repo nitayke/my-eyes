@@ -851,3 +851,19 @@ True-label AUC on test: nudity teacher 0.965 / v7 0.906; feed L2 (reveal) 0.985 
   (~3.3k Commons rows; only 8% of random pool rows are teacher-nude).
 - Lever: more images for distillation where it fails (nudity-domain photos, phone-feed-like crops), labeled by the
   teacher; not a bigger student or a higher input size.
+
+## Teacher labels: whole image vs whole + 4 corner tiles (10 Dec 2026, `ml/tiles_vs_whole.py`, ft7, PC CPU)
+Question: tiles cost 5x on a CPU (`ml/kaggle_label_cpu_bench`), so can CPU labeling skip them? Paired bootstrap
+(2,000 resamples, same rows), tiles minus whole. Log: `ml/out/tiles_vs_whole_ft7.log`.
+
+| set | level | pos / n | AUC whole -> tiles | diff [95% CI] | FPR@95 whole -> tiles |
+|---|---|---|---|---|---|
+| dev | L1 | 37 / 553 | 0.998 -> 1.000 | +0.002 [+0.000, +0.007] | 0.000 -> 0.000 |
+| dev | L2 | 214 / 566 | 0.983 -> 0.987 | +0.004 [-0.002, +0.010] | 0.071 -> 0.054 (n.s.) |
+| dev | L3 | 223 / 566 | 0.981 -> 0.985 | +0.004 [-0.002, +0.010] | 0.070 -> 0.058 (n.s.) |
+| nude_test dev | L1 | 108 / 321 | 0.957 -> 0.959 | +0.002 [-0.009, +0.014] | 0.183 -> 0.113 (n.s.) |
+| phone | L2 | 114 / 507 | 0.966 -> 0.966 | -0.000 [-0.005, +0.004] | 0.132 -> 0.183 (n.s.) |
+| phone | L3 | 131 / 507 | 0.951 -> 0.947 | -0.004 [-0.009, +0.001] | 0.330 -> 0.282 (n.s.) |
+
+No difference outside the noise on any set (dev L1 touches 0 with only 37 positives; nude_test with 108 shows
+nothing). Decision: CPU teacher labels use the whole image only (~9 h per 100k per teacher on Kaggle CPU).
