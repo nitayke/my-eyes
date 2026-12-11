@@ -44,6 +44,10 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   Latin) and Inter (4 weights, numbers only, ~1.7 MB unsubsetted). OFL licenses in `docs/design/fonts/`.
 - Hero images: `res/drawable-nodpi/hero_lens_{active,paused}.png`, 720 px, blacks crushed to 0 (JPEG noise showed a
   faint square around the lens on OLED). Originals in `docs/design/`.
+- Launcher icon: adaptive (`mipmap-anydpi-v26`), the active lens on black; PNGs made from `docs/design/hero_lens_active.jpg`.
+  The Android 12+ launch splash is plain black with a blank icon (`values-v31/themes.xml`, user 11 Dec 2026: no logo on open).
+- Cold start on the Redmi 13 (11 Dec 2026, `am start -W`): debug ~2.4 s, release ~1.5 s, release after
+  `cmd package compile -m speed-profile` (what Play's baseline profile gives) ~0.8 s. Judge startup only on release.
 - Layout direction comes from `ui_language` (`NiTheme`), like `Ui.applyLanguageDirection` for Views.
 - Compose added `app.imagefilter.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core's own signature permission,
   not a user permission) to the merged manifest; no other permission changed. Debug APK 49 -> 63 MB, Play AAB ~20 MB
