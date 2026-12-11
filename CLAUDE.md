@@ -86,6 +86,9 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
     the For You feed is unrepresentative);
   - WhatsApp and Facebook: chat list, chats and the feed, whenever needed (user, 5 Dec 2026).
   Other personal apps: off limits; prefer public pages.
+- **The phone stays in portrait, always (user, 11 Dec 2026).** Never rotate it or switch it to landscape (no
+  `user_rotation`/`cmd window user-rotation` changes, no landscape test runs). If it is found in landscape, put it back:
+  `settings put system accelerometer_rotation 0` and `settings put system user_rotation 0`.
 
 ## Product rules that code must respect
 - **Localization / i18n (strict rule):** Never hardcode Hebrew (or any user-facing UI text) in Kotlin
