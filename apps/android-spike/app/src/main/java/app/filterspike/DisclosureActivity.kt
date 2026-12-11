@@ -32,7 +32,11 @@ class DisclosureActivity : AppCompatActivity() {
                         Ui.openAccessibilitySettings(this)
                         finish()
                     },
-                    onDecline = ::finish,
+                    onDecline = {
+                        finish()
+                        @Suppress("DEPRECATION")
+                        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+                    },
                 )
             }
         }

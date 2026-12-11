@@ -38,6 +38,10 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   `ui/theme/` tokens only. Design rules: `docs/design/design-system.md`; phased plan: `docs/design/compose-refactor-plan.md`.
   The accessibility overlays, `MainActivity` (spike panel) and the collector's `ReportActivity` stay plain Views; the
   collector's home card is hosted in Compose through `AndroidView` (`FlavorHooks.onHomeCreate`).
+- Home is three pages in one activity (`HomeScreen`: Main / Settings / Info; system back returns to Main). Every
+  setting and action of the old single page is still there, only moved (design-system.md section 6, branch `ui-luxury`).
+- The hero lens PNGs are opaque RGB: anything drawn *behind* them is invisible. The glow is drawn on top with
+  `BlendMode.Screen` (`NiHeroEmblem`).
 - Phase 4 done (11 Dec 2026, after the user's phone check): the old screen layouts, `OrbView.kt`, their drawables,
   colours, styles and `Motion` animation helpers are deleted. The remaining View styles/colours serve the overlays,
   `MainActivity` and the collector.

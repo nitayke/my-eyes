@@ -22,11 +22,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.filterspike.R
+import app.filterspike.ui.components.NiBulletText
 import app.filterspike.ui.components.NiCard
 import app.filterspike.ui.components.NiIconChip
 import app.filterspike.ui.components.NiPrimaryButton
@@ -34,6 +41,7 @@ import app.filterspike.ui.components.NiSecondaryButton
 import app.filterspike.ui.theme.NiColors
 import app.filterspike.ui.theme.NiDimens
 import app.filterspike.ui.theme.NiType
+import app.filterspike.ui.theme.noOrphan
 
 private class Section(@StringRes val title: Int, @StringRes val body: Int, @DrawableRes val icon: Int)
 
@@ -73,7 +81,7 @@ fun DisclosureScreen(onAgree: () -> Unit, onDecline: () -> Unit) {
                 style = NiType.Headline,
                 modifier = Modifier.semantics { heading() },
             )
-            Text(stringResource(R.string.disclosure_intro), style = NiType.Ambient)
+            Text(stringResource(R.string.disclosure_intro).noOrphan(), style = NiType.Body.copy(fontSize = 16.sp, lineHeight = 25.sp))
             Spacer(Modifier.height(8.dp))
             sections.forEach { s ->
                 // "What does not happen" is the promise: the one card with the techelet border.
@@ -88,14 +96,28 @@ fun DisclosureScreen(onAgree: () -> Unit, onDecline: () -> Unit) {
                             modifier = Modifier.semantics { heading() },
                         )
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Text(stringResource(s.body), style = NiType.Body)
+                    Spacer(Modifier.height(16.dp))
+                    // The "•" lines of the text become list rows; the words stay exactly the string's.
+                    NiBulletText(
+                        stringResource(s.body),
+                        style = NiType.Body,
+                        dotColor = if (promise) NiColors.TecheletLight else NiColors.TextTertiary,
+                    )
                 }
             }
         }
         Column(
             Modifier
                 .fillMaxWidth()
+                // The text fades into the black above the buttons instead of being cut by a hard edge.
+                .drawBehind {
+                    val fade = 32.dp.toPx()
+                    drawRect(
+                        Brush.verticalGradient(listOf(Color.Transparent, NiColors.BgPureBlack), startY = -fade, endY = 0f),
+                        topLeft = Offset(0f, -fade),
+                        size = Size(size.width, fade),
+                    )
+                }
                 .background(NiColors.BgPureBlack)
                 .padding(horizontal = NiDimens.ScreenPadding, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
