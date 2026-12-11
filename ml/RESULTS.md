@@ -721,6 +721,24 @@ it only wins on rebuilt screens, i.e. it learned their artifacts. Without synth 
 (`cellmap_ungrid_nosynth`). **Rebuilt screens are not a substitute: the release stays v2, and cell-map numbers
 measured on rebuilt app screens are biased (+0.05-0.12 extra area). Real retraining needs recollected screens.**
 
+### Cell map + MobileViews screens from the internet (11 Dec 2026)
+`ml/fetch_mobileviews.py`: 1,202 phone screens (607 apps, 2024, 1080 x 2340) streamed from MobileViews (Hugging Face
+`mllmTeam/MobileViews`, MIT), boxes from the view hierarchy: image views >= 128 px, <= half the screen, >= 100 colours
+= photo; buttons, full-screen backgrounds, icons/logos = ignore. Spot check: most boxes right; misses (images that are
+not image views, e.g. Compose tiles) and some graphics (a BMI gauge) remain. Same recipe as `cellmap_ungrid` (30 ep,
+synth 1-4, rebuilt app screens) + these screens in train only (`cellmap.py train --extra ml/data/mobileviews`):
+
+| thr | dev apps (rebuilt) ungrid / +MV / v2 | dev web ungrid / +MV / v2 | web test ungrid / +MV / v2 |
+|---|---|---|---|
+| 0.15 | 1 / 0.232 · 0 / 0.258 · 1 / 0.282 | 2 / 0.203 · 2 / 0.195 · 2 / 0.163 | 13 / 0.132 · 10 / 0.142 · 12 / 0.118 |
+| 0.2 | 6 / 0.203 · 0 / 0.209 · 2 / 0.239 | 2 / 0.171 · 2 / 0.159 · 2 / 0.133 | 17 / 0.114 · 13 / 0.124 · 13 / 0.105 |
+| 0.3 | 7 / 0.152 · 3 / 0.157 · 6 / 0.183 | 3 / 0.126 · 2 / 0.119 · 2 / 0.100 | 19 / 0.092 · 15 / 0.101 · 14 / 0.086 |
+
+(missed photos / extra area.) MobileViews helps over the rebuilt-only run (dev apps: 0 vs 6 misses at 0.2 for the
+same extra area; web test: 13 vs 17), but still trails v2 on the clean web test (~2 pts more extra area at equal
+misses) and on dev web. Dev AUC 0.956 (v2 0.973, not comparable: dev apps are rebuilt). **v2 stays.** The automatic
+boxes are the weak point: Gemini-checked MobileViews labels (or recollected phone screens) are the next step.
+
 ## Male close-up training pool (`ext_explicit_train`): fast loop (7 Dec 2026, `ml/ablate_explicit.py`)
 - `ml/fetch_explicit_train.py`: 1,524 Commons photos (penis / male masturbation categories, child gate removed 279,
   disjoint from explicit_test and nude_test by file and photo series). Gemini via Antigravity (Flash = A, Pro = B)

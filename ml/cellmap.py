@@ -37,6 +37,7 @@ from PIL import Image
 APP_BENCH = "apps/android-spike/tools/build/app_bench"
 WEB_TRAIN = "ml/data/region_bench_web2"
 WEB_TEST = "ml/data/region_bench"
+EXTRA_TRAIN = []  # --extra: dirs with rects.jsonl {"file", "photos", "ignore"} added to train only (ml/fetch_mobileviews.py)
 DEV_APPS = {"instagram", "tubi", "ebay", "whatsapp", "google_news", "ynet"}
 DOWN = 8          # screen px per input px (nearest sampling, as PhotoRegions.SAMPLE)
 STRIDE = 4        # input px per output cell  -> 32 screen px cells
@@ -66,6 +67,12 @@ def list_rows(part):
             r = json.loads(line)
             if _web_dev(r["url"]) == (part == "dev"):
                 rows.append((f"{WEB_TRAIN}/{r['file']}", r["photos"], [], [], "web", False))
+        if part == "train":
+            for d in EXTRA_TRAIN:
+                for line in open(f"{d}/rects.jsonl", encoding="utf8"):
+                    r = json.loads(line)
+                    rows.append((f"{d}/{r['file']}", r["photos"], [], r.get("ignore", []),
+                                 "extra:" + os.path.basename(d.rstrip("/")), False))
     else:
         for app in sorted(os.listdir(f"{APP_BENCH}/cells_test")):
             lab = f"{APP_BENCH}/cells_test/{app}/labels.jsonl"
@@ -776,12 +783,14 @@ def main():
     ap.add_argument("--widths", default="16,32,40", help="train: CellNet channel widths (phone speed: RESULTS.md)")
     ap.add_argument("--hardneg", type=float, default=0.0, help="train: extra weight on confident non-photo cells")
     ap.add_argument("--flatw", action="store_true", help="train: flat cells inside photos weigh 0")
+    ap.add_argument("--extra", default="", help="train: comma-separated extra screen dirs (rects.jsonl), train only")
     ap.add_argument("--part", default="dev", choices=["dev", "test"])
     ap.add_argument("--draw", action="store_true")
     ap.add_argument("--thr", default="dev95,dev97,nomiss", help="regions: dev thresholds to compare; "
                     "kinds: plain numbers, e.g. 0.1,0.2")
     ap.add_argument("--models", default=None, help="kinds: comma-separated run dirs or .pt files (default: out)")
     a = ap.parse_args()
+    EXTRA_TRAIN.extend(d for d in a.extra.split(",") if d)
     if a.cmd == "train":
         train(a.out, a.epochs, a.seed, a.synth, a.n_per_epoch, tuple(int(v) for v in a.widths.split(",")),
               a.hardneg, a.flatw)
