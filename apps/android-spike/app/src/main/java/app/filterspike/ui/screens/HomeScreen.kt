@@ -312,7 +312,7 @@ private fun StatusBlock(
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 stringResource(statusTitle(status)),
-                style = NiType.Display,
+                style = if (status == FilterStatus.Running) NiType.DisplayMetallic else NiType.Display,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() },
             )

@@ -34,6 +34,7 @@ object NiFonts {
         FallbackFont(R.font.alephbeis_sans_light, R.font.ibm_plex_sans_hebrew_light, FontWeight.Light),
         FallbackFont(R.font.alephbeis_sans_regular, R.font.ibm_plex_sans_hebrew_regular, FontWeight.Normal),
         FallbackFont(R.font.alephbeis_sans_medium, R.font.ibm_plex_sans_hebrew_medium, FontWeight.Medium),
+        FallbackFont(R.font.alephbeis_sans_semibold, R.font.ibm_plex_sans_hebrew_semibold, FontWeight.SemiBold),
     )
     val Hebrew = FontFamily(
         Font(R.font.ibm_plex_sans_hebrew_light, FontWeight.Light),
@@ -103,7 +104,8 @@ fun String.noOrphan(): String {
 
 /**
  * The type scale. Every Text in the Compose UI takes its style from here.
- * Weights stay light (Regular/Medium; Bold is not used): hierarchy comes from size, colour and air.
+ * Weights stay light (Regular/Medium; Bold is not used; the thin Alephbeis titles take SemiBold, which
+ * reads like Plex Medium): hierarchy comes from size, colour and air.
  * Titles balance their lines ([LineBreak.Heading]) and paragraphs avoid a lone last word
  * ([LineBreak.Paragraph]); both take effect on Android 13+.
  */
@@ -129,17 +131,28 @@ object NiType {
 
     /**
      * The one big statement of a screen (the filter's status, the welcome promise). Alephbeis letters
-     * are ~8% shorter than Plex's at the same size, so the title styles are 1-2 sp larger than before.
+     * are ~8% shorter than Plex's at the same size, so the title styles are 1-2 sp larger than before,
+     * and its strokes are thinner, so titles take one weight step more than Plex would (SemiBold in
+     * Alephbeis looks like Plex Medium; user, 11 Dec 2026: Medium read too thin).
      */
     val Display = TextStyle(
-        fontFamily = NiFonts.Title, fontWeight = FontWeight.Medium,
+        fontFamily = NiFonts.Title, fontWeight = FontWeight.SemiBold,
         fontSize = 36.sp, lineHeight = 44.sp, letterSpacing = (-0.6).sp,
         color = NiColors.TextPrimary, lineBreak = LineBreak.Heading,
     )
 
+    /**
+     * Display painted with the same silver-to-white gradient as the hero numbers. Only for a one-line
+     * title (the brush spans the whole paragraph, so a second line would come out grey): the home
+     * screen's "filter active" line.
+     */
+    val DisplayMetallic = Display.copy(
+        brush = Brush.verticalGradient(NiColors.TextMetallicGradient),
+    )
+
     /** Page titles. */
     val Headline = TextStyle(
-        fontFamily = NiFonts.Title, fontWeight = FontWeight.Medium,
+        fontFamily = NiFonts.Title, fontWeight = FontWeight.SemiBold,
         fontSize = 28.sp, lineHeight = 36.sp, letterSpacing = (-0.4).sp,
         color = NiColors.TextPrimary, lineBreak = LineBreak.Heading,
     )
@@ -178,7 +191,7 @@ object NiType {
     )
 
     val Ambient = TextStyle(
-        fontFamily = NiFonts.Title, fontWeight = FontWeight.Light,
+        fontFamily = NiFonts.Title, fontWeight = FontWeight.Normal,
         fontSize = 21.sp, lineHeight = 31.sp, letterSpacing = (-0.2).sp,
         color = NiColors.TextAmbient, lineBreak = LineBreak.Heading,
     )

@@ -46,7 +46,7 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   colours, styles and `Motion` animation helpers are deleted. The remaining View styles/colours serve the overlays,
   `MainActivity` and the collector.
 - Fonts are bundled in `res/font/` (user approved the download, 11 Dec 2026): IBM Plex Sans Hebrew (5 weights, Hebrew +
-  Latin) and Inter (4 weights, numbers only, ~1.7 MB unsubsetted). Alephbeis Sans (3 weights, ~25 KB each, user 11 Dec
+  Latin) and Inter (4 weights, numbers only, ~1.7 MB unsubsetted). Alephbeis Sans (4 weights, ~25 KB each, user 11 Dec
   2026) is for the big titles only and has NO Latin: `NiFonts.Title` chains each weight to the same Plex weight through
   `Typeface.CustomFallbackBuilder` (a custom `AndroidFont`), since Compose's FontFamily has no per-glyph fallback between
   bundled fonts. OFL licenses in `docs/design/fonts/`.
@@ -79,6 +79,10 @@ Logs: `adb logcat -s FilterSpike`. Don't accept Chrome's first-run terms. Real t
 - Toggling the service off/on via `settings put` in quick succession can leave the process with NO overlay windows while
   scans keep running (`ScanRecord rects=N`, nothing on screen, none of our windows in `dumpsys window windows`).
   Test scripts: `am force-stop app.filterspike` between off and on (open bug, 7 Dec 2026).
+- 11 Dec 2026, twice: right after `adb install`, off (`""`) + force-stop + on left the service disabled: within seconds
+  the system reset `enabled_accessibility_services` to null and `accessibility_enabled` to 0. Setting the list again plus
+  `settings put secure accessibility_enabled 1`, without a force-stop, bound it. Always check
+  `dumpsys accessibility | grep "Enabled services"` after re-enabling, not only the setting.
 - Sideloaded accessibility apps hit Android 13+ "restricted settings": the user allows them in the app info menu.
 
 ## Open items (shared with `play`)
