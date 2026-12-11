@@ -255,6 +255,7 @@ removal (done 7 Dec), Haiku labels (Claude no longer labels since 7 Dec).
   at an airport 0.53, grey default-avatar silhouette 0.96). `calibrate.py` on v7 dev: t_reveal 0.49 -> 0.6 costs recall
   90% -> 85% for false covers 12% -> 9% (log `ml/out/calibrate_v7_probe.log`). **Applied 0.6** (commit 34de246, installed).
   The bride / hoodie / silhouette scores stay high at any threshold: a model problem, not a threshold problem.
+  Facebook test pack (RESULTS.md): 0.6 misses one swimsuit (fb005, 0.50). **User, 11 Dec: keep 0.6 for now.**
 - Packs for Gemini (Antigravity), each folder has `TASK.md` + `batch.txt`, spend the test pack first (quota):
   1. `ml/out/gemini_phone_fbtest/` (60 crops of the user's own Facebook feed, clean level-1 screens). **TEST only**
      (phone crops never train); model scores are kept in `model_scores.tsv`, never shown to Gemini. One vote (Pro, else Flash; user 11 Dec): output `labels_pro.jsonl` or `labels_flash.jsonl`.
