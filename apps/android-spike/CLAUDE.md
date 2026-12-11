@@ -33,6 +33,26 @@ signing reads `keystore.properties` (gitignored); without it, sideload builds ar
 (`zipalign -P 16 4` + `apksigner`, build-tools 36.0.0). UI text lives only in `res/values/strings.xml`.
 The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tflite.py`.
 
+## UI (Compose since 11 Dec 2026, branch `compose-ui`)
+- Home, Welcome and Disclosure are Jetpack Compose (`ui/screens/`), built from `ui/components/NiComponents.kt` and
+  `ui/theme/` tokens only. Design rules: `docs/design/design-system.md`; phased plan: `docs/design/compose-refactor-plan.md`.
+  The accessibility overlays, `MainActivity` (spike panel) and the collector's `ReportActivity` stay plain Views; the
+  collector's home card is hosted in Compose through `AndroidView` (`FlavorHooks.onHomeCreate`).
+- Phase 4 is open: the old XML layouts, `OrbView.kt` and unused drawables are still in the tree, to be deleted only after
+  the user checks the Compose screens on his phone.
+- Fonts are bundled in `res/font/` (user approved the download, 11 Dec 2026): IBM Plex Sans Hebrew (5 weights, Hebrew +
+  Latin) and Inter (4 weights, numbers only, ~1.7 MB unsubsetted). OFL licenses in `docs/design/fonts/`.
+- Hero images: `res/drawable-nodpi/hero_lens_{active,paused}.png`, 720 px, blacks crushed to 0 (JPEG noise showed a
+  faint square around the lens on OLED). Originals in `docs/design/`.
+- Launcher icon: adaptive (`mipmap-anydpi-v26`), the active lens on black; PNGs made from `docs/design/hero_lens_active.jpg`.
+  The Android 12+ launch splash is plain black with a blank icon (`values-v31/themes.xml`, user 11 Dec 2026: no logo on open).
+- Cold start on the Redmi 13 (11 Dec 2026, `am start -W`): debug ~2.4 s, release ~1.5 s, release after
+  `cmd package compile -m speed-profile` (what Play's baseline profile gives) ~0.8 s. Judge startup only on release.
+- Layout direction comes from `ui_language` (`NiTheme`), like `Ui.applyLanguageDirection` for Views.
+- Compose added `app.imagefilter.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core's own signature permission,
+  not a user permission) to the merged manifest; no other permission changed. Debug APK 49 -> 63 MB, Play AAB ~20 MB
+  (R8 still off).
+
 ## Emulator
 AVD `spike36` (`emulator -avd spike36 -no-snapshot -no-boot-anim -gpu swiftshader_indirect`).
 Enable the service: `adb shell settings put secure enabled_accessibility_services app.filterspike/app.filterspike.FilterService`.

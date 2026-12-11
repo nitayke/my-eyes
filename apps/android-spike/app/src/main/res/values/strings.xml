@@ -50,6 +50,10 @@
     <string name="off_anytime">אפשר לכבות בכל רגע</string>
 
     <!-- Home: status -->
+    <!-- Short status in the pill at the top of the home screen. -->
+    <string name="status_pill_on">מוגן</string>
+    <string name="status_pill_off">מושהה</string>
+    <string name="status_pill_action">נדרשת פעולה</string>
     <string name="status_no_consent_title">הסינון כבוי</string>
     <string name="status_no_consent">כדי להפעיל אותו, צריך לאשר את השימוש בשירות הנגישות.</string>
     <string name="action_enable">הפעלת הסינון</string>
@@ -118,7 +122,7 @@
     <string name="home_beta_note">זו גרסת בטא סגורה וחינמית. המודל עדיין משתפר ויתעדכן דרך עדכוני אפליקציה רגילים. יכולים להיות כיסויים מיותרים, ולפעמים גם פספוסים. משוב שולחים בקבוצת הבודקים או דרך דף הבדיקה ב-Google Play.</string>
     <string name="home_withdraw">ביטול ההסכמה (הסינון נעצר מיד)</string>
     <string name="home_licenses_title">רישיונות קוד פתוח</string>
-    <string name="home_licenses_note">LiteRT (Google AI Edge), kotlinx.coroutines, Material Components for Android ו-Material Icons, ברישיון Apache 2.0.</string>
+    <string name="home_licenses_note">LiteRT (Google AI Edge), kotlinx.coroutines, Jetpack Compose ו-AndroidX, Material Components for Android ו-Material Icons, ברישיון Apache 2.0. הגופנים IBM Plex Sans Hebrew ו-Inter, ברישיון SIL Open Font License 1.1.</string>
     <string name="home_spike_panel">פאנל ניסויים (spike)</string>
     <string name="home_version">גרסה %1$s</string>
     <string name="ok">סגירה</string>
