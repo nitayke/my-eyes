@@ -203,6 +203,10 @@ removal (done 7 Dec), Haiku labels (Claude no longer labels since 7 Dec).
   `ml/out/gemini_relabel_phone/TASK.md`, then `ml/phone_label_merge_gemini.py`). Cell-map labels are back
   (`app_bench/cells*/labels.jsonl`, 596 screens) but the clean screens are lost (only grid-drawn copies):
   no cell-map retraining on real screens until they are recollected. Raw phone dumps (`phone_test`) are lost.
+  **Cell map, 11 Dec:** screens rebuilt from the grid copies lose to v2; adding 1,202 MobileViews internet screens with
+  automatic view-tree boxes (`ml/fetch_mobileviews.py`, `cellmap.py train --extra`) helps but still trails v2 (RESULTS.md).
+  v2 stays. Next: Gemini fixes the boxes on 300 MobileViews screens (`ml/out/gemini_cells_mv/TASK.md`; after the
+  phone test-set task, which comes first), then retrain with `--extra ml/out/gemini_cells_mv,ml/data/mobileviews`.
 - **User priorities:** recall first (a missed revealing/nude photo is unacceptable; extra covers are OK;
   confusing level 2 with 3 is OK). A nude photo must never be visible (cover before classify). A grid of
   9 thumbnails must be classified in < 1 s on the Redmi 13. App thresholds: `assets/modesty_320.json` (`ModestyThresholds.kt`).

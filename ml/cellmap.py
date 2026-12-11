@@ -37,7 +37,8 @@ from PIL import Image
 APP_BENCH = "apps/android-spike/tools/build/app_bench"
 WEB_TRAIN = "ml/data/region_bench_web2"
 WEB_TEST = "ml/data/region_bench"
-EXTRA_TRAIN = []  # --extra: dirs with rects.jsonl {"file", "photos", "ignore"} added to train only (ml/fetch_mobileviews.py)
+EXTRA_TRAIN = []  # --extra: dirs added to train only: labels.jsonl (Gemini, cell_labels format) if present, else
+                  # rects.jsonl {"file", "photos", "ignore"} (automatic boxes, ml/fetch_mobileviews.py)
 DEV_APPS = {"instagram", "tubi", "ebay", "whatsapp", "google_news", "ynet"}
 DOWN = 8          # screen px per input px (nearest sampling, as PhotoRegions.SAMPLE)
 STRIDE = 4        # input px per output cell  -> 32 screen px cells
@@ -69,9 +70,10 @@ def list_rows(part):
                 rows.append((f"{WEB_TRAIN}/{r['file']}", r["photos"], [], [], "web", False))
         if part == "train":
             for d in EXTRA_TRAIN:
-                for line in open(f"{d}/rects.jsonl", encoding="utf8"):
+                lab = f"{d}/labels.jsonl" if os.path.exists(f"{d}/labels.jsonl") else f"{d}/rects.jsonl"
+                for line in open(lab, encoding="utf8"):
                     r = json.loads(line)
-                    rows.append((f"{d}/{r['file']}", r["photos"], [], r.get("ignore", []),
+                    rows.append((f"{d}/{r['file']}", r["photos"], r.get("avatars", []), r.get("ignore", []),
                                  "extra:" + os.path.basename(d.rstrip("/")), False))
     else:
         for app in sorted(os.listdir(f"{APP_BENCH}/cells_test")):
