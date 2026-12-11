@@ -76,6 +76,29 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **The bottleneck is trusted labels, not model size.** Cheap Gemini labels on hard cases are the best ROI.
 - NudeNet does not measure modesty (deep-V dress breast_covered 0.24, plain T-shirt 0.37): no thresholds fix that.
 
+## Photo-cell map (`ml/cellmap.py`): lessons from 7-11 Dec 2026 (details and numbers: RESULTS.md)
+- **v2 is a hard bar.** Wider nets (v3w), hard-negative synth + weighting (v4, v4h) and flat-cell weighting (v5f) all
+  landed inside the noise of v2, even with the original clean screens. Don't expect a recipe tweak to beat it.
+- **Compare against v2 only on clean real screens:** the web test (`ml/data/region_bench`, 370 photos) is the only
+  intact real test. App screens in `app_bench` are now REBUILT copies: v2 scores ~+0.05-0.12 extra area on them, so
+  app numbers there are biased and only fair between two models both trained on the same rebuilt screens.
+- **Compare at equal misses, not at equal threshold** (models calibrate differently), and read 0-2 missed photos of
+  370 as noise. The real gap between runs is usually 1-2 pts of extra area.
+- **Do NOT train on the rebuilt screens** (`ml/ungrid_cells.py`): the model learns their blur and inpainted bands
+  (17 vs 13 web misses at 0.2). Denoising or sharpening the rebuilt copies does not fix them. Next run to try: drop
+  them from train (MobileViews + web + synth only) and see whether they were what pulled MobileViews down.
+- **Synth is required:** without `--synth` the model is clearly worse. `ml/out/cellmap_synth*` can be deleted by disk
+  cleanups; regenerate `synth_1..4` with `ml/cellmap_synth.py ml/out/cellmap_synth 1000 --seed N --classic --preview 0`
+  and check the train log says `synthetic screens: 4000` (an empty glob trains silently without synth).
+- **Internet screens work, automatic boxes are the limit.** MobileViews (`ml/fetch_mobileviews.py`, MIT) gave 1,202
+  screens of 607 apps and closed most of the gap; its view-tree boxes miss photos that are not image views and mark
+  some graphics. A missed photo trains as "not photo", the most harmful label error. The next real gain is
+  Gemini-checked boxes (`ml/out/gemini_cells_mv/TASK.md`) or recollected phone screens, not more automatic boxes.
+- View-tree filters that worked: image views >= 128 px, <= half the screen, >= 100 colours (the web rule's 40 let
+  logos and background art through); image buttons and full-screen backgrounds to ignore, never to "not photo".
+- MobileViews screens are robot-driven (many login/settings screens, few feeds): weight feed-like screens if
+  feeds (Instagram, TikTok, YouTube) are the target.
+
 ## Kaggle (free T4)
 - Accounts: `nitayke`, token in `~/.kaggle/access_token` (never print it). Second account `shvushon2` (the user's
   wife's, given 10 Dec 2026): token in `~/.kaggle/access_token_2`, used per command with
