@@ -1,9 +1,11 @@
-"""Merge two Gemini votes (Flash + Pro, via Antigravity) on phone label-set regions into the label sets.
+"""Merge Gemini labels (via Antigravity) on phone label-set regions into the label sets.
+
+One vote is the default since 11 Dec 2026 (user): if only labels_pro.jsonl or labels_flash.jsonl exists, its rows are
+taken as they are (source "gemini1"). If both exist (older two-vote batches), only rows where they agree are kept.
 
 Used after the 10 Dec 2026 loss of tools/build: the recovered labels (labels_v4_recovered.jsonl, kept as is)
 plus the regions relabeled by Gemini (ml/out/gemini_relabel_phone/TASK.md). A Gemini region is kept only
-when both models agree on every deciding field (CLAUDE.md: test labels = two models agreeing); the rest
-are listed as disputes and left out.
+when both models agree on every deciding field; the rest are listed as disputes and left out.
 
     ml/.venv/Scripts/python ml/phone_label_merge_gemini.py [ml/out/gemini_relabel_phone]
 
@@ -42,7 +44,12 @@ def main():
         if l.strip():
             i, _, s = l.rstrip("\n").split("\t")
             sets[i] = s
-    A, B = load(f"{d}/labels_flash.jsonl"), load(f"{d}/labels_pro.jsonl")
+    A, B = (load(f"{d}/labels_{m}.jsonl") if os.path.exists(f"{d}/labels_{m}.jsonl") else None for m in ("flash", "pro"))
+    if A is None or B is None:  # one vote (the default since 11 Dec 2026)
+        one = A if B is None else B
+        agreed = {i: dict(r, source="gemini1") for i, r in one.items() if i in sets}
+        print(f"batch {len(sets)} | one vote ({'flash' if B is None else 'pro'}): {len(agreed)} rows")
+        return write(d, sets, agreed)
     print(f"batch {len(sets)} | flash {len(A)} | pro {len(B)} | both {len(set(A) & set(B) & set(sets))}")
     agreed, disputes, why = {}, [], Counter()
     for i in sorted(set(A) & set(B) & set(sets)):
@@ -56,6 +63,10 @@ def main():
     with open(f"{d}/disputes.jsonl", "w", encoding="utf-8", newline="\n") as fh:
         for r in disputes:
             fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    write(d, sets, agreed)
+
+
+def write(d, sets, agreed):
     for s in sorted(set(sets.values())):
         base = load(f"{BUILD}/{s}/labels_v4_recovered.jsonl")
         add = {i: r for i, r in agreed.items() if sets[i] == s and i not in base}

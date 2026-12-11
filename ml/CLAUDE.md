@@ -29,7 +29,7 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - Collector reports from friends: `ml/collector_ingest.py` unpacks a ZIP into `ml/data/collector/<friend>/`;
   each friend is fixed to train OR test (spec 6.2.5). They never go to Gemini or Kaggle.
 - **Test set (never trained on):** `dataset.feed_test()` = feed + feed2 (user's phone dumps, LOCAL ONLY) +
-  web_test + every 6th Commons file (`is_holdout`). Labels = two Gemini models agreeing (prompt v2).
+  web_test + every 6th Commons file (`is_holdout`). Labels = two Gemini models agreeing (prompt v2; older sets).
 - **Phone test set:** `ml/phone_label_set.py` + `ml/phone_label_eval.py`. After the 10 Dec 2026 `tools/build` wipe
   (`apps/android-spike/tools/build/RECOVERY.md`) all label_set/label_set_r3 crops are back but only 188 of 509 regions
   have labels (321 wait for Gemini: `ml/out/gemini_relabel_phone/TASK.md`, then `ml/phone_label_merge_gemini.py`).
@@ -46,7 +46,8 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **(user, 7 Dec 2026) ALL image labeling is done by Gemini only (Flash and Pro). Claude (any model, any agent) does
   not label images** and does not write label files by hand; it only writes and runs the labeling scripts, merges
   results and checks agreement. The developer does not label.
-  Flash-Lite/Flash for training labels, Pro for disputes and test labels (two models agreeing, prompt v2).
+  Flash-Lite/Flash for training labels. **Test labels: ONE vote, Gemini Pro (Flash if Pro is unavailable); no
+  second model, no agreement step (user, 11 Dec 2026).** Older test sets were built from two agreeing votes.
   Phone regions of the user's own screen MAY go to Gemini; never other people's chats, never friends' collector data.
 - **Gemini tool = Google Antigravity (user, 7 Dec 2026)**, through his subscription, not a pay-per-token API key.
   No per-image cost, but the weekly quota is limited (it ran out on 9 Dec): spend it on the test set first.

@@ -257,7 +257,7 @@ removal (done 7 Dec), Haiku labels (Claude no longer labels since 7 Dec).
   The bride / hoodie / silhouette scores stay high at any threshold: a model problem, not a threshold problem.
 - Packs for Gemini (Antigravity), each folder has `TASK.md` + `batch.txt`, spend the test pack first (quota):
   1. `ml/out/gemini_phone_fbtest/` (60 crops of the user's own Facebook feed, clean level-1 screens). **TEST only**
-     (phone crops never train); model scores are kept in `model_scores.tsv`, never shown to Gemini. Output `labels_flash.jsonl` / `labels_pro.jsonl`.
+     (phone crops never train); model scores are kept in `model_scores.tsv`, never shown to Gemini. One vote (Pro, else Flash; user 11 Dec): output `labels_pro.jsonl` or `labels_flash.jsonl`.
   2. `ml/out/gemini_train_fphard/` (259 public Openverse photos, bucket `fp_hard` in `fetch_openverse.py`: brides, winter
      clothes, travellers, stage portraits; hoodie / pajama / hooded-blanket queries returned 0 results). Training labels, Flash only.
      Silhouette avatars are not covered: synthesize them (code, not Gemini) if they go into training.
