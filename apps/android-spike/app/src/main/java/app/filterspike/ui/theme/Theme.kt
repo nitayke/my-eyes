@@ -28,6 +28,8 @@ object NiDimens {
     val ScreenPadding = 24.dp
     val CardPadding = 20.dp
     val SectionGap = 24.dp
+    /** Space between a group's overline caption and its card. */
+    val CaptionGap = 12.dp
     val CardRadius = 24.dp
     val ContainerRadius = 16.dp
     val ButtonHeight = 54.dp
@@ -36,6 +38,10 @@ object NiDimens {
 object NiMotion {
     fun <T> default() = spring<T>(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
     fun <T> press() = spring<T>(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium)
+    /** Page changes and entrances: a little slower and fully damped, so nothing bounces. */
+    fun <T> page() = spring<T>(dampingRatio = 1f, stiffness = Spring.StiffnessLow)
+    /** Delay between the blocks of a screen as they rise in. */
+    const val STAGGER_MS = 55L
 }
 
 // Material 3 is only a fallback for the odd stock widget: every slot maps to our tokens.
@@ -59,6 +65,7 @@ private val NiColorScheme = darkColorScheme(
 )
 
 private val NiMaterialTypography = Typography(
+    headlineLarge = NiType.Display,
     headlineMedium = NiType.Headline,
     titleMedium = NiType.Subheading,
     bodyLarge = NiType.Body,

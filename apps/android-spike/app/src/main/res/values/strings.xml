@@ -123,4 +123,9 @@
     <string name="home_spike_panel">פאנל ניסויים (spike)</string>
     <string name="home_version">גרסה %1$s</string>
     <string name="ok">סגירה</string>
+
+    <!-- Home: the two pages behind the main page (all settings live on the first, privacy and about on the second) -->
+    <string name="nav_settings_title">הגדרות הסינון</string>
+    <string name="nav_info_title">פרטיות ומידע</string>
+    <string name="nav_back">חזרה</string>
 </resources>

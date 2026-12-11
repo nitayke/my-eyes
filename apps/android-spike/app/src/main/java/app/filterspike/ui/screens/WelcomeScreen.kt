@@ -41,6 +41,8 @@ import app.filterspike.ui.theme.NiColors
 import app.filterspike.ui.theme.NiDimens
 import app.filterspike.ui.theme.NiMotion
 import app.filterspike.ui.theme.NiType
+import app.filterspike.ui.theme.noOrphan
+import app.filterspike.ui.theme.balanced
 import kotlinx.coroutines.delay
 
 /**
@@ -88,14 +90,14 @@ fun WelcomeScreen(playIntro: Boolean, onDone: () -> Unit) {
                 .padding(bottom = 72.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            NiHeroEmblem(isProtected = revealed, size = 200.dp)
-            Spacer(Modifier.height(32.dp))
+            NiHeroEmblem(isProtected = revealed, size = 220.dp)
+            Spacer(Modifier.height(28.dp))
             WordReveal(words = words, lit = litWords)
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(28.dp))
             Rise(visible = revealed, delayMs = 150) {
                 Text(
                     stringResource(R.string.welcome_title),
-                    style = NiType.Headline,
+                    style = NiType.Display,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -103,8 +105,8 @@ fun WelcomeScreen(playIntro: Boolean, onDone: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             Rise(visible = revealed, delayMs = 300) {
                 Text(
-                    stringResource(R.string.welcome_body),
-                    style = NiType.Body,
+                    stringResource(R.string.welcome_body).noOrphan(),
+                    style = NiType.Body.balanced(),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
