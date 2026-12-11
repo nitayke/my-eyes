@@ -2,21 +2,30 @@ package app.filterspike.ui.theme
 
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import app.filterspike.R
 
 /**
- * Font families (docs/design/design-system.md section 3).
- *
- * TODO(fonts): IBM Plex Sans Hebrew and Inter are not in res/font yet. Once the TTFs are added
- * (names in docs/design/compose-refactor-plan.md section 3), replace both with
- * FontFamily(Font(R.font.ibm_plex_sans_hebrew_light, FontWeight.Light), ...). Nothing else changes:
- * every style below reads its family from here.
+ * Font families (docs/design/design-system.md section 3), bundled in res/font (SIL OFL 1.1; licenses in
+ * docs/design/fonts/). IBM Plex Sans Hebrew covers Hebrew and Latin; Inter is for numbers only.
  */
 object NiFonts {
-    val Hebrew: FontFamily = FontFamily.SansSerif
-    val Numbers: FontFamily = FontFamily.SansSerif
+    val Hebrew = FontFamily(
+        Font(R.font.ibm_plex_sans_hebrew_light, FontWeight.Light),
+        Font(R.font.ibm_plex_sans_hebrew_regular, FontWeight.Normal),
+        Font(R.font.ibm_plex_sans_hebrew_medium, FontWeight.Medium),
+        Font(R.font.ibm_plex_sans_hebrew_semibold, FontWeight.SemiBold),
+        Font(R.font.ibm_plex_sans_hebrew_bold, FontWeight.Bold),
+    )
+    val Numbers = FontFamily(
+        Font(R.font.inter_regular, FontWeight.Normal),
+        Font(R.font.inter_medium, FontWeight.Medium),
+        Font(R.font.inter_semibold, FontWeight.SemiBold),
+        Font(R.font.inter_bold, FontWeight.Bold),
+    )
 }
 
 private const val TABULAR = "tnum"

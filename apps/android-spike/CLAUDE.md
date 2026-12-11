@@ -40,8 +40,8 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   collector's home card is hosted in Compose through `AndroidView` (`FlavorHooks.onHomeCreate`).
 - Phase 4 is open: the old XML layouts, `OrbView.kt` and unused drawables are still in the tree, to be deleted only after
   the user checks the Compose screens on his phone.
-- Fonts are not bundled yet: `NiFonts` falls back to the system sans. Adding the IBM Plex Sans Hebrew / Inter TTFs to
-  `res/font/` (names in the plan, section 3) is a one-place change in `ui/theme/Type.kt`.
+- Fonts are bundled in `res/font/` (user approved the download, 11 Dec 2026): IBM Plex Sans Hebrew (5 weights, Hebrew +
+  Latin) and Inter (4 weights, numbers only, ~1.7 MB unsubsetted). OFL licenses in `docs/design/fonts/`.
 - Hero images: `res/drawable-nodpi/hero_lens_{active,paused}.png`, 720 px, blacks crushed to 0 (JPEG noise showed a
   faint square around the lens on OLED). Originals in `docs/design/`.
 - Layout direction comes from `ui_language` (`NiTheme`), like `Ui.applyLanguageDirection` for Views.
