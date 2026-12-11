@@ -916,3 +916,14 @@ Question: tiles cost 5x on a CPU (`ml/kaggle_label_cpu_bench`), so can CPU label
 
 No difference outside the noise on any set (dev L1 touches 0 with only 37 positives; nude_test with 108 shows
 nothing). Decision: CPU teacher labels use the whole image only (~9 h per 100k per teacher on Kaggle CPU).
+
+## Facebook feed test pack (`ml/out/gemini_phone_fbtest`, 11 Dec 2026): one vote (Copilot agent)
+60 regions of the user's own Facebook feed, labeled once (`labels_copilot.jsonl`, guide v5), against the scores of the
+installed `play` model (t_reveal threshold 0.6, `model_scores.tsv`). Too small for CIs; read it as a case list.
+- **50 control regions:** 0 covered at level 2, and none labeled level 1-2 (43 no woman / not revealing, 6 level 4,
+  1 unreadable). No miss, no false cover.
+- **10 `fb_hard` regions (the ones the user saw covered):** by the labels, 2 of them are real level 2 (fb001 bride with
+  cleavage 0.98, fb003 corset-like sleeveless top 0.94): correct covers. Real false covers: fb002 (level 3, bare upper
+  arms, 0.97) and fb004 (level 4, couple in jackets, 0.70). fb006-fb010 score 0.22-0.40: no longer covered at 0.6.
+- **One miss caused by the 0.49 -> 0.6 change:** fb005, a woman in a swimsuit (level 2), scores 0.50. Recall first:
+  the 0.6 threshold costs real level-2 recall, as `calibrate.py` predicted (90% -> 85%).
