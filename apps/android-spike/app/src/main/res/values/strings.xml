@@ -55,13 +55,11 @@
     <string name="status_pill_off">מושהה</string>
     <string name="status_pill_action">נדרשת פעולה</string>
     <string name="status_no_consent_title">הסינון כבוי</string>
-    <string name="status_no_consent">כדי להפעיל אותו, צריך לאשר את השימוש בשירות הנגישות.</string>
     <string name="action_enable">הפעלת הסינון</string>
     <string name="status_service_off_title">עוד צעד אחד</string>
     <string name="enable_steps">בהגדרות הנגישות בחרו ב\"%1$s\" (לפעמים תחת \"אפליקציות שהורדו\"), הפעילו את המתג ואשרו.</string>
     <string name="action_open_settings">פתיחת הגדרות הנגישות</string>
     <string name="status_on_title">הסינון פעיל</string>
-    <string name="status_on">תמונות מתכסות לפי הרמה שבחרת. אפשר לכבות בכל רגע.</string>
     <string name="action_turn_off">כיבוי בהגדרות הנגישות</string>
     <string name="status_service_killed_title">השירות נעצר ברקע</string>
     <string name="status_service_killed">המערכת כיבתה את השירות כדי לחסוך סוללה. כבו והדליקו מחדש את \"%1$s\" בהגדרות הנגישות, והגדירו סוללה ללא הגבלה למטה.</string>
@@ -114,7 +112,6 @@
     <string name="veil_note_always">בכל גלילה המסך מכוסה לרגע, עד שהבדיקה מסתיימת.</string>
 
     <!-- Home: privacy, beta, footer -->
-    <string name="home_privacy_title">פרטיות</string>
     <string name="home_privacy_headline">שום דבר לא יוצא מהטלפון</string>
     <string name="home_privacy_note">כל הבדיקה נעשית על הטלפון. צילומי מסך ותמונות לא נשמרים ולא נשלחים, ולאפליקציה אין הרשאת אינטרנט. בבנקים, תשלומים, קופות חולים וממשלה לא מוצג שום כיסוי.</string>
     <string name="home_privacy_policy">מדיניות הפרטיות המלאה</string>
