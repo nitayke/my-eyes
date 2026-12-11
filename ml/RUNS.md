@@ -264,3 +264,10 @@ removal (done 7 Dec), Haiku labels (Claude no longer labels since 7 Dec).
      Silhouette avatars are not covered: synthesize them (code, not Gemini) if they go into training.
 - Cell-map finder (checked on ~12 clean screens + 60 crops): finds nearly all large photos; ~1/4 of the crops are UI strips
   or text banners (over-detection, wastes the 12-inference cap). Misses were not measured beyond that sample.
+
+## 11 Dec 2026: capacity check before the next student (phone speed only, no training)
+MobileNetV4 conv-medium (8.5M params) on the Redmi 13 GPU: 70 ms per region at 320, a 3x3 grid 513 ms (Large 176 ms);
+at 256: 44 ms, grid 331 ms. Fits the 1 s scan budget on the GPU only with little margin; too slow on CPU-only phones at 320.
+Details: RESULTS.md "MobileNetV4 conv-medium: phone speed before any training". Next (needs GPU quota): one run, v7 recipe
+and data unchanged, backbone conv-medium (320 or 256), compared to v7 with `ml/paired_bootstrap.py`; separately v7 + the
+45k oi3/oi4 rows (data). Together they say whether capacity or data limits the student.

@@ -927,3 +927,24 @@ installed `play` model (t_reveal threshold 0.6, `model_scores.tsv`). Too small f
   arms, 0.97) and fb004 (level 4, couple in jackets, 0.70). fb006-fb010 score 0.22-0.40: no longer covered at 0.6.
 - **One miss caused by the 0.49 -> 0.6 change:** fb005, a woman in a swimsuit (level 2), scores 0.50. Recall first:
   the 0.6 threshold costs real level-2 recall, as `calibrate.py` predicted (90% -> 85%).
+
+## MobileNetV4 conv-medium: phone speed before any training (11 Dec 2026)
+Question: can a bigger student (capacity, not more data) fit the Redmi 13 budget (9 thumbnails < 1 s per scan)?
+Untrained exports (random weights, same `Net` head, 15 outputs, ReLU6 export, FP16), TFLite `benchmark_model`
+(nightly Feb 2025, re-downloaded: the old copy was lost with `tools/build`), 40 runs. All ops on the GPU for every model.
+Raw: `apps/android-spike/tools/build/bench_mv4m/`; models `ml/out/bench_mv4m/` (both gitignored).
+
+| model (params) | GPU b1 | GPU b9 (per image) | XNNPACK 4t b1 | XNNPACK 4t b9 |
+|---|---|---|---|---|
+| v7 MobileNetV3 Large 320 (3.5M) | 30.1 | 175.5 (19.5) | 42.3 | 356.8 |
+| v8 MobileNetV4 conv-small 320 (2.5M) | 22.0 | 140.0 (15.6) | 24.1 | 210.9 |
+| MobileNetV4 conv-medium 320 (8.5M) | 69.6 | 513.0 (57.0) | 94.6 | 903.0 |
+| MobileNetV4 conv-medium 256 (8.5M) | 43.6 | 331.1 (36.8) | 61.0 | 581.5 |
+
+- GPU numbers match the 10 Dec run (v8 23.2, Large 32.8 ms). XNNPACK b1 is lower than on 10 Dec (v8 47.5, Large 73.4):
+  not explained (different run, battery 55%, 29-32 C); compare models only within one run.
+- conv-medium 320 costs ~2.9x Large on a 3x3 grid (513 vs 176 ms GPU). With capture + regions + debounce (~250 ms)
+  a 9-thumbnail scan lands near 0.75 s on the GPU: inside 1 s but with little margin; on a phone without a working GPU
+  delegate (XNNPACK) the grid alone takes 0.9 s, over budget.
+- conv-medium 256 costs ~1.9x Large (331 ms per grid GPU, 0.58 s XNNPACK): fits, but 256 px loses detail that matters
+  for small evidence (straps, nude vs swimwear in thumbnails). Accuracy at either size is unknown until trained.
