@@ -245,3 +245,17 @@ removal (done 7 Dec), Haiku labels (Claude no longer labels since 7 Dec).
 - Spike open items (all shared with the `play` flavor): first-enable empty `windows` (fallback in code, not
   verified on the phone); the veil re-appearing on Instagram `reason=content` events (by the code, content
   events no longer raise the veil; SMART mode not re-tested); ~200ms unexplained latency; battery (unmeasured).
+
+## 11 Dec 2026: level-2 false covers on the phone (Facebook feed)
+- Phone `play` build had `t_reveal` 0.49; at level 2 it covered fully dressed photos (bride 0.97, hooded blankets, a family
+  at an airport 0.53, grey default-avatar silhouette 0.96). `calibrate.py` on v7 dev: t_reveal 0.49 -> 0.6 costs recall
+  90% -> 85% for false covers 12% -> 9% (log `ml/out/calibrate_v7_probe.log`). **Applied 0.6** (commit 34de246, installed).
+  The bride / hoodie / silhouette scores stay high at any threshold: a model problem, not a threshold problem.
+- Packs for Gemini (Antigravity), each folder has `TASK.md` + `batch.txt`, spend the test pack first (quota):
+  1. `ml/out/gemini_phone_fbtest/` (60 crops of the user's own Facebook feed, clean level-1 screens). **TEST only**
+     (phone crops never train); model scores are kept in `model_scores.tsv`, never shown to Gemini. Output `labels_flash.jsonl` / `labels_pro.jsonl`.
+  2. `ml/out/gemini_train_fphard/` (259 public Openverse photos, bucket `fp_hard` in `fetch_openverse.py`: brides, winter
+     clothes, travellers, stage portraits; hoodie / pajama / hooded-blanket queries returned 0 results). Training labels, Flash only.
+     Silhouette avatars are not covered: synthesize them (code, not Gemini) if they go into training.
+- Cell-map finder (checked on ~12 clean screens + 60 crops): finds nearly all large photos; ~1/4 of the crops are UI strips
+  or text banners (over-detection, wastes the 12-inference cap). Misses were not measured beyond that sample.
