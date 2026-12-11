@@ -61,18 +61,19 @@ Define these in `ui/theme/Color.kt` and use ONLY these tokens:
 
 ### Font Families (`res/font/`)
 1. **Primary Hebrew & UI:** `IBM Plex Sans Hebrew` (Light 300, Regular 400, Medium 500, SemiBold 600, Bold 700).
-2. **Metrics, Timers & Large Numbers:** `Inter` (Light 300, Regular 400, Medium 500, SemiBold 600, Bold 700) with `fontFeatureSettings = "tnum"` (tabular numerals so counters/timers never jitter).
+2. **Big titles only (Display, Headline, Ambient):** `Alephbeis Sans` (Light 300, Regular 400, Medium 500; `NiFonts.Title`), added 11 Dec 2026 (user): wide, round and light, it gives the big lines a calm character. It has no Latin letters, so each weight falls back to the same Plex weight (`Typeface.CustomFallbackBuilder`), never to Roboto. Not for body text or captions: it is thin and short at small sizes.
+3. **Metrics, Timers & Large Numbers:** `Inter` (Light 300, Regular 400, Medium 500, SemiBold 600, Bold 700) with `fontFeatureSettings = "tnum"` (tabular numerals so counters/timers never jitter).
 
 ### Type Scale (`ui/theme/Type.kt`, revised 11 Dec 2026: lighter weights, no Bold)
 - **Hero Metric (Inter):** `52.sp`, `Regular (400)`, `lineHeight = 56.sp`, `letterSpacing = (-1.5).sp`, `fontFeatureSettings = "tnum"`, `TextMetallicGradient`. Large and light, floating on the black (no card).
-- **Display (IBM Plex Hebrew):** `34.sp`, `Medium (500)`, `lineHeight = 42.sp`, `letterSpacing = (-0.6).sp` — the one big statement of a screen (the filter's status, the welcome promise).
-- **Headline (IBM Plex Hebrew):** `26.sp`, `Medium (500)`, `lineHeight = 34.sp`, `letterSpacing = (-0.4).sp` — page titles.
+- **Display (Alephbeis Sans):** `36.sp`, `Medium (500)`, `lineHeight = 44.sp`, `letterSpacing = (-0.6).sp` — the one big statement of a screen (the filter's status, the welcome promise).
+- **Headline (Alephbeis Sans):** `28.sp`, `Medium (500)`, `lineHeight = 36.sp`, `letterSpacing = (-0.4).sp` — page titles.
 - **Subheading (IBM Plex Hebrew):** `17.sp`, `Medium (500)`, `lineHeight = 24.sp`, `letterSpacing = (-0.2).sp` — card titles.
 - **Body (IBM Plex Hebrew):** `15.sp`, `Regular (400)`, `lineHeight = 23.sp`, `color = TextSecondary`.
 - **Body Strong (IBM Plex Hebrew):** `15.sp`, `Medium (500)`, `color = TextPrimary` — row and option titles.
 - **Supporting Copy (IBM Plex Hebrew):** `14.sp`, `Regular (400)`, `lineHeight = 21.sp`, `color = TextSecondary`.
 - **Caption (IBM Plex Hebrew):** `13.sp`, `Regular (400)`, `lineHeight = 19.sp`, `color = TextTertiary` — row subtitles, level descriptions, small notes.
-- **Ambient / Calm Display (IBM Plex Hebrew):** `20.sp`, `Light (300)`, `lineHeight = 30.sp`, `color = TextAmbient` — one or two calm lines only (onboarding), never a long paragraph.
+- **Ambient / Calm Display (Alephbeis Sans):** `21.sp`, `Light (300)`, `lineHeight = 31.sp`, `color = TextAmbient` — one or two calm lines only (onboarding), never a long paragraph.
 - **Overline (IBM Plex Hebrew):** `13.sp`, `Medium (500)`, `letterSpacing = 0.3.sp`, `color = TextTertiary` — the quiet caption above a group of cards (replaces bold section headings).
 - **Label / Pill (IBM Plex Hebrew):** `12.sp`, `Medium (500)`, `lineHeight = 16.sp`, `letterSpacing = 0.2.sp`.
 - **Button:** `16.sp`, `Medium (500)`.

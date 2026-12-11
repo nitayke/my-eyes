@@ -46,7 +46,10 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   colours, styles and `Motion` animation helpers are deleted. The remaining View styles/colours serve the overlays,
   `MainActivity` and the collector.
 - Fonts are bundled in `res/font/` (user approved the download, 11 Dec 2026): IBM Plex Sans Hebrew (5 weights, Hebrew +
-  Latin) and Inter (4 weights, numbers only, ~1.7 MB unsubsetted). OFL licenses in `docs/design/fonts/`.
+  Latin) and Inter (4 weights, numbers only, ~1.7 MB unsubsetted). Alephbeis Sans (3 weights, ~25 KB each, user 11 Dec
+  2026) is for the big titles only and has NO Latin: `NiFonts.Title` chains each weight to the same Plex weight through
+  `Typeface.CustomFallbackBuilder` (a custom `AndroidFont`), since Compose's FontFamily has no per-glyph fallback between
+  bundled fonts. OFL licenses in `docs/design/fonts/`.
 - Hero images: `res/drawable-nodpi/hero_lens_{active,paused}.png`, 720 px, blacks crushed to 0 (JPEG noise showed a
   faint square around the lens on OLED). Originals in `docs/design/`.
 - Launcher icon: adaptive (`mipmap-anydpi-v26`), the active lens on black; PNGs made from `docs/design/hero_lens_active.jpg`.
