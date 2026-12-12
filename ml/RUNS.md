@@ -377,7 +377,9 @@ the T4, ~565 s per 60k epoch), so the GPU has room for the teacher; new images t
   dropped), L2 pos 107 (strong 51, shoulders only 56), L3 pos 116, women 220, nude 1 (was 188 regions, 38 L2 pos).
   `phone_split.py` id rule fixed (`<app>_v<video>_<n>` TikTok ids), but NOT frozen: its rule (blocks of 4 screens;
   any block holding a pre-12-Dec region goes to dev) leaves only 8 labeled regions in test (2 women), and even
-  per-screen blocks give 26 (13 women). Too small for a locked test; decision pending (user).
+  per-screen blocks give 26 (13 women). Too small for a locked test. **Decision (user, 13 Dec): the whole current
+  phone set is dev** (`ml/phone_split.json`, 509 regions, frozen; `phone_part()` raises for new ids). The locked
+  phone test will come from new dumps nobody has looked at, split on purpose when added.
 - C (conv-small + online ft7) is still QUEUED as `nitayke/modesty-student-c-mv4s-r2` (re-pushed after a stuck queue).
 - Infrastructure is fixed: the zone-drop JSON reload (~9 GPU-h of setup in v7) is gone (`ml/kaggle_kernel/run.py`,
   `ml/kaggle_student_cd`); setup now takes ~3 min. The online teacher costs ~30% of batch time (~670 vs 565 s per epoch).

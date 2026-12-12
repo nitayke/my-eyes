@@ -1,27 +1,27 @@
-"""Freeze the dev / locked-test split of the phone label sets (12 Dec 2026).
+"""Freeze the dev / locked-test split of the phone label sets (12-13 Dec 2026).
 
 The phone set is the closest test to real use, and until 12 Dec it had no split: thresholds, ft7-vs-v7 and the
-ft8 decision were all read off the same regions. This script assigns every region to "dev" (decisions:
-thresholds, checkpoints, error analysis) or "test" (final report before a big decision only) and writes the
-assignment to ml/phone_split.json (ids only, no images; committed, because tools/build was wiped once).
+ft8 decision were all read off the same regions. This script records which side every region is on, "dev"
+(decisions: thresholds, checkpoints, error analysis) or "test" (final report before a big decision only), in
+ml/phone_split.json (ids only, no images; committed, because tools/build was wiped once).
 
-Grouping: consecutive screens of one dump session can show the same photo (the feed was scrolled between
-dumps), so regions are grouped by session + a block of BLOCK consecutive screen numbers, and a whole block goes
-to one side. Blocks that hold any region labeled before 12 Dec (labels_v4_recovered.jsonl: those were already
-looked at and used in decisions) are forced to dev. The other blocks are split by a stable hash.
+**All regions of label_set and label_set_r3 are dev (user, 13 Dec 2026).** The first plan (blocks of BLOCK
+consecutive screens, blocks with any region labeled before 12 Dec forced to dev, the rest split by hash) left
+only 8 labeled regions in test (2 women): too small to decide anything. The locked phone test comes from NEW
+dumps nobody has looked at. When one is added, split it on purpose (its own sessions; whole blocks of
+block_of() to one side, e.g. by the crc32 hash) and append it here; never move a region that is already in the
+file.
 
     ml/.venv/Scripts/python ml/phone_split.py            # write ml/phone_split.json (refuses to overwrite)
-    ml/.venv/Scripts/python ml/phone_split.py --force    # rebuild (only before anyone has looked at test)
 
-Regions added later are NOT in the file; phone_part() raises for them, so a new dump must be split on purpose
-(new sessions: their own blocks, hash rule) instead of falling silently into one side.
+Regions added later are NOT in the file; phone_part() raises for them, so a new dump cannot fall silently into
+one side.
 """
 import glob
 import json
 import os
 import re
 import sys
-import zlib
 
 BUILD = "apps/android-spike/tools/build"
 SETS = ("label_set", "label_set_r3")
@@ -40,30 +40,24 @@ def block_of(rid):
 
 
 def build():
-    ids, seen = [], set()
-    for s in SETS:
-        ids += [os.path.basename(p)[:-4] for p in glob.glob(f"{BUILD}/{s}/img/*.jpg")]
-        rec = f"{BUILD}/{s}/labels_v4_recovered.jsonl"
-        if os.path.exists(rec):
-            seen |= {json.loads(l)["id"] for l in open(rec, encoding="utf-8") if l.strip()}
-    forced = {block_of(i) for i in ids if i in seen}
-    part = {}
-    for i in sorted(ids):
-        b = block_of(i)
-        part[i] = "dev" if b in forced else ("dev" if zlib.crc32(b.encode()) % 2 == 0 else "test")
-    return part, forced
+    ids = []
+    for st in SETS:
+        ids += [os.path.basename(p)[:-4] for p in glob.glob(f"{BUILD}/{st}/img/*.jpg")]
+    for i in ids:
+        block_of(i)  # every id must parse, so a future dump can be grouped the same way
+    return {i: "dev" for i in sorted(ids)}
 
 
 def main():
     if os.path.exists(OUT) and "--force" not in sys.argv:
-        sys.exit(f"{OUT} exists; the split is frozen (use --force only if nobody has looked at test yet)")
-    part, forced = build()
+        sys.exit(f"{OUT} exists; the split is frozen")
+    part = build()
     with open(OUT, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(dict(block=BLOCK, note="phone label sets dev/test, ml/phone_split.py", part=part), fh, indent=0,
                   sort_keys=True)
         fh.write("\n")
     n = {p: sum(v == p for v in part.values()) for p in ("dev", "test")}
-    print(f"{len(part)} regions: dev {n['dev']} | test {n['test']} | blocks forced to dev (seen before 12 Dec): {len(forced)}")
+    print(f"{len(part)} regions: dev {n['dev']} | test {n['test']}")
 
 
 _SPLIT = None
