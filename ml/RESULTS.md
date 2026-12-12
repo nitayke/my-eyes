@@ -976,3 +976,23 @@ by the student `v7` (`ml/out/student_v7/out/best.pt@large`, distillation gap)?
 threshold t_nude 0.3: shirtless men 44% of 152, bikini 44% of 104, lingerie 22% of 158 covered as nudity.
 SigLIP-base teacher heads (whole images) at the threshold giving 98% nude_test recall: dev shirtless men 43% of 87,
 bikini 49% of 61, lingerie 46% of 65; test 38% / 40% / 24%. No CIs computed (groups of 43-158).
+
+## Student D (MobileNetV4 conv-medium 320, consistent online ft7 teacher), 12 Dec 2026
+Kernel `nitayke/modesty-student-d-mv4m` (branch `consistent-teacher`, `ml/kaggle_student_cd`): v7 data and schedule
+(14 x 60k, bs 96, lr 3e-3, no EMA), v7 head, ft7 scoring each augmented view online. T4: setup 171 s (the 9 h zone-drop
+bug is fixed), 100 batches 116 s of which teacher 35 s (~30%), ~670 s per epoch (v7 565 s), whole run ~2.5 h. No OOM.
+Kernel dev (end): L2 0.948 vs v7 0.959, nudity 0.943 vs 0.965, woman 0.927 vs 0.929.
+Paired bootstrap on dev (`ml/paired_bootstrap.py`, 2000 resamples), D - v7:
+
+| level | pos | AUC | FPR@95 | FPR@98 |
+|---|---|---|---|---|
+| L1 | 37 | -0.006 [-0.015, +0.002] | +0.105 [-0.040, +0.136] | -0.012 [-0.045, +0.132] |
+| L2 | 214 | **-0.013 [-0.023, -0.003]** | +0.131 [-0.025, +0.189] | -0.054 [-0.201, +0.196] |
+| L3 | 223 | **-0.011 [-0.021, -0.002]** | +0.102 [-0.012, +0.183] | -0.047 [-0.262, +0.209] |
+| L4 | 293 | -0.007 [-0.018, +0.004] | +0.037 [-0.083, +0.122] | -0.084 [-0.197, +0.135] |
+
+- D is significantly worse than v7 on L2/L3 AUC, by the same -0.013 as v8 (MobileNetV4 conv-small, 8 Dec). A 2.4x
+  bigger model did not help: MobileNetV4 in our recipe (lr, no EMA, head, timm weights at 256) or the online teacher on
+  degraded views (JPEG, downscale, blur, small avatars) are the suspects, not capacity. Student C (conv-small, same
+  recipe) separates nothing alone; the planned Large + online-teacher run separates the teacher from the backbone.
+- Phone set (false covers, the target metric) not measured yet: its labels were being merged by another session.
