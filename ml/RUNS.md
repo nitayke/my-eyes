@@ -284,7 +284,8 @@ Before the GPU (PC / Antigravity, now):
 3. `gemini_train_fphard` labels: 215 of 259 done (`ml/out/gemini_train_fphard/labels.jsonl`); not blocking Student A/B since `ft8` is skipped for now.
 GPU (both student runs can go in parallel, 2 sessions; the fixed `ml/kaggle_kernel/run.py`; check the first epoch line
 within ~20 min, stop if an epoch takes over ~20 min):
-4. Student A: v7 recipe and data, backbone MobileNetV4 conv-medium at 320 (capacity). ~2.5-5 h.
+4. ~~Student A~~ and ~~Student B~~: **replaced by Students C and D (12 Dec 2026, section below).**
+   Was: Student A: v7 recipe and data, backbone MobileNetV4 conv-medium at 320 (capacity). ~2.5-5 h.
 5. Student B: v7 recipe (Large) + the 45k oi3/oi4 teacher-labeled rows (28k dressed women: negatives for level 2). ~3 h.
 6. Compare A and B to v7 with `ml/paired_bootstrap.py` on dev and the phone set (false covers at equal recall). If both
    help, one run with both. Then calibrate on the phone set, export, `bench_phone.sh`, install.
@@ -317,3 +318,28 @@ within ~20 min, stop if an epoch takes over ~20 min):
   the teacher already separates them, AUC 0.998).
 - **Open user decision:** level-2 threshold stays 0.6 for now (misses one swimsuit, fb005). Revisit with a new model.
 - **Which model is Copilot?** If it runs Claude, that breaks the "only Gemini labels" rule: ask the user.
+
+## 12 Dec 2026: next students C and D (consistent teacher), replacing A and B (user)
+**Why:** the student copies ft7 well on its training images and about 2x worse on unseen ones (RESULTS "fit or
+generalization?"), and ft7 already reaches 10.4% annoying covers at 95% L2 recall on the phone set where v7 has 28.5%.
+In `train_student.py` the teacher's soft label is computed once per WHOLE image, but half of the training samples are
+crops of 36-100% of it (`augment`, tile-like crop) or `fake_screen`/zoom variants: a crop that cut the revealing part away
+still trains as "revealing", which teaches context guesses (bride / woman -> revealing). Hypothesis, not yet measured.
+**Fix ("consistent teacher", Beyer et al. 2022, *Knowledge distillation: a good teacher is patient and consistent*):**
+run ft7 online in the training loop on exactly the augmented view the student sees. v7 was input-bound (~106 img/s on
+the T4, ~565 s per 60k epoch), so the GPU has room for the teacher; new images then need no label kernels at all.
+
+| run | backbone | head | recipe | data | compared to | answers |
+|---|---|---|---|---|---|---|
+| **C** | MobileNetV4 conv-small 320 | v7's (mean + max pool + MLP), not v8's single Linear | v7 + online ft7 on the same view | v7's | v7 (installed) | is it better than what ships? |
+| **D** | MobileNetV4 conv-medium 320 | same | same | same | C | does capacity help? |
+| (only if C loses to v7) | MobileNetV3 Large | v7's | same | same | v7, C | architecture or consistency? |
+
+- User choices: MobileNetV4 instead of Large (newer, faster: phone GPU 22 vs 30 ms, grid 140 vs 176 ms); 320 px.
+  C vs v7 changes two things (backbone + consistency): if C wins it ships; if it loses, the Large run separates them.
+- Nudity mean(ft3, ft7) as in v8 is NOT used: one teacher (ft7) online. Hard labels (Gemini/Commons) stay as in v7.
+- Before Kaggle: implement in a worktree (training code is shared), a PC dry run on a few dozen images (teacher and
+  student see the same tensor; loss falls; speed per batch), then push C and D together (2 GPU sessions) and check the
+  first epoch line of both within ~20 min. Estimates: C ~3-4 h, D ~4-6 h.
+- Then: `ml/paired_bootstrap.py` on dev, the phone set (with the 321 Copilot labels merged) and nude_test; calibrate,
+  export (ReLU6 check), `bench_phone.sh`, install. The 45k oi3/oi4 rows (old Student B) join the next run without labels.
