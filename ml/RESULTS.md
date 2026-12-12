@@ -1015,6 +1015,25 @@ Kernel dev `t_reveal` AUC after each epoch (same 14 x 60k OneCycle schedule, lr 
 - Open: are MobileNetV4's pretrained features worse for our task (linear probe on frozen features would say), or does
   the fine-tuning recipe (one high lr for all layers) hurt it more than MobileNetV3? Plan: `docs/TODO.md`.
 
+### Short run m1: MobileNetV4 conv-medium with backbone LR x0.1 (13 Dec 2026)
+Kernel `nitayke/modesty-mv4m-short-bblr`: v7's precomputed ft7 labels and 14-epoch schedule, stopped after 4 epochs;
+only change vs v7 besides the backbone: backbone LR peak 3e-4 (head 3e-3). T4: setup 168 s, ~550 s per epoch (v7 565).
+Kernel dev / test AUC per epoch (outputs `ml/out/short_m1/`):
+
+| epoch | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| dev t_reveal: v7 | 0.920 | 0.886 | 0.936 | 0.935 |
+| dev t_reveal: **m1** | **0.943** | **0.928** | **0.939** | **0.939** |
+| dev t_reveal: D | 0.856 | 0.889 | 0.906 | 0.922 |
+| dev t_nude: v7 / m1 | 0.899 / 0.941 | 0.901 / 0.944 | 0.921 / 0.951 | 0.885 / 0.936 |
+| dev t_woman: v7 / m1 | 0.898 / 0.911 | 0.873 / 0.916 | 0.904 / 0.920 | 0.917 / 0.917 |
+| test t_reveal: v7 / m1 | 0.915 / 0.940 | 0.879 / 0.945 | 0.915 / 0.946 | 0.939 / 0.956 |
+
+- m1 is ahead of v7 at every epoch on dev and test: the slow start of MobileNetV4 was the one high LR wiping its
+  pretrained features, not the architecture. D's curve also had the online teacher, so m1 vs D mixes two changes;
+  m1 vs v7 is the clean comparison (same labels and schedule). Whether a lower backbone LR also helps MobileNetV3 is
+  untested. Early epochs only: the full 14-epoch run and the paired bootstrap decide.
+
 ### Frozen-feature probe: pretrained backbones on level 2 (13 Dec 2026, `ml/backbone_probe.py`, PC CPU)
 Each backbone frozen at its public pretrained weights; last feature map mean (+ max) pooled; standardized L2 logistic
 probe on L2 = max(t_reveal, t_nude), 8,000 `build()` rows (4,000 pos, seed 0); scored on feed_test dev (566 rows,
