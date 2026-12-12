@@ -11,6 +11,9 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   Small: 30-56 ms/region on the phone.
 - Teacher: fine-tuned SigLIP-base (`ml/kaggle_ft`), which beats linear heads. Students are distilled from it.
   **No teacher on the device** (the app must fit weak phones).
+- **Shipped weights need a commercial-use license.** Ruled out: Ultralytics YOLO (AGPL, like NudeNet) and Apple
+  MobileCLIP / MobileCLIP2 (weights under "Apple ML Research Model" license: research only, fine-tunes included;
+  checked 13 Dec 2026). Check the weights' license (not just the code's) before proposing a new backbone.
 - Levels are derived from objective visible-skin answers in `ml/levels.py` per `docs/labeling-guide.md`
   (v5: 1/10 size bar for women/nudity, implied nudity, girls 12+, drawings).
 - **PhotoRegions is not final and keeps changing (user, 5 Dec 2026): never train on its exact crops.** Train on
