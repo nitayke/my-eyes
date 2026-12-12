@@ -331,9 +331,11 @@ within ~20 min, stop if an epoch takes over ~20 min):
   3 clear errors, each with a note that describes a different image (signs of labels written unseen):
   `facebook2_s5_0094` (sports-bra torso with bare belly labeled covered), `instagram_web_s1_0178` (off-shoulder top
   labeled "covered medical scrubs", shoulder missed), `facebook2_s1_0036` (blurred man labeled "logo graphic").
-  ~10% wrong, and the misses hide exposed skin (they would count as false covers). Rows 14-157 need a full re-look
-  before the phone set is trusted. `labels_copilot_orig.jsonl` = the 219-unreadable first pass; `labels_fill*.jsonl` (13 rows) were
-  not made by Copilot and are not in the final file. Cell map (`gemini_cells_mv/labels.jsonl`): 240 of 300, `check`
+  ~10% wrong, and the misses hide exposed skin (they would count as false covers).
+  **Decision (user, 13 Dec): drop the unreliable rows.** `labels_copilot.jsonl` now holds only the 177 trusted rows
+  (batch rows 1-13 and 158-321; 97 with a woman, 13 unreadable, 1 skip); rows 14-157 (144 regions, all `label_set`,
+  126 Facebook + 18 Instagram) are unlabeled again. `labels_copilot_orig.jsonl`, `labels_fill*.jsonl` and `batch_fill*.txt` were deleted.
+  `phone_label_merge_gemini.py` takes the 177 as they are (missing ids are skipped). Cell map (`gemini_cells_mv/labels.jsonl`): 240 of 300, `check`
   not run, extra key `rejected_candidates_checked`.
 
 ## 12 Dec 2026: next students C and D (consistent teacher), replacing A and B (user)
