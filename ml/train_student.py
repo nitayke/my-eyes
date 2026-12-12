@@ -237,7 +237,7 @@ MV4_V7HEAD = {"mv4s": "mobilenetv4_conv_small", "mv4m": "mobilenetv4_conv_medium
 class Net(nn.Module):
     """Backbone + head; input RGB 0..1 (NCHW), normalization inside, sigmoid outputs."""
 
-    def __init__(self, arch, n_out=None, attn_pool=False, feat_dim=0, pretrained=True):
+    def __init__(self, arch, n_out=None, attn_pool=False, feat_dim=0, pretrained=True, timm_tag=""):
         super().__init__()
         self.arch = arch
         self.backbone = None
@@ -247,7 +247,8 @@ class Net(nn.Module):
             # MobileNetV4 backbone with v7's head (mean + max pool over the last feature map + MLP), not v8's
             # single Linear on timm's pooled 1280-d vector (v8 lost nudity; the head was one suspect).
             import timm
-            self.backbone = timm.create_model(MV4_V7HEAD[arch], pretrained=pretrained, num_classes=0, global_pool="")
+            name = MV4_V7HEAD[arch] + (f".{timm_tag}" if timm_tag else "")  # tag = which pretrained weights
+            self.backbone = timm.create_model(name, pretrained=pretrained, num_classes=0, global_pool="")
             c = self.backbone.num_features
             self.attn = nn.Sequential(nn.Conv2d(c, c // 4, 1), nn.Hardswish(), nn.Conv2d(c // 4, 1, 1)) if attn_pool else None
             in_dim = 3 * c if attn_pool else 2 * c
@@ -382,6 +383,10 @@ def main():
                     "(consistent distillation); the label file's soft_* values then only steer the sampler")
     ap.add_argument("--max-per-epoch", type=int, default=0, help="subsample each epoch (pilots)")
     ap.add_argument("--max-steps", type=int, default=0, help="stop each epoch after N batches (dry runs)")
+    ap.add_argument("--stop-epoch", type=int, default=0, help="stop after N epochs but keep the --epochs LR schedule "
+                    "(short runs comparable to the first epochs of a full run)")
+    ap.add_argument("--backbone-lr-mult", type=float, default=1.0, help="backbone LR = lr x this (head keeps lr)")
+    ap.add_argument("--timm-tag", default="", help="MobileNetV4 pretrained weights tag, e.g. e250_r384_in12k_ft_in1k")
     ap.add_argument("--out", required=True)
     ap.add_argument("--labels", default="ml/out/soft_labels.jsonl", help=".jsonl or .json list of rows")
     ap.add_argument("--test-json", default="", help="test rows as json (remote runs); default: dataset.feed_test()")
@@ -431,15 +436,20 @@ def main():
                                      batch_size=args.bs, sampler=sampler,
                                      num_workers=args.workers, persistent_workers=True, drop_last=True)
     feat_dim = int(emb.shape[1]) if emb is not None else 0
-    net = Net(args.arch, attn_pool=args.attn_pool, feat_dim=feat_dim).to(DEV)
+    net = Net(args.arch, attn_pool=args.attn_pool, feat_dim=feat_dim, timm_tag=args.timm_tag).to(DEV)
     if args.init:
         net.load_state_dict(torch.load(args.init, map_location="cpu"), strict=False)
     ema_net = copy.deepcopy(net).eval() if args.ema > 0 else None
     pw = [float(v) for v in args.pos_weight.split(",")]
     pw += [2.0] * (len(TARGETS) - len(pw))  # zone outputs (OUTPUTS=zones): rarer positives, weight 2
     pw = torch.tensor(pw[:len(TARGETS)]).to(DEV)
-    opt = torch.optim.AdamW(net.parameters(), lr=args.lr, weight_decay=1e-4)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, args.lr, total_steps=args.epochs * len(dl), pct_start=0.1)
+    bb = net.backbone if net.backbone is not None else net.features
+    bb_ids = {id(p) for p in bb.parameters()}
+    groups = [dict(params=list(bb.parameters()), lr=args.lr * args.backbone_lr_mult),
+              dict(params=[p for p in net.parameters() if id(p) not in bb_ids], lr=args.lr)]
+    opt = torch.optim.AdamW(groups, lr=args.lr, weight_decay=1e-4)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, [g["lr"] for g in groups],
+                                                total_steps=args.epochs * len(dl), pct_start=0.1)
     use_amp = (DEV == "cuda")
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
     bce = nn.BCEWithLogitsLoss(reduction="none")
@@ -530,6 +540,8 @@ def main():
         if score > best:
             best = score
             torch.save(clean_sd(pick_net), os.path.join(args.out, "best.pt"))
+        if args.stop_epoch and ep + 1 >= args.stop_epoch:
+            break
     json.dump(dict(args=vars(args), log=log), open(os.path.join(args.out, "log.json"), "w"), indent=1)
 
 
