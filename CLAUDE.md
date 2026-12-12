@@ -26,6 +26,11 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
 - The user writes in Hebrew. **Every reply to a Hebrew message is entirely in Hebrew**: status updates,
   tables, recaps, wrap-up text, mid-task notes, short one-liners and answers to background events
   included. Only code, identifiers, file paths, commands and commit messages stay in English.
+- **Hebrew replies must read right-to-left (user, 13 Dec 2026).** The chat decides each line's direction from its
+  first strong character, so a line that starts with English, a number, code or a path flips to left-to-right.
+  Start EVERY line, bullet, heading and table cell with a Hebrew word (or put U+200F, the RLM mark, first).
+  Put English terms, numbers and paths in the middle of the sentence, never first or last on a line. Prefer short
+  paragraphs and bullets over tables; keep tables only when needed, with Hebrew first in each cell.
 - The spec and user-facing docs are Hebrew. Code comments, the CLAUDE.md files and `ml/RESULTS.md` are English.
 
 ## Git
