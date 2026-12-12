@@ -401,3 +401,10 @@ the T4, ~565 s per 60k epoch), so the GPU has room for the teacher; new images t
      fix). If that also fails, go back to precomputed labels and fix only the crop mismatch (label the crop, not the
      whole image).
 5. Not now: teacher ft8, more MobileNetV4 runs, 256 px input, more data of the same kind. Each waits for steps 1-4.
+
+**Update 13 Dec (user): stay with MobileNetV4 (medium) and find why it learns slower; E is on hold.** Per-epoch curves
+(RESULTS.md) show both MobileNetV4 runs far behind v7 from epoch 0. Two short kernels (branch `consistent-teacher`,
+`ml/kaggle_student_cd/m1`, `m2`): conv-medium, v7's precomputed ft7 labels (no online teacher), v7's 14-epoch schedule
+stopped after 4 epochs (`--stop-epoch 4`), so dev AUC per epoch compares directly with v7's log (t_reveal 0.920, 0.886,
+0.936, 0.935). One change each: m1 `--backbone-lr-mult 0.1`; m2 `--timm-tag e250_r384_in12k_ft_in1k`. ~45 min each.
+A variant that reaches v7's early curve gets a full 14-epoch run and the paired bootstrap.
