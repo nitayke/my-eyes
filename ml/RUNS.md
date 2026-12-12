@@ -360,15 +360,19 @@ the T4, ~565 s per 60k epoch), so the GPU has room for the teacher; new images t
 - Before Kaggle: implement in a worktree (training code is shared), a PC dry run on a few dozen images (teacher and
   student see the same tensor; loss falls; speed per batch), then push C and D together (2 GPU sessions) and check the
   first epoch line of both within ~20 min. Estimates: C ~3-4 h, D ~4-6 h.
-- Then: `ml/paired_bootstrap.py` on dev, the phone set (with the 321 Copilot labels merged) and nude_test; calibrate,
+- Then: `ml/paired_bootstrap.py` on dev, the phone set (with the 177 trusted Copilot labels merged) and nude_test; calibrate,
   export (ReLU6 check), `bench_phone.sh`, install. The 45k oi3/oi4 rows (old Student B) join the next run without labels.
 - **Result (13 Dec):** D lost to v7 on dev L2/L3; C still queued. Status and the next steps: section below.
 
 ## 13 Dec 2026: status after Student D, and recommended next steps
 **Where we are**
 - D (conv-medium + online ft7) finished: significantly worse than v7 on dev L2/L3 (RESULTS.md "Student D"). Phone set
-  (the false-cover metric that matters) not measured yet: its labels (the 321 Copilot rows) are being merged and split
-  into dev/test by another session; don't touch those files until it is done.
+  (the false-cover metric that matters) not measured yet. The "other session" that was to merge and split the phone
+  labels was an Antigravity conversation (12 Dec 19:41-19:57, brain `8138f1ea`): it wrote `ml/phone_split.py`, whose
+  first run crashed (`block_of` rejects ids without a screen number, e.g. `tiktok_v2_0286` in label_set_r3), and it
+  stopped there. Nothing was merged (`labels_v4.jsonl` = `labels_v4_recovered.jsonl`, 10 Dec), no `phone_split.json`.
+  Its three helper agents (`labels_fill*`, 13 rows) were cancelled after a minute. Open: fix the id rule, merge the
+  177 trusted Copilot rows (`ml/phone_label_merge_gemini.py`), freeze the split, then measure.
 - C (conv-small + online ft7) is still QUEUED as `nitayke/modesty-student-c-mv4s-r2` (re-pushed after a stuck queue).
 - Infrastructure is fixed: the zone-drop JSON reload (~9 GPU-h of setup in v7) is gone (`ml/kaggle_kernel/run.py`,
   `ml/kaggle_student_cd`); setup now takes ~3 min. The online teacher costs ~30% of batch time (~670 vs 565 s per epoch).
