@@ -1034,6 +1034,13 @@ Kernel dev / test AUC per epoch (outputs `ml/out/short_m1/`):
   m1 vs v7 is the clean comparison (same labels and schedule). Whether a lower backbone LR also helps MobileNetV3 is
   untested. Early epochs only: the full 14-epoch run and the paired bootstrap decide.
 
+### Short run m2: MobileNetV4 conv-medium with ImageNet-12k weights at 384, v7's LR (13 Dec 2026)
+Kernel `nitayke/modesty-mv4m-short-in12k` (`--timm-tag e250_r384_in12k_ft_in1k`, one LR 3e-3 for all layers),
+outputs `ml/out/short_m2/`. Dev t_reveal per epoch 0.804, 0.889, 0.903, 0.894 (m1 0.943, 0.928, 0.939, 0.939);
+t_nude 0.610, 0.786, 0.852, 0.863; t_manpart 0.552 after epoch 0. Worse than m1, v7 and even D early on.
+- Fits the m1 finding: with the high LR the pretrained features are wiped, whichever weights they were. ImageNet-12k
+  weights WITH the low backbone LR are untested.
+
 ### Frozen-feature probe: pretrained backbones on level 2 (13 Dec 2026, `ml/backbone_probe.py`, PC CPU)
 Each backbone frozen at its public pretrained weights; last feature map mean (+ max) pooled; standardized L2 logistic
 probe on L2 = max(t_reveal, t_nude), 8,000 `build()` rows (4,000 pos, seed 0); scored on feed_test dev (566 rows,
