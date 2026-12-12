@@ -997,3 +997,20 @@ Paired bootstrap on dev (`ml/paired_bootstrap.py`, 2000 resamples), D - v7:
   recipe) separates nothing alone; the planned Large + online-teacher run separates the teacher from the backbone.
 - Phone set (false covers, the target metric) not measured yet: its labels were being merged by another session.
 - Next steps (Large + online teacher, a PC check of ft7 on augmented views, phone-set eval): `ml/RUNS.md`, 13 Dec section.
+
+### Why does MobileNetV4 lose? Per-epoch dev curves (13 Dec 2026, from the kernel logs)
+Kernel dev `t_reveal` AUC after each epoch (same 14 x 60k OneCycle schedule, lr peak at epoch ~1.4):
+
+| epoch | 0 | 1 | 2 | 3 | 5 | 9 | 13 |
+|---|---|---|---|---|---|---|---|
+| v7 (MobileNetV3 Large, precomputed ft7) | 0.920 | 0.886 | 0.936 | 0.935 | 0.948 | 0.956 | 0.959 |
+| D (MobileNetV4 conv-medium, online ft7) | 0.856 | 0.889 | 0.906 | 0.922 | 0.933 | 0.940 | 0.947 |
+| v8 (MobileNetV4 conv-small; 18 epochs, lr 2e-3, EMA) | 0.843 | 0.882 | 0.891 | 0.908 | 0.913 | 0.937 | 0.955 (0.953 at its last epoch, 17) |
+
+- Both MobileNetV4 runs start far behind (0.84-0.86 vs 0.92 after one epoch) and never close the gap; the curves look
+  like slower transfer, not like overfitting. The gap at epochs 0-3 (~0.03-0.08) is much larger than the end gap, so
+  short runs (3-4 epochs) can compare MobileNetV4 recipes cheaply.
+- Checked: timm's MobileNetV4 configs use the same ImageNet mean/std as our `Net`; the logs show the HF weight request
+  (weights were downloaded, not random). The optimizer is one AdamW lr (3e-3) for backbone and head alike.
+- Open: are MobileNetV4's pretrained features worse for our task (linear probe on frozen features would say), or does
+  the fine-tuning recipe (one high lr for all layers) hurt it more than MobileNetV3? Plan: `docs/TODO.md`.
