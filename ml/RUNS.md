@@ -289,3 +289,31 @@ within ~20 min, stop if an epoch takes over ~20 min):
 6. Compare A and B to v7 with `ml/paired_bootstrap.py` on dev and the phone set (false covers at equal recall). If both
    help, one run with both. Then calibrate on the phone set, export, `bench_phone.sh`, install.
 7. If step 2 blamed the teacher: teacher ft8 = ft7 + fp_hard labels, then relabel and a student (most GPU hours; last).
+
+## 12 Dec 2026: men vs women, shirtless men, labeling queue (conclusions for the next session)
+- **Men vs women is not the main problem; "bare skin vs nudity" is.** `t_woman` is the weakest output (v7 dev AUC 0.931;
+  `t_manpart` 0.959, `t_nude` 0.990), but it matters mostly at level 4 (no-woman regions covered 44-68% on the phone,
+  measured on v3 / v6z only; v7 level 4 on the phone is unmeasured, and the phone set has only 188 labeled regions after
+  the 10 Dec wipe). Level-4 misses are mostly cut-off slices of one video woman and blurred faces: try a region rule
+  (cover cut-off neighbours of a woman region at level 4) before more data.
+- **Shirtless men are covered as NUDITY at level 1** (`nude_test` hard negatives, RESULTS.md 12 Dec):
+  v7 in the app (t_nude 0.3) covers 44% of 152 shirtless men, same as bikinis (44%), lingerie 22%.
+  The teacher heads share it (43% dev / 38% test at 98% nude recall), so it is a data problem the fast loop can measure.
+  Training already has 358 Openverse `men_skin` + 225 `men_dressed` (Gemini v2 labels) + Commons topless men, so "more
+  of the same" may not help: measure before spending labels.
+- **Next (proposed, not started):** a separate pack of ~300 NEW shirtless-men photos (beach, gym, sport, selfie;
+  Openverse, not already in `ml/data/openverse/meta.jsonl`) for one-vote labeling after `gemini_train_fphard`, then
+  the fast loop on nude_test dev per group (shirtless_men false covers at 98% recall, with CI). Stop if the teacher does
+  not move beyond the CI.
+- **Labeling queue (one vote each, Copilot/Antigravity; quota is limited):**
+  1. `ml/out/gemini_phone_fbtest/`: DONE 11 Dec (`labels_copilot.jsonl`, results in RESULTS.md).
+  2. `ml/out/gemini_train_fphard/` (259 train photos, output `labels.jsonl`): IN PROGRESS (31 of 259 on 11 Dec).
+     Then: add to `build()` and run the fast loop on the bride / winter / traveller false covers.
+  3. Shirtless-men pack (above), if approved.
+  4. `ml/out/gemini_relabel_phone/` (321 phone regions, test) before measuring level 4 on the phone.
+  5. `ml/out/gemini_cells_mv/` (300 screens, cell map) only if quota remains: the finder misses ~1 of 160 app screens;
+     its issue is extra regions, not misses.
+  Not worth tokens: the 617 male close-ups still missing a second vote in `ext_explicit_train` (833 rows are enough;
+  the teacher already separates them, AUC 0.998).
+- **Open user decision:** level-2 threshold stays 0.6 for now (misses one swimsuit, fb005). Revisit with a new model.
+- **Which model is Copilot?** If it runs Claude, that breaks the "only Gemini labels" rule: ask the user.

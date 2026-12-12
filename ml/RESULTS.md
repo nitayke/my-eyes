@@ -970,3 +970,9 @@ by the student `v7` (`ml/out/student_v7/out/best.pt@large`, distillation gap)?
   are also >= 0.49 in ft7.
 - **Conclusion:** the bottleneck is student distillation (capacity / data), NOT the teacher `ft7`. Skip `ft8` for now
   and proceed directly to Kaggle GPU runs **Student A** (`MobileNetV4 conv-medium 320`) and **Student B** (`v7 Large + 45k oi3/oi4`).
+
+## Nudity false covers per negative group (12 Dec 2026)
+`nude_test` hard negatives (all parts), v7 scores from `ml/out/explicit_scores_v7.json` (PhotoRegions + tiles), app
+threshold t_nude 0.3: shirtless men 44% of 152, bikini 44% of 104, lingerie 22% of 158 covered as nudity.
+SigLIP-base teacher heads (whole images) at the threshold giving 98% nude_test recall: dev shirtless men 43% of 87,
+bikini 49% of 61, lingerie 46% of 65; test 38% / 40% / 24%. No CIs computed (groups of 43-158).
