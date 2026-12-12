@@ -948,3 +948,25 @@ Raw: `apps/android-spike/tools/build/bench_mv4m/`; models `ml/out/bench_mv4m/` (
   delegate (XNNPACK) the grid alone takes 0.9 s, over budget.
 - conv-medium 256 costs ~1.9x Large (331 ms per grid GPU, 0.58 s XNNPACK): fits, but 256 px loses detail that matters
   for small evidence (straps, nude vs swimwear in thumbnails). Accuracy at either size is unknown until trained.
+
+## Teacher ft7 vs Student v7 on false-cover cases (12 Dec 2026, PC)
+Question (step 2 before GPU runs): are the phone false covers caused by the teacher `ft7` (`ml/out/ft7/ft_last.pt`) or
+by the student `v7` (`ml/out/student_v7/out/best.pt@large`, distillation gap)?
+- **Facebook feed pack (`ml/out/gemini_phone_fbtest`, 60 crops):**
+  - `fb004` (false cover, couple in jackets, L4): phone 0.70 / v7 0.57 -> **ft7 0.27** (clean negative).
+  - `fb005` (true L2 miss at 0.6, swimsuit): phone 0.50 / v7 0.47 -> **ft7 0.79** (`t_strong` 0.66; caught easily).
+  - `fb001`, `fb003` (true L2): v7 0.97, 0.94; ft7 0.95, 0.99.
+  - `fb002` (L3 bare upper arms, false cover at L2): v7 0.98, ft7 0.95 (the one case where both are high).
+  - `fb006`-`fb010`: phone 0.22-0.40 -> ft7 0.00-0.06 (except `fb009` 0.29).
+  - `fb_control` (50 crops): 0/50 >= 0.50 for both v7 and ft7.
+- **Labeled phone test set (`label_set` + `label_set_r3`, 188 regions, 38 L2 pos, 144 annoying negatives):**
+
+| model | L2 AUC | annoying @85% rec | @90% rec | @95% rec | @100% rec | @0.60 thr (rec / ann) | @0.49 thr (rec / ann) |
+|---|---|---|---|---|---|---|---|
+| v7 (Student Large) | 0.946 | 12.5% | 22.9% | 28.5% | 40.3% | 86.8% / 12.5% | 89.5% / 18.1% |
+| **ft7 (Teacher)** | **0.977** | **2.8%** | **3.5%** | **10.4%** | **13.9%** | **92.1% / 6.9%** | **92.1% / 8.3%** |
+
+- Of v7's 22 annoying false covers at `s2 >= 0.49`, **17/22 (77%) are below 0.49 in ft7** (8/22 below 0.20); only 5/22
+  are also >= 0.49 in ft7.
+- **Conclusion:** the bottleneck is student distillation (capacity / data), NOT the teacher `ft7`. Skip `ft8` for now
+  and proceed directly to Kaggle GPU runs **Student A** (`MobileNetV4 conv-medium 320`) and **Student B** (`v7 Large + 45k oi3/oi4`).

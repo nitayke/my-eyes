@@ -276,10 +276,12 @@ and data unchanged, backbone conv-medium (320 or 256), compared to v7 with `ml/p
 Before the GPU (PC / Antigravity, now):
 1. Finish the test labels first: the 321 unlabeled phone regions (`ml/out/gemini_relabel_phone/TASK.md`, one Gemini Pro
    vote), so false covers are measured on a few hundred real regions, not 10.
-2. Score the false-cover cases (fb_hard, phone set) with the teacher ft7 on the PC (`ml/out/ft7/ft_last.pt`). If the
-   teacher also scores them high, the cause is the teacher / labels (a student run will not fix it); if only the student
-   does, capacity and data are the levers.
-3. Finish `gemini_train_fphard` labels (31 of 259 done) for the next teacher run.
+2. **DONE (12 Dec 2026):** Score the false-cover cases (fb_hard, phone set) with the teacher ft7 on the PC (`ml/out/ft7/ft_last.pt`).
+   Result (details in `ml/RESULTS.md` "Teacher ft7 vs Student v7 on false-cover cases"): **the bottleneck is the student, not the teacher.**
+   - Phone set (188 labeled regions): ft7 L2 AUC 0.977 vs v7 0.946; annoying covers at 90% / 95% recall: **3.5% / 10.4%** (ft7) vs **22.9% / 28.5%** (v7). 17 of v7's 22 annoying FPs (>= 0.49) are < 0.49 in ft7.
+   - Facebook pack (`fb_hard`): ft7 clears `fb004` (0.27 vs v7 0.57/0.70) and catches `fb005` swimsuit (0.79 vs v7 0.47/0.50); only `fb002` (bare upper arms) is high in both (0.95).
+   - **Decision: skip step 7 (`ft8`) for now. Cleared to launch Student A and Student B on Kaggle GPU immediately** (GPU quota reset 12 Dec 2026).
+3. `gemini_train_fphard` labels: 215 of 259 done (`ml/out/gemini_train_fphard/labels.jsonl`); not blocking Student A/B since `ft8` is skipped for now.
 GPU (both student runs can go in parallel, 2 sessions; the fixed `ml/kaggle_kernel/run.py`; check the first epoch line
 within ~20 min, stop if an epoch takes over ~20 min):
 4. Student A: v7 recipe and data, backbone MobileNetV4 conv-medium at 320 (capacity). ~2.5-5 h.
