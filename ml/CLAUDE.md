@@ -42,20 +42,18 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   swimwear, 20k summer/fitness), 75% returned HTTP 404 from the S3 image host (all errors were 404, retries change
   nothing); 9.4k downloaded. Random machine-labeled ids 404 only ~15%. Open Images is about used up for swimwear.
 
-## Labeling (Gemini only)
-- **(user, 7 Dec 2026) ALL image labeling is done by Gemini only (Flash and Pro). Claude (any model, any agent) does
-  not label images** and does not write label files by hand; it only writes and runs the labeling scripts, merges
-  results and checks agreement. The developer does not label.
-  Flash-Lite/Flash for training labels. **Test labels: ONE vote, Gemini Pro (Flash if Pro is unavailable); no
+## Labeling (any agent)
+- **(user, 12 Dec 2026) Any agent (Claude, Gemini, etc.) may label images** per `docs/labeling-guide.md`.
+  The developer does not label.
+  Cheaper/faster models (e.g. Flash-Lite/Flash) for training labels. **Test labels: ONE vote, strong model (e.g. Gemini Pro / Flash if unavailable, or another agent); no
   second model, no agreement step (user, 11 Dec 2026).** Older test sets were built from two agreeing votes.
-  Phone regions of the user's own screen MAY go to Gemini; never other people's chats, never friends' collector data.
-- **Gemini tool = Google Antigravity (user, 7 Dec 2026)**, through his subscription, not a pay-per-token API key.
-  No per-image cost, but the weekly quota is limited (it ran out on 9 Dec): spend it on the test set first.
-  **Workflow:** Claude prepares (a) a folder of images and (b) a task `.md` file written fresh for every batch
+  Phone regions of the user's own screen MAY be labeled by agents; never other people's chats, never friends' collector data.
+- **Gemini via Google Antigravity (user, 7 Dec 2026)** uses the user's subscription (not a pay-per-token API key);
+  no per-image cost, but weekly quota is limited — spend it on the test set first.
+  **Batch workflow (when handing off to another agent/session):** prepare (a) a folder of images and (b) a self-contained task `.md` file
   (instructions, the label schema from `docs/labeling-guide.md`, the exact output file name and jsonl format, which
-  images to cover). The user only tells Antigravity's Gemini "look at that .md". Gemini writes the labels file; Claude
-  then merges and checks them with scripts. Write the task `.md` so it is self-contained (Gemini has no other context),
-  and keep each batch folder under `ml/out/` or `apps/android-spike/tools/build/` (gitignored), never in git.
+  images to cover). The labeling agent writes the labels file; scripts then merge and check them.
+  Keep each batch folder under `ml/out/` or `apps/android-spike/tools/build/` (gitignored), never in git.
 - Fast-loop check after each batch; stop a source when it stops helping. **Never generate images with Gemini.**
   Gemini may refuse nude images: nudity labels come from Commons categories. Don't spend on more plain web crops.
 - Gemini API prices (older batches): Flash ~$0.0017/image, Flash-Lite ~$0.0008/image. Two models disagree ~2% with the

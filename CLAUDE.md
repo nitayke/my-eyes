@@ -76,7 +76,7 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   regions MAY go to Gemini for labels (user, 7 Dec 2026). Never other people's chats.
 - **No porn datasets.** Adult nudity only from Wikimedia Commons with the child gate; anything that may show a minor
   is dropped unviewed (details: `ml/CLAUDE.md`).
-- **Claude never labels images** (user, 7 Dec 2026): Gemini only, through Antigravity (`ml/CLAUDE.md`).
+- **Image labeling (user, 12 Dec 2026):** any agent (Claude, Gemini, etc.) may label images per `docs/labeling-guide.md` (`ml/CLAUDE.md`).
   **Never generate images with Gemini.**
 - Never print Kaggle tokens (`~/.kaggle/access_token*`).
 - **Phone apps the assistant may open for testing** (read and scroll only: never type, send, react, call or change
