@@ -996,3 +996,4 @@ Paired bootstrap on dev (`ml/paired_bootstrap.py`, 2000 resamples), D - v7:
   degraded views (JPEG, downscale, blur, small avatars) are the suspects, not capacity. Student C (conv-small, same
   recipe) separates nothing alone; the planned Large + online-teacher run separates the teacher from the backbone.
 - Phone set (false covers, the target metric) not measured yet: its labels were being merged by another session.
+- Next steps (Large + online teacher, a PC check of ft7 on augmented views, phone-set eval): `ml/RUNS.md`, 13 Dec section.

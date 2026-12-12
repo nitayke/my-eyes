@@ -128,6 +128,12 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **Never build a set (or reload a JSON) inside a list comprehension over ~190k rows** (`[r for r in keep if r['path'] not in set(json.load(...)['drop'])]`):
   the v8 stage 2 froze before `train args:` and burned 12 GPU hours with 0 epochs. Hoist it out of the loop (`kaggle_v8_all/run.py`).
   Check for `train args:` and the first epoch line within ~20 min of any kernel start.
+  The same bug (zone-drop list reloaded per row) cost v7 ~9 GPU-h of setup; fixed in `ml/kaggle_kernel/run.py` (12 Dec),
+  still present in the generated `ml/kaggle_v8_resume/*/run.py` (regenerate before reuse).
+- **`kaggle kernels logs` returns an empty log while a kernel is RUNNING** (CLI 2.x, 12 Dec 2026): watch the status
+  only and ask the user to read the Logs tab in the web UI for the first epoch line; the full log comes with `output`.
+- Online teacher (ft7 on the student's augmented view, `train_student.py --teacher`, 12 Dec): ~30% of batch time on
+  the T4, ~670 s per 60k epoch (precomputed labels: 565 s), no OOM at bs 96 with conv-medium.
 - **Kernel chains:** a cancelled kernel is "not a valid kernel source"; pass big intermediate files (labels, embeddings,
   `last.pt`) through a private dataset instead (`nitayke/modesty-v8-state`). `ml/kaggle_v8_resume/make_resume.py`
   (resume kernel, `--init last.pt` is a warm restart: optimizer, EMA and LR schedule restart) and `orchestrator.py`

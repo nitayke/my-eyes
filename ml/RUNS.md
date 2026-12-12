@@ -34,8 +34,13 @@ Details and tables: `ml/RESULTS.md`. Update this file in the same change that do
 | v6z | 4-5 Dec | Large | **ft3** (zone teacher, its own nudity) | 186,399 (`modesty-ft-label3`) | 14 x 60k | ~6.4 h | L2 0.962, fp@95 22%, fp@98 38% (v5l 53%); L1 0.990, fp@98 14.5% (v5l 38%) | annoying @90/95/100% 11/21/71% (v5l 11/19/41%) | Best on dev and on nudity (clean 0.869 = NudeNet, v5l 0.838; layouts 0.708 vs NudeNet 0.773; 0.708 = whole layout as one input, through the app pipeline 0.838, see `region_miss.py`). Phone L2 = v5l; worse at 100% (a few hard misses). Zone outputs untrained (NaN in the kernel log). Large: same phone speed problem as v4l |
 | v7 | 5-6 Dec | Large | **ft7** (zones, + synth_neg, synth_misalign) | `modesty-ft-label7` | - | ~11.4 h | L2 0.961, fp@95 20.5%, fp@98 44% (v6z 38%); L1 0.990, fp@98 26% (37 pos); L2 on feed 0.894 (v6z 0.985) | phone L2 AUC 0.947; annoying @90/95/100% 15/25/49% (v6z 11/21/71%) | Screen furniture 0% (mean scores 0.01-0.02, v6z 0.12-0.18): the WhatsApp ~0.5 problem is gone. Nudity dev (108 pos): clean 0.906 [0.868-0.938] vs v6z 0.871, NudeNet 0.866; layouts 0.759 vs v6z 0.705, NudeNet 0.773. Not calibrated or installed yet |
 | v8 | 7-8 Dec | **MobileNetV4 conv-small** (mv4_small) | stage 1 `label8.py`: nudity = mean(ft3, ft7), zones from ft7, 768-d `teacher_emb.npy`, v7 hard-example re-weighting (`soft_labels_big.json`) | ~190k | 18 x 60k, bs 96, lr 2e-3, EMA 0.998, feature distillation weight 0.5 | stage 1 ~2.4 h + stage 2 18 x ~578 s = ~2.9 h GPU (kernel `modesty-v8-r3`, 8 Dec) | dev (n=579): L1 0.986, fp@98 31% (v7 0.990 / 26%); L2 0.949, fp@95 29.8% (v7 0.961 / 20.5%), fp@98 41.5% (v7 44%); L2 app rule recall 94.4% / fp 28.4% (v7 92.5% / 17.9%); L2 on feed 0.871 / feed2 0.907 (v7 0.894 / 0.882) | phone set: L2 loss only on cut-off people (whole: = v7); nudity clean 0.858 vs v7 0.905. Speed GPU 23 ms (Large 33), b9 15.8 (19.8), CPU 47 (73) | **Not better than v7 (Large).** Several things changed at once (arch, feature distillation, labels, hard-example weights, EMA, schedule), so the cause is unknown; paired bootstrap (8 Dec): L2/L3 AUC -0.013 vs v7 is significant, L1 and the FPR gaps are not. Checkpoints: `ml/out/student_v8/out/{best,last}.pt`, eval `ml/out/eval_report_v8.txt` |
+| D | 12 Dec | **MobileNetV4 conv-medium** 8.5M, v7 head | **ft7 online on the same augmented view** (consistent teacher); trusted hard labels kept, only hard negatives on cropped/zoomed views | v7's (`modesty-ft-label7`) | 14 x 60k, bs 96, lr 3e-3, no EMA | ~2.5 h (setup 171 s, ~670 s/epoch, teacher ~30% of batch time) | L2 0.948 vs v7 0.959; paired bootstrap D - v7: **L2 AUC -0.013 [-0.023, -0.003], L3 -0.011 [-0.021, -0.002] (both significant)**, L1 -0.006 and L4 -0.007 n.s.; FPR deltas all inside CI | not measured yet (phone labels being merged) | **Not better than v7.** Same loss as v8 with 2.4x the params: capacity is not the limit. Suspects: MobileNetV4 in our recipe, or the online teacher on degraded views. Outputs `ml/out/student_d_mv4m/` |
+| C | 12 Dec (queued) | MobileNetV4 conv-small 2.5M, v7 head | same as D | same | same | queued on Kaggle (`modesty-student-c-mv4s-r2`) | — | — | Separates nothing on its own after D (see the 13 Dec section) |
 
 ## Tried and not helpful (or not used): don't repeat without a new reason
+- **MobileNetV4 students with our recipe** (v8 conv-small 7-8 Dec, D conv-medium 12 Dec): both lose L2 AUC -0.013 to
+  v7 (MobileNetV3 Large), significant on dev. Don't launch another MobileNetV4 run with the v7 recipe until the Large +
+  consistent-teacher run (13 Dec section) says whether the backbone or the online teacher is to blame.
 - **Linear heads on frozen SigLIP-so400m** (3 Dec): lost to SigLIP-base. 7.5k "no person" negatives turned
   them into person detectors. Rule since then: cap no-person weight at 10%.
 - **so400m fine-tune** (`ml/kaggle_ft_large`): cancelled. Slow on a T4, and base fine-tuning was already
@@ -343,3 +348,44 @@ the T4, ~565 s per 60k epoch), so the GPU has room for the teacher; new images t
   first epoch line of both within ~20 min. Estimates: C ~3-4 h, D ~4-6 h.
 - Then: `ml/paired_bootstrap.py` on dev, the phone set (with the 321 Copilot labels merged) and nude_test; calibrate,
   export (ReLU6 check), `bench_phone.sh`, install. The 45k oi3/oi4 rows (old Student B) join the next run without labels.
+- **Result (13 Dec):** D lost to v7 on dev L2/L3; C still queued. Status and the next steps: section below.
+
+## 13 Dec 2026: status after Student D, and recommended next steps
+**Where we are**
+- D (conv-medium + online ft7) finished: significantly worse than v7 on dev L2/L3 (RESULTS.md "Student D"). Phone set
+  (the false-cover metric that matters) not measured yet: its labels (the 321 Copilot rows) are being merged and split
+  into dev/test by another session; don't touch those files until it is done.
+- C (conv-small + online ft7) is still QUEUED as `nitayke/modesty-student-c-mv4s-r2` (re-pushed after a stuck queue).
+- Infrastructure is fixed: the zone-drop JSON reload (~9 GPU-h of setup in v7) is gone (`ml/kaggle_kernel/run.py`,
+  `ml/kaggle_student_cd`); setup now takes ~3 min. The online teacher costs ~30% of batch time (~670 vs 565 s per epoch).
+- Code: branch `consistent-teacher`, worktree `../my-eyes-consistent` (`train_student.py`: `mv4s`/`mv4m` archs with the
+  v7 head, `--teacher` online distillation, `--max-steps`; `ml/kaggle_student_cd/make.py` generates the kernels).
+  Not merged into `main` yet; the C kernel slug edit (`-r2`) is uncommitted there.
+
+**What D tells us**
+- Two MobileNetV4 sizes lose the same -0.013: more capacity did not help, so "the model is too weak" is not what holds
+  the student back. The teacher (ft7) is far better on the phone set (10% vs 28% annoying covers at 95% recall), so the
+  gap is in how the student learns from it.
+- Two suspects remain, and D alone cannot tell them apart:
+  1. MobileNetV4 in our recipe (lr 3e-3, no EMA, timm weights pretrained at 256, the head).
+  2. The online teacher on degraded views: the student's augmentations (JPEG, downscale, blur, tiny avatars) also reach
+     the teacher, which was trained on clean images; its mistakes there become training targets.
+
+**Recommended order (one change per run)**
+1. **Cancel C and run E = MobileNetV3 Large (v7 exactly) + online ft7.** One change vs v7, so it answers the question
+   C cannot. ~2.7 h GPU. The user stops C in the web UI; then add a Large target to `make.py` under a new slug.
+   Evaluate with the `@large` arch hint.
+2. **On the PC, no GPU, in parallel: measure suspect 2 directly.** Score ft7 on dev images with and without the
+   training augmentations (same seed, same views) and compare AUC per level. If the teacher drops clearly on degraded
+   views, the fix is cheap: the teacher sees the same crop (geometry) but before the photometric damage (JPEG, blur,
+   downscale), i.e. consistent in content and clean in pixels.
+3. **When the phone labels are merged:** score D (and v7, ft7) on the phone set with `paired_bootstrap.py`. Dev is web
+   crops; the phone set is the target. If D wins there despite dev, rethink step 1.
+4. **Decide by E's result:**
+   - E beats v7 -> consistency helps and MobileNetV4 is the problem. Ship path: calibrate on the phone set, export
+     (ReLU6 check), `bench_phone.sh`, install. Then add the 45k oi3/oi4 rows (no label kernel needed with the online
+     teacher). MobileNetV4 only later, with its own recipe (EMA, lower lr), if speed requires it.
+   - E loses to v7 -> the online teacher on degraded views hurts. Next run: Large + teacher on the clean crop (step 2's
+     fix). If that also fails, go back to precomputed labels and fix only the crop mismatch (label the crop, not the
+     whole image).
+5. Not now: teacher ft8, more MobileNetV4 runs, 256 px input, more data of the same kind. Each waits for steps 1-4.
