@@ -371,8 +371,13 @@ the T4, ~565 s per 60k epoch), so the GPU has room for the teacher; new images t
   labels was an Antigravity conversation (12 Dec 19:41-19:57, brain `8138f1ea`): it wrote `ml/phone_split.py`, whose
   first run crashed (`block_of` rejects ids without a screen number, e.g. `tiktok_v2_0286` in label_set_r3), and it
   stopped there. Nothing was merged (`labels_v4.jsonl` = `labels_v4_recovered.jsonl`, 10 Dec), no `phone_split.json`.
-  Its three helper agents (`labels_fill*`, 13 rows) were cancelled after a minute. Open: fix the id rule, merge the
-  177 trusted Copilot rows (`ml/phone_label_merge_gemini.py`), freeze the split, then measure.
+  Its three helper agents (`labels_fill*`, 13 rows) were cancelled after a minute.
+  **13 Dec (Claude): merged.** `phone_label_merge_gemini.py` wrote `labels_v4.jsonl` = recovered + 177 Copilot rows
+  (label_set 131+24 = 155, label_set_r3 57+153 = 210); `phone_label_eval.py` on both sets: 364 regions (1 skip
+  dropped), L2 pos 107 (strong 51, shoulders only 56), L3 pos 116, women 220, nude 1 (was 188 regions, 38 L2 pos).
+  `phone_split.py` id rule fixed (`<app>_v<video>_<n>` TikTok ids), but NOT frozen: its rule (blocks of 4 screens;
+  any block holding a pre-12-Dec region goes to dev) leaves only 8 labeled regions in test (2 women), and even
+  per-screen blocks give 26 (13 women). Too small for a locked test; decision pending (user).
 - C (conv-small + online ft7) is still QUEUED as `nitayke/modesty-student-c-mv4s-r2` (re-pushed after a stuck queue).
 - Infrastructure is fixed: the zone-drop JSON reload (~9 GPU-h of setup in v7) is gone (`ml/kaggle_kernel/run.py`,
   `ml/kaggle_student_cd`); setup now takes ~3 min. The online teacher costs ~30% of batch time (~670 vs 565 s per epoch).
