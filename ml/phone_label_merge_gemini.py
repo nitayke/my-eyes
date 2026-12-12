@@ -1,6 +1,6 @@
 """Merge Gemini labels (via Antigravity) on phone label-set regions into the label sets.
 
-One vote is the default since 11 Dec 2026 (user): if only labels_pro.jsonl or labels_flash.jsonl exists, its rows are
+One vote is the default since 11 Dec 2026 (user): if only labels_copilot.jsonl, labels_pro.jsonl or labels_flash.jsonl exists, its rows are
 taken as they are (source "gemini1"). If both exist (older two-vote batches), only rows where they agree are kept.
 
 Used after the 10 Dec 2026 loss of tools/build: the recovered labels (labels_v4_recovered.jsonl, kept as is)
@@ -45,6 +45,13 @@ def main():
             i, _, s = l.rstrip("\n").split("\t")
             sets[i] = s
     A, B = (load(f"{d}/labels_{m}.jsonl") if os.path.exists(f"{d}/labels_{m}.jsonl") else None for m in ("flash", "pro"))
+    C = load(f"{d}/labels_copilot.jsonl") if os.path.exists(f"{d}/labels_copilot.jsonl") else None
+    if C is not None and A is None and B is None:  # one vote by the Copilot agent (any agent may label, 12 Dec 2026)
+        agreed = {i: dict(r, source="copilot1") for i, r in C.items() if i in sets}
+        print(f"batch {len(sets)} | one vote (copilot): {len(agreed)} rows")
+        return write(d, sets, agreed)
+    if A is None and B is None:
+        sys.exit(f"no labels_flash/pro/copilot.jsonl in {d}")
     if A is None or B is None:  # one vote (the default since 11 Dec 2026)
         one = A if B is None else B
         agreed = {i: dict(r, source="gemini1") for i, r in one.items() if i in sets}
