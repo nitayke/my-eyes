@@ -313,7 +313,7 @@ within ~20 min, stop if an epoch takes over ~20 min):
   not move beyond the CI.
 - **Labeling queue (one vote each, Copilot/Antigravity; quota is limited):**
   1. `ml/out/gemini_phone_fbtest/`: DONE 11 Dec (`labels_copilot.jsonl`, results in RESULTS.md).
-  2. `ml/out/gemini_train_fphard/` (259 train photos, output `labels.jsonl`): IN PROGRESS (31 of 259 on 11 Dec).
+  2. `ml/out/gemini_train_fphard/` (259 train photos, output `labels.jsonl`): DONE (259 of 259, parts merged 12 Dec).
      Then: add to `build()` and run the fast loop on the bride / winter / traveller false covers.
   3. Shirtless-men pack (above), if approved.
   4. `ml/out/gemini_relabel_phone/` (321 phone regions, test) before measuring level 4 on the phone.
@@ -322,7 +322,14 @@ within ~20 min, stop if an epoch takes over ~20 min):
   Not worth tokens: the 617 male close-ups still missing a second vote in `ext_explicit_train` (833 rows are enough;
   the teacher already separates them, AUC 0.998).
 - **Open user decision:** level-2 threshold stays 0.6 for now (misses one swimsuit, fb005). Revisit with a new model.
-- **Which model is Copilot?** If it runs Claude, that breaks the "only Gemini labels" rule: ask the user.
+- **Copilot status (checked 13 Dec from its session log, `~/.copilot/session-state/e864758f-*`):** model GPT-6 Luna
+  (Copilot "auto"); monthly quota ran out 12 Dec 21:09. Phone set (`gemini_relabel_phone/labels_copilot.jsonl`): 321
+  rows, 31 unreadable, 3 skip. Its first pass wrote some labels for images it had not actually seen (it said so);
+  it re-viewed rows 158-321 one by one, but rows 1-157 are first-pass labels (rows 1-13 redone; 57 UI-only rows flipped
+  from unreadable to readable by their note, all `woman_visible` none). Spot-check ~30 of rows 1-157 before trusting
+  phone-set numbers. `labels_copilot_orig.jsonl` = the 219-unreadable first pass; `labels_fill*.jsonl` (13 rows) were
+  not made by Copilot and are not in the final file. Cell map (`gemini_cells_mv/labels.jsonl`): 240 of 300, `check`
+  not run, extra key `rejected_candidates_checked`.
 
 ## 12 Dec 2026: next students C and D (consistent teacher), replacing A and B (user)
 **Why:** the student copies ft7 well on its training images and about 2x worse on unseen ones (RESULTS "fit or
