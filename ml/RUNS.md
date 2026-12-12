@@ -41,6 +41,9 @@ Details and tables: `ml/RESULTS.md`. Update this file in the same change that do
 - **MobileNetV4 students with our recipe** (v8 conv-small 7-8 Dec, D conv-medium 12 Dec): both lose L2 AUC -0.013 to
   v7 (MobileNetV3 Large), significant on dev. Don't launch another MobileNetV4 run with the v7 recipe until the Large +
   consistent-teacher run (13 Dec section) says whether the backbone or the online teacher is to blame.
+  Frozen-feature probe (13 Dec, RESULTS.md): V4 small/medium pretrained features = v3-Large's (0.915-0.918 L2 AUC), so
+  the fine-tuning recipe damages V4, not its weights; M1 (lower backbone lr) is the right test. Best other backbone:
+  HGNetV2-B0 (0.932, not significant); phone-speed it before any training run.
 - **Linear heads on frozen SigLIP-so400m** (3 Dec): lost to SigLIP-base. 7.5k "no person" negatives turned
   them into person detectors. Rule since then: cap no-person weight at 10%.
 - **so400m fine-tune** (`ml/kaggle_ft_large`): cancelled. Slow on a T4, and base fine-tuning was already

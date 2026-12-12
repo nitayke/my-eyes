@@ -1014,3 +1014,33 @@ Kernel dev `t_reveal` AUC after each epoch (same 14 x 60k OneCycle schedule, lr 
   (weights were downloaded, not random). The optimizer is one AdamW lr (3e-3) for backbone and head alike.
 - Open: are MobileNetV4's pretrained features worse for our task (linear probe on frozen features would say), or does
   the fine-tuning recipe (one high lr for all layers) hurt it more than MobileNetV3? Plan: `docs/TODO.md`.
+
+### Frozen-feature probe: pretrained backbones on level 2 (13 Dec 2026, `ml/backbone_probe.py`, PC CPU)
+Each backbone frozen at its public pretrained weights; last feature map mean (+ max) pooled; standardized L2 logistic
+probe on L2 = max(t_reveal, t_nude), 8,000 `build()` rows (4,000 pos, seed 0); scored on feed_test dev (566 rows,
+214 pos, the kernel dev). Input 320 letterbox unless noted. Log: `ml/out/backbone_probe.log`.
+
+| backbone (weights) | params | L2 AUC [95% CI] | vs mv3l (paired bootstrap) | FPR@95 | FPR@98 |
+|---|---|---|---|---|---|
+| MobileNetV3 Large (torchvision V2, v7's init) | 3.0M | 0.917 [0.890-0.940] | — | 36% | 55% |
+| same at 224 | 3.0M | 0.895 | **-0.023 [-0.039, -0.007]** | 45% | 63% |
+| MobileNetV4 conv-small (timm default, v8/C) | 2.5M | 0.915 | -0.002 [-0.022, +0.019] | 41% | 58% |
+| MobileNetV4 conv-medium (timm default, D) | 8.4M | 0.918 | +0.000 [-0.021, +0.021] | 44% | 67% |
+| MobileNetV4 conv-medium in12k r384 (M2's init) | 8.4M | 0.928 | +0.010 [-0.008, +0.029] | 33% | 44% |
+| PP-LCNetV2 base (ssld) | 5.4M | 0.928 | +0.011 [-0.007, +0.029] | 39% | 61% |
+| PP-HGNetV2-B0 (ssld stage2) | 3.9M | **0.932** | +0.015 [-0.002, +0.033] | 31% | **34%** |
+| RepViT-M0.9 (dist 450e) | 4.7M | 0.923 (mean only 0.931) | +0.005 [-0.014, +0.025] | 46% | 54% |
+| EfficientViT-M2 (224) | 4.0M | 0.861 | **-0.056 [-0.083, -0.030]** | 57% | 71% |
+| StarNet-S2 | 3.4M | 0.897 | -0.020 [-0.042, +0.001] | 53% | 64% |
+| TinyCLIP ViT-8M/16 (224; CLS token 0.925) | 8.1M | 0.898 | -0.020 [-0.045, +0.005] | 47% | 72% |
+
+- **MobileNetV4's pretrained features are as good as MobileNetV3 Large's** (small -0.002, medium +0.000). So V4's
+  training loss (-0.013 after fine-tuning; 0.84-0.86 vs 0.92 after epoch 1, i.e. below what a frozen probe already gets)
+  comes from fine-tuning damaging the features, i.e. the recipe (one high lr for all layers), not the starting weights.
+  Supports M1 (10x lower backbone lr). The in12k weights (M2) are slightly better frozen, not significantly.
+- No candidate beats v3-Large significantly. HGNetV2-B0 is the best (0.932, FPR@98 34% vs 55%, CI just touches 0) at
+  3.9M params: the one worth a phone speed check. TinyCLIP's text-image pretraining does not help here; EfficientViT-M2
+  is clearly worse.
+- 224 input loses -0.023 frozen for v3-Large: a warning for the planned 224 run (fine-tuning may recover some of it).
+- The 80-image smoke run of the same script had RepViT/TinyCLIP/StarNet far ahead and V4 > V3: that was noise.
+- Limits: frozen probe != fine-tuned model; FPR@98 rests on ~4 positives at 214 pos (noisy). PC CPU ms are not phone ms.
