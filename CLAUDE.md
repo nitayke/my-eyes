@@ -122,6 +122,9 @@ ml/                     classifier pipeline (CLAUDE.md, README.md, RUNS.md, RESU
 ```
 
 ## Keeping docs current
+- **`docs/TODO.md` is the single list of open tasks (user, 13 Dec 2026), in Hebrew.** Read it at the start of a
+  session. When a task starts, finishes, waits for the user or is added, update it in the same commit (keep it short;
+  details stay in `ml/RUNS.md` and the area CLAUDE.md files).
 - When a decision changes or something is verified on a device, update `docs/spec.md` in the same
   commit (the section, the KPI table 2.3.1, open questions 8).
 - New measured ML results go to `ml/RESULTS.md`; run status and next steps to `ml/RUNS.md`.
