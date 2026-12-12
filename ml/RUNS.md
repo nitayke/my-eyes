@@ -327,7 +327,12 @@ within ~20 min, stop if an epoch takes over ~20 min):
   rows, 31 unreadable, 3 skip. Its first pass wrote some labels for images it had not actually seen (it said so);
   it re-viewed rows 158-321 one by one, but rows 1-157 are first-pass labels (rows 1-13 redone; 57 UI-only rows flipped
   from unreadable to readable by their note, all `woman_visible` none). Spot-check ~30 of rows 1-157 before trusting
-  phone-set numbers. `labels_copilot_orig.jsonl` = the 219-unreadable first pass; `labels_fill*.jsonl` (13 rows) were
+  phone-set numbers. **Spot check done 13 Dec (Claude, 30 rows of 14-157, 15 woman=yes + 15 others, seed 13):**
+  3 clear errors, each with a note that describes a different image (signs of labels written unseen):
+  `facebook2_s5_0094` (sports-bra torso with bare belly labeled covered), `instagram_web_s1_0178` (off-shoulder top
+  labeled "covered medical scrubs", shoulder missed), `facebook2_s1_0036` (blurred man labeled "logo graphic").
+  ~10% wrong, and the misses hide exposed skin (they would count as false covers). Rows 14-157 need a full re-look
+  before the phone set is trusted. `labels_copilot_orig.jsonl` = the 219-unreadable first pass; `labels_fill*.jsonl` (13 rows) were
   not made by Copilot and are not in the final file. Cell map (`gemini_cells_mv/labels.jsonl`): 240 of 300, `check`
   not run, extra key `rejected_candidates_checked`.
 
