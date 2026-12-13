@@ -1108,6 +1108,21 @@ f2 - f1 on nudity (nudeall): **-0.023 [-0.039, -0.008]**.
   The speed pick (22 ms) costs accuracy with this recipe. Medium (f1) is the accuracy pick; its phone cost
   (70 ms at 320, 44 ms at 256) is the open question. Online-teacher runs f3 (small) and f4 (medium) still pending.
 
+### Full run f3: conv-small + backbone LR x0.1 + consistent online teacher ft7 (13 Dec 2026)
+Kernel `modesty-mv4s-full-bblr-online-r2` (`ml/kaggle_student_cd/f3`), one change vs f2: ft7 labels each augmented view.
+~645 s/epoch (f2 ~495). Output `ml/out/full_f3`. Dev t_reveal / t_nude: f3 end 0.961/0.966 vs f2 0.950/0.965;
+f3 is ahead of f2 from epoch 5 on L2. Paired bootstrap (`ml/out/paired_f3.txt`):
+
+| comparison | feed dev L2 (214 pos) | feed dev L1 (37) | nudity nudeall L1 (262) |
+|---|---|---|---|
+| f3 - f2 (online teacher effect) | +0.008 [-0.000, +0.017] | -0.001 [-0.015, +0.014] | +0.008 [-0.006, +0.022] |
+| f3 - v7 | -0.001 [-0.010, +0.008] | -0.003 [-0.018, +0.009] | +0.015 [-0.004, +0.034] |
+| f3 - f1 (medium, no online teacher) | | | -0.016 [-0.032, +0.001] |
+
+- **The online teacher lifts conv-small to v7's level** (borderline on L2 vs f2: lower bound -0.000); f2 was
+  significantly behind v7 on L2, f3 is not. Nudity: f3 is between v7 and f1, neither difference significant.
+  FPR CIs are too wide to read. f3 = v7 accuracy at 22 vs 30 ms on the phone. f4 (medium + online teacher) pending.
+
 ### Frozen-feature probe: pretrained backbones on level 2 (13 Dec 2026, `ml/backbone_probe.py`, PC CPU)
 Each backbone frozen at its public pretrained weights; last feature map mean (+ max) pooled; standardized L2 logistic
 probe on L2 = max(t_reveal, t_nude), 8,000 `build()` rows (4,000 pos, seed 0); scored on feed_test dev (566 rows,
