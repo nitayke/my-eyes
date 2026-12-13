@@ -335,7 +335,7 @@ within ~20 min, stop if an epoch takes over ~20 min):
   `facebook2_s5_0094` (sports-bra torso with bare belly labeled covered), `instagram_web_s1_0178` (off-shoulder top
   labeled "covered medical scrubs", shoulder missed), `facebook2_s1_0036` (blurred man labeled "logo graphic").
   ~10% wrong, and the misses hide exposed skin (they would count as false covers).
-  **Decision (user, 13 Dec): drop the unreliable rows.** `labels_copilot.jsonl` now holds only the 177 trusted rows
+  **Decision (user, 13 Dec): drop the unreliable rows.** (Superseded the same day: ALL Copilot phone rows were removed, see below.) `labels_copilot.jsonl` then held only the 177 rows
   (batch rows 1-13 and 158-321; 97 with a woman, 13 unreadable, 1 skip); rows 14-157 (144 regions, all `label_set`,
   126 Facebook + 18 Instagram) are unlabeled again. `labels_copilot_orig.jsonl`, `labels_fill*.jsonl` and `batch_fill*.txt` were deleted.
   `phone_label_merge_gemini.py` takes the 177 as they are (missing ids are skipped). Cell map (`gemini_cells_mv/labels.jsonl`): 240 of 300, `check`
@@ -363,7 +363,7 @@ the T4, ~565 s per 60k epoch), so the GPU has room for the teacher; new images t
 - Before Kaggle: implement in a worktree (training code is shared), a PC dry run on a few dozen images (teacher and
   student see the same tensor; loss falls; speed per batch), then push C and D together (2 GPU sessions) and check the
   first epoch line of both within ~20 min. Estimates: C ~3-4 h, D ~4-6 h.
-- Then: `ml/paired_bootstrap.py` on dev, the phone set (with the 177 trusted Copilot labels merged) and nude_test; calibrate,
+- Then: `ml/paired_bootstrap.py` on dev, the phone set (188 trusted regions until the 321 are relabeled) and nude_test; calibrate,
   export (ReLU6 check), `bench_phone.sh`, install. The 45k oi3/oi4 rows (old Student B) join the next run without labels.
 - **Result (13 Dec):** D lost to v7 on dev L2/L3; C still queued. Status and the next steps: section below.
 
@@ -381,6 +381,10 @@ the T4, ~565 s per 60k epoch), so the GPU has room for the teacher; new images t
   `phone_split.py` id rule fixed (`<app>_v<video>_<n>` TikTok ids), but NOT frozen: its rule (blocks of 4 screens;
   any block holding a pre-12-Dec region goes to dev) leaves only 8 labeled regions in test (2 women), and even
   per-screen blocks give 26 (13 women). Too small for a locked test. **Decision (user, 13 Dec): the whole current
+  **Later on 13 Dec (user): all Copilot phone labels removed.** Viewing v7's misses showed that rows 158-321 are
+  mislabeled too (labels describe other images). `labels_v4.jsonl` = `labels_v4_recovered.jsonl` again (188 regions,
+  38 L2 pos) and `gemini_relabel_phone/labels_copilot.jsonl` was deleted; the 321 regions wait for a new labeling.
+  `phone_split.json` (all dev) is unchanged.
   phone set is dev** (`ml/phone_split.json`, 509 regions, frozen; `phone_part()` raises for new ids). The locked
   phone test will come from new dumps nobody has looked at, split on purpose when added.
 - C (conv-small + online ft7) is still QUEUED as `nitayke/modesty-student-c-mv4s-r2` (re-pushed after a stuck queue).

@@ -1090,3 +1090,12 @@ v7 (installed, app thresholds from `modesty_320.json`), all on dev.
   what matters" says. The hr screens with photo boxes (`nude_screen_test_hr`), which would measure the app's real crops,
   are no longer on disk.
 - Scores: `ml/out/miss_size_v7.jsonl` (+ contact sheet `.jpg`), `ml/out/miss_size_v7_nude_layouts.json`.
+- **Update, same day, after removing ALL Copilot phone labels** (188 trusted regions, 38 L2 pos, `phone_label_eval.py`):
+  v7 at the app thresholds: L2 recall 89% (34/38; Wilson 95% CI ~76-96%) with 15% annoying covers; L3 recall 89%,
+  covers on no-woman 9%; L4 recall 100% (98/98). At equal L2 recall, annoying covers 23% (90%) / 28% (95%) / 40% (100%).
+  The 4 misses by eye: the REGIONS are not small (median 25.5% of the screen vs 14.7% for all positives), but the
+  EXPOSURE inside them is: a white tank top showing only the tops of the shoulders (6.2%), a strap top where the straps
+  are barely visible under the face (20.7%), small full-body women in a full-screen TikTok frame, mini skirt (80.2%),
+  and one real hard case, a sheer crystal bodice close-up with no face (30.4%). So "small" here means a small exposed
+  area or small people inside a big region (the same lesson as nudity), not a small region; three of the four are
+  borderline level-2 calls (shoulder tops). 38 positives are far too few to set targets on.
