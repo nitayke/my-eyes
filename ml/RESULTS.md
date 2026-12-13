@@ -1061,6 +1061,23 @@ Kernel `nitayke/modesty-mv4s-short-bblr`, outputs `ml/out/short_s1/`, ~495 s per
   behind m1 (medium). At 22 ms per region on the Redmi 13 GPU (Large 30, medium 70) it is the speed choice if its full
   run holds up. (v8 also differed in labels, EMA and feature distillation, so s1 vs v8 is not a one-change comparison.)
 
+### Full run f1: MobileNetV4 conv-medium + backbone LR x0.1, 14 epochs (13 Dec 2026)
+Kernel `nitayke/modesty-mv4m-full-bblr`, outputs `ml/out/full_f1/`. Kernel dev at the end vs v7: t_reveal 0.959 = 0.959,
+t_nude 0.972 vs 0.965, t_woman 0.934 vs 0.929, t_manpart 0.964 vs 0.960. f1 leads by 0.01-0.07 in epochs 0-4, then
+v7 catches up as the LR falls. Paired bootstrap on dev, f1 - v7 (best.pt both, 2000 resamples, `ml/out/paired_v7_f1.txt`):
+
+| level | pos | AUC | FPR@95 | FPR@98 |
+|---|---|---|---|---|
+| L1 | 37 | +0.002 [-0.000, +0.006] | -0.041 [-0.053, +0.006] | -0.017 [-0.053, +0.010] |
+| L2 | 214 | +0.001 [-0.008, +0.012] | -0.009 [-0.139, +0.171] | +0.071 [-0.119, +0.316] |
+| L3 | 223 | -0.000 [-0.011, +0.009] | +0.029 [-0.101, +0.178] | +0.111 [-0.134, +0.343] |
+| L4 | 293 | +0.001 [-0.010, +0.012] | +0.007 [-0.115, +0.101] | -0.073 [-0.206, +0.101] |
+
+- **The low backbone LR fixed MobileNetV4 (D lost -0.013 on L2) but conv-medium only ties v7**: no significant
+  difference anywhere on dev. At ~3x v7's phone latency (70 vs 30 ms) medium is not worth it on dev evidence.
+  The next question is conv-small (s1 short run = v7 early, 22 ms): a full run that ties v7 makes small the speed
+  pick. The phone set (false covers) is still unmeasured for all of them.
+
 ### Frozen-feature probe: pretrained backbones on level 2 (13 Dec 2026, `ml/backbone_probe.py`, PC CPU)
 Each backbone frozen at its public pretrained weights; last feature map mean (+ max) pooled; standardized L2 logistic
 probe on L2 = max(t_reveal, t_nude), 8,000 `build()` rows (4,000 pos, seed 0); scored on feed_test dev (566 rows,
