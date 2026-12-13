@@ -1077,6 +1077,14 @@ v7 catches up as the LR falls. Paired bootstrap on dev, f1 - v7 (best.pt both, 2
   difference anywhere on dev. At ~3x v7's phone latency (70 vs 30 ms) medium is not worth it on dev evidence.
   The next question is conv-small (s1 short run = v7 early, 22 ms): a full run that ties v7 makes small the speed
   pick. The phone set (false covers) is still unmeasured for all of them.
+- **Nudity on nude_test dev** (108 held-out Commons nudes + 213 hard negatives; `paired_bootstrap.py SET=nude`):
+  f1 - v7 AUC +0.019 [-0.003, +0.043], FPR@95 +0.019 [-0.245, +0.227], FPR@98 -0.033 [-0.323, +0.205]. Not
+  significant, but the point is positive and the teacher leads both by far (ft7 0.965 vs v7 0.906 on the same set).
+- **Correction to "near the ceiling":** the student is NOT near the teacher (dev L2 0.959 vs 0.985, nudity 0.906 vs
+  0.965, phone L2 0.946 vs 0.977). The distill-gap check (10 Dec) says the gap is generalization: the student copies
+  ft7 on its train images (0.97-0.99) but not on unseen ones, so more capacity alone does not close it. Next: the
+  consistent online teacher (fresh teacher labels on every augmented view) with the fixed LR, kernels f3 (small) and
+  f4 (medium) in `ml/kaggle_student_cd`.
 
 ### Frozen-feature probe: pretrained backbones on level 2 (13 Dec 2026, `ml/backbone_probe.py`, PC CPU)
 Each backbone frozen at its public pretrained weights; last feature map mean (+ max) pooled; standardized L2 logistic
