@@ -1117,7 +1117,7 @@ f3 is ahead of f2 from epoch 5 on L2. Paired bootstrap (`ml/out/paired_f3.txt`):
 |---|---|---|---|
 | f3 - f2 (online teacher effect) | +0.008 [-0.000, +0.017] | -0.001 [-0.015, +0.014] | +0.008 [-0.006, +0.022] |
 | f3 - v7 | -0.001 [-0.010, +0.008] | -0.003 [-0.018, +0.009] | +0.015 [-0.004, +0.034] |
-| f3 - f1 (medium, no online teacher) | | | -0.016 [-0.032, +0.001] |
+| f3 - f1 (medium, no online teacher) | -0.003 [-0.013, +0.007] | | -0.016 [-0.032, +0.001] |
 
 - **The online teacher lifts conv-small to v7's level** (borderline on L2 vs f2: lower bound -0.000); f2 was
   significantly behind v7 on L2, f3 is not. Nudity: f3 is between v7 and f1, neither difference significant.
