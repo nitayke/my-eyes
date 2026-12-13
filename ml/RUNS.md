@@ -368,6 +368,9 @@ within ~20 min, stop if an epoch takes over ~20 min):
 - **13 Dec, night: round 2 labeled, ph1b/ph2b trained** (RESULTS.md "rounds 1 + 2"). Candidate: **ph2b
   (`ml/out/cellmap_ph2b`) at 0.15**: 0 of 265 phone-test photos missed at 26.2% extra (v2: 0 misses only at 39.9%).
   Next: export it to the app (`assets/cellmap*`, threshold 0.15) and check it on the phone; keep collecting rounds.
+- **14 Dec: PhotoRegions `SPLIT_TOL` 12 -> 30** (RESULTS.md "gutter tolerance"): phonetest merges 29% -> 16%, extra
+  26% -> 22% with ph2b, 0 misses. Phone region bench: `ml/regions_phone_bench.py` (dev = phone train screens). Still
+  open: staggered grids (Temu) need cuts that are not full-length lines.
 
 ## 12 Dec 2026: next students C and D (consistent teacher), replacing A and B (user)
 **Why:** the student copies ft7 well on its training images and about 2x worse on unseen ones (RESULTS "fit or
