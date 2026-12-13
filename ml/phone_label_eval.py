@@ -5,6 +5,8 @@ students and teachers; report L1/L2/L3 recall and false covers at the app thresh
 Several label sets (rounds of phone dumps) can be joined with commas; each needs img/ and labels.
 Besides the app thresholds it prints annoying covers at EQUAL recall (90/95/100% of L2), the fair way to
 compare models whose scores are calibrated differently.
+SAVE=<file.npz> also writes every model's L2 score per region (+ y2 and the annoying mask) for
+ml/phone_bootstrap.py (paired 95% intervals).
 """
 import glob, json, os, sys
 import numpy as np
@@ -45,6 +47,7 @@ def auc(s, yy):
     return (r[yy].sum() - yy.sum() * (yy.sum() + 1) / 2) / (yy.sum() * (~yy).sum())
 print(f"{len(rows)} regions | L2 pos {int(y['t_reveal'].sum())} (strong {(kind == 'strong').sum()}, shoulders only "
       f"{(kind == 'shoulders').sum()}, cut off {(cut & y['t_reveal'].astype(bool)).sum()}) | L3 pos {int(y['t_casual'].sum())} women {int(y['t_woman'].sum())} nude {int(y['t_nude'].sum())}")
+SAVED = {}
 for name, f in models.items():
     # PHONE_SCALE=2: the label_set crops come from screen.jpg at half the phone's pixels; upscale them back to the
     # region's real size on the Redmi (matters only for LETTERBOX=pad, where small regions are not stretched).
@@ -72,5 +75,11 @@ for name, f in models.items():
         thr = np.sort(s2[y2])[int(np.floor((1 - rec_t) * y2.sum() + 1e-9))]
         eq.append(f"{rec_t:.0%}: {(s2[ann] >= thr).mean():.0%}")
     print("     annoying covers at equal L2 recall: " + " | ".join(eq))
+    SAVED[name] = s2
     print(f"     L4 (every woman): recall {cov4[y4].mean():.1%} ({cov4[y4].sum()}/{y4.sum()}) | covers on no-woman "
           f"{cov4[~y4].mean():.0%} | L2 covers on L4-only women {cov2[y4 & (y['t_casual'] == 0)].mean():.0%}")
+if os.environ.get("SAVE"):
+    y2 = y["t_reveal"].astype(bool)
+    ann = (~y2) & ((y["t_woman"] == 0) | (y["t_casual"] == 0))
+    np.savez(os.environ["SAVE"], ids=np.array([i for i, _ in rows]), y2=y2, ann=ann, **{"s_" + k: v for k, v in SAVED.items()})
+    print("saved", os.environ["SAVE"])
