@@ -610,6 +610,19 @@ def model_cell_mask(model, full, content, thr):
     return np.maximum(p[0], p[1])[:gh, :gw] >= thr
 
 
+def oracle_cell_mask(full, content, boxes):
+    """Perfect cell mask from the true boxes (cell centre inside a photo/avatar box) on PhotoRegions' grid:
+    what PhotoRegions makes of a flawless map, so its own merges/splits show apart from the map's errors."""
+    l, t, r, b = content
+    c = DOWN * STRIDE
+    gh, gw = ((b - t) // DOWN) // STRIDE, ((r - l) // DOWN) // STRIDE
+    ys = t + np.arange(gh) * c + c // 2; xs = l + np.arange(gw) * c + c // 2
+    m = np.zeros((gh, gw), bool)
+    for x0, y0, x1, y1 in boxes:
+        m[np.ix_((ys >= y0) & (ys < y1), (xs >= x0) & (xs < x1))] = True
+    return m
+
+
 def region_eval(out, part, thr_names, draw):
     """Whole PhotoRegions (boxes, growing, splitting) fed by the colour rules vs by the model's cell mask,
     scored with ml/region_bench.py's per-photo metrics. Thresholds come from dev (as in `eval`)."""
@@ -628,7 +641,7 @@ def region_eval(out, part, thr_names, draw):
     thrs = {k: allthr[k] if k in allthr else float(k) for k in thr_names}  # names or plain numbers (app: 0.2)
     print("thresholds", {k: round(v, 3) for k, v in thrs.items()}, flush=True)
     rows = list_rows(part)
-    finders = {"PhotoRegions": None, **{f"model@{k}": v for k, v in thrs.items()}}
+    finders = {"PhotoRegions": None, "oracle_map": "oracle", **{f"model@{k}": v for k, v in thrs.items()}}
     recs = {k: [] for k in finders}; screens = {k: [] for k in finders}
     t0 = time.time()
     for n, row in enumerate(rows):
@@ -649,6 +662,8 @@ def region_eval(out, part, thr_names, draw):
             ts = time.perf_counter()
             if thr is None:
                 regs = find_regions(full, content)
+            elif thr == "oracle":
+                regs = find_regions(full, content, oracle_cell_mask(full, content, boxes))
             else:
                 regs = find_regions(full, content, model_cell_mask(model, full, content, thr))
             ms = (time.perf_counter() - ts) * 1000
@@ -658,7 +673,7 @@ def region_eval(out, part, thr_names, draw):
             recs[k] += sr
             screens[k].append({"file": os.path.basename(row[0]), "group": group, "regions": len(regs), "ms": ms,
                                "regs": regs, "extra": rb.extra_area(boxes + ign, regs, H, W)})
-            if draw and thr is not None and k == f"model@{thr_names[0]}":
+            if draw and k == f"model@{thr_names[0]}":
                 from PIL import ImageDraw
                 d = f"{out}/regions_{part}"; os.makedirs(d, exist_ok=True)
                 im = Image.fromarray(full); dr = ImageDraw.Draw(im)

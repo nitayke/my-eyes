@@ -1256,3 +1256,18 @@ v7 (installed, app thresholds from `modesty_320.json`), all on dev.
   models are level (v2 21.7%, ph1b 21.2%). On mvtest ph2b beats v2 at 15-19 misses (30.2/23.8% vs 32.2/26.8%) and is
   level at ~12. Round 2 helped mostly the zero-miss end (ph2ft needed 1 miss for the same area). Gains are modest;
   candidate = ph2b at 0.15. Not yet exported or checked on the phone.
+
+## Map errors vs PhotoRegions errors: a perfect map (14 Dec 2026, `cellmap.py regions`, finder `oracle_map`)
+- `oracle_map` feeds PhotoRegions a flawless cell mask built from the true boxes (cell centre inside a photo/avatar
+  box), so what is left is PhotoRegions' own error. phonetest (76 screens, 265 photos):
+
+  | finder | iou>=0.7 | merged | split | missed | extra area | regions/screen |
+  |---|---|---|---|---|---|---|
+  | colour rules | 0.547 | 0.181 | 0.091 | 6 | 21.8% | 4.6 |
+  | perfect map | 0.668 | 0.136 | 0.128 | 5 | 6.3% | 4.1 |
+  | ph2b @0.15 | 0.487 | 0.287 | 0.079 | 0 | 26.2% | 8.2 |
+
+- **Extra area is mostly the map's fault** (26% -> 6% with a perfect map). **Separating photos is half PhotoRegions'
+  fault**: even with a perfect map 14% of photos are merged with a neighbour and 13% split, a third not boxed well
+  (iou < 0.7). The perfect map's 5 misses are photos cut by the bottom edge of the content area (y > 2250), a
+  content-area artifact, not real misses.
