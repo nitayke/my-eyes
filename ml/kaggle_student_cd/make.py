@@ -124,6 +124,9 @@ VARIANTS = [
     ("m3", "mv4m", "modesty-mv4m-short-in12k-bblr", False,
      ["--stop-epoch", "4", "--backbone-lr-mult", "0.1", "--timm-tag", "e250_r384_in12k_ft_in1k"],
      "short run, ImageNet-12k weights at 384 + backbone LR x0.1"),
+    # conv-small is the fastest on the phone (22 ms vs Large 30, medium 70); v8 used one high LR for all layers.
+    ("s1", "mv4s", "modesty-mv4s-short-bblr", False, ["--stop-epoch", "4", "--backbone-lr-mult", "0.1"],
+     "short run, conv-small, backbone LR x0.1"),
 ]
 
 
