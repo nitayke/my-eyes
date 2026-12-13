@@ -12,6 +12,7 @@ Data (all local, gitignored):
   dev    DEV_APPS + ~15% of web2 URLs        -> epoch / threshold choice
   test   app_bench/cells_test (YouTube, Netflix, Temu, Telegram: apps never in train)
          ml/data/region_bench (older web set, no URL overlap with web2)
+  phonetest  held-out recollected phone screens (app_bench/cells_phone2, split.json "test"); "train" ones join train
   mvtest 300 MobileViews screens, boxes checked/drawn by Antigravity (ml/out/gemini_cells_mv/labels_checked.jsonl,
          13 Dec 2026). TEST ONLY: --extra never trains on them (MV_TEST). cellmap_mv trained on their automatic
          boxes before that, so only models without MobileViews in train (v2) are clean there.
@@ -42,6 +43,8 @@ WEB_TRAIN = "ml/data/region_bench_web2"
 WEB_TEST = "ml/data/region_bench"
 EXTRA_TRAIN = []  # --extra: dirs added to train only: labels.jsonl (Gemini, cell_labels format) if present, else
                   # rects.jsonl {"file", "photos", "ignore"} (automatic boxes, ml/fetch_mobileviews.py)
+NO_APPS = []  # --no-apps: train without the REBUILT app_bench/cells screens (dev keeps DEV_APPS for epoch choice)
+PHONE2 = f"{APP_BENCH}/cells_phone2"  # recollected phone screens (13 Dec 2026): labels.jsonl + split.json
 MV_TEST = "ml/out/gemini_cells_mv"  # labels_checked.jsonl + the PNG screens (test only)
 DEV_APPS = {"instagram", "tubi", "ebay", "whatsapp", "google_news", "ynet"}
 DOWN = 8          # screen px per input px (nearest sampling, as PhotoRegions.SAMPLE)
@@ -56,6 +59,16 @@ def _web_dev(url):
     return int(hashlib.md5(url.encode()).hexdigest(), 16) % 100 < 15
 
 
+def black_bottom(path):
+    """Height of the pure-black band under the nav bar of a MobileViews screen (273 of the 300 test screens have
+    one, median 420 px). The phone never shows it, so evaluation ignores it."""
+    a = np.asarray(Image.open(path).convert("L"))[::4, ::8].max(1)
+    y = len(a)
+    while y > 0 and a[y - 1] <= 8:
+        y -= 1
+    return (len(a) - y) * 4
+
+
 def mv_test_names():
     """Base names (no extension) of the MobileViews test screens: never train on them."""
     lab = f"{MV_TEST}/labels_checked.jsonl"
@@ -64,22 +77,44 @@ def mv_test_names():
     return {json.loads(l)["file"].rsplit(".", 1)[0] for l in open(lab, encoding="utf8") if l.strip()}
 
 
+def phone2_rows(split):
+    """Recollected phone screens of one split ("train" / "test"; "gap" screens are never labeled)."""
+    lab, sp = f"{PHONE2}/labels.jsonl", f"{PHONE2}/split.json"
+    if not (os.path.exists(lab) and os.path.exists(sp)):
+        return []
+    which = json.load(open(sp, encoding="utf8"))
+    rows = []
+    for line in open(lab, encoding="utf8"):
+        r = json.loads(line)
+        if which.get(r["file"]) == split and r.get("checked") != "could not open":
+            rows.append((f"{PHONE2}/{r['file']}", r["photos"], r["avatars"], r["ignore"], "phone:" + r["app"], True))
+    return rows
+
+
 def list_rows(part):
     """(image path, photos, avatars, ignore, group, is_phone) rows of one split."""
     rows = []
+    if part == "phonetest":
+        return phone2_rows("test")
     if part == "mvtest":
         for line in open(f"{MV_TEST}/labels_checked.jsonl", encoding="utf8"):
             r = json.loads(line)
             if r["checked"] != "could not open":
-                rows.append((f"{MV_TEST}/{r['file']}", r["photos"], r["avatars"], r["ignore"], "mv", False))
+                path = f"{MV_TEST}/{r['file']}"
+                band = black_bottom(path)
+                W, H = Image.open(path).size
+                ign = list(r["ignore"]) + ([[0, H - band, W, H]] if band > 0 else [])
+                rows.append((path, r["photos"], r["avatars"], ign, "mv", False))
         return rows
     if part in ("train", "dev"):
         for app in sorted(os.listdir(f"{APP_BENCH}/cells")):
             lab = f"{APP_BENCH}/cells/{app}/labels.jsonl"
-            if not os.path.exists(lab) or (app in DEV_APPS) != (part == "dev"):
+            if not os.path.exists(lab) or (app in DEV_APPS) != (part == "dev") or (part == "train" and NO_APPS):
                 continue
             for line in open(lab, encoding="utf8"):
                 r = json.loads(line)
+                if not os.path.exists(f"{APP_BENCH}/cells/{app}/{r['file']}"):
+                    continue  # rebuilt screens deleted 13 Dec 2026; only recollected PNGs remain
                 rows.append((f"{APP_BENCH}/cells/{app}/{r['file']}", r["photos"], r["avatars"], r["ignore"],
                              "app:" + app, False))
         for line in open(f"{WEB_TRAIN}/rects.jsonl", encoding="utf8"):
@@ -87,6 +122,7 @@ def list_rows(part):
             if _web_dev(r["url"]) == (part == "dev"):
                 rows.append((f"{WEB_TRAIN}/{r['file']}", r["photos"], [], [], "web", False))
         if part == "train":
+            rows += phone2_rows("train")
             held = mv_test_names()
             for d in EXTRA_TRAIN:
                 lab = f"{d}/labels.jsonl" if os.path.exists(f"{d}/labels.jsonl") else f"{d}/rects.jsonl"
@@ -103,6 +139,8 @@ def list_rows(part):
                 continue
             for line in open(lab, encoding="utf8"):
                 r = json.loads(line)
+                if not os.path.exists(f"{APP_BENCH}/cells_test/{app}/{r['file']}"):
+                    continue  # rebuilt screens deleted 13 Dec 2026
                 rows.append((f"{APP_BENCH}/cells_test/{app}/{r['file']}", r["photos"], r["avatars"], r["ignore"],
                              "app:" + app, False))
         for line in open(f"{WEB_TEST}/rects.jsonl", encoding="utf8"):
@@ -521,7 +559,8 @@ def evaluate(out, part, draw):
     print(f"baseline PhotoRegions ran in {time.time() - t0:.0f}s")
     groups = sorted({a[2] for a in arrs})
     sel = {"all": lambda g: True, "apps": lambda g: g.startswith("app:"), "web": lambda g: g == "web",
-           "mv": lambda g: g == "mv"}
+           "mv": lambda g: g == "mv",
+           "phone": lambda g: g.startswith("phone:")}
     sel.update({g: (lambda gg: (lambda g: g == gg))(g) for g in groups if g.startswith("app:")})
     res = {}
     for name, f in sel.items():
@@ -589,6 +628,8 @@ def region_eval(out, part, thr_names, draw):
         full = np.asarray(Image.open(row[0]).convert("RGB"))
         H, W = full.shape[:2]
         content = content_of(W, H)
+        if row[4] == "mv":
+            content = (content[0], content[1], content[2], H - black_bottom(row[0]))
         gray = np.asarray(Image.fromarray(full).convert("L"), dtype=np.int16)
         boxes = [b for b in row[1] + row[2] if b[2] - b[0] >= 128 and b[3] - b[1] >= 128]
         ign = list(row[3])
@@ -596,7 +637,7 @@ def region_eval(out, part, thr_names, draw):
             empty = [b for b in boxes if _empty_box(gray, b)]
             ign += empty
             boxes = [b for b in rb._dedupe(boxes) if b not in empty and rb.photographic(full, b)]
-        group = "apps" if row[4].startswith("app:") else row[4]
+        group = "apps" if row[4].startswith("app:") else ("phone" if row[4].startswith("phone:") else row[4])
         for k, thr in finders.items():
             ts = time.perf_counter()
             if thr is None:
@@ -625,7 +666,7 @@ def region_eval(out, part, thr_names, draw):
     keys = ["photos", "iou>=0.7", "merged", "split", "area_covered", "missed(<50%)", "content_covered",
             "content_miss", "extra_area", "regions_per_screen"]
     res = {}
-    for g in ("apps", "web", "mv"):
+    for g in ("apps", "web", "mv", "phone"):
         if not any(s["group"] == g for s in screens["PhotoRegions"]):
             continue
         print(f"== {part} / {g}")
@@ -810,13 +851,16 @@ def main():
     ap.add_argument("--hardneg", type=float, default=0.0, help="train: extra weight on confident non-photo cells")
     ap.add_argument("--flatw", action="store_true", help="train: flat cells inside photos weigh 0")
     ap.add_argument("--extra", default="", help="train: comma-separated extra screen dirs (rects.jsonl), train only")
-    ap.add_argument("--part", default="dev", choices=["dev", "test", "mvtest"])
+    ap.add_argument("--no-apps", action="store_true", help="train: drop the rebuilt app_bench/cells screens")
+    ap.add_argument("--part", default="dev", choices=["dev", "test", "mvtest", "phonetest"])
     ap.add_argument("--draw", action="store_true")
     ap.add_argument("--thr", default="dev95,dev97,nomiss", help="regions: dev thresholds to compare; "
                     "kinds: plain numbers, e.g. 0.1,0.2")
     ap.add_argument("--models", default=None, help="kinds: comma-separated run dirs or .pt files (default: out)")
     a = ap.parse_args()
     EXTRA_TRAIN.extend(d for d in a.extra.split(",") if d)
+    if a.no_apps:
+        NO_APPS.append(True)
     if a.cmd == "train":
         train(a.out, a.epochs, a.seed, a.synth, a.n_per_epoch, tuple(int(v) for v in a.widths.split(",")),
               a.hardneg, a.flatw)

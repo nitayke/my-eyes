@@ -36,9 +36,9 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **Phone test set:** `ml/phone_label_set.py` + `ml/phone_label_eval.py`. After the 10 Dec 2026 `tools/build` wipe
   (`apps/android-spike/tools/build/RECOVERY.md`) all label_set/label_set_r3 crops are back but only 188 of 509 regions
   have labels (321 wait for Gemini: `ml/out/gemini_relabel_phone/TASK.md`, then `ml/phone_label_merge_gemini.py`).
-  Cell-map labels are back (`app_bench/cells*/labels.jsonl`, 596 screens) but the clean screens are lost: no cell-map
-  retraining on real screens until they are recollected. The PNGs there now are REBUILT from grid renders
-  (`ml/ungrid_cells.py`): training on them lost to v2 on real screens, and app numbers on them are biased (RESULTS.md).
+  Cell-map labels survive (`app_bench/cells*/labels.jsonl`, 596 screens) but the clean screens are lost; the rebuilt
+  PNGs (`ml/ungrid_cells.py`) were deleted on 13 Dec 2026 (they trained artifacts). Recollected phone screens:
+  `app_bench/cells_phone2/` (labels.jsonl + split.json, `cellmap.py --part phonetest`).
 - **Open Images human-verified labels are used up for skin photos** (fetch3, 10 Dec 2026): after fetch1 + fetch2, 0 new
   people photos with swimwear/beach/fitness labels and 195 close-ups remained (31k dressed women, 42k men left).
 - **Open Images machine labels find skin photos, but most are not hosted** (fetch4, 10 Dec 2026): 38k picks (18k
@@ -90,15 +90,15 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **Compare at equal misses, not at equal threshold** (models calibrate differently), and read 0-2 missed photos of
   370 as noise. The real gap between runs is usually 1-2 pts of extra area.
 - **Do NOT train on the rebuilt screens** (`ml/ungrid_cells.py`): the model learns their blur and inpainted bands
-  (17 vs 13 web misses at 0.2). Denoising or sharpening the rebuilt copies does not fix them. Next run to try: drop
-  them from train (MobileViews + web + synth only) and see whether they were what pulled MobileViews down.
+  (17 vs 13 web misses at 0.2). Denoising or sharpening the rebuilt copies does not fix them. (Deleted 13 Dec 2026.)
 - **Synth is required:** without `--synth` the model is clearly worse. `ml/out/cellmap_synth*` can be deleted by disk
   cleanups; regenerate `synth_1..4` with `ml/cellmap_synth.py ml/out/cellmap_synth 1000 --seed N --classic --preview 0`
   and check the train log says `synthetic screens: 4000` (an empty glob trains silently without synth).
 - **Internet screens work, automatic boxes are the limit.** MobileViews (`ml/fetch_mobileviews.py`, MIT) gave 1,202
   screens of 607 apps and closed most of the gap; its view-tree boxes miss photos that are not image views and mark
-  some graphics. A missed photo trains as "not photo", the most harmful label error. The next real gain is
-  Gemini-checked boxes (`ml/out/gemini_cells_mv/TASK.md`) or recollected phone screens, not more automatic boxes.
+  some graphics. A missed photo trains as "not photo", the most harmful label error. The MobileViews training screens
+  were deleted on 13 Dec 2026 (user: too noisy; only the 300 checked test screens stay). Google Screen Annotation
+  (Rico) has the same flaw (logos and icons as IMAGE). The real gain is recollected phone screens with agent boxes.
 - View-tree filters that worked: image views >= 128 px, <= half the screen, >= 100 colours (the web rule's 40 let
   logos and background art through); image buttons and full-screen backgrounds to ignore, never to "not photo".
 - MobileViews screens are robot-driven (many login/settings screens, few feeds): weight feed-like screens if

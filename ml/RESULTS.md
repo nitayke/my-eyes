@@ -1156,21 +1156,30 @@ v7 (installed, app thresholds from `modesty_320.json`), all on dev.
   boxes drawn matched every `seen` line and looked right (two debatable calls: an illustrated ad banner as a photo, an
   app icon left out). 643 photos >= 128 px, 47 avatars. **Test only:** `list_rows("train")` skips these screens in
   `--extra` dirs. cellmap_mv trained on their automatic boxes, so it is not clean here; v2 (no MobileViews) is.
-- **Cells:** v2 AUC 0.952 [0.937-0.962] vs PhotoRegions colour rules 0.884 [0.863-0.897].
+- **Black band fix (same day):** 273 of the 300 screens have a pure-black band under the nav bar (median 420 px)
+  that the phone never shows, and v2 marked it as photo. `list_rows("mvtest")` now adds it to ignore and
+  `regions` trims it from the content box. Numbers below are after the fix (before it, extra area at 0.2 read 28.7%).
+- **Cells:** v2 AUC 0.952 [0.937-0.962] vs PhotoRegions colour rules 0.863 [0.841-0.878].
 - **Whole PhotoRegions pipeline** (content < 50% covered = missed photo; extra = non-photo screen area covered):
 
   | finder | missed photos | extra area | regions/screen |
   |---|---|---|---|
   | colour rules | 6.8% | 14.9% | 3.2 |
-  | v2 @ 0.5 | 8.6% | 13.7% | 3.7 |
-  | v2 @ 0.3 | 5.6% | 22.3% | 4.8 |
-  | **v2 @ 0.2 (app)** | **4.5%** | **28.7%** | 5.6 |
-  | v2 @ 0.104 (dev 95%) | 3.0% | 37.0% | 6.5 |
-  | v2 @ 0.022 (dev 97%) | 0.2% (1) | 56.5% | 10.7 |
+  | v2 @ 0.5 | 8.4% | 13.5% | 3.6 |
+  | v2 @ 0.3 | 5.6% | 18.9% | 4.5 |
+  | **v2 @ 0.2 (app)** | **4.5%** | **23.7%** | 5.2 |
+  | v2 @ 0.1 | 3.0% | 32.2% | 6.4 |
+  | v2 @ 0.022 (dev 97%) | 0.2% (1) | 46.1% | 9.8 |
 
-  For comparison, the web test at dev 97%: 3.8% missed, 23.9% extra. **On app screens v2 covers about twice as much
-  non-photo area as on web pages for the same recall**: that is the gap the user feels.
-- **Misses at 0.2 are small thumbnails in rows** (135-170 px: employee avatars, food category tiles, album art on
-  cards), the same ones the cell-level eval misses, so it is the cell map and not the region building.
+  For comparison, the web test at 0.2: 3.5% missed (13 of 370), 10.5% extra. **On app screens v2 covers about twice
+  as much non-photo area as on web pages**: that is the gap the user feels.
+- **Where the extra area comes from** (per-screen false cells at 0.2, worst 12 viewed): full-screen colourful or
+  gradient backgrounds (radio apps, splash screens), illustrated screens (cartoon avatars, calendar art) and the black
+  band. Misses at 0.2 are small thumbnails in rows (135-170 px: employee avatars, food category tiles, album art),
+  the same ones the cell-level eval misses, so it is the cell map and not the region building.
+- **No clean public alternative found (13 Dec):** Google Screen Annotation (Rico, CC-BY-4.0) marks logos, icons, a
+  colour picker and banners as IMAGE and misses some photos, on 2016-17 screens at 540 x 960; AMEX (CC-BY-4.0) boxes
+  only interactive elements; MoCon is non-commercial. Both "automatic" sources share MobileViews' flaw (a photo with no
+  box trains as "not photo"). Downloads deleted; MobileViews training screens deleted too (user: too noisy).
 - Logs: `ml/out/cellmap_v2_eval_mvtest.log`, `cellmap_v2_regions_mvtest.log` (dev thresholds),
   `cellmap_v2_regions_mvtest_app.log` (0.2/0.3/0.5, drawings in `ml/out/cellmap_v2/regions_mvtest/`).
