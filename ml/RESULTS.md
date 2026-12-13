@@ -1048,6 +1048,19 @@ t_reveal 0.924, 0.934, 0.927, 0.933 (0.943, 0.928, 0.939, 0.939); t_nude 0.911, 
 - The low backbone LR rescues these weights too (m2 0.804 -> 0.924 after epoch 0), but they stay at or below the
   ImageNet-1k weights of m1 on almost every output. Keep m1's default weights; no combined run.
 
+### Short run s1: MobileNetV4 conv-small + backbone LR x0.1 (13 Dec 2026)
+Kernel `nitayke/modesty-mv4s-short-bblr`, outputs `ml/out/short_s1/`, ~495 s per epoch. Dev per epoch:
+
+| epoch | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| t_reveal: v7 / v8 / **s1** / m1 | 0.920 / 0.845 / **0.916** / 0.943 | 0.886 / 0.878 / **0.921** / 0.928 | 0.936 / 0.899 / **0.934** / 0.939 | 0.935 / 0.890 / **0.935** / 0.939 |
+| t_nude: v7 / v8 / **s1** / m1 | 0.899 / 0.773 / **0.875** / 0.941 | 0.901 / 0.864 / **0.927** / 0.944 | 0.921 / 0.882 / **0.950** / 0.951 | 0.885 / 0.902 / **0.940** / 0.936 |
+| t_woman: v7 / v8 / **s1** / m1 | 0.898 / 0.851 / **0.900** / 0.911 | 0.873 / 0.848 / **0.900** / 0.916 | 0.904 / 0.896 / **0.913** / 0.920 | 0.917 / 0.883 / **0.915** / 0.917 |
+
+- conv-small with the low backbone LR closes v8's whole early gap: level with v7 on t_reveal, ahead on nudity, slightly
+  behind m1 (medium). At 22 ms per region on the Redmi 13 GPU (Large 30, medium 70) it is the speed choice if its full
+  run holds up. (v8 also differed in labels, EMA and feature distillation, so s1 vs v8 is not a one-change comparison.)
+
 ### Frozen-feature probe: pretrained backbones on level 2 (13 Dec 2026, `ml/backbone_probe.py`, PC CPU)
 Each backbone frozen at its public pretrained weights; last feature map mean (+ max) pooled; standardized L2 logistic
 probe on L2 = max(t_reveal, t_nude), 8,000 `build()` rows (4,000 pos, seed 0); scored on feed_test dev (566 rows,
