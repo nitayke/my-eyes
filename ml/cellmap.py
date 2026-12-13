@@ -12,9 +12,12 @@ Data (all local, gitignored):
   dev    DEV_APPS + ~15% of web2 URLs        -> epoch / threshold choice
   test   app_bench/cells_test (YouTube, Netflix, Temu, Telegram: apps never in train)
          ml/data/region_bench (older web set, no URL overlap with web2)
+  mvtest 300 MobileViews screens, boxes checked/drawn by Antigravity (ml/out/gemini_cells_mv/labels_checked.jsonl,
+         13 Dec 2026). TEST ONLY: --extra never trains on them (MV_TEST). cellmap_mv trained on their automatic
+         boxes before that, so only models without MobileViews in train (v2) are clean there.
 
     ml/.venv/Scripts/python ml/cellmap.py train ml/out/cellmap_v1 [--epochs 40]
-    ml/.venv/Scripts/python ml/cellmap.py eval ml/out/cellmap_v1 [--part test] [--draw]
+    ml/.venv/Scripts/python ml/cellmap.py eval ml/out/cellmap_v1 [--part test|mvtest] [--draw]
 
 Eval metrics are per cell (cells >= 50% inside a photo box = positive, cells touching no box = negative,
 partial and ignore cells skipped), with a 95% bootstrap interval over screens, against PhotoRegions'
@@ -39,6 +42,7 @@ WEB_TRAIN = "ml/data/region_bench_web2"
 WEB_TEST = "ml/data/region_bench"
 EXTRA_TRAIN = []  # --extra: dirs added to train only: labels.jsonl (Gemini, cell_labels format) if present, else
                   # rects.jsonl {"file", "photos", "ignore"} (automatic boxes, ml/fetch_mobileviews.py)
+MV_TEST = "ml/out/gemini_cells_mv"  # labels_checked.jsonl + the PNG screens (test only)
 DEV_APPS = {"instagram", "tubi", "ebay", "whatsapp", "google_news", "ynet"}
 DOWN = 8          # screen px per input px (nearest sampling, as PhotoRegions.SAMPLE)
 STRIDE = 4        # input px per output cell  -> 32 screen px cells
@@ -52,9 +56,23 @@ def _web_dev(url):
     return int(hashlib.md5(url.encode()).hexdigest(), 16) % 100 < 15
 
 
+def mv_test_names():
+    """Base names (no extension) of the MobileViews test screens: never train on them."""
+    lab = f"{MV_TEST}/labels_checked.jsonl"
+    if not os.path.exists(lab):
+        return set()
+    return {json.loads(l)["file"].rsplit(".", 1)[0] for l in open(lab, encoding="utf8") if l.strip()}
+
+
 def list_rows(part):
     """(image path, photos, avatars, ignore, group, is_phone) rows of one split."""
     rows = []
+    if part == "mvtest":
+        for line in open(f"{MV_TEST}/labels_checked.jsonl", encoding="utf8"):
+            r = json.loads(line)
+            if r["checked"] != "could not open":
+                rows.append((f"{MV_TEST}/{r['file']}", r["photos"], r["avatars"], r["ignore"], "mv", False))
+        return rows
     if part in ("train", "dev"):
         for app in sorted(os.listdir(f"{APP_BENCH}/cells")):
             lab = f"{APP_BENCH}/cells/{app}/labels.jsonl"
@@ -69,10 +87,13 @@ def list_rows(part):
             if _web_dev(r["url"]) == (part == "dev"):
                 rows.append((f"{WEB_TRAIN}/{r['file']}", r["photos"], [], [], "web", False))
         if part == "train":
+            held = mv_test_names()
             for d in EXTRA_TRAIN:
                 lab = f"{d}/labels.jsonl" if os.path.exists(f"{d}/labels.jsonl") else f"{d}/rects.jsonl"
                 for line in open(lab, encoding="utf8"):
                     r = json.loads(line)
+                    if r["file"].rsplit(".", 1)[0] in held:
+                        continue
                     rows.append((f"{d}/{r['file']}", r["photos"], r.get("avatars", []), r.get("ignore", []),
                                  "extra:" + os.path.basename(d.rstrip("/")), False))
     else:
@@ -499,7 +520,8 @@ def evaluate(out, part, draw):
     barrs = cell_eval_arrays(rows, data, baseline_scorer())
     print(f"baseline PhotoRegions ran in {time.time() - t0:.0f}s")
     groups = sorted({a[2] for a in arrs})
-    sel = {"all": lambda g: True, "apps": lambda g: g.startswith("app:"), "web": lambda g: g == "web"}
+    sel = {"all": lambda g: True, "apps": lambda g: g.startswith("app:"), "web": lambda g: g == "web",
+           "mv": lambda g: g == "mv"}
     sel.update({g: (lambda gg: (lambda g: g == gg))(g) for g in groups if g.startswith("app:")})
     res = {}
     for name, f in sel.items():
@@ -557,7 +579,7 @@ def region_eval(out, part, thr_names, draw):
     allthr = {"dev95": thr_for_recall(darrs, 0.95), "dev97": thr_for_recall(darrs, 0.97),
               "dev99": thr_for_recall(darrs, 0.99),
               "nomiss": next((t for t in cand if photo_metrics(darrs, t)["missed"] == 0), cand[-1])}
-    thrs = {k: allthr[k] for k in thr_names}
+    thrs = {k: allthr[k] if k in allthr else float(k) for k in thr_names}  # names or plain numbers (app: 0.2)
     print("thresholds", {k: round(v, 3) for k, v in thrs.items()}, flush=True)
     rows = list_rows(part)
     finders = {"PhotoRegions": None, **{f"model@{k}": v for k, v in thrs.items()}}
@@ -574,7 +596,7 @@ def region_eval(out, part, thr_names, draw):
             empty = [b for b in boxes if _empty_box(gray, b)]
             ign += empty
             boxes = [b for b in rb._dedupe(boxes) if b not in empty and rb.photographic(full, b)]
-        group = "apps" if row[4].startswith("app:") else "web"
+        group = "apps" if row[4].startswith("app:") else row[4]
         for k, thr in finders.items():
             ts = time.perf_counter()
             if thr is None:
@@ -603,7 +625,9 @@ def region_eval(out, part, thr_names, draw):
     keys = ["photos", "iou>=0.7", "merged", "split", "area_covered", "missed(<50%)", "content_covered",
             "content_miss", "extra_area", "regions_per_screen"]
     res = {}
-    for g in ("apps", "web"):
+    for g in ("apps", "web", "mv"):
+        if not any(s["group"] == g for s in screens["PhotoRegions"]):
+            continue
         print(f"== {part} / {g}")
         print(f"  {'':22s}" + "".join(f"{x[:12]:>13s}" for x in keys))
         for k in finders:
@@ -786,7 +810,7 @@ def main():
     ap.add_argument("--hardneg", type=float, default=0.0, help="train: extra weight on confident non-photo cells")
     ap.add_argument("--flatw", action="store_true", help="train: flat cells inside photos weigh 0")
     ap.add_argument("--extra", default="", help="train: comma-separated extra screen dirs (rects.jsonl), train only")
-    ap.add_argument("--part", default="dev", choices=["dev", "test"])
+    ap.add_argument("--part", default="dev", choices=["dev", "test", "mvtest"])
     ap.add_argument("--draw", action="store_true")
     ap.add_argument("--thr", default="dev95,dev97,nomiss", help="regions: dev thresholds to compare; "
                     "kinds: plain numbers, e.g. 0.1,0.2")

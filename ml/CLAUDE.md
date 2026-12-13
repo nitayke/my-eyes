@@ -81,6 +81,9 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 ## Photo-cell map (`ml/cellmap.py`): lessons from 7-11 Dec 2026 (details and numbers: RESULTS.md)
 - **v2 is a hard bar.** Wider nets (v3w), hard-negative synth + weighting (v4, v4h) and flat-cell weighting (v5f) all
   landed inside the noise of v2, even with the original clean screens. Don't expect a recipe tweak to beat it.
+- **App-screen test since 13 Dec 2026: `--part mvtest`** (300 MobileViews screens, Antigravity boxes,
+  `ml/out/gemini_cells_mv/labels_checked.jsonl`). Training skips them in `--extra`; never train on them.
+  cellmap_mv saw their automatic boxes, so only runs without MobileViews in train before 13 Dec are clean there.
 - **Compare against v2 only on clean real screens:** the web test (`ml/data/region_bench`, 370 photos) is the only
   intact real test. App screens in `app_bench` are now REBUILT copies: v2 scores ~+0.05-0.12 extra area on them, so
   app numbers there are biased and only fair between two models both trained on the same rebuilt screens.

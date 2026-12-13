@@ -346,6 +346,11 @@ within ~20 min, stop if an epoch takes over ~20 min):
   right with one cut-off tile missed) and box the last 60, into `labels_checked.jsonl` (`checked` kept/fixed/new,
   `seen`). Then: hold the 300 out as the cell-map TEST set (never train on them) and measure v2 there. The phone
   relabel task (`gemini_relabel_phone/TASK.md`) waits for more credits.
+- **DONE 13 Dec: the cell map has a real app-screen test again** (`cellmap.py eval|regions --part mvtest`, RESULTS.md
+  "Cell map v2 on the MobileViews test set"). Antigravity kept 110 and fixed 130 of Copilot's 240, drew 60. v2 at the
+  app threshold 0.2: 4.5% of photos missed (colour rules 6.8%), 28.7% extra area (colour rules 14.9%); misses are
+  135-170 px thumbnails in rows. Next: retrain with MobileViews in `--extra` (the 300 are skipped automatically) and
+  compare with v2 here at equal missed photos.
 
 ## 12 Dec 2026: next students C and D (consistent teacher), replacing A and B (user)
 **Why:** the student copies ft7 well on its training images and about 2x worse on unseen ones (RESULTS "fit or

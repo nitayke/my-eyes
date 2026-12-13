@@ -1144,3 +1144,29 @@ v7 (installed, app thresholds from `modesty_320.json`), all on dev.
   and one real hard case, a sheer crystal bodice close-up with no face (30.4%). So "small" here means a small exposed
   area or small people inside a big region (the same lesson as nudity), not a small region; three of the four are
   borderline level-2 calls (shoulder tops). 38 positives are far too few to set targets on.
+
+## Cell map v2 on the MobileViews test set (13 Dec 2026, `cellmap.py --part mvtest`)
+- **The set:** 300 MobileViews screens (1080x2340, robot-driven app screens, 600+ apps), boxes by Antigravity
+  (`ml/out/gemini_cells_mv/labels_checked.jsonl`): it checked Copilot's 240 (110 kept, 130 fixed: Copilot's boxes were
+  wrong on more than half) and drew the last 60; 228 zoom views were saved, so it did look. A 12-screen sample with the
+  boxes drawn matched every `seen` line and looked right (two debatable calls: an illustrated ad banner as a photo, an
+  app icon left out). 643 photos >= 128 px, 47 avatars. **Test only:** `list_rows("train")` skips these screens in
+  `--extra` dirs. cellmap_mv trained on their automatic boxes, so it is not clean here; v2 (no MobileViews) is.
+- **Cells:** v2 AUC 0.952 [0.937-0.962] vs PhotoRegions colour rules 0.884 [0.863-0.897].
+- **Whole PhotoRegions pipeline** (content < 50% covered = missed photo; extra = non-photo screen area covered):
+
+  | finder | missed photos | extra area | regions/screen |
+  |---|---|---|---|
+  | colour rules | 6.8% | 14.9% | 3.2 |
+  | v2 @ 0.5 | 8.6% | 13.7% | 3.7 |
+  | v2 @ 0.3 | 5.6% | 22.3% | 4.8 |
+  | **v2 @ 0.2 (app)** | **4.5%** | **28.7%** | 5.6 |
+  | v2 @ 0.104 (dev 95%) | 3.0% | 37.0% | 6.5 |
+  | v2 @ 0.022 (dev 97%) | 0.2% (1) | 56.5% | 10.7 |
+
+  For comparison, the web test at dev 97%: 3.8% missed, 23.9% extra. **On app screens v2 covers about twice as much
+  non-photo area as on web pages for the same recall**: that is the gap the user feels.
+- **Misses at 0.2 are small thumbnails in rows** (135-170 px: employee avatars, food category tiles, album art on
+  cards), the same ones the cell-level eval misses, so it is the cell map and not the region building.
+- Logs: `ml/out/cellmap_v2_eval_mvtest.log`, `cellmap_v2_regions_mvtest.log` (dev thresholds),
+  `cellmap_v2_regions_mvtest_app.log` (0.2/0.3/0.5, drawings in `ml/out/cellmap_v2/regions_mvtest/`).
