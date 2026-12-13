@@ -1090,6 +1090,24 @@ v7 catches up as the LR falls. Paired bootstrap on dev, f1 - v7 (best.pt both, 2
   full nudity dev set (not only the 37 feed nudes) conv-medium does beat v7 on nudity. Use `SET=nudeall` for every
   nudity comparison from now on; the negatives (213 hard + 24 explicit_test negatives) are what still limit FPR CIs.
 
+### Full run f2: MobileNetV4 conv-small + backbone LR x0.1, 14 epochs (13 Dec 2026)
+Kernel `modesty-mv4s-full-bblr-r2` (`ml/kaggle_student_cd/f2`), precomputed ft7 labels, output `ml/out/full_f2`.
+Dev t_reveal / t_nude per epoch: 0.916/0.898 ... ep8 0.949/0.955, end 0.950/0.965 (v7 end 0.959/0.965, f1 0.959/0.972).
+Paired bootstrap (best.pt, 2000 resamples, `ml/out/paired_v7_f2.txt`):
+
+| set | f2 - v7 AUC | FPR@95 | FPR@98 |
+|---|---|---|---|
+| feed dev L1 (37 pos) | -0.003 [-0.008, +0.002] | +0.006 [-0.045, +0.091] | +0.074 [-0.043, +0.104] |
+| feed dev L2 (214 pos) | **-0.010 [-0.019, -0.001]** | +0.111 [-0.017, +0.202] | +0.102 [-0.142, +0.247] |
+| feed dev L3 | **-0.010 [-0.020, -0.001]** | | |
+| feed dev L4 | +0.006 [-0.005, +0.017] | | |
+| nudity dev (nudeall, 262 pos) | +0.008 [-0.011, +0.026] | -0.080 [-0.209, +0.092] | +0.122 [-0.170, +0.186] |
+
+f2 - f1 on nudity (nudeall): **-0.023 [-0.039, -0.008]**.
+- **conv-small loses**: significantly behind v7 on L2/L3 and behind medium on nudity; it only ties v7 on nudity.
+  The speed pick (22 ms) costs accuracy with this recipe. Medium (f1) is the accuracy pick; its phone cost
+  (70 ms at 320, 44 ms at 256) is the open question. Online-teacher runs f3 (small) and f4 (medium) still pending.
+
 ### Frozen-feature probe: pretrained backbones on level 2 (13 Dec 2026, `ml/backbone_probe.py`, PC CPU)
 Each backbone frozen at its public pretrained weights; last feature map mean (+ max) pooled; standardized L2 logistic
 probe on L2 = max(t_reveal, t_nude), 8,000 `build()` rows (4,000 pos, seed 0); scored on feed_test dev (566 rows,
