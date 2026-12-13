@@ -1041,6 +1041,13 @@ t_nude 0.610, 0.786, 0.852, 0.863; t_manpart 0.552 after epoch 0. Worse than m1,
 - Fits the m1 finding: with the high LR the pretrained features are wiped, whichever weights they were. ImageNet-12k
   weights WITH the low backbone LR are untested.
 
+### Short run m3: ImageNet-12k weights + backbone LR x0.1 (13 Dec 2026)
+Kernel `nitayke/modesty-mv4m-short-in12k-bblr`, outputs `ml/out/short_m3/`. Dev per epoch (m1 in brackets):
+t_reveal 0.924, 0.934, 0.927, 0.933 (0.943, 0.928, 0.939, 0.939); t_nude 0.911, 0.916, 0.934, 0.931
+(0.941, 0.944, 0.951, 0.936); t_woman 0.887, 0.911, 0.876, 0.906 (0.911, 0.916, 0.920, 0.917).
+- The low backbone LR rescues these weights too (m2 0.804 -> 0.924 after epoch 0), but they stay at or below the
+  ImageNet-1k weights of m1 on almost every output. Keep m1's default weights; no combined run.
+
 ### Frozen-feature probe: pretrained backbones on level 2 (13 Dec 2026, `ml/backbone_probe.py`, PC CPU)
 Each backbone frozen at its public pretrained weights; last feature map mean (+ max) pooled; standardized L2 logistic
 probe on L2 = max(t_reveal, t_nude), 8,000 `build()` rows (4,000 pos, seed 0); scored on feed_test dev (566 rows,
