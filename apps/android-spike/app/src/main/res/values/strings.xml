@@ -30,7 +30,9 @@
     <string name="disclosure_decline">לא עכשיו</string>
 
     <!-- First launch: a short animated welcome before the home screen. -->
-    <string name="welcome_line">כל יום עוברות מול העיניים מאות תמונות. את רובן לא בחרת לראות.</string>
+    <!-- Opening (docs/design/eye-intro-and-art.md): two lines while the frosted lens cracks open. -->
+    <string name="welcome_intro_1">כל יום עוברות מול העיניים מאות תמונות.</string>
+    <string name="welcome_intro_2">את רובן לא בחרת לראות.</string>
     <string name="welcome_title">מעכשיו, המסנן מכסה אותן בשבילך.</string>
     <string name="welcome_body">בכל אפליקציה, לפי הרמה שבחרת. שום דבר לא יוצא מהטלפון.</string>
     <string name="welcome_start">בואו נתחיל</string>

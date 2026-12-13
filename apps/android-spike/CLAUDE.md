@@ -50,7 +50,8 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   2026) is for the big titles only and has NO Latin: `NiFonts.Title` chains each weight to the same Plex weight through
   `Typeface.CustomFallbackBuilder` (a custom `AndroidFont`), since Compose's FontFamily has no per-glyph fallback between
   bundled fonts. OFL licenses in `docs/design/fonts/`.
-- Hero images: `res/drawable-nodpi/hero_lens_{active,paused}.png`, 720 px, blacks crushed to 0 (JPEG noise showed a
+- Hero images: `res/drawable-nodpi/hero_lens_{active,paused}.png` and the intro's `hero_lens_{frosted,cracked}.webp`
+  (Gemini edits of the active lens, pixel-aligned, originals in `docs/design/art/`), 720 px, blacks crushed to 0 (JPEG noise showed a
   faint square around the lens on OLED). Originals in `docs/design/`.
 - Launcher icon: adaptive (`mipmap-anydpi-v26`), the active lens on black; PNGs made from `docs/design/hero_lens_active.jpg`.
   The Android 12+ launch splash is plain black with a blank icon (`values-v31/themes.xml`, user 11 Dec 2026: no logo on open).
@@ -129,6 +130,9 @@ Collector: "covered for nothing" on a real cover and the whole flow on a real ph
 - Haptics audit (`dumpsys vibrator_manager`, 13 Dec 2026): an app's `View.performHapticFeedback` is played by the system and
   logged as `opPkg=android`, not the app's package: match vibrations to actions by timestamp, never filter by package.
   `adb shell input tap` produced no button haptics in Opal (real finger taps did): judge tap haptics only by hand.
+  Our Compose haptics as HyperOS plays them (Redmi 13): `ContextClick`/`GestureThresholdActivate` -> TICK, `Confirm` -> CLICK,
+  `LongPress` -> a double knock (1 ms, 75 ms gap, 76 ms); `TextHandleMove` is dropped. A haptic within ~150 ms of a
+  LongPress cuts its second knock (`cancelled_superseded`).
 - Accessibility-tree walks are IPC (over 1 s in Chrome): never on the scan path (`treeWorker`, 40ms budget).
 - **litert-gpu-api 1.0.1 has no targetSdk in its manifest**, so the merger adds `READ_PHONE_STATE` and storage
   permissions; the main manifest strips them. Check `merged_manifest/playRelease` after any dependency
