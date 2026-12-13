@@ -1085,6 +1085,10 @@ v7 catches up as the LR falls. Paired bootstrap on dev, f1 - v7 (best.pt both, 2
   ft7 on its train images (0.97-0.99) but not on unseen ones, so more capacity alone does not close it. Next: the
   consistent online teacher (fresh teacher labels on every augmented view) with the fixed LR, kernels f3 (small) and
   f4 (medium) in `ml/kaggle_student_cd`.
+- **Nudity on nude_test + explicit_test dev** (262 positives, 237 negatives; `SET=nudeall`): f1 - v7 AUC
+  **+0.031 [+0.012, +0.049], significant**; FPR@95 -0.139 [-0.333, +0.048], FPR@98 -0.004 [-0.217, +0.079]. With the
+  full nudity dev set (not only the 37 feed nudes) conv-medium does beat v7 on nudity. Use `SET=nudeall` for every
+  nudity comparison from now on; the negatives (213 hard + 24 explicit_test negatives) are what still limit FPR CIs.
 
 ### Frozen-feature probe: pretrained backbones on level 2 (13 Dec 2026, `ml/backbone_probe.py`, PC CPU)
 Each backbone frozen at its public pretrained weights; last feature map mean (+ max) pooled; standardized L2 logistic
