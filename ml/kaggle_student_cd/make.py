@@ -134,7 +134,7 @@ VARIANTS = [
     # online teacher with the broken LR; retest it with the fixed recipe, one change vs f2 / f1.
     ("f3", "mv4s", "modesty-mv4s-full-bblr-online-r2", True, ["--backbone-lr-mult", "0.1"],
      "full run, conv-small, backbone LR x0.1, consistent online teacher ft7"),
-    ("f4", "mv4m", "modesty-mv4m-full-bblr-online", True, ["--backbone-lr-mult", "0.1"],
+    ("f4", "mv4m", "modesty-mv4m-full-bblr-online-r2", True, ["--backbone-lr-mult", "0.1"],
      "full run, conv-medium, backbone LR x0.1, consistent online teacher ft7"),
 ]
 
