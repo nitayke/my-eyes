@@ -118,6 +118,12 @@ VARIANTS = [
      "short run, backbone LR x0.1"),
     ("m2", "mv4m", "modesty-mv4m-short-in12k", False, ["--stop-epoch", "4", "--timm-tag", "e250_r384_in12k_ft_in1k"],
      "short run, ImageNet-12k weights at 384"),
+    # m1 won the short runs (RESULTS.md 13 Dec): full 14 epochs of it, and m3 = m2's weights with m1's backbone LR.
+    ("f1", "mv4m", "modesty-mv4m-full-bblr", False, ["--backbone-lr-mult", "0.1"],
+     "full run, backbone LR x0.1"),
+    ("m3", "mv4m", "modesty-mv4m-short-in12k-bblr", False,
+     ["--stop-epoch", "4", "--backbone-lr-mult", "0.1", "--timm-tag", "e250_r384_in12k_ft_in1k"],
+     "short run, ImageNet-12k weights at 384 + backbone LR x0.1"),
 ]
 
 
