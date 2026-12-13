@@ -126,6 +126,9 @@ Collector: "covered for nothing" on a real cover and the whole flow on a real ph
 - **YouTube sends no scroll events without `flagIncludeNotImportantViews`** (its feed RecyclerView is not important for
   accessibility): covers stood still and jumped at the next scan (phone, 7 Dec 2026). Check `uiautomator events` vs our
   `scroll` log lines when covers lag in an app.
+- Haptics audit (`dumpsys vibrator_manager`, 13 Dec 2026): an app's `View.performHapticFeedback` is played by the system and
+  logged as `opPkg=android`, not the app's package: match vibrations to actions by timestamp, never filter by package.
+  `adb shell input tap` produced no button haptics in Opal (real finger taps did): judge tap haptics only by hand.
 - Accessibility-tree walks are IPC (over 1 s in Chrome): never on the scan path (`treeWorker`, 40ms budget).
 - **litert-gpu-api 1.0.1 has no targetSdk in its manifest**, so the merger adds `READ_PHONE_STATE` and storage
   permissions; the main manifest strips them. Check `merged_manifest/playRelease` after any dependency
