@@ -1183,3 +1183,24 @@ v7 (installed, app thresholds from `modesty_320.json`), all on dev.
   box trains as "not photo"). Downloads deleted; MobileViews training screens deleted too (user: too noisy).
 - Logs: `ml/out/cellmap_v2_eval_mvtest.log`, `cellmap_v2_regions_mvtest.log` (dev thresholds),
   `cellmap_v2_regions_mvtest_app.log` (0.2/0.3/0.5, drawings in `ml/out/cellmap_v2/regions_mvtest/`).
+
+## Cell map on recollected phone screens, round 1 (13 Dec 2026)
+- Data: `app_bench/cells_phone2` round 1, Antigravity boxes (190 screens; 10 edge slivers < 128 px moved to ignore;
+  12-screen visual check clean). Train = web2 + synth 1-4 + 153 phone screens (no other app screens exist any more);
+  dev = 66 web screens only. `phonetest` = 37 held-out phone screens (116 photos), `mvtest` = 300 MobileViews (643).
+- ph1 = from scratch, 30 ep; ph2ft = v2 fine-tuned 20 ep at lr 5e-4 (`--init`). Missed photos (< 50% content covered)
+  / extra area, whole PhotoRegions pipeline:
+
+  | thr | v2 phone | ph1 phone | ph2ft phone | v2 mv | ph1 mv | ph2ft mv |
+  |---|---|---|---|---|---|---|
+  | 0.1 | 1 / 31.9% | 1 / 30.5% | 1 / 27.5% | 15 / 32.2% | 0 / 44.0% | 6 / 38.4% |
+  | 0.15 | 1 / 27.2% | 1 / 25.1% | 1 / 23.6% | 19 / 26.8% | 1 / 38.0% | 11 / 32.5% |
+  | 0.2 | 2 / 24.6% | 4 / 20.9% | 2 / 20.6% | 23 / 23.7% | 5 / 33.1% | 14 / 28.1% |
+  | 0.3 | 2 / 19.7% | 4 / 15.1% | 4 / 16.0% | 30 / 18.9% | 12 / 26.3% | 21 / 21.7% |
+  | 0.5 | 4 / 14.6% | 8 / 10.4% | 6 / 11.1% | 46 / 13.5% | 26 / 18.0% | 36 / 14.9% |
+
+- **At equal misses both new models beat v2**: mvtest ~15 misses: v2 32.2%, ph2ft ~30%, ph1 26.3% (at 12); ~1 phone
+  miss: v2 27.2%, ph1 25.1%, ph2ft 23.6%. ph1 vs ph2ft is within noise (37 phone screens are few). **153 clean phone
+  screens are worth at least v2's 576 old app screens.** Not yet exported or tried on the phone.
+- Correction: the earlier "v2 misses 4.5% of photos" on mvtest was the content-uncovered share; v2 at 0.2 misses 23
+  of 643 photos (3.6%).

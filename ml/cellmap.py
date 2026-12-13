@@ -79,12 +79,13 @@ def mv_test_names():
 
 def phone2_rows(split):
     """Recollected phone screens of one split ("train" / "test"; "gap" screens are never labeled)."""
-    lab, sp = f"{PHONE2}/labels.jsonl", f"{PHONE2}/split.json"
-    if not (os.path.exists(lab) and os.path.exists(sp)):
+    sp = f"{PHONE2}/split.json"
+    labs = [p for p in (f"{PHONE2}/labels.jsonl", f"{PHONE2}/labels_r2.jsonl") if os.path.exists(p)]
+    if not (labs and os.path.exists(sp)):
         return []
     which = json.load(open(sp, encoding="utf8"))
     rows = []
-    for line in open(lab, encoding="utf8"):
+    for line in (l for p in labs for l in open(p, encoding="utf8") if l.strip()):
         r = json.loads(line)
         if which.get(r["file"]) == split and r.get("checked") != "could not open":
             rows.append((f"{PHONE2}/{r['file']}", r["photos"], r["avatars"], r["ignore"], "phone:" + r["app"], True))
@@ -500,7 +501,8 @@ def load_synth(pattern):
     return imgs, masks
 
 
-def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 40), hardneg=0.0, flatw=False):
+def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 40), hardneg=0.0, flatw=False,
+          init=None, lr=3e-3):
     os.makedirs(out, exist_ok=True)
     torch.manual_seed(seed)
     torch.set_num_threads(4)
@@ -511,10 +513,15 @@ def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 
                   dark_p=0.5 if synth_glob else 0.0)
     dl = torch.utils.data.DataLoader(ds, batch_size=16, shuffle=True, num_workers=0)
     model = CellNet(widths)
+    if init:  # fine-tune from a checkpoint (e.g. v2, whose training screens are lost): its widths win
+        ck0 = torch.load(init)
+        model = CellNet(tuple(ck0.get("widths", widths)))
+        model.load_state_dict(ck0["model"])
+        print(f"init from {init} (ep {ck0.get('ep')}), lr {lr}", flush=True)
     print("params", sum(p.numel() for p in model.parameters()), "MACs/screen %.1fM" % (macs(model) / 1e6), flush=True)
-    opt = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=1e-4)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     steps = epochs * len(dl)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=3e-3, total_steps=steps, pct_start=0.1)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=lr, total_steps=steps, pct_start=0.1)
     best, log = -1, []
     for ep in range(epochs):
         model.train(); t0 = time.time(); tot = 0
@@ -851,6 +858,8 @@ def main():
     ap.add_argument("--hardneg", type=float, default=0.0, help="train: extra weight on confident non-photo cells")
     ap.add_argument("--flatw", action="store_true", help="train: flat cells inside photos weigh 0")
     ap.add_argument("--extra", default="", help="train: comma-separated extra screen dirs (rects.jsonl), train only")
+    ap.add_argument("--init", default=None, help="train: start from this checkpoint (fine-tune)")
+    ap.add_argument("--lr", type=float, default=3e-3, help="train: peak learning rate (fine-tune: ~3e-4)")
     ap.add_argument("--no-apps", action="store_true", help="train: drop the rebuilt app_bench/cells screens")
     ap.add_argument("--part", default="dev", choices=["dev", "test", "mvtest", "phonetest"])
     ap.add_argument("--draw", action="store_true")
@@ -863,7 +872,7 @@ def main():
         NO_APPS.append(True)
     if a.cmd == "train":
         train(a.out, a.epochs, a.seed, a.synth, a.n_per_epoch, tuple(int(v) for v in a.widths.split(",")),
-              a.hardneg, a.flatw)
+              a.hardneg, a.flatw, a.init, a.lr)
     elif a.cmd == "kinds":
         ms, th = (a.models or a.out).split(","), [float(v) for v in a.thr.split(",")]
         res = kinds_eval(ms, a.synth, th) if a.synth else real_kinds_eval(ms, th)

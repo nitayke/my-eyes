@@ -358,6 +358,13 @@ within ~20 min, stop if an epoch takes over ~20 min):
   Antigravity task: `cells_phone2/TASK.md` (190 screens -> `cells_phone2/labels.jsonl`). `cellmap.py` already reads it:
   train rows join `train`, `--part phonetest` = the 37. Then: train (web + synth + phone train), compare with v2 on
   `phonetest` and `mvtest` at equal misses. Collect more phone screens in further rounds (target ~600, v2's size).
+- **13 Dec, evening: round 1 labeled and trained** (RESULTS.md "Cell map on recollected phone screens"): ph1 (scratch)
+  and ph2ft (v2 fine-tuned, `--init`) both beat v2 at equal misses on phonetest and mvtest. **Round 2 collected**
+  (137 screens: Telegram kann_news/nytimes/durov, Facebook, TikTok cats/israel, 7 more news sites, Temu, AliExpress,
+  Play). Test = all of Temu (an app never in train), tg2_nyt, web2_one, tt2_israel (39); train 98. Skipped: Wolt (shows
+  the user's saved addresses), YouTube (Premium promo on every launch), Instagram (not installed). Task:
+  `cells_phone2/TASK_r2.md` -> `labels_r2.jsonl` (cellmap.py reads both files). Next: label round 2, retrain ph1 and
+  ph2ft on both rounds, pick on dev/phonetest, export the winner and check it on the phone.
 
 ## 12 Dec 2026: next students C and D (consistent teacher), replacing A and B (user)
 **Why:** the student copies ft7 well on its training images and about 2x worse on unseen ones (RESULTS "fit or
