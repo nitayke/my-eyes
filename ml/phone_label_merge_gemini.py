@@ -1,7 +1,9 @@
 """Merge Gemini labels (via Antigravity) on phone label-set regions into the label sets.
 
 One vote is the default since 11 Dec 2026 (user): if only labels_copilot.jsonl, labels_pro.jsonl or labels_flash.jsonl exists, its rows are
-taken as they are (source "gemini1"). If both exist (older two-vote batches), only rows where they agree are kept.
+taken as they are (source "gemini1"). Since 13 Dec 2026 the batch is labeled in three parts by Antigravity agents
+(TASK.md there): labels_part1..3.jsonl are joined and taken as one vote (source "agent1"); rows whose note is
+"could not open" are left out (unlabeled, not negatives). If both exist (older two-vote batches), only rows where they agree are kept.
 
 Used after the 10 Dec 2026 loss of tools/build: the recovered labels (labels_v4_recovered.jsonl, kept as is)
 plus the regions relabeled by Gemini (ml/out/gemini_relabel_phone/TASK.md). A Gemini region is kept only
@@ -45,6 +47,15 @@ def main():
             i, _, s = l.rstrip("\n").split("\t")
             sets[i] = s
     A, B = (load(f"{d}/labels_{m}.jsonl") if os.path.exists(f"{d}/labels_{m}.jsonl") else None for m in ("flash", "pro"))
+    parts = [f"{d}/labels_part{k}.jsonl" for k in (1, 2, 3) if os.path.exists(f"{d}/labels_part{k}.jsonl")]
+    if parts:  # one vote, three agents on disjoint id ranges (13 Dec 2026)
+        P = {}
+        for p in parts:
+            P.update(load(p))
+        agreed = {i: dict(r, source="agent1") for i, r in P.items()
+                  if i in sets and r.get("note") != "could not open"}
+        print(f"batch {len(sets)} | one vote (agents, {len(parts)} parts): {len(P)} rows, {len(agreed)} kept")
+        return write(d, sets, agreed)
     C = load(f"{d}/labels_copilot.jsonl") if os.path.exists(f"{d}/labels_copilot.jsonl") else None
     if C is not None and A is None and B is None:  # one vote by the Copilot agent (any agent may label, 12 Dec 2026)
         agreed = {i: dict(r, source="copilot1") for i, r in C.items() if i in sets}

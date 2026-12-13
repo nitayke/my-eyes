@@ -387,6 +387,11 @@ the T4, ~565 s per 60k epoch), so the GPU has room for the teacher; new images t
   mislabeled too (labels describe other images). `labels_v4.jsonl` = `labels_v4_recovered.jsonl` again (188 regions,
   38 L2 pos) and `gemini_relabel_phone/labels_copilot.jsonl` was deleted; the 321 regions wait for a new labeling.
   `phone_split.json` (all dev) is unchanged.
+  Relabel task for Antigravity (13 Dec): `gemini_relabel_phone/TASK.md`, three parts of 107 (`batch_part1..3.txt` ->
+  `labels_part1..3.jsonl`), a required `seen` field written from the image before the fields, and stop rules
+  (no guessing when an image does not show; stop on an image-limit warning). `phone_label_merge_gemini.py` joins the
+  parts as one vote (source `agent1`) and leaves out "could not open" rows. Before trusting it: spot-check ~20 rows
+  that `seen` matches the image.
 - C (conv-small + online ft7) is still QUEUED as `nitayke/modesty-student-c-mv4s-r2` (re-pushed after a stuck queue).
 - Infrastructure is fixed: the zone-drop JSON reload (~9 GPU-h of setup in v7) is gone (`ml/kaggle_kernel/run.py`,
   `ml/kaggle_student_cd`); setup now takes ~3 min. The online teacher costs ~30% of batch time (~670 vs 565 s per epoch).
