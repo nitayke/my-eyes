@@ -1070,3 +1070,23 @@ probe on L2 = max(t_reveal, t_nude), 8,000 `build()` rows (4,000 pos, seed 0); s
 - 224 input loses -0.023 frozen for v3-Large: a warning for the planned 224 run (fine-tuning may recover some of it).
 - The 80-image smoke run of the same script had RepViT/TinyCLIP/StarNet far ahead and V4 > V3: that was noise.
 - Limits: frozen probe != fine-tuned model; FPR@98 rests on ~4 positives at 214 pos (noisy). PC CPU ms are not phone ms.
+
+## Are v7's misses small? (TODO task 9, 13 Dec 2026, `ml/miss_size.py`)
+v7 (installed, app thresholds from `modesty_320.json`), all on dev.
+- **Phone set, level 2:** 107 positives after the Copilot merge, 23 missed (78.5%). But 19 of the 23 misses are
+  Copilot rows, and on viewing most of them the label does not describe the image at all (e.g. `instagram_web3_s18_0073`
+  is a forehead close-up labeled "crop top exposes belly"; `instagram_web3_s5_0134` is a table of actors' heights labeled
+  "bare shoulder"; `facebook2_s12_0011` is a "+" button labeled "white camisole"). **So the Copilot labels of rows
+  158-321 are not trustworthy either**, despite its "re-viewed one by one" claim (ids and labels look shifted).
+- On the 188 trusted (pre-12-Dec) rows only: 38 L2 positives, 4 missed (89.5%): a spaghetti-strap top (20.7% of the
+  screen), a sheer crystal bodice (30.4%), a mini skirt with bare thighs (80.2%) and a white tank top (6.2%).
+  **Three of four misses are big regions, not small ones**: on this set the misses cannot be excused by size.
+  Median region area: all positives 9.9% of the screen, misses 8.0% (Copilot rows included).
+- **Nudity (L1) by layout** (`nude_screen_test` dev, the whole 720 px layout classified as ONE region, t_nude 0.3):
+  clean photo 94% (102/108) | post 100% | grid2 71% | article 57% | grid3 47%. When the nude photo is a small part of
+  the classified region (a 3x3 grid tile, a photo inside article text) v7 misses half of them, e.g. a nude figure in one
+  tile of a 3x3 grid scored 0.01. These are visible thumbnails on a real phone, so they cannot be dropped from the
+  target; the fix is cutting the region to the photo (PhotoRegions / cell map), as "object size in the model input is
+  what matters" says. The hr screens with photo boxes (`nude_screen_test_hr`), which would measure the app's real crops,
+  are no longer on disk.
+- Scores: `ml/out/miss_size_v7.jsonl` (+ contact sheet `.jpg`), `ml/out/miss_size_v7_nude_layouts.json`.
