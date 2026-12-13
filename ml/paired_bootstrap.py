@@ -2,6 +2,7 @@
 
     ml/.venv/Scripts/python -I ml/paired_bootstrap.py NAME_A=ckpt_a[@large] NAME_B=ckpt_b[@large] [N=2000] [SET=nude]
 SET=feed (default): feed_test dev, all levels. SET=nude: nude_test dev (held-out Commons nudity + hard negatives), L1.
+SET=nudeall: nude_test + explicit_test dev (262 nudity positives), L1.
 Reports, per level, the 95% interval of metric(B) - metric(A) for AUC and FPR@95 / FPR@98 recall.
 """
 import os
@@ -10,7 +11,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from dataset import feed_test, nude_test  # noqa: E402
+from dataset import explicit_test, feed_test, nude_test  # noqa: E402
 from eval_report import fpr_at, levels  # noqa: E402
 from exp0_eval import auc  # noqa: E402
 from train_student import evaluate, load_net  # noqa: E402
@@ -27,7 +28,7 @@ for a in args:
         SET = v
     else:
         models.append((k, v))
-rows = nude_test() if SET == "nude" else feed_test()
+rows = {"nude": nude_test, "nudeall": lambda: nude_test() + explicit_test()}.get(SET, feed_test)()
 scores = {}
 for name, ck in models:
     ckpt, arch = (ck.split("@") + ["small"])[:2]
