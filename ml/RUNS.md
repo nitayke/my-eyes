@@ -365,6 +365,9 @@ within ~20 min, stop if an epoch takes over ~20 min):
   the user's saved addresses), YouTube (Premium promo on every launch), Instagram (not installed). Task:
   `cells_phone2/TASK_r2.md` -> `labels_r2.jsonl` (cellmap.py reads both files). Next: label round 2, retrain ph1 and
   ph2ft on both rounds, pick on dev/phonetest, export the winner and check it on the phone.
+- **13 Dec, night: round 2 labeled, ph1b/ph2b trained** (RESULTS.md "rounds 1 + 2"). Candidate: **ph2b
+  (`ml/out/cellmap_ph2b`) at 0.15**: 0 of 265 phone-test photos missed at 26.2% extra (v2: 0 misses only at 39.9%).
+  Next: export it to the app (`assets/cellmap*`, threshold 0.15) and check it on the phone; keep collecting rounds.
 
 ## 12 Dec 2026: next students C and D (consistent teacher), replacing A and B (user)
 **Why:** the student copies ft7 well on its training images and about 2x worse on unseen ones (RESULTS "fit or

@@ -1237,3 +1237,22 @@ v7 (installed, app thresholds from `modesty_320.json`), all on dev.
   screens are worth at least v2's 576 old app screens.** Not yet exported or tried on the phone.
 - Correction: the earlier "v2 misses 4.5% of photos" on mvtest was the content-uncovered share; v2 at 0.2 misses 23
   of 643 photos (3.6%).
+
+## Cell map on phone screens, rounds 1 + 2 (13 Dec 2026)
+- Round 2: 137 more screens (Antigravity, 0 bad boxes, 0 slivers, 12-screen check clean). Train = web2 + synth 1-4 +
+  251 phone screens; `phonetest` now 76 screens / 265 photos (all of Temu, never in train). ph1b = scratch 30 ep,
+  ph2b = v2 fine-tuned 20 ep at lr 5e-4. Missed photos / extra area (PhotoRegions alone: phone 6 / 21.8%, mv 31 / 14.9%):
+
+  | thr | v2 phone | ph1 phone | ph2ft phone | ph1b phone | ph2b phone | v2 mv | ph1b mv | ph2b mv |
+  |---|---|---|---|---|---|---|---|---|
+  | 0.05 | 0 / 39.9% | 0 / 40.7% | 0 / 37.9% | 0 / 40.5% | 0 / 39.2% | 5 / 39.0% | 2 / 50.2% | 3 / 48.0% |
+  | 0.1 | 1 / 34.5% | 1 / 32.9% | 1 / 31.1% | 0 / 34.3% | 0 / 31.0% | 15 / 32.2% | 3 / 43.6% | 10 / 40.1% |
+  | 0.15 | 1 / 29.3% | 1 / 28.2% | 1 / 26.1% | 0 / 29.1% | **0 / 26.2%** | 19 / 26.8% | 4 / 38.6% | 12 / 35.0% |
+  | 0.2 | 3 / 27.0% | 4 / 24.4% | 4 / 22.6% | 2 / 26.0% | 3 / 23.2% | 23 / 23.7% | 9 / 34.7% | 15 / 30.2% |
+  | 0.3 | 3 / 21.7% | 4 / 19.1% | 6 / 17.7% | 3 / 21.2% | 4 / 18.4% | 30 / 18.9% | 16 / 27.4% | 19 / 23.8% |
+  | 0.5 | 6 / 15.6% | 11 / 12.5% | 8 / 12.6% | 7 / 13.7% | 8 / 12.6% | 46 / 13.5% | 36 / 17.5% | 41 / 15.9% |
+
+- **Zero misses on the phone set: ph2b@0.15 26.2% extra vs v2 39.9% (v2 needs 1 miss for 29.3%).** At 3-4 misses the
+  models are level (v2 21.7%, ph1b 21.2%). On mvtest ph2b beats v2 at 15-19 misses (30.2/23.8% vs 32.2/26.8%) and is
+  level at ~12. Round 2 helped mostly the zero-miss end (ph2ft needed 1 miss for the same area). Gains are modest;
+  candidate = ph2b at 0.15. Not yet exported or checked on the phone.
