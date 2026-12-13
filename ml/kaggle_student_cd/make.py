@@ -127,6 +127,9 @@ VARIANTS = [
     # conv-small is the fastest on the phone (22 ms vs Large 30, medium 70); v8 used one high LR for all layers.
     ("s1", "mv4s", "modesty-mv4s-short-bblr", False, ["--stop-epoch", "4", "--backbone-lr-mult", "0.1"],
      "short run, conv-small, backbone LR x0.1"),
+    # s1 tied v7 early; f1 (medium) tied v7 at 3x the phone latency. Full 14 epochs of conv-small.
+    ("f2", "mv4s", "modesty-mv4s-full-bblr", False, ["--backbone-lr-mult", "0.1"],
+     "full run, conv-small, backbone LR x0.1"),
 ]
 
 
