@@ -25,7 +25,8 @@ object PhotoRegions {
     private const val MIN_CELL_COUNT = 10  // rejects tiny 64px profile avatars dilated to 4x4 cells
     private const val MERGE_GAP = 1
     // Splitting merged regions at gutters (one region = one photo; grids glue photos together).
-    private const val SPLIT_TOL = 12        // a gutter line: every sample within 12 levels per channel
+    private const val SPLIT_TOL = 30        // a gutter line: every sample within 30 levels per channel (12 missed
+                                            // light-gray gutters crossed by a tinted banner; phone screens, 14 Dec 2026)
     private const val MIN_PIECE = 128       // px, like the smallest region; thinner pieces are merged back
     private const val MIN_PIECE_CELLS = 6   // a piece needs >= 6 photo cells (text lines and margins have fewer)
     private const val TRIM_CELLS = 2        // an end piece with < 2 found cells (texture + soft) is trimmed, not merged,

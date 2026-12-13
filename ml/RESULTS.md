@@ -1290,3 +1290,21 @@ v7 (installed, app thresholds from `modesty_320.json`), all on dev.
   fault**: even with a perfect map 14% of photos are merged with a neighbour and 13% split, a third not boxed well
   (iou < 0.7). The perfect map's 5 misses are photos cut by the bottom edge of the content area (y > 2250), a
   content-area artifact, not real misses.
+
+## PhotoRegions: gutter tolerance 12 -> 30 (14 Dec 2026, `ml/regions_phone_bench.py`)
+- Phone bench: PhotoRegions is not trained, so the 251 phone TRAIN screens (578 photos) are its dev set; phonetest only
+  for the report. Finders: perfect map (oracle), v2 @0.2 (never saw phone screens), ph2b @0.15.
+- Cause of most merges: light-gray grid gutters (AliExpress) failed the flat-line test (every sample within 12 levels)
+  because a tinted banner or card edge crossed them (range 17); Telegram photos glued to text the same way.
+- `SPLIT_TOL` sweep on dev (merged / split / iou>=0.7 / extra, ph2b): 12: 9.8 / 6.5 / 0.557 / 24.1%; 20: 6.4 / 8.2 /
+  0.570 / 22.7%; 30: 4.5 / 8.9 / 0.608 / 20.8%; 40: 4.5 / 10.0 / 0.598 / 20.4%. Misses unchanged everywhere. Picked 30.
+- **phonetest (265 photos), 12 -> 30:** ph2b merged 28.7% -> 15.8%, iou>=0.7 0.487 -> 0.555, extra 26.2% -> 22.2%,
+  misses 0 -> 0; v2 merged 29.8% -> 15.8%, extra 27.0% -> 22.9%, misses 3 -> 3; perfect map merged 13.6% -> 3.0%,
+  iou>=0.7 0.668 -> 0.792. Splits rise a little (ph2b 7.9% -> 10.2%): pieces still tile the photo.
+- Web: model mode web dev (130 photos) iou>=0.7 0.569 -> 0.562, extra 20.4% -> 19.9%; colour rules (region_bench)
+  shop merges 10.8% -> 5.4%, the rest within noise. `test_photo_regions.py` passes.
+- Tried and dropped: splitting each region along the page's gutter network (flat runs >= 64 px, components): objects
+  inside photos on a flat background became their own pieces (splits 9.5% -> 27% on the perfect map), and merging them
+  back undid the gain.
+- Left: Temu-style staggered grids still merge on the perfect map (XY-cut needs full-length lines), and most extra
+  area is the map's (perfect map 3.5% vs 22%).
