@@ -1123,6 +1123,25 @@ f3 is ahead of f2 from epoch 5 on L2. Paired bootstrap (`ml/out/paired_f3.txt`):
   significantly behind v7 on L2, f3 is not. Nudity: f3 is between v7 and f1, neither difference significant.
   FPR CIs are too wide to read. f3 = v7 accuracy at 22 vs 30 ms on the phone. f4 (medium + online teacher) pending.
 
+### Phone set, all 509 regions (14 Dec 2026, `ml/phone_label_eval.py`, `ml/out/phone_eval_509.txt`)
+The 321 relabeled regions (three Antigravity agents, `ml/out/gemini_relabel_phone/labels_part1..3.jsonl`, one vote,
+spot check of 4 images: `seen` matches) merged with the 188 recovered ones: 121 L2 positives, 6 nude.
+Annoying covers at equal L2 recall (fair across calibrations; the app thresholds are v7's):
+
+| model | L2 AUC | @90% | @95% | @100% |
+|---|---|---|---|---|
+| v7 (Large) | 0.947 | 13% | 23% | 47% |
+| f1 (medium, bblr) | **0.958** | **9%** | **14%** | 57% |
+| f2 (small, bblr) | 0.942 | 15% | 27% | 45% |
+| f3 (small, bblr, online teacher) | 0.931 | 18% | 24% | 78% |
+| ft7 (teacher) | 0.970 | 3% | 8% | 65% |
+
+- No CIs yet (121 positives: AUC moves about +-0.02 by chance); a paired phone bootstrap is the next check.
+- **f1 is the best student on the phone** (fewest annoying covers at 90-95% recall). **f3 is the worst**, although it
+  was the best small model on dev: the online teacher may hurt exactly on phone-like views. D (online teacher) was
+  also weak. Suspect: ft7 labels degraded augmented views (small, cut, blurred) badly, which the precomputed labels
+  (teacher on the clean image) avoid. Check before more online-teacher runs: teacher on degraded views (PC).
+
 ### Frozen-feature probe: pretrained backbones on level 2 (13 Dec 2026, `ml/backbone_probe.py`, PC CPU)
 Each backbone frozen at its public pretrained weights; last feature map mean (+ max) pooled; standardized L2 logistic
 probe on L2 = max(t_reveal, t_nude), 8,000 `build()` rows (4,000 pos, seed 0); scored on feed_test dev (566 rows,
