@@ -57,7 +57,7 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   (instructions, the label schema from `docs/labeling-guide.md`, the exact output file name and jsonl format, which
   images to cover). The labeling agent writes the labels file; scripts then merge and check them.
   Keep each batch folder under `ml/out/` or `apps/android-spike/tools/build/` (gitignored), never in git.
-- Fast-loop check after each batch; stop a source when it stops helping. **Never generate images with Gemini.**
+- Fast-loop check after each batch; stop a source when it stops helping. **Never generate images with Gemini for data** (design art for the app is allowed, root `CLAUDE.md`).
   Gemini may refuse nude images: nudity labels come from Commons categories. Don't spend on more plain web crops.
 - Gemini API prices (older batches): Flash ~$0.0017/image, Flash-Lite ~$0.0008/image. Two models disagree ~2% with the
   visible-skin prompt v2 (6% on feed/web crops: 64 of 1,086, dropped from the test unless a human label exists).

@@ -82,7 +82,8 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
 - **No porn datasets.** Adult nudity only from Wikimedia Commons with the child gate; anything that may show a minor
   is dropped unviewed (details: `ml/CLAUDE.md`).
 - **Image labeling (user, 12 Dec 2026):** any agent (Claude, Gemini, etc.) may label images per `docs/labeling-guide.md` (`ml/CLAUDE.md`).
-  **Never generate images with Gemini.**
+  **Never generate images with Gemini for data** (training or test sets). Generating app design art (illustrations,
+  3D-style elements) with Gemini is allowed (user, 13 Dec 2026); keep such files out of `ml/data`.
 - Never print Kaggle tokens (`~/.kaggle/access_token*`).
 - **Phone apps the assistant may open for testing** (read and scroll only: never type, send, react, call or change
   anything there, and never copy chat content into the repo or docs):
