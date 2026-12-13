@@ -1141,6 +1141,32 @@ Annoying covers at equal L2 recall (fair across calibrations; the app thresholds
   was the best small model on dev: the online teacher may hurt exactly on phone-like views. D (online teacher) was
   also weak. Suspect: ft7 labels degraded augmented views (small, cut, blurred) badly, which the precomputed labels
   (teacher on the clean image) avoid. Check before more online-teacher runs: teacher on degraded views (PC).
+- **Paired phone bootstrap** (`ml/phone_bootstrap.py`, 2000 resamples, `ml/out/phone_bootstrap_509.txt`), vs v7:
+  f1 AUC +0.012 [-0.001, +0.024], ann@95 -0.089 [-0.187, +0.051]; f2 -0.005 [-0.017, +0.006]; f3 -0.015
+  [-0.039, +0.006]; f3 - f2 -0.010 [-0.033, +0.010]; **ft7 +0.023 [+0.004, +0.042], ann@90 -0.097 [-0.207, -0.023]**.
+  No student differs significantly from v7 on the phone (f1 is closest, f3 "worst" is not significant); only the
+  teacher is clearly better. 121 positives are still too few to separate students.
+
+### Teacher ft7 on the student's augmented views (14 Dec 2026, `ml/teacher_aug_check.py`, `ml/out/teacher_aug_check.txt`)
+ft7 on clean images vs each train_student augmentation (2 draws each), scored against the clean image's true label.
+AUC change vs clean [95% CI], and the share of positives scored < 0.5:
+
+| view | feed dev L2 (214 pos) | pos < 0.5 | nudity dev (262 pos) | pos < 0.5 |
+|---|---|---|---|---|
+| clean | 0.983 | 4.7% | 0.963 | 5.7% |
+| flip + colour jitter | +0.002 [-0.000, +0.005] | 4.2% | -0.002 [-0.007, +0.002] | 5.0% |
+| downscale + JPEG | **-0.011 [-0.023, -0.002]** | 8.9% | **-0.021 [-0.032, -0.010]** | 10.3% |
+| fake screen | -0.003 [-0.011, +0.003] | 5.1% | -0.009 [-0.019, +0.001] | 8.0% |
+| fake UI (avatar, card, bars) | -0.005 [-0.014, +0.003] | 9.3% | **-0.034 [-0.051, -0.018]** | 11.8% |
+| crop (60-100%) | -0.004 [-0.014, +0.004] | 7.0% | -0.004 [-0.015, +0.007] | 6.5% |
+| deep zoom (2-25% area) | -0.144 * | 66.8% | -0.283 * | 84.4% |
+
+- The teacher is robust to flips, jitter, crops and fake screens, but **on downscaled/JPEG and fake-UI views it misses
+  about twice as many positives** (nudity 5.7% -> 10-12%). Those label-preserving views are exactly where the online
+  teacher replaces a correct clean-image label with a worse one: the student learns "small compressed nude = not nude".
+  Deep zoom: negatives stay negative (0-1.7% >= 0.5); positives drop, which is partly real (the skin is cut away).
+- **Next recipe: online teacher only where the view can change the label** (crop, deep zoom); on label-preserving
+  views (flip, jitter, downscale, JPEG, blur, fake screen, fake UI) keep the precomputed clean-image label.
 
 ### Frozen-feature probe: pretrained backbones on level 2 (13 Dec 2026, `ml/backbone_probe.py`, PC CPU)
 Each backbone frozen at its public pretrained weights; last feature map mean (+ max) pooled; standardized L2 logistic
