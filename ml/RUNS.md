@@ -340,6 +340,12 @@ within ~20 min, stop if an epoch takes over ~20 min):
   126 Facebook + 18 Instagram) are unlabeled again. `labels_copilot_orig.jsonl`, `labels_fill*.jsonl` and `batch_fill*.txt` were deleted.
   `phone_label_merge_gemini.py` takes the 177 as they are (missing ids are skipped). Cell map (`gemini_cells_mv/labels.jsonl`): 240 of 300, `check`
   not run, extra key `rejected_candidates_checked`.
+- **Antigravity credits go to the cell map, not the phone relabel (user, 13 Dec).** Reason: the cell map cannot be
+  measured on real app screens since the 10 Dec wipe. `gemini_cells_mv/TASK_check.md`: check Copilot's 240 screens
+  (review sheets from `cell_labels.py check`: 154 flags on 120 screens, mostly "flat" product photos; one sheet looked
+  right with one cut-off tile missed) and box the last 60, into `labels_checked.jsonl` (`checked` kept/fixed/new,
+  `seen`). Then: hold the 300 out as the cell-map TEST set (never train on them) and measure v2 there. The phone
+  relabel task (`gemini_relabel_phone/TASK.md`) waits for more credits.
 
 ## 12 Dec 2026: next students C and D (consistent teacher), replacing A and B (user)
 **Why:** the student copies ft7 well on its training images and about 2x worse on unseen ones (RESULTS "fit or
