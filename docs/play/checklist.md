@@ -4,10 +4,9 @@
 יגיעו אחר כך כעדכוני אפליקציה רגילים במסלול ה-closed testing. רקע: [spec 8.4](../spec.md),
 טיוטות לכל הטפסים: [play-console.md](play-console.md).
 
-> **⏸ מחכים ל-v3 (החלטה, 3 בדצמבר 2026):** לא מעלים ל-Play עד שיש מודל עם זיהוי עירום אמין
-> (spec 8.4.4). v1 בלי NudeNet תופס רק 63% מהעירום ומכסה 36% מהתמונות התמימות. אפשר בינתיים
-> לפתוח את חשבון המפתחים, ליצור מפתח חתימה, להכין אייקון ולגייס בודקים (שלבים 1, 2, 4, 6),
-> כי האימות לוקח ימים.
+> **▶ ההמתנה ל-v3 בוטלה (14 בדצמבר 2026):** היא נקבעה ב-3 בדצמבר, כש-v1 בלי NudeNet תפס רק 63%
+> מהעירום. היום v7 תופס 98% בלי NudeNet, והתלמיד f4 עדיף עליו בטלפון. לכן מתחילים עכשיו את כל
+> השלבים כאן. המודל לבטא נבחר בין f4 ל-f7 ומעודכן במסלול ה-closed testing (סעיף 9).
 
 **מה כבר מוכן בקוד** (`apps/android-spike`, flavor `play`): package `app.imagefilter`, יעד API 36,
 בלי NudeNet, בלי הרשאת אינטרנט, מסך גילוי והסכמה לפני ההפעלה, שירות שלא עושה כלום בלי הסכמה,
@@ -70,7 +69,7 @@ cd apps/android-spike && JAVA_HOME="/c/Users/user/.jdks/jdk-17.0.21.1+2" ./gradl
       Target audience = **18+ בלבד**, Data safety = **No data collected**, Government/Financial/Health = No.
 - [ ] **Sensitive permissions → Accessibility API:** טקסט ההצהרה + קישור לסרטון.
 - [ ] Store listing: תיאור קצר ומלא, אייקון 512×512, Feature graphic 1024×500, לפחות 2 צילומי מסך.
-      **צריך אייקון** (כרגע אין, האפליקציה משתמשת באייקון ברירת המחדל).
+      אייקון העין לאפליקציה כבר קיים. צריך לייצא ממנו גרסה של 512×512, וליצור Feature graphic.
 
 ## 6. סרטון ההדגמה
 - [ ] להקליט לפי התסריט ב-[play-console.md](play-console.md) סעיף 4 (מקליט המסך של הטלפון,
@@ -80,7 +79,7 @@ cd apps/android-spike && JAVA_HOME="/c/Users/user/.jdks/jdk-17.0.21.1+2" ./gradl
 ## 7. Closed testing
 - [ ] Testing → Closed testing → Create track. רשימת בודקים: רשימת מיילים או Google Group
       (קבוצה נוחה יותר: מוסיפים אנשים בלי לגעת ב-Console).
-- [ ] לוודא שבאפליקציה המודל הוא v3 ומעלה (ב-logcat: `nudity output: true`), ושהוא עומד ביעד L1 של spec 2.3.4.
+- [ ] לוודא שבאפליקציה נמצא מודל הבטא שנבחר (f4 או f7, עם ספים מכוילים; ב-logcat: `nudity output: true`).
 - [ ] להעלות את ה-AAB, לכתוב Release notes קצרים, Countries: Israel (אפשר להוסיף אחר כך).
 - [ ] Send for review. ביקורת ראשונה עם הצהרת נגישות יכולה לקחת כמה ימים עד שבועיים. אם יש שאלות
       מהבודקים, לשמור את התשובות (spec 8.4.2: לומדים מה שואלים).
@@ -95,7 +94,7 @@ cd apps/android-spike && JAVA_HOME="/c/Users/user/.jdks/jdk-17.0.21.1+2" ./gradl
       עד שיש מודל בלי NudeNet ומבנה משפטי (spec 1.4.2.1). השעון רק פותח את האפשרות.
 
 ## 9. עדכוני מודל במהלך הבטא
-- [ ] מודל חדש (v3) → `ml/export_tflite.py` כותב ל-`app/src/main/assets/modesty_320.tflite` →
+- [ ] מודל חדש → `ml/export_tflite.py` כותב ל-`app/src/main/assets/modesty_320.tflite` →
       להעלות `versionCode` → `bundlePlayRelease` → העלאה לאותו מסלול. אין צורך בביקורת מדיניות
       חדשה כל עוד ההרשאות וה-Data safety לא משתנים.
 
