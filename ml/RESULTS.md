@@ -1374,3 +1374,10 @@ v7 (installed, app thresholds from `modesty_320.json`), all on dev.
   back undid the gain.
 - Left: Temu-style staggered grids still merge on the perfect map (XY-cut needs full-length lines), and most extra
   area is the map's (perfect map 3.5% vs 22%).
+
+## Where ph2b's extra area comes from: the map or PhotoRegions (14 Dec 2026, ph2b@0.15, SPLIT_TOL 30)
+- Extra area of the raw cell mask (its cells as boxes) vs of PhotoRegions' rectangles from that mask vs from a
+  perfect map. Phone dev (251 train screens): mask 11.4%, rectangles 20.8%, perfect map 1.8%. Phonetest (76): 12.3%,
+  22.2%, 3.5%. **PhotoRegions about doubles the map's own extra area** (stray cells and bridges become whole
+  rectangles, grow, merges): AliExpress 27 -> 42%, Telegram 14.5 -> 29.5%, web 13.6 -> 25%. So about half of the
+  extra area is the step from mask to rectangles, not the map. With a perfect map that step adds almost nothing.
