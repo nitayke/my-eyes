@@ -32,8 +32,9 @@ sys.path.insert(0, os.path.abspath("apps/android-spike/tools"))
 import cellmap as cm  # noqa: E402
 from cellmap import DOWN, STRIDE  # noqa: E402
 
-# whole phone scroll sessions held out of training: the dev set of this experiment (60 screens, 8 apps)
-PHONE_DEV = {"ali_light", "fb2_dark", "play_search", "tg2_kan_dark", "tt_travel", "wa_ch_light", "web_walla",
+# whole phone scroll sessions held out of training: the dev set of this experiment (84 screens, 8 apps;
+# ali_dark and tg_dark added for the affinity run: PhotoRegions merges there)
+PHONE_DEV = {"ali_light", "ali_dark", "tg_dark", "fb2_dark", "play_search", "tg2_kan_dark", "tt_travel", "wa_ch_light", "web_walla",
              "yt_d2_home"}
 
 
@@ -95,7 +96,8 @@ def box_targets(inst):
     cid = inst[c::STRIDE, c::STRIDE][:gh, :gw]
     CY = (torch.arange(gh, dtype=torch.float32) * STRIDE + c)[:, None].expand(gh, gw)
     CX = (torch.arange(gw, dtype=torch.float32) * STRIDE + c)[None, :].expand(gh, gw)
-    t = torch.zeros(5, gh, gw)
+    t = torch.zeros(6, gh, gw)
+    t[5] = cid
     for i in cid.unique().tolist():
         if i == 0:
             continue
@@ -171,10 +173,15 @@ class BoxSet(cm.TrainSet):
 # ---------------------------------------------------------------- model
 
 class BoxNet(cm.CellNet):
-    def __init__(self, w=(16, 32, 40)):
+    """mode "box": 4 edge distances per cell. mode "aff": 2 link logits per cell, "the cell to my right / below
+    belongs to the same photo as me" (affinities: the model itself says where one photo ends and the next starts)."""
+
+    def __init__(self, w=(16, 32, 40), mode="box"):
         super().__init__(w)
-        self.box = nn.Sequential(cm._dw(w[2], w[2]), nn.Conv2d(w[2], 4, 1))
-        nn.init.constant_(self.box[1].bias, float(np.log(8.0)))  # start at 8 cells = 256 screen px per side
+        self.mode = mode
+        self.box = nn.Sequential(cm._dw(w[2], w[2]), nn.Conv2d(w[2], 4 if mode == "box" else 2, 1))
+        if mode == "box":
+            nn.init.constant_(self.box[1].bias, float(np.log(8.0)))  # start at 8 cells = 256 screen px per side
 
     def forward(self, x):
         f = self.body(self.stem(x))
@@ -198,9 +205,30 @@ def iou_loss(raw, tgt):
     return -torch.log((inter / (pa + ga - inter)).clamp(min=1e-6)).mean()
 
 
+def aff_loss(raw, bt, t):
+    """Link BCE on neighbour pairs where at least one cell is a photo (centre inside a box) and neither touches
+    ignore: target 1 = same photo, 0 = another photo or not a photo. Positive and negative pairs weigh the same
+    in total (a missed cut merges two photos; a false cut splits one)."""
+    cid, ok = bt[:, 5], t[:, 2] == 0
+    terms = []
+    for k, (a, b, oa, ob, lo) in enumerate([
+            (cid[:, :, :-1], cid[:, :, 1:], ok[:, :, :-1], ok[:, :, 1:], raw[:, 0, :, :-1]),
+            (cid[:, :-1, :], cid[:, 1:, :], ok[:, :-1, :], ok[:, 1:, :], raw[:, 1, :-1, :])]):
+        v = ((a > 0) | (b > 0)) & oa & ob
+        y = ((a == b) & (a > 0)).float()
+        terms.append((lo[v], y[v]))
+    lo = torch.cat([x[0] for x in terms]); y = torch.cat([x[1] for x in terms])
+    if not len(y):
+        return raw.sum() * 0
+    l = F.binary_cross_entropy_with_logits(lo, y, reduction="none")
+    pos, neg = y > 0.5, y < 0.5
+    return (l[pos].mean() if pos.any() else 0) + (l[neg].mean() if neg.any() else 0)
+
+
 def load_model(d, which="last.pt"):
     ck = torch.load(f"{d}/{which}")
-    m = BoxNet(tuple(ck.get("widths", (16, 32, 40)))); m.load_state_dict(ck["model"]); m.eval()
+    m = BoxNet(tuple(ck.get("widths", (16, 32, 40))), ck.get("mode", "box")); m.load_state_dict(ck["model"])
+    m.eval()
     return m
 
 
@@ -209,7 +237,7 @@ def predict(model, img):
     with torch.no_grad():
         lo, raw = model(cm._pad8(x))
     s = torch.sigmoid(lo)[0].amax(0).numpy()
-    return s, dists(raw)[0].numpy()
+    return s, (dists(raw) if model.mode == "box" else torch.sigmoid(raw))[0].numpy()
 
 
 # ---------------------------------------------------------------- train
@@ -225,7 +253,7 @@ def train(a):
     synth = load_synth_inst(a.synth)
     ds = BoxSet(tdata, n=a.n_per_epoch, seed=a.seed, synth=synth, dark_p=0.5)
     dl = torch.utils.data.DataLoader(ds, batch_size=16, shuffle=True, num_workers=0)
-    model = BoxNet()
+    model = BoxNet(mode=a.mode)
     ck0 = torch.load(a.init)
     miss = model.load_state_dict(ck0["model"], strict=False)
     print(f"init from {a.init} (ep {ck0.get('ep')}); new: {miss.missing_keys[:2]}..., box weight {a.boxw}", flush=True)
@@ -239,13 +267,13 @@ def train(a):
         for x, t, bt in dl:
             lo, raw = model(x)
             lc = cm.masked_loss(lo, t)
-            lb = iou_loss(raw, bt)
+            lb = iou_loss(raw, bt) if a.mode == "box" else aff_loss(raw, bt, t)
             loss = lc + a.boxw * lb
             opt.zero_grad(); loss.backward(); opt.step(); sched.step()
             tc += lc.item(); tb += lb.item()
-        print(f"ep {ep:2d} cls {tc / len(dl):.4f} box(-log iou) {tb / len(dl):.4f} ({time.time() - t0:.0f}s)",
+        print(f"ep {ep:2d} cls {tc / len(dl):.4f} {a.mode} {tb / len(dl):.4f} ({time.time() - t0:.0f}s)",
               flush=True)
-        torch.save({"model": model.state_dict(), "ep": ep, "widths": [16, 32, 40], "boxw": a.boxw},
+        torch.save({"model": model.state_dict(), "ep": ep, "widths": [16, 32, 40], "boxw": a.boxw, "mode": a.mode},
                    f"{a.out}/last.pt")
 
 
@@ -329,6 +357,73 @@ def decode(score, dist, content, thr, min_cells=3, grp_iou=0.5, q=0.3, min_side=
     return out
 
 
+def decode_aff(score, aff, content, thr, tau=0.5, full=None, pr=False):
+    """Cells >= thr joined to their right / lower neighbour when the model's link >= tau (union-find).
+    A component of >= 10 cells spanning >= 4 x 4 cells (PhotoRegions' own size rule) is one photo: its cell
+    bounding box, or with pr=True PhotoRegions run on that component alone (pixel edges, its own splits).
+    Smaller pieces join the big component they touch most; isolated ones go through plain 4-connectivity as a
+    safety net (cover anyway)."""
+    from photo_regions import find_regions
+    l0, t0, r0, b0 = content
+    gh, gw = (b0 - t0) // DOWN // STRIDE, (r0 - l0) // DOWN // STRIDE
+    m = score[:gh, :gw] >= thr
+    a = aff[:, :gh, :gw]
+    parent = np.arange(gh * gw)
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]; i = parent[i]
+        return i
+    for y, x in zip(*np.nonzero(m)):
+        i = y * gw + x
+        if x + 1 < gw and m[y, x + 1] and a[0, y, x] >= tau:
+            parent[find(i)] = find(i + 1)
+        if y + 1 < gh and m[y + 1, x] and a[1, y, x] >= tau:
+            parent[find(i)] = find(i + gw)
+    lab = np.full((gh, gw), -1)
+    for y, x in zip(*np.nonzero(m)):
+        lab[y, x] = find(y * gw + x)
+    cell = DOWN * STRIDE
+    big, small = [], []
+    for c in np.unique(lab[lab >= 0]):
+        comp = lab == c
+        ys, xs = np.nonzero(comp)
+        ok = len(ys) >= 10 and xs.max() - xs.min() + 1 >= 4 and ys.max() - ys.min() + 1 >= 4
+        (big if ok else small).append(comp)
+    # a small piece touching big components joins the one it shares the longest border with (a fragment cut off
+    # a photo); only isolated small pieces go to the safety net (re-joining them all merged separate photos)
+    bl = np.full((gh, gw), -1)
+    for k, comp in enumerate(big):
+        bl[comp] = k
+    rest = np.zeros((gh, gw), bool)
+    for comp in small:
+        ring = cv2.dilate(comp.astype(np.uint8), np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], np.uint8)) > 0
+        nb = bl[ring & ~comp]
+        nb = nb[nb >= 0]
+        if len(nb):
+            big[np.bincount(nb).argmax()] |= comp
+        else:
+            rest |= comp
+    out = []
+    for comp in big:
+        ys, xs = np.nonzero(comp)
+        if pr:
+            out += find_regions(full, content, comp)
+        else:
+            out.append([l0 + xs.min() * cell, t0 + ys.min() * cell, min(r0, l0 + (xs.max() + 1) * cell),
+                        min(b0, t0 + (ys.max() + 1) * cell)])
+    if rest.any():
+        if pr:
+            out += find_regions(full, content, rest)
+        else:
+            n, _, st, _ = cv2.connectedComponentsWithStats(rest.astype(np.uint8), connectivity=4)
+            for k in range(1, n):
+                x, y, w, h, ar = st[k]
+                if ar >= 10 and w >= 4 and h >= 4:
+                    out.append([l0 + x * cell, t0 + y * cell, min(r0, l0 + (x + w) * cell), min(b0, t0 + (y + h) * cell)])
+    return out
+
+
 # ---------------------------------------------------------------- eval
 
 def evaluate(a):
@@ -346,11 +441,15 @@ def evaluate(a):
         sub = np.ascontiguousarray(full[t:b:DOWN, l:r:DOWN][: (b - t) // DOWN, : (r - l) // DOWN])
         preds[row[0]] = {k: predict(m, sub) for k, m in models.items()}
     finders = []
-    for k in models:
+    for k, md in models.items():
         for thr in thrs:
             finders.append((f"{k} PR @{thr}", k, thr, "pr"))
-            finders.append((f"{k} box @{thr}", k, thr, "box"))
-            finders.append((f"{k} box-net @{thr}", k, thr, "boxnonet"))
+            if md.mode == "box":
+                finders.append((f"{k} box @{thr}", k, thr, "box"))
+            else:
+                for tau in [float(v) for v in a.tau.split(",")]:
+                    finders.append((f"{k} aff{tau} @{thr}", k, thr, ("aff", tau)))
+                    finders.append((f"{k} aff{tau}+PR @{thr}", k, thr, ("affpr", tau)))
     recs = {f[0]: [] for f in finders}; screens = {f[0]: [] for f in finders}
     for row in rows:
         full = np.asarray(Image.open(row[0]).convert("RGB"))
@@ -365,6 +464,8 @@ def evaluate(a):
             gh, gw = (b - t) // DOWN // STRIDE, (r - l) // DOWN // STRIDE
             if kind == "pr":
                 regs = find_regions(full, content, s[:gh, :gw] >= thr)
+            elif isinstance(kind, tuple):
+                regs = decode_aff(s, d, content, thr, kind[1], full, kind[0] == "affpr")
             else:
                 regs = decode(s, d, content, thr, a.min_cells, a.grp_iou, a.q, a.min_side, net=kind == "box")
             sr = rb.score_screen(boxes, regs, full)
@@ -406,7 +507,9 @@ def main():
     ap.add_argument("--epochs", type=int, default=20)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--lr", type=float, default=5e-4)
-    ap.add_argument("--boxw", type=float, default=0.1)
+    ap.add_argument("--boxw", type=float, default=0.1, help="weight of the box / affinity loss")
+    ap.add_argument("--mode", default="box", choices=["box", "aff"])
+    ap.add_argument("--tau", default="0.5", help="eval: affinity link thresholds")
     ap.add_argument("--init", default="ml/out/cellmap_v2/best.pt")
     ap.add_argument("--synth", default="ml/out/cellmap_synth/synth_*.npz")
     ap.add_argument("--n-per-epoch", type=int, default=2400)

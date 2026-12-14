@@ -1394,3 +1394,18 @@ v7 (installed, app thresholds from `modesty_320.json`), all on dev.
   ~1000 px context cannot regress edges of big photos; a wider net or a different target would be needed.
 - Note: on this dev split PhotoRegions has 0 merges (the merge-heavy apps, Temu and AliExpress dark, are elsewhere),
   so it cannot show a merge gain; phonetest can.
+
+## Cell map with a neighbour-link (affinity) head (14 Dec 2026, `ml/cellbox.py --mode aff`, branch cellbox)
+- Each cell also predicts "the cell to my right / below is the same photo" (2 logits; balanced BCE on pairs where
+  one cell is a photo). Decode: union-find over mask cells with link >= tau; components of >= 10 cells and >= 4x4
+  are photos (cell bounding box, or PhotoRegions run on each component alone, "+PR"); small pieces join the
+  component they touch most. Perfect links: 98.4% iou>=0.7, 1% merged. Init v2, ph2b recipe, link weight 0.1.
+- Dev = 10 held-out phone sessions (84 screens, 192 photos, ali_dark and tg_dark added). Same model, @0.15:
+
+  | decode | iou>=0.7 | merged | split | missed | extra |
+  |---|---|---|---|---|---|
+  | mask + PhotoRegions | 0.677 | 3.1% | 8.3% | 4 | 17.0% |
+  | links tau 0.3 (cell boxes) | 0.677 | 13.5% | 12.5% | 5 | 11.6% |
+  | links tau 0.3 + PR | 0.693 | 2.6% | 18.2% | 5 | 13.7% |
+
+- Mixed: links cut extra area by 3-5 pts but split more and miss one more photo (recall first). Not adopted yet.
