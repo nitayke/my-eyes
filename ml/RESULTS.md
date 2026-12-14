@@ -1192,6 +1192,19 @@ Final t_reveal/t_nude 0.965/0.959. Paired (`ml/out/paired_f5.txt`, positive = f5
 - **The fix did not lift conv-small.** Every conv-small recipe (f2, f3, f5) lands at v7's level; only conv-medium (f4)
   beats v7. f6 (f5 at 30 epochs) will tell whether small is capacity-bound or under-trained.
 
+### Full run f6: f5 at 30 epochs (conv-small, online teacher on crops only; 14 Dec 2026)
+`modesty-mv4s-30ep-bblr-onlinecrop`, ~4.7 h T4. The in-training test AUCs (0.961/0.964) and train loss (1.676 vs
+f5 1.707) looked flat, **but the held-out sets moved**: (`ml/out/paired_f6.txt`, positive = f6 better)
+- nudeall L1: vs f5 +0.017 [+0.004, +0.032]*, vs v7 +0.017 [+0.000, +0.033]*, vs f4 -0.016 [-0.033, -0.000]*.
+- nudeall L2: vs f5 +0.036*, vs v7 +0.042*, vs f4 +0.025*.
+- Feed L2: vs f5 -0.004, vs v7 -0.001 (n.s.), vs f4 -0.015 [-0.024, -0.006]*.
+- Phone 509 (`phone_eval_509e.txt`, `phone_bootstrap_509e.txt`): AUC 0.957 (f5 0.942, v7 0.947, f4 0.962); annoying
+  covers at 90/95/100% recall 11%/15%/30% (v7 13%/23%/47%, f4 9%/12%/41%). vs f5 +0.015 [+0.004, +0.025]*;
+  vs v7 AUC +0.010 n.s., ann95 -0.083 [-0.210, -0.003]*.
+- **Longer training helps conv-small** (my "capacity ceiling" call from the training curves was wrong). Small at 30
+  epochs beats v7 on nudity and on the phone at 95% recall, but stays behind f4 (medium, 14 epochs) on feed L2 and
+  nudity L1. Medium was not tried at 30 epochs.
+
 ### f4 at lower input sizes, no retraining (14 Dec 2026, env SIZE / `@256` in the eval scripts)
 The 320-trained f4 fed 256 or 224 px letterboxed input on the PC (`ml/out/paired_f4_res.txt`, `phone_eval_509c.txt`,
 `phone_bootstrap_509c.txt`; positive = the low-res f4 better). Phone latency of conv-medium: 70 ms @320, 44 ms @256.
