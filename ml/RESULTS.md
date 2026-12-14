@@ -1181,6 +1181,17 @@ Paired bootstrap (`ml/out/paired_f4.txt`, 2000 resamples; positive = f4 better):
   phone f3 worst). Medium has the capacity to fit the noisier per-view labels; small does not.
   Still pending: the online-teacher-only-on-crops fix (teacher misses ~2x positives on down+JPEG / fake-UI views).
 
+### Full run f5: conv-small + online teacher on cropped/zoomed views only (14 Dec 2026)
+`modesty-mv4s-full-bblr-onlinecrop` (`--online-crops-only`: the teacher scores ~58% of the views, the crop before
+fake screen/UI, downscale, JPEG and jitter; other views keep the precomputed labels). 14 epochs, ~580 s/epoch (f3 645).
+Final t_reveal/t_nude 0.965/0.959. Paired (`ml/out/paired_f5.txt`, positive = f5 better):
+- Feed L2: vs f2 +0.013 [+0.004, +0.023]*, vs f3 +0.005 n.s., vs v7 +0.003 n.s.
+- nudeall L1: vs f3 -0.015 [-0.032, +0.001] (borderline worse), vs f2 -0.008, vs v7 -0.000.
+- Phone 509 (`phone_eval_509d.txt`, `phone_bootstrap_509d.txt`): AUC 0.942 (f2 0.942, f3 0.932, v7 0.947, f4 0.962),
+  annoying covers at 90/95/100% 14%/19%/47%. vs v7 -0.004 n.s.; vs f3 +0.011 n.s.
+- **The fix did not lift conv-small.** Every conv-small recipe (f2, f3, f5) lands at v7's level; only conv-medium (f4)
+  beats v7. f6 (f5 at 30 epochs) will tell whether small is capacity-bound or under-trained.
+
 ### f4 at lower input sizes, no retraining (14 Dec 2026, env SIZE / `@256` in the eval scripts)
 The 320-trained f4 fed 256 or 224 px letterboxed input on the PC (`ml/out/paired_f4_res.txt`, `phone_eval_509c.txt`,
 `phone_bootstrap_509c.txt`; positive = the low-res f4 better). Phone latency of conv-medium: 70 ms @320, 44 ms @256.
