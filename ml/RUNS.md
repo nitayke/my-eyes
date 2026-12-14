@@ -433,9 +433,8 @@ the T4, ~565 s per 60k epoch), so the GPU has room for the teacher; new images t
 - C (conv-small + online ft7) is still QUEUED as `nitayke/modesty-student-c-mv4s-r2` (re-pushed after a stuck queue).
 - Infrastructure is fixed: the zone-drop JSON reload (~9 GPU-h of setup in v7) is gone (`ml/kaggle_kernel/run.py`,
   `ml/kaggle_student_cd`); setup now takes ~3 min. The online teacher costs ~30% of batch time (~670 vs 565 s per epoch).
-- Code: branch `consistent-teacher`, worktree `../my-eyes-consistent` (`train_student.py`: `mv4s`/`mv4m` archs with the
-  v7 head, `--teacher` online distillation, `--max-steps`; `ml/kaggle_student_cd/make.py` generates the kernels).
-  Not merged into `main` yet; the C kernel slug edit (`-r2`) is uncommitted there.
+- Code (branch `consistent-teacher`, merged into `main` on 15 Dec 2026, worktree deleted): `train_student.py`: `mv4s`/`mv4m` archs with the
+  v7 head, `--teacher` online distillation, `--max-steps`; `ml/kaggle_student_cd/make.py` generates the kernels.
 
 **What D tells us**
 - Two MobileNetV4 sizes lose the same -0.013: more capacity did not help, so "the model is too weak" is not what holds
