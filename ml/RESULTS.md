@@ -1181,6 +1181,16 @@ Paired bootstrap (`ml/out/paired_f4.txt`, 2000 resamples; positive = f4 better):
   phone f3 worst). Medium has the capacity to fit the noisier per-view labels; small does not.
   Still pending: the online-teacher-only-on-crops fix (teacher misses ~2x positives on down+JPEG / fake-UI views).
 
+### f4 at lower input sizes, no retraining (14 Dec 2026, env SIZE / `@256` in the eval scripts)
+The 320-trained f4 fed 256 or 224 px letterboxed input on the PC (`ml/out/paired_f4_res.txt`, `phone_eval_509c.txt`,
+`phone_bootstrap_509c.txt`; positive = the low-res f4 better). Phone latency of conv-medium: 70 ms @320, 44 ms @256.
+- **256**: feed L2 vs v7 +0.010 [+0.001, +0.021]*, nudeall L1 vs v7 +0.024 [+0.004, +0.043]*. Cost vs f4@320:
+  L2 -0.004 (n.s.), nudeall L1 -0.009 [-0.020, +0.000]. Phone L2 AUC 0.954 (v7 0.947, f4@320 0.962): vs v7 +0.007 n.s.;
+  annoying covers at 90/95/100% recall 8%/19%/64%.
+- **224**: feed L2 vs v7 +0.008 n.s., feed L1 vs f4@320 -0.007*; nudeall L1 vs v7 +0.022*. Phone AUC 0.942, below v7.
+- Without any training at 256, f4 still beats v7 on the dev sets; a run trained at 256 should recover part of the gap
+  to f4@320. 224 loses too much on the phone. Next: f4's recipe trained at SIZE=256.
+
 ### Frozen-feature probe: pretrained backbones on level 2 (13 Dec 2026, `ml/backbone_probe.py`, PC CPU)
 Each backbone frozen at its public pretrained weights; last feature map mean (+ max) pooled; standardized L2 logistic
 probe on L2 = max(t_reveal, t_nude), 8,000 `build()` rows (4,000 pos, seed 0); scored on feed_test dev (566 rows,
