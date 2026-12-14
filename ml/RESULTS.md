@@ -1205,6 +1205,21 @@ f5 1.707) looked flat, **but the held-out sets moved**: (`ml/out/paired_f6.txt`,
   epochs beats v7 on nudity and on the phone at 95% recall, but stays behind f4 (medium, 14 epochs) on feed L2 and
   nudity L1. Medium was not tried at 30 epochs.
 
+### Full run f7: conv-medium trained at 256 px, 30 epochs, online teacher on all views (15 Dec 2026)
+`modesty-mv4m-30ep-bblr-online-256` (f4's recipe + `--size 256 --epochs 30`), ~5.3 h T4, 44 ms/region on the Redmi.
+Evaluated at 256 (`ml/out/paired_f7.txt`, `phone_eval_509f.txt`, `phone_bootstrap_509f.txt`; positive = f7 better):
+- vs f6 (small, 30 ep, 22 ms): feed L2 +0.006 n.s., feed L1 +0.003 n.s.; nudeall L1 -0.000, nudeall L2 -0.019
+  [-0.040, +0.001]; phone AUC 0.959 vs 0.957 (+0.002 n.s.), annoying covers at 95% recall 15% vs 15%.
+  **No difference anywhere, at twice the latency.**
+- vs f4 (medium @320, 14 ep): feed L2 -0.009*, nudeall L1 -0.017*; phone -0.003 n.s. 256 costs accuracy that 30 epochs
+  did not buy back.
+- vs f4 evaluated at 256 without retraining: feed L2 -0.005, nudeall L1 -0.007 (both n.s.): training at 256 for 30
+  epochs gave nothing over simply feeding f4 smaller input.
+- vs v7: nudeall L2 +0.022*, phone ann95 15% vs 23%*.
+- **Beta model: f6** (RUNS.md 14 Dec rule "f6 unless f7 clearly beats it").
+- Note: the app thresholds in `modesty_320.json` changed on main since 14 Dec (sensitivity presets), so the "app thr"
+  recall lines differ from earlier sections; the equal-recall columns are unaffected.
+
 ### Cascade small -> medium on the phone set, simulated (14 Dec 2026, `ml/out/phone_scores_509e.npz`)
 f6 (small, 22 ms) scores every region; regions at or above a low cutoff go to f4 (medium @320, 70 ms), whose score
 decides. Cutoff = f6's lowest L2-positive score **on this same set** (optimistic: no positive is lost by construction).
@@ -1467,3 +1482,15 @@ mild. Below the gate the normal cover (t_nude 0.3) stays, with tap-to-reveal.
   b97e031:ml/cellbox.py`). Box head: low odds with this tiny net (cells cannot see far edges; a wider net costs
   phone time). Link head: cut extra area 3-5 pts but split more and missed one more photo; worth another look only
   with more real screens. Better data (doodle synth, real chats -> ph2w) moved the numbers far more than new heads.
+
+## Sensitivity presets on f6 (15 Dec 2026, `calibrate.py --presets`, dev, each head alone)
+Balanced = the shipped thresholds; strict/relaxed calibrated at recall targets and clamped to balanced; relaxed never
+moves t_nude. TPR / FPR on feed_test dev (t_nude on nude_test dev, hard negatives):
+- reveal: relaxed 0.88 70%/1%, balanced 0.70 84%/4%, strict 0.42 92%/14%.
+- strong: relaxed 0.80 76%/4%, balanced 0.65 82%/7%, strict 0.44 92%/13%.
+- casual: relaxed 0.88 70%/1%, balanced 0.70 83%/4%, strict 0.53 90%/10%.
+- woman: relaxed 0.81 80%/6%, balanced 0.45 92%/23%, strict 0.14 97%/49%. manpart: 0.84 74%/1%, 0.55 85%/6%, 0.13 94%/22%.
+- nude: relaxed = balanced 0.40 87%/19%, strict 0.26 94%/32%.
+- The full recall-first targets for strict were unusable: t_nude @98% = 0.05 (72% hard-neg false covers), t_woman @99%
+  = 0.08 (61%), t_strong @98% = 0.15 (34%). Per-head numbers only: the app covers when any rule passes, so the combined
+  false-cover rate per level is higher (not measured here; RUNS.md step 1).

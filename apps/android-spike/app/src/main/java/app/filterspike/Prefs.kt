@@ -5,6 +5,11 @@ import android.content.Context
 enum class VeilMode { OFF, SMART, ALWAYS }
 enum class CaptureMode { AUTO, DISPLAY_ONLY }
 enum class TilingMode { REGIONS, FULL_SCREEN }
+/**
+ * How sure the classifier must be before it covers (spec 3.3.9.1): one of three threshold sets calibrated per model
+ * (ModestyThresholds). Order = the settings control, left to right in reading order.
+ */
+enum class Sensitivity { RELAXED, BALANCED, STRICT }
 /** Who marks photo cells for PhotoRegions: its colour rules, the photo-cell map model (CellMap), or both. */
 enum class RegionFinder { RULES, MODEL, UNION }
 
@@ -62,6 +67,12 @@ class Prefs(context: Context) {
     var welcomeSeen: Boolean
         get() = sp.getBoolean("welcomeSeen", false)
         set(v) = sp.edit().putBoolean("welcomeSeen", v).apply()
+
+    /** Cover sensitivity (spec 3.3.9.1). BALANCED = the model's default thresholds. */
+    var sensitivity: Sensitivity
+        get() = sp.getString("sensitivity", null)?.let { runCatching { Sensitivity.valueOf(it) }.getOrNull() }
+            ?: Sensitivity.BALANCED
+        set(v) = sp.edit().putString("sensitivity", v.name).apply()
 
     /** Also cover photos of men who are shirtless or in swimwear/underwear. */
     var blockMen: Boolean

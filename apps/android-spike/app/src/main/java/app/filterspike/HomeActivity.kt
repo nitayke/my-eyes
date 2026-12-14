@@ -58,6 +58,7 @@ class HomeActivity : AppCompatActivity() {
             onBlurCovers = { prefs.blurCovers = it; refresh() },
             onAutoSkip = { prefs.autoSkip = it; refresh() },
             onVeilMode = { prefs.veilMode = VeilMode.entries[it]; refresh() },
+            onSensitivity = { prefs.sensitivity = Sensitivity.entries[it]; refresh() },
             onPrivacyPolicy = {
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL))) }
             },
@@ -157,6 +158,7 @@ class HomeActivity : AppCompatActivity() {
             blurCovers = prefs.blurCovers,
             autoSkip = prefs.autoSkip,
             veilMode = prefs.veilMode.ordinal,
+            sensitivity = prefs.sensitivity.ordinal,
             versionName = BuildConfig.VERSION_NAME,
             showMetrics = DailyMetrics.available,
             metricsOn = DailyMetrics.consented(this),

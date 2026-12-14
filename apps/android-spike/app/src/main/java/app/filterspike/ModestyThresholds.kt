@@ -29,11 +29,44 @@ data class ModestyThresholds(
     companion object {
         const val SIDECAR = "modesty_320.json"
 
-        fun load(context: Context): ModestyThresholds {
+        /**
+         * The sidecar's thresholds for every [Sensitivity]. BALANCED is "thresholds"; the others are "presets"
+         * (ml/calibrate.py --presets), clamped here too: STRICT never looser than BALANCED, RELAXED never stricter,
+         * and RELAXED keeps BALANCED's nudity thresholds (a missed nude photo is never OK, spec 3.3.9.1).
+         * A sidecar without presets gives BALANCED for all three.
+         */
+        fun load(context: Context): Map<Sensitivity, ModestyThresholds> {
             val text = runCatching { context.assets.open(SIDECAR).bufferedReader().use { it.readText() } }
-                .getOrNull() ?: return ModestyThresholds().also { Log.w("FilterSpike", "no $SIDECAR: default thresholds") }
-            val j = JSONObject(text).optJSONObject("thresholds") ?: JSONObject()
-            val d = ModestyThresholds()
+                .getOrNull()
+            if (text == null) {
+                Log.w("FilterSpike", "no $SIDECAR: default thresholds")
+                return Sensitivity.entries.associateWith { ModestyThresholds() }
+            }
+            val root = JSONObject(text)
+            val base = parse(root.optJSONObject("thresholds") ?: JSONObject(), ModestyThresholds())
+            val presets = root.optJSONObject("presets") ?: JSONObject()
+            fun preset(key: String) = parse(presets.optJSONObject(key) ?: JSONObject(), base)
+            val strict = preset("strict").let { s ->
+                ModestyThresholds(
+                    reveal = minOf(s.reveal, base.reveal), casualAtL2 = minOf(s.casualAtL2, base.casualAtL2),
+                    casual = minOf(s.casual, base.casual), woman = minOf(s.woman, base.woman),
+                    man = minOf(s.man, base.man), nude = minOf(s.nude, base.nude), strong = minOf(s.strong, base.strong),
+                    nudeSure = base.nudeSure,
+                )
+            }
+            val relaxed = preset("relaxed").let { r ->
+                ModestyThresholds(
+                    reveal = maxOf(r.reveal, base.reveal), casualAtL2 = maxOf(r.casualAtL2, base.casualAtL2),
+                    casual = maxOf(r.casual, base.casual), woman = maxOf(r.woman, base.woman),
+                    man = maxOf(r.man, base.man), nude = base.nude, strong = maxOf(r.strong, base.strong),
+                    nudeSure = base.nudeSure,
+                )
+            }
+            Log.i("FilterSpike", "thresholds: balanced $base, strict $strict, relaxed $relaxed")
+            return mapOf(Sensitivity.STRICT to strict, Sensitivity.BALANCED to base, Sensitivity.RELAXED to relaxed)
+        }
+
+        private fun parse(j: JSONObject, d: ModestyThresholds): ModestyThresholds {
             fun f(k: String, def: Float) = j.optDouble(k, def.toDouble()).toFloat()
             return ModestyThresholds(
                 reveal = f("t_reveal", d.reveal), casualAtL2 = f("t_casual_at_l2", d.casualAtL2),

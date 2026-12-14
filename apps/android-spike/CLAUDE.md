@@ -63,10 +63,12 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   not a user permission) to the merged manifest; no other permission changed. Debug APK 49 -> 63 MB, Play AAB ~20 MB
   (R8 still off).
 
-## Emulator
-AVD `spike36` (`emulator -avd spike36 -no-snapshot -no-boot-anim -gpu swiftshader_indirect`).
+## No emulator (user, 15 Dec 2026)
+**Never start the emulator** (AVD `spike36` still exists; leave it). Every device check runs on the user's phone (below),
+and only when the user asks for it, under the one-session-owns-the-phone rule. No phone connected: say so and ask; don't
+fall back to the emulator. Build and JVM/PC tests need no device.
 Enable the service: `adb shell settings put secure enabled_accessibility_services app.filterspike/app.filterspike.FilterService`.
-Logs: `adb logcat -s FilterSpike`. Don't accept Chrome's first-run terms. Real timings only come from a phone.
+Logs: `adb logcat -s FilterSpike`. adb is not on PATH: `C:/Users/user/AppData/Local/Android/Sdk/platform-tools/adb.exe`.
 
 ## Phone (Redmi 13, Android 14, HyperOS; touch it only when the user asks)
 - Wireless adb: the connect port (and IP) change when developer options change; find it with

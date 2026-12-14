@@ -21,5 +21,141 @@
   "t_casual_at_l2": 0.85,
   "t_nude_sure": 0.9
  },
- "note": "14 Dec 2026 (user: friend reported too many false covers, keep sensitivity relaxed): f6 (MobileNetV4-conv-small, 30 ep) with conservative thresholds to minimize false covers (t_nude 0.40 -> ~1% feed FPR / 19% hard-neg FPR; t_strong 0.65 -> ~7% FPR; t_reveal 0.70 -> 4% FPR; t_casual_at_l2 0.85)."
+ "note": "14 Dec 2026 (user: friend reported too many false covers, keep sensitivity relaxed): f6 (MobileNetV4-conv-small, 30 ep) with conservative thresholds to minimize false covers (t_nude 0.40 -> ~1% feed FPR / 19% hard-neg FPR; t_strong 0.65 -> ~7% FPR; t_reveal 0.70 -> 4% FPR; t_casual_at_l2 0.85).",
+ "presets": {
+  "strict": {
+   "t_woman": 0.144,
+   "t_casual": 0.531,
+   "t_reveal": 0.42,
+   "t_manpart": 0.131,
+   "t_nude": 0.259,
+   "t_strong": 0.436,
+   "t_casual_at_l2": 0.7
+  },
+  "relaxed": {
+   "t_woman": 0.808,
+   "t_casual": 0.876,
+   "t_reveal": 0.88,
+   "t_manpart": 0.839,
+   "t_strong": 0.801,
+   "t_casual_at_l2": 0.876
+  }
+ },
+ "presets_measured": {
+  "eval_part": "dev",
+  "nude_cal": "nude_test(dev)",
+  "recall_targets": {
+   "strict": {
+    "t_nude": 0.95,
+    "t_woman": 0.97,
+    "t_strong": 0.92,
+    "t_reveal": 0.92,
+    "t_casual": 0.9,
+    "t_manpart": 0.92
+   },
+   "relaxed": {
+    "t_woman": 0.8,
+    "t_strong": 0.75,
+    "t_reveal": 0.7,
+    "t_casual": 0.7,
+    "t_manpart": 0.75
+   }
+  },
+  "balanced": {
+   "t_woman": {
+    "thr": 0.45,
+    "tpr": 0.915,
+    "fpr": 0.227
+   },
+   "t_casual": {
+    "thr": 0.7,
+    "tpr": 0.83,
+    "fpr": 0.041
+   },
+   "t_reveal": {
+    "thr": 0.7,
+    "tpr": 0.838,
+    "fpr": 0.043
+   },
+   "t_manpart": {
+    "thr": 0.55,
+    "tpr": 0.848,
+    "fpr": 0.057
+   },
+   "t_nude": {
+    "thr": 0.4,
+    "tpr": 0.87,
+    "fpr": 0.192
+   },
+   "t_strong": {
+    "thr": 0.65,
+    "tpr": 0.821,
+    "fpr": 0.07
+   }
+  },
+  "strict": {
+   "t_woman": {
+    "thr": 0.144,
+    "tpr": 0.967,
+    "fpr": 0.491
+   },
+   "t_casual": {
+    "thr": 0.531,
+    "tpr": 0.905,
+    "fpr": 0.099
+   },
+   "t_reveal": {
+    "thr": 0.42,
+    "tpr": 0.916,
+    "fpr": 0.145
+   },
+   "t_manpart": {
+    "thr": 0.131,
+    "tpr": 0.935,
+    "fpr": 0.225
+   },
+   "t_nude": {
+    "thr": 0.259,
+    "tpr": 0.944,
+    "fpr": 0.315
+   },
+   "t_strong": {
+    "thr": 0.436,
+    "tpr": 0.921,
+    "fpr": 0.132
+   }
+  },
+  "relaxed": {
+   "t_woman": {
+    "thr": 0.808,
+    "tpr": 0.804,
+    "fpr": 0.062
+   },
+   "t_casual": {
+    "thr": 0.876,
+    "tpr": 0.695,
+    "fpr": 0.009
+   },
+   "t_reveal": {
+    "thr": 0.88,
+    "tpr": 0.702,
+    "fpr": 0.014
+   },
+   "t_manpart": {
+    "thr": 0.839,
+    "tpr": 0.739,
+    "fpr": 0.01
+   },
+   "t_nude": {
+    "thr": 0.4,
+    "tpr": 0.87,
+    "fpr": 0.192
+   },
+   "t_strong": {
+    "thr": 0.801,
+    "tpr": 0.755,
+    "fpr": 0.036
+   }
+  }
+ }
 }

@@ -18,7 +18,7 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
 - **NudeNet (AGPL) is out of every build** since 7 Dec 2026 (v7 alone: 98.1% nude recall; NudeNet added one image,
   `ml/RESULTS.md`). It stays only as a PC benchmark (`ml/nudenet_compare.py`). Never ship it again.
 - **More instructions live next to the code** and load when you work there:
-  [apps/android-spike/CLAUDE.md](apps/android-spike/CLAUDE.md) (build, emulator, phone, Android facts) and
+  [apps/android-spike/CLAUDE.md](apps/android-spike/CLAUDE.md) (build, phone, Android facts) and
   [ml/CLAUDE.md](ml/CLAUDE.md) (data, labeling, Kaggle, ML process rules). Read the relevant one before
   touching the phone, the app, training or Kaggle, even from a session that started elsewhere.
 
@@ -58,6 +58,7 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   session is for conversation, analysis and code only: it reads results and logs, and if it needs the
   phone or a GPU run, it says so to the user instead of touching them. When unsure whether another
   session is using them, ask the user first. Touch the phone only when the user asks.
+- **Never start the Android emulator (user, 15 Dec 2026).** Device tests run only on the user's phone, when the user asks.
 
 ## Goals and where the current state lives
 - **User priorities:** recall first (a missed revealing/nude photo is unacceptable; extra covers are OK;
