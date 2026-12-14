@@ -29,14 +29,16 @@
     <string name="disclosure_agree">אני מסכים/ה, להמשך</string>
     <string name="disclosure_decline">לא עכשיו</string>
 
-    <!-- First launch: a short animated welcome before the home screen. -->
-    <!-- Opening (docs/design/eye-intro-and-art.md): two lines while the frosted lens cracks open. -->
-    <string name="welcome_intro_1">כל יום עוברות מול העיניים מאות תמונות.</string>
-    <string name="welcome_intro_2">את רובן לא בחרת לראות.</string>
-    <string name="welcome_title">מעכשיו, המסנן מכסה אותן בשבילך.</string>
-    <string name="welcome_body">בכל אפליקציה, לפי הרמה שבחרת. שום דבר לא יוצא מהטלפון.</string>
+    <!-- First launch: calm welcome screen before the home screen. -->
+    <string name="welcome_title">מסנן תמונות חכם, ישירות על המכשיר</string>
+    <string name="welcome_body">מכסה תמונות לא צנועות בזמן אמת בכל אפליקציה, לפי רמת הסינון שבחרת.</string>
+    <string name="welcome_point_local_title">100% על הטלפון</string>
+    <string name="welcome_point_local_sub">הבדיקה רצה מקומית במכשיר, בלי הרשאת אינטרנט.</string>
+    <string name="welcome_point_privacy_title">אפס שמירה ושליחה</string>
+    <string name="welcome_point_privacy_sub">אף תמונה או צילום מסך לא נשמרים ולא יוצאים החוצה.</string>
+    <string name="welcome_point_control_title">שליטה מלאה בכל רגע</string>
+    <string name="welcome_point_control_sub">בוחרים רמת סינון, ואפשר לכבות או לשנות בלחיצה.</string>
     <string name="welcome_start">בואו נתחיל</string>
-    <string name="welcome_skip">דילוג</string>
 
     <!-- Home: today, counted on the phone only -->
     <string name="stats_covered_today">כוסו היום</string>

@@ -23,11 +23,10 @@ class WelcomeActivity : AppCompatActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
-        val playIntro = Motion.enabled && savedInstanceState == null
         setContent {
             NiTheme {
                 BackHandler { done() }
-                WelcomeScreen(playIntro = playIntro, onDone = ::done)
+                WelcomeScreen(onDone = ::done)
             }
         }
     }

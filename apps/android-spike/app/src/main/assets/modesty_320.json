@@ -4,22 +4,22 @@
  "eval_part": "dev",
  "nude_cal": "nude_test(dev)",
  "recall": {
-  "t_reveal": 0.89,
-  "t_casual": 0.88,
-  "t_woman": 0.99,
-  "t_manpart": 0.9,
-  "t_nude": 0.954,
-  "t_strong": 0.91
+  "t_reveal": 0.84,
+  "t_casual": 0.83,
+  "t_woman": 0.91,
+  "t_manpart": 0.87,
+  "t_nude": 0.87,
+  "t_strong": 0.83
  },
  "thresholds": {
-  "t_woman": 0.079,
-  "t_casual": 0.578,
-  "t_reveal": 0.55,
-  "t_manpart": 0.348,
-  "t_nude": 0.25,
-  "t_strong": 0.45,
-  "t_casual_at_l2": 0.7,
+  "t_woman": 0.45,
+  "t_casual": 0.7,
+  "t_reveal": 0.7,
+  "t_manpart": 0.55,
+  "t_nude": 0.4,
+  "t_strong": 0.65,
+  "t_casual_at_l2": 0.85,
   "t_nude_sure": 0.9
  },
- "note": "14 Dec 2026: f6 (MobileNetV4-conv-small, 30 ep, --online-crops-only). Calibrated on dev + nude_test(dev): t_nude 0.25 (95.4% nude recall, 31.5% hard-neg FPR), t_strong 0.45 (~91% recall, ~13% FPR), t_reveal 0.55 (~89% recall, ~10% FPR); others from calibrate.py."
+ "note": "14 Dec 2026 (user: friend reported too many false covers, keep sensitivity relaxed): f6 (MobileNetV4-conv-small, 30 ep) with conservative thresholds to minimize false covers (t_nude 0.40 -> ~1% feed FPR / 19% hard-neg FPR; t_strong 0.65 -> ~7% FPR; t_reveal 0.70 -> 4% FPR; t_casual_at_l2 0.85)."
 }
