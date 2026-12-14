@@ -1168,6 +1168,19 @@ AUC change vs clean [95% CI], and the share of positives scored < 0.5:
 - **Next recipe: online teacher only where the view can change the label** (crop, deep zoom); on label-preserving
   views (flip, jitter, downscale, JPEG, blur, fake screen, fake UI) keep the precomputed clean-image label.
 
+### Full run f4: conv-medium + backbone LR x0.1 + consistent online teacher ft7 (14 Dec 2026)
+`modesty-mv4m-full-bblr-online-r3`, 14 epochs, ~2.7 h T4. Final t_reveal/t_nude 0.975/0.972. **Best student so far.**
+Paired bootstrap (`ml/out/paired_f4.txt`, 2000 resamples; positive = f4 better):
+- Feed dev L2: vs f1 +0.013 [+0.004, +0.023]*, vs v7 +0.014 [+0.005, +0.025]*. L3/L4 also significant vs both.
+- nudeall L1 (262 pos): vs v7 +0.034 [+0.015, +0.053]*, vs f1 +0.003 (n.s.).
+- Phone 509 (`ml/out/phone_eval_509b.txt`, `phone_bootstrap_509b.txt`): L2 AUC 0.962, annoying covers at 90/95/100%
+  recall 9%/12%/41% (v7 13%/23%/47%). **First student significantly better than v7 on the phone**: AUC +0.015
+  [+0.003, +0.029]*, ann95 -0.116 [-0.241, -0.030]*. vs f1: +0.004 (n.s.).
+- At the app thresholds (tuned for v7) f4 has L2 recall 82% vs 87%: calibration only; recalibrate before shipping.
+- The online teacher helped medium (f4 vs f1 on feed L2 +0.013*) but not small (f3 vs f2 +0.008, borderline;
+  phone f3 worst). Medium has the capacity to fit the noisier per-view labels; small does not.
+  Still pending: the online-teacher-only-on-crops fix (teacher misses ~2x positives on down+JPEG / fake-UI views).
+
 ### Frozen-feature probe: pretrained backbones on level 2 (13 Dec 2026, `ml/backbone_probe.py`, PC CPU)
 Each backbone frozen at its public pretrained weights; last feature map mean (+ max) pooled; standardized L2 logistic
 probe on L2 = max(t_reveal, t_nude), 8,000 `build()` rows (4,000 pos, seed 0); scored on feed_test dev (566 rows,
