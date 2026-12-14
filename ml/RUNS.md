@@ -34,8 +34,16 @@ Details and tables: `ml/RESULTS.md`. Update this file in the same change that do
 | v6z | 4-5 Dec | Large | **ft3** (zone teacher, its own nudity) | 186,399 (`modesty-ft-label3`) | 14 x 60k | ~6.4 h | L2 0.962, fp@95 22%, fp@98 38% (v5l 53%); L1 0.990, fp@98 14.5% (v5l 38%) | annoying @90/95/100% 11/21/71% (v5l 11/19/41%) | Best on dev and on nudity (clean 0.869 = NudeNet, v5l 0.838; layouts 0.708 vs NudeNet 0.773; 0.708 = whole layout as one input, through the app pipeline 0.838, see `region_miss.py`). Phone L2 = v5l; worse at 100% (a few hard misses). Zone outputs untrained (NaN in the kernel log). Large: same phone speed problem as v4l |
 | v7 | 5-6 Dec | Large | **ft7** (zones, + synth_neg, synth_misalign) | `modesty-ft-label7` | - | ~11.4 h | L2 0.961, fp@95 20.5%, fp@98 44% (v6z 38%); L1 0.990, fp@98 26% (37 pos); L2 on feed 0.894 (v6z 0.985) | phone L2 AUC 0.947; annoying @90/95/100% 15/25/49% (v6z 11/21/71%) | Screen furniture 0% (mean scores 0.01-0.02, v6z 0.12-0.18): the WhatsApp ~0.5 problem is gone. Nudity dev (108 pos): clean 0.906 [0.868-0.938] vs v6z 0.871, NudeNet 0.866; layouts 0.759 vs v6z 0.705, NudeNet 0.773. Not calibrated or installed yet |
 | v8 | 7-8 Dec | **MobileNetV4 conv-small** (mv4_small) | stage 1 `label8.py`: nudity = mean(ft3, ft7), zones from ft7, 768-d `teacher_emb.npy`, v7 hard-example re-weighting (`soft_labels_big.json`) | ~190k | 18 x 60k, bs 96, lr 2e-3, EMA 0.998, feature distillation weight 0.5 | stage 1 ~2.4 h + stage 2 18 x ~578 s = ~2.9 h GPU (kernel `modesty-v8-r3`, 8 Dec) | dev (n=579): L1 0.986, fp@98 31% (v7 0.990 / 26%); L2 0.949, fp@95 29.8% (v7 0.961 / 20.5%), fp@98 41.5% (v7 44%); L2 app rule recall 94.4% / fp 28.4% (v7 92.5% / 17.9%); L2 on feed 0.871 / feed2 0.907 (v7 0.894 / 0.882) | phone set: L2 loss only on cut-off people (whole: = v7); nudity clean 0.858 vs v7 0.905. Speed GPU 23 ms (Large 33), b9 15.8 (19.8), CPU 47 (73) | **Not better than v7 (Large).** Several things changed at once (arch, feature distillation, labels, hard-example weights, EMA, schedule), so the cause is unknown; paired bootstrap (8 Dec): L2/L3 AUC -0.013 vs v7 is significant, L1 and the FPR gaps are not. Checkpoints: `ml/out/student_v8/out/{best,last}.pt`, eval `ml/out/eval_report_v8.txt` |
+| D | 12 Dec | **MobileNetV4 conv-medium** 8.5M, v7 head | **ft7 online on the same augmented view** (consistent teacher); trusted hard labels kept, only hard negatives on cropped/zoomed views | v7's (`modesty-ft-label7`) | 14 x 60k, bs 96, lr 3e-3, no EMA | ~2.5 h (setup 171 s, ~670 s/epoch, teacher ~30% of batch time) | L2 0.948 vs v7 0.959; paired bootstrap D - v7: **L2 AUC -0.013 [-0.023, -0.003], L3 -0.011 [-0.021, -0.002] (both significant)**, L1 -0.006 and L4 -0.007 n.s.; FPR deltas all inside CI | not measured yet (phone labels being merged) | **Not better than v7.** Same loss as v8 with 2.4x the params: capacity is not the limit. Suspects: MobileNetV4 in our recipe, or the online teacher on degraded views. Outputs `ml/out/student_d_mv4m/` |
+| C | 12 Dec (queued) | MobileNetV4 conv-small 2.5M, v7 head | same as D | same | same | queued on Kaggle (`modesty-student-c-mv4s-r2`) | — | — | Separates nothing on its own after D (see the 13 Dec section) |
 
 ## Tried and not helpful (or not used): don't repeat without a new reason
+- **MobileNetV4 students with our recipe** (v8 conv-small 7-8 Dec, D conv-medium 12 Dec): both lose L2 AUC -0.013 to
+  v7 (MobileNetV3 Large), significant on dev. Don't launch another MobileNetV4 run with the v7 recipe until the Large +
+  consistent-teacher run (13 Dec section) says whether the backbone or the online teacher is to blame.
+  Frozen-feature probe (13 Dec, RESULTS.md): V4 small/medium pretrained features = v3-Large's (0.915-0.918 L2 AUC), so
+  the fine-tuning recipe damages V4, not its weights; M1 (lower backbone lr) is the right test. Best other backbone:
+  HGNetV2-B0 (0.932, not significant); phone-speed it before any training run.
 - **Linear heads on frozen SigLIP-so400m** (3 Dec): lost to SigLIP-base. 7.5k "no person" negatives turned
   them into person detectors. Rule since then: cap no-person weight at 10%.
 - **so400m fine-tune** (`ml/kaggle_ft_large`): cancelled. Slow on a T4, and base fine-tuning was already
@@ -147,3 +155,344 @@ Decide after v7's phone / nudity / flat numbers. Each item says what it targets 
    (d) single-vote / positives-only labels. Checked: mean(ft3, ft7) nudity = 0.972 clean / 0.922 layouts (= ft3).
    Proposals: student labels with nudity = mean(ft3, ft7), other outputs from ft7 (no new teacher run); scale the
    teacher's samples per epoch with the data; train ft3's recipe twice to measure variance; add data one source at a time.
+
+## 10 Dec 2026: more teacher-labeled images, CPU only (no GPU quota)
+Goal: the next student = the v7 recipe unchanged + these rows (one change: more teacher-labeled images).
+- Tiles dropped from teacher labels: whole image = whole + 4 tiles on every set (`ml/tiles_vs_whole.py`, RESULTS.md).
+- `modesty-oi-fetch3` (human-verified labels): 41,251 images (women_dressed 31k, men 10k, closeup 195; 0 swimwear
+  left in Open Images' verified labels). `modesty-oi-fetch4` (machine labels, conf >= 0.7, stricter child rule):
+  38k picked, 75% HTTP 404 on the image host, 9,415 downloaded (swim + summer_fit).
+- Labels: `modesty-oi3-label-p0..2`, `modesty-oi4-label-p0..2` (`ml/kaggle_oi3_label`, Kaggle CPU, ft7 whole image,
+  15 outputs, SigLIP child gate >= 0.3). 50,666 images -> 45,431 kept (5,235 child-gate drops, 10%).
+  Share of rows with teacher score > 0.5:
+
+| group | rows | t_woman | t_casual | t_reveal | t_strong | t_nude |
+|---|---|---|---|---|---|---|
+| women_dressed | 27,928 | 93% | 44% | 29% | 15% | 1% |
+| men | 9,216 | 55% | 21% | 10% | 4% | 1% |
+| swim | 4,011 | 70% | 66% | 62% | 62% | 2% |
+| summer_fit | 4,117 | 69% | 50% | 42% | 33% | 4% |
+| closeup | 159 | 29% | 7% | 4% | 2% | 2% |
+
+Where the labels live: private Kaggle dataset `nitayke/modesty-oi34-labels` (the 6 soft_labels_*.json + stats; the
+durable copy), local copy `ml/out/kaggle/oi3_labels`, `ml/out/kaggle/oi4_labels` (gitignored). Images: kernel outputs of
+`modesty-oi-fetch3` / `modesty-oi-fetch4` only (oi3_*.tar / oi4_*.tar). **Never re-push those fetch kernels or the
+label kernels: a new version replaces their output.**
+Next (needs GPU quota): student = v7 recipe + these 45k rows (images = fetch3/fetch4 kernel outputs, labels = the
+label kernels' soft_labels_oi3_p*.json / soft_labels_oi4_p*.json), compared to v7 with `ml/paired_bootstrap.py`.
+
+## Older status notes moved from CLAUDE.md (written 3-7 Dec 2026, partly stale)
+Kept for history when CLAUDE.md was split (11 Dec 2026). The current status is in the sections above; where
+they disagree, the sections above win. Stale on purpose: "Installed: classifier v1", v3 not installed, NudeNet
+removal (done 7 Dec), Haiku labels (Claude no longer labels since 7 Dec).
+
+- `apps/android-spike` runs on the user's Redmi 13 (Android 14, HyperOS). Installed: classifier v1
+  (4 outputs). The built APK (`assembleSpikeDebug`, 4 Dec) carries student **v3** + its thresholds; not yet
+  installed (the phone left). v1 backup: `ml/out/modesty_320_v1_backup.*`. Touch the phone only when the user asks.
+- Pipeline: our classifier (`Modesty.kt`, FP16 weights since 7 Dec) on every photo region (up to
+  `MAX_CLASSIFY`=12 inferences within 800ms; leftovers are covered unclassified; `ScoreCache` reuses scores of
+  photos seen before a short scroll; no corner sub-tiles since 6 Dec (they added false covers); thresholds from
+  `ModestyThresholds` / `assets/modesty_320.json`). Phone test 4 Dec: classify median 233 ms, p90 674 ms per scan.
+  Thresholds by severity (5 Dec, guide section 7; `calibrate.py` RECALL): v3 level-4 recall on the phone 94% -> 99.3%.
+  Modesty levels 0-4 (0 off, 1 nudity, 2 revealing/swimwear, 3 also short sleeves/above knee/neckline below the collarbones, 4 every woman)
+  + "block men" toggle. Level definitions: `docs/labeling-guide.md` (v5: 1/10 size bar for women/nudity, implied nudity, girls 12+, drawings; `ml/levels.py`).
+  Guide v4 (4 Dec): per-zone outputs (`levels.ZONES`, `OUTPUTS=zones`), L2 recall reported as strong /
+  shoulders-only / cut-off (spec 2.3.4), test labels were 2 Haiku votes + Opus on disputes (`ml/phone_label_merge.py`; historical, Claude no longer labels since 7 Dec).
+- **Classifier** ([docs/ml-modesty-plan.md](docs/ml-modesty-plan.md)): MobileNetV3 at 320px letterbox,
+  5 sigmoids `t_woman, t_casual, t_reveal, t_manpart, t_nude` (`ml/dataset.py` TARGETS also has `t_strong`,
+  not trained yet). Whole region classified and covered, no detector. Small: 30-56ms/region on the phone.
+- **Training runs, sizes, data and scores: `ml/RUNS.md` (the ledger; read it before planning a run).**
+  4 Dec in short: teacher ft2 (zoom + phone-layout crops) reaches 13% annoying covers at 95% L2 recall on
+  real phone regions; Small students stay near 29-32%; the Large student (v4l) is clearly better on dev.
+  Running: labels for ~190k images (`modesty-ft-label`), then student v5l (Large) auto-pushes (`ml/out/kaggle/chain5.log`).
+- **Phone test set:** `ml/phone_label_set.py` + `ml/phone_label_eval.py` (290 regions, labeled earlier by Haiku agents). Grow it with Gemini labels via Antigravity (7 Dec), not Claude labels.
+  **10 Dec 2026: `tools/build` was wiped and partly recovered from Claude/Antigravity history** (`tools/build/RECOVERY.md`):
+  all label_set/label_set_r3 crops are back but only 188 of 509 regions have labels (321 wait for Gemini:
+  `ml/out/gemini_relabel_phone/TASK.md`, then `ml/phone_label_merge_gemini.py`). Cell-map labels are back
+  (`app_bench/cells*/labels.jsonl`, 596 screens) but the clean screens are lost (only grid-drawn copies):
+  no cell-map retraining on real screens until they are recollected. Raw phone dumps (`phone_test`) are lost.
+  **Cell map, 11 Dec:** screens rebuilt from the grid copies lose to v2; adding 1,202 MobileViews internet screens with
+  automatic view-tree boxes (`ml/fetch_mobileviews.py`, `cellmap.py train --extra`) helps but still trails v2 (RESULTS.md).
+  v2 stays. Next: Gemini fixes the boxes on 300 MobileViews screens (`ml/out/gemini_cells_mv/TASK.md`; after the
+  phone test-set task, which comes first), then retrain with `--extra ml/out/gemini_cells_mv,ml/data/mobileviews`.
+- **User priorities:** recall first (a missed revealing/nude photo is unacceptable; extra covers are OK;
+  confusing level 2 with 3 is OK). A nude photo must never be visible (cover before classify). A grid of
+  9 thumbnails must be classified in < 1 s on the Redmi 13. App thresholds: `assets/modesty_320.json` (`ModestyThresholds.kt`).
+- **Paid-launch targets:** spec 2.3.4 (L1 nudity recall >= 99% with <= 10% false covers; L2 recall >= 97% with
+  <= 10% annoying covers). Main open problem: false covers at ~98% recall. Results so far: `ml/RESULTS.md`.
+- **Next ML steps:** the ordered list is at the bottom of `ml/RUNS.md`. Older notes:
+  1. (v4 trained 4 Dec WITHOUT it; open) 6th output `t_strong` (swimwear/underwear, belly, cleavage, upper thigh; level 2 except
+     "bare shoulders only"), labels from existing Gemini v2 attributes (plan section 4); VLM labels on the
+     ~12k hard images (`ml/kaggle_vlm_label`, <= 100 GPU-min per T4). Teacher: fine-tuned SigLIP (`ml/kaggle_ft`)
+     beats linear heads; score = max(whole region, 4 corner tiles) for large regions.
+  2. Data gaps (3 Dec, in progress). Done: `active5` = 1,500 Flash-Lite labels on swimwear/lingerie/shirtless
+     images (`pick_active.py nude_neg`, labels applied in place via `map.json` / `dataset.ACTIVE_DIRS`):
+     bikini false covers at 98% nude recall 54% -> 20% (`ablate_active.py`). `web_test3` (514 agreed crops,
+     +134 L2 positives; only 7 men-partial, 0 nude) is in `feed_test`. `nude_test` = 220 nude / 414 hard
+     negatives (Commons lists fewer files on reruns: the script now merges labels). `nude_screen_test` (same
+     photos in phone layouts, `make_screen_test.py`) + `nude_eval.py`: teacher-tiles nude AUC 0.968 clean vs
+     0.90 in layouts (NudeNet 0.89 / 0.75); in layouts, 98% recall costs 68-83% false covers: small nudity
+     inside grids is the open L1 problem. `ml/data/openverse` (`fetch_openverse.py`, 2,382 CC photos in gap
+     buckets incl. 303 nude-query, Flash-Lite labeled): no measurable change for the base linear heads (all
+     metrics inside the CI, `ml/out/ablate_openverse.log`); judge it with the fine-tuned teacher before
+     buying more. Final nude report (220 pos): clean teacher-tiles 0.974 [0.960-0.984] vs NudeNet 0.869;
+     in layouts 0.880 [0.852-0.907] vs 0.773, weakest = 3x3 grids. Superseded 5 Dec (`ml/region_miss.py`): through PhotoRegions the student is near its
+     clean-photo ceiling; the L1 limit is nude-vs-swimwear separation, not region splitting. Gemini
+     spent from the $10: ~$5. Second test-label model is now gemini-3.5-flash-lite (user, cost).
+     Left: `pick_active.py hard ml/data/active6 1500`; more Commons nudity for training (`fetch_commons.py`,
+     backup `ml/out/commons_labels_v2_backup.jsonl`). PhotoRegions is not final and keeps changing (user, 5 Dec):
+     never train on its exact crops; train on randomized crops around photos (jittered margins, partial cuts,
+     UI around, as `fake_screen`) so the model fits any splitter. Test sets keep full screens + photo boxes;
+     PhotoRegions crops are derived by a re-runnable script (`nude_screen_test_hr`).
+  3. Per-use-case test slices (spec 4.5.3) before buying more data.
+  3b. Review fixes (3 Dec, done, see `ml/RESULTS.md` "Evaluation hygiene"): dev/test split, leak check (no
+     inflation), `ml/make_review.py` page ready (the user should label it, ideally someone from the audience
+     and a woman). Open: a permissively licensed NSFW model (e.g. GantMan/nsfw_model MIT,
+     Falconsai/nsfw_image_detection Apache-2.0; verify the licenses) as an extra TEACHER only, scored on
+     nude_test dev in the fast loop before any use; it needs a model download (ask the user first).
+  4. On Kaggle (agreed earlier): 50-100k diverse everyday Open Images photos, downloaded inside Kaggle (PC disk
+     is tight), pseudo-labeled by the stronger teacher; retrain the student there.
+  5. Then: train on full phone-sized screenshots too (and classify the whole screen when PhotoRegions finds no
+     region but the screen looks photographic); INT8 + speed; remove NudeNet when recall matches.
+- Spike open items (all shared with the `play` flavor): first-enable empty `windows` (fallback in code, not
+  verified on the phone); the veil re-appearing on Instagram `reason=content` events (by the code, content
+  events no longer raise the veil; SMART mode not re-tested); ~200ms unexplained latency; battery (unmeasured).
+
+## 11 Dec 2026: level-2 false covers on the phone (Facebook feed)
+- Phone `play` build had `t_reveal` 0.49; at level 2 it covered fully dressed photos (bride 0.97, hooded blankets, a family
+  at an airport 0.53, grey default-avatar silhouette 0.96). `calibrate.py` on v7 dev: t_reveal 0.49 -> 0.6 costs recall
+  90% -> 85% for false covers 12% -> 9% (log `ml/out/calibrate_v7_probe.log`). **Applied 0.6** (commit 34de246, installed).
+  The bride / hoodie / silhouette scores stay high at any threshold: a model problem, not a threshold problem.
+  Facebook test pack (RESULTS.md): 0.6 misses one swimsuit (fb005, 0.50). **User, 11 Dec: keep 0.6 for now.**
+- Packs for Gemini (Antigravity), each folder has `TASK.md` + `batch.txt`, spend the test pack first (quota):
+  1. `ml/out/gemini_phone_fbtest/` (60 crops of the user's own Facebook feed, clean level-1 screens). **TEST only**
+     (phone crops never train); model scores are kept in `model_scores.tsv`, never shown to Gemini. One vote (Pro, else Flash; user 11 Dec): output `labels_pro.jsonl` or `labels_flash.jsonl`.
+  2. `ml/out/gemini_train_fphard/` (259 public Openverse photos, bucket `fp_hard` in `fetch_openverse.py`: brides, winter
+     clothes, travellers, stage portraits; hoodie / pajama / hooded-blanket queries returned 0 results). Training labels, Flash only.
+     Silhouette avatars are not covered: synthesize them (code, not Gemini) if they go into training.
+- Cell-map finder (checked on ~12 clean screens + 60 crops): finds nearly all large photos; ~1/4 of the crops are UI strips
+  or text banners (over-detection, wastes the 12-inference cap). Misses were not measured beyond that sample.
+
+## 11 Dec 2026: capacity check before the next student (phone speed only, no training)
+MobileNetV4 conv-medium (8.5M params) on the Redmi 13 GPU: 70 ms per region at 320, a 3x3 grid 513 ms (Large 176 ms);
+at 256: 44 ms, grid 331 ms. Fits the 1 s scan budget on the GPU only with little margin; too slow on CPU-only phones at 320.
+Details: RESULTS.md "MobileNetV4 conv-medium: phone speed before any training". Next (needs GPU quota): one run, v7 recipe
+and data unchanged, backbone conv-medium (320 or 256), compared to v7 with `ml/paired_bootstrap.py`; separately v7 + the
+45k oi3/oi4 rows (data). Together they say whether capacity or data limits the student.
+
+### Order of work when the GPU quota returns (user, 11 Dec 2026: conv-medium at 320)
+Before the GPU (PC / Antigravity, now):
+1. Finish the test labels first: the 321 unlabeled phone regions (`ml/out/gemini_relabel_phone/TASK.md`, one Gemini Pro
+   vote), so false covers are measured on a few hundred real regions, not 10.
+2. **DONE (12 Dec 2026):** Score the false-cover cases (fb_hard, phone set) with the teacher ft7 on the PC (`ml/out/ft7/ft_last.pt`).
+   Result (details in `ml/RESULTS.md` "Teacher ft7 vs Student v7 on false-cover cases"): **the bottleneck is the student, not the teacher.**
+   - Phone set (188 labeled regions): ft7 L2 AUC 0.977 vs v7 0.946; annoying covers at 90% / 95% recall: **3.5% / 10.4%** (ft7) vs **22.9% / 28.5%** (v7). 17 of v7's 22 annoying FPs (>= 0.49) are < 0.49 in ft7.
+   - Facebook pack (`fb_hard`): ft7 clears `fb004` (0.27 vs v7 0.57/0.70) and catches `fb005` swimsuit (0.79 vs v7 0.47/0.50); only `fb002` (bare upper arms) is high in both (0.95).
+   - **Decision: skip step 7 (`ft8`) for now. Cleared to launch Student A and Student B on Kaggle GPU immediately** (GPU quota reset 12 Dec 2026).
+3. `gemini_train_fphard` labels: 215 of 259 done (`ml/out/gemini_train_fphard/labels.jsonl`); not blocking Student A/B since `ft8` is skipped for now.
+GPU (both student runs can go in parallel, 2 sessions; the fixed `ml/kaggle_kernel/run.py`; check the first epoch line
+within ~20 min, stop if an epoch takes over ~20 min):
+4. ~~Student A~~ and ~~Student B~~: **replaced by Students C and D (12 Dec 2026, section below).**
+   Was: Student A: v7 recipe and data, backbone MobileNetV4 conv-medium at 320 (capacity). ~2.5-5 h.
+5. Student B: v7 recipe (Large) + the 45k oi3/oi4 teacher-labeled rows (28k dressed women: negatives for level 2). ~3 h.
+6. Compare A and B to v7 with `ml/paired_bootstrap.py` on dev and the phone set (false covers at equal recall). If both
+   help, one run with both. Then calibrate on the phone set, export, `bench_phone.sh`, install.
+7. If step 2 blamed the teacher: teacher ft8 = ft7 + fp_hard labels, then relabel and a student (most GPU hours; last).
+
+## 12 Dec 2026: men vs women, shirtless men, labeling queue (conclusions for the next session)
+- **Men vs women is not the main problem; "bare skin vs nudity" is.** `t_woman` is the weakest output (v7 dev AUC 0.931;
+  `t_manpart` 0.959, `t_nude` 0.990), but it matters mostly at level 4 (no-woman regions covered 44-68% on the phone,
+  measured on v3 / v6z only; v7 level 4 on the phone is unmeasured, and the phone set has only 188 labeled regions after
+  the 10 Dec wipe). Level-4 misses are mostly cut-off slices of one video woman and blurred faces: try a region rule
+  (cover cut-off neighbours of a woman region at level 4) before more data.
+- **Shirtless men are covered as NUDITY at level 1** (`nude_test` hard negatives, RESULTS.md 12 Dec):
+  v7 in the app (t_nude 0.3) covers 44% of 152 shirtless men, same as bikinis (44%), lingerie 22%.
+  The teacher heads share it (43% dev / 38% test at 98% nude recall), so it is a data problem the fast loop can measure.
+  Training already has 358 Openverse `men_skin` + 225 `men_dressed` (Gemini v2 labels) + Commons topless men, so "more
+  of the same" may not help: measure before spending labels.
+- **Next (proposed, not started):** a separate pack of ~300 NEW shirtless-men photos (beach, gym, sport, selfie;
+  Openverse, not already in `ml/data/openverse/meta.jsonl`) for one-vote labeling after `gemini_train_fphard`, then
+  the fast loop on nude_test dev per group (shirtless_men false covers at 98% recall, with CI). Stop if the teacher does
+  not move beyond the CI.
+- **Labeling queue (one vote each, Copilot/Antigravity; quota is limited):**
+  1. `ml/out/gemini_phone_fbtest/`: DONE 11 Dec (`labels_copilot.jsonl`, results in RESULTS.md).
+  2. `ml/out/gemini_train_fphard/` (259 train photos, output `labels.jsonl`): DONE (259 of 259, parts merged 12 Dec).
+     Then: add to `build()` and run the fast loop on the bride / winter / traveller false covers.
+  3. Shirtless-men pack (above), if approved.
+  4. `ml/out/gemini_relabel_phone/` (321 phone regions, test) before measuring level 4 on the phone.
+  5. `ml/out/gemini_cells_mv/` (300 screens, cell map) only if quota remains: the finder misses ~1 of 160 app screens;
+     its issue is extra regions, not misses.
+  Not worth tokens: the 617 male close-ups still missing a second vote in `ext_explicit_train` (833 rows are enough;
+  the teacher already separates them, AUC 0.998).
+- **Open user decision:** level-2 threshold stays 0.6 for now (misses one swimsuit, fb005). Revisit with a new model.
+- **Copilot status (checked 13 Dec from its session log, `~/.copilot/session-state/e864758f-*`):** model GPT-6 Luna
+  (Copilot "auto"); monthly quota ran out 12 Dec 21:09. Phone set (`gemini_relabel_phone/labels_copilot.jsonl`): 321
+  rows, 31 unreadable, 3 skip. Its first pass wrote some labels for images it had not actually seen (it said so);
+  it re-viewed rows 158-321 one by one, but rows 1-157 are first-pass labels (rows 1-13 redone; 57 UI-only rows flipped
+  from unreadable to readable by their note, all `woman_visible` none). Spot-check ~30 of rows 1-157 before trusting
+  phone-set numbers. **Spot check done 13 Dec (Claude, 30 rows of 14-157, 15 woman=yes + 15 others, seed 13):**
+  3 clear errors, each with a note that describes a different image (signs of labels written unseen):
+  `facebook2_s5_0094` (sports-bra torso with bare belly labeled covered), `instagram_web_s1_0178` (off-shoulder top
+  labeled "covered medical scrubs", shoulder missed), `facebook2_s1_0036` (blurred man labeled "logo graphic").
+  ~10% wrong, and the misses hide exposed skin (they would count as false covers).
+  **Decision (user, 13 Dec): drop the unreliable rows.** (Superseded the same day: ALL Copilot phone rows were removed, see below.) `labels_copilot.jsonl` then held only the 177 rows
+  (batch rows 1-13 and 158-321; 97 with a woman, 13 unreadable, 1 skip); rows 14-157 (144 regions, all `label_set`,
+  126 Facebook + 18 Instagram) are unlabeled again. `labels_copilot_orig.jsonl`, `labels_fill*.jsonl` and `batch_fill*.txt` were deleted.
+  `phone_label_merge_gemini.py` takes the 177 as they are (missing ids are skipped). Cell map (`gemini_cells_mv/labels.jsonl`): 240 of 300, `check`
+  not run, extra key `rejected_candidates_checked`.
+- **Antigravity credits go to the cell map, not the phone relabel (user, 13 Dec).** Reason: the cell map cannot be
+  measured on real app screens since the 10 Dec wipe. `gemini_cells_mv/TASK_check.md`: check Copilot's 240 screens
+  (review sheets from `cell_labels.py check`: 154 flags on 120 screens, mostly "flat" product photos; one sheet looked
+  right with one cut-off tile missed) and box the last 60, into `labels_checked.jsonl` (`checked` kept/fixed/new,
+  `seen`). Then: hold the 300 out as the cell-map TEST set (never train on them) and measure v2 there. The phone
+  relabel task (`gemini_relabel_phone/TASK.md`) waits for more credits.
+- **DONE 13 Dec: the cell map has a real app-screen test again** (`cellmap.py eval|regions --part mvtest`, RESULTS.md
+  "Cell map v2 on the MobileViews test set"). Antigravity kept 110 and fixed 130 of Copilot's 240, drew 60. v2 at the
+  app threshold 0.2: 4.5% of photos missed (colour rules 6.8%), 28.7% extra area (colour rules 14.9%); misses are
+  135-170 px thumbnails in rows. (After ignoring MobileViews' black bottom band: 23.7% extra at 0.2.)
+- **13 Dec, later (user): rebuilt app screens and MobileViews training screens deleted** (noisy; the user prefers
+  recollecting from his phone). No public screen set with clean photo boxes exists (RESULTS.md). Recollected
+  `app_bench/cells_phone2/`: 200 screens from the user's phone, dark + light (Telegram public channel 60, Facebook feed
+  28, YouTube 20, TikTok search 20, WhatsApp public channel 24, Chrome news sites 48). `split.json`: 37 test (sequence
+  tails after a 2-screen gap, all of TikTok "football" and ynet), 10 gap (never labeled), 153 train.
+  Antigravity task: `cells_phone2/TASK.md` (190 screens -> `cells_phone2/labels.jsonl`). `cellmap.py` already reads it:
+  train rows join `train`, `--part phonetest` = the 37. Then: train (web + synth + phone train), compare with v2 on
+  `phonetest` and `mvtest` at equal misses. Collect more phone screens in further rounds (target ~600, v2's size).
+- **13 Dec, evening: round 1 labeled and trained** (RESULTS.md "Cell map on recollected phone screens"): ph1 (scratch)
+  and ph2ft (v2 fine-tuned, `--init`) both beat v2 at equal misses on phonetest and mvtest. **Round 2 collected**
+  (137 screens: Telegram kann_news/nytimes/durov, Facebook, TikTok cats/israel, 7 more news sites, Temu, AliExpress,
+  Play). Test = all of Temu (an app never in train), tg2_nyt, web2_one, tt2_israel (39); train 98. Skipped: Wolt (shows
+  the user's saved addresses), YouTube (Premium promo on every launch), Instagram (not installed). Task:
+  `cells_phone2/TASK_r2.md` -> `labels_r2.jsonl` (cellmap.py reads both files). Next: label round 2, retrain ph1 and
+  ph2ft on both rounds, pick on dev/phonetest, export the winner and check it on the phone.
+- **13 Dec, night: round 2 labeled, ph1b/ph2b trained** (RESULTS.md "rounds 1 + 2"). Candidate: **ph2b
+  (`ml/out/cellmap_ph2b`) at 0.15**: 0 of 265 phone-test photos missed at 26.2% extra (v2: 0 misses only at 39.9%).
+  Next: export it to the app (`assets/cellmap*`, threshold 0.15) and check it on the phone; keep collecting rounds.
+- **14 Dec: PhotoRegions `SPLIT_TOL` 12 -> 30** (RESULTS.md "gutter tolerance"): phonetest merges 29% -> 16%, extra
+  26% -> 22% with ph2b, 0 misses. Phone region bench: `ml/regions_phone_bench.py` (dev = phone train screens). Still
+  open: staggered grids (Temu) need cuts that are not full-length lines.
+- **14 Dec: WhatsApp chats -> ph2w** (RESULTS.md "WhatsApp chat wallpaper"). v2/ph2b marked ~half of dark chat screens
+  as photo (doodle wallpaper). ph2w = v2 fine-tuned with doodle synth (`cellmap_synth.py --mix doodle`,
+  `ml/out/cellmap_synth_doodle`) + 75 private-chat screens (`cells_phone3`, view-tree boxes, never Gemini/Kaggle).
+  watest @0.15: extra 53% -> 25%, 0 misses; phonetest 0 misses, extra 22% -> 25%. Still > half the rectangles are on
+  no photo (phonetest 5.0 of 9.3 per screen); a mean-score filter cuts them but misses photos at once. Box / link
+  heads (`cellbox.py`) shelved. Next: export ph2w (the app has ph2b since fae4ce8) and check on the phone; measure
+  how many junk rectangles the modesty classifier covers.
+
+## 12 Dec 2026: next students C and D (consistent teacher), replacing A and B (user)
+**Why:** the student copies ft7 well on its training images and about 2x worse on unseen ones (RESULTS "fit or
+generalization?"), and ft7 already reaches 10.4% annoying covers at 95% L2 recall on the phone set where v7 has 28.5%.
+In `train_student.py` the teacher's soft label is computed once per WHOLE image, but half of the training samples are
+crops of 36-100% of it (`augment`, tile-like crop) or `fake_screen`/zoom variants: a crop that cut the revealing part away
+still trains as "revealing", which teaches context guesses (bride / woman -> revealing). Hypothesis, not yet measured.
+**Fix ("consistent teacher", Beyer et al. 2022, *Knowledge distillation: a good teacher is patient and consistent*):**
+run ft7 online in the training loop on exactly the augmented view the student sees. v7 was input-bound (~106 img/s on
+the T4, ~565 s per 60k epoch), so the GPU has room for the teacher; new images then need no label kernels at all.
+
+| run | backbone | head | recipe | data | compared to | answers |
+|---|---|---|---|---|---|---|
+| **C** | MobileNetV4 conv-small 320 | v7's (mean + max pool + MLP), not v8's single Linear | v7 + online ft7 on the same view | v7's | v7 (installed) | is it better than what ships? |
+| **D** | MobileNetV4 conv-medium 320 | same | same | same | C | does capacity help? |
+| (only if C loses to v7) | MobileNetV3 Large | v7's | same | same | v7, C | architecture or consistency? |
+
+- User choices: MobileNetV4 instead of Large (newer, faster: phone GPU 22 vs 30 ms, grid 140 vs 176 ms); 320 px.
+  C vs v7 changes two things (backbone + consistency): if C wins it ships; if it loses, the Large run separates them.
+- Nudity mean(ft3, ft7) as in v8 is NOT used: one teacher (ft7) online. Hard labels (Gemini/Commons) stay as in v7.
+- Before Kaggle: implement in a worktree (training code is shared), a PC dry run on a few dozen images (teacher and
+  student see the same tensor; loss falls; speed per batch), then push C and D together (2 GPU sessions) and check the
+  first epoch line of both within ~20 min. Estimates: C ~3-4 h, D ~4-6 h.
+- Then: `ml/paired_bootstrap.py` on dev, the phone set (188 trusted regions until the 321 are relabeled) and nude_test; calibrate,
+  export (ReLU6 check), `bench_phone.sh`, install. The 45k oi3/oi4 rows (old Student B) join the next run without labels.
+- **Result (13 Dec):** D lost to v7 on dev L2/L3; C still queued. Status and the next steps: section below.
+
+## 13 Dec 2026: status after Student D, and recommended next steps
+**Where we are**
+- D (conv-medium + online ft7) finished: significantly worse than v7 on dev L2/L3 (RESULTS.md "Student D"). Phone set
+  (the false-cover metric that matters) not measured yet. The "other session" that was to merge and split the phone
+  labels was an Antigravity conversation (12 Dec 19:41-19:57, brain `8138f1ea`): it wrote `ml/phone_split.py`, whose
+  first run crashed (`block_of` rejects ids without a screen number, e.g. `tiktok_v2_0286` in label_set_r3), and it
+  stopped there. Nothing was merged (`labels_v4.jsonl` = `labels_v4_recovered.jsonl`, 10 Dec), no `phone_split.json`.
+  Its three helper agents (`labels_fill*`, 13 rows) were cancelled after a minute.
+  **13 Dec (Claude): merged.** `phone_label_merge_gemini.py` wrote `labels_v4.jsonl` = recovered + 177 Copilot rows
+  (label_set 131+24 = 155, label_set_r3 57+153 = 210); `phone_label_eval.py` on both sets: 364 regions (1 skip
+  dropped), L2 pos 107 (strong 51, shoulders only 56), L3 pos 116, women 220, nude 1 (was 188 regions, 38 L2 pos).
+  `phone_split.py` id rule fixed (`<app>_v<video>_<n>` TikTok ids), but NOT frozen: its rule (blocks of 4 screens;
+  any block holding a pre-12-Dec region goes to dev) leaves only 8 labeled regions in test (2 women), and even
+  per-screen blocks give 26 (13 women). Too small for a locked test. **Decision (user, 13 Dec): the whole current
+  phone set is dev** (`ml/phone_split.json`, 509 regions, frozen; `phone_part()` raises for new ids). The locked
+  phone test will come from new dumps nobody has looked at, split on purpose when added.
+  **Later on 13 Dec (user): all Copilot phone labels removed.** Viewing v7's misses showed that rows 158-321 are
+  mislabeled too (labels describe other images). `labels_v4.jsonl` = `labels_v4_recovered.jsonl` again (188 regions,
+  38 L2 pos) and `gemini_relabel_phone/labels_copilot.jsonl` was deleted; the 321 regions wait for a new labeling.
+  `phone_split.json` (all dev) is unchanged.
+  Relabel task for Antigravity (13 Dec): `gemini_relabel_phone/TASK.md`, three parts of 107 (`batch_part1..3.txt` ->
+  `labels_part1..3.jsonl`), a required `seen` field written from the image before the fields, and stop rules
+  (no guessing when an image does not show; stop on an image-limit warning). `phone_label_merge_gemini.py` joins the
+  parts as one vote (source `agent1`) and leaves out "could not open" rows. Before trusting it: spot-check ~20 rows
+  that `seen` matches the image.
+- C (conv-small + online ft7) is still QUEUED as `nitayke/modesty-student-c-mv4s-r2` (re-pushed after a stuck queue).
+- Infrastructure is fixed: the zone-drop JSON reload (~9 GPU-h of setup in v7) is gone (`ml/kaggle_kernel/run.py`,
+  `ml/kaggle_student_cd`); setup now takes ~3 min. The online teacher costs ~30% of batch time (~670 vs 565 s per epoch).
+- Code (branch `consistent-teacher`, merged into `main` on 15 Dec 2026, worktree deleted): `train_student.py`: `mv4s`/`mv4m` archs with the
+  v7 head, `--teacher` online distillation, `--max-steps`; `ml/kaggle_student_cd/make.py` generates the kernels.
+
+**What D tells us**
+- Two MobileNetV4 sizes lose the same -0.013: more capacity did not help, so "the model is too weak" is not what holds
+  the student back. The teacher (ft7) is far better on the phone set (10% vs 28% annoying covers at 95% recall), so the
+  gap is in how the student learns from it.
+- Two suspects remain, and D alone cannot tell them apart:
+  1. MobileNetV4 in our recipe (lr 3e-3, no EMA, timm weights pretrained at 256, the head).
+  2. The online teacher on degraded views: the student's augmentations (JPEG, downscale, blur, tiny avatars) also reach
+     the teacher, which was trained on clean images; its mistakes there become training targets.
+
+**Recommended order (one change per run)**
+1. **Cancel C and run E = MobileNetV3 Large (v7 exactly) + online ft7.** One change vs v7, so it answers the question
+   C cannot. ~2.7 h GPU. The user stops C in the web UI; then add a Large target to `make.py` under a new slug.
+   Evaluate with the `@large` arch hint.
+2. **On the PC, no GPU, in parallel: measure suspect 2 directly.** Score ft7 on dev images with and without the
+   training augmentations (same seed, same views) and compare AUC per level. If the teacher drops clearly on degraded
+   views, the fix is cheap: the teacher sees the same crop (geometry) but before the photometric damage (JPEG, blur,
+   downscale), i.e. consistent in content and clean in pixels.
+3. **When the phone labels are merged:** score D (and v7, ft7) on the phone set with `paired_bootstrap.py`. Dev is web
+   crops; the phone set is the target. If D wins there despite dev, rethink step 1.
+4. **Decide by E's result:**
+   - E beats v7 -> consistency helps and MobileNetV4 is the problem. Ship path: calibrate on the phone set, export
+     (ReLU6 check), `bench_phone.sh`, install. Then add the 45k oi3/oi4 rows (no label kernel needed with the online
+     teacher). MobileNetV4 only later, with its own recipe (EMA, lower lr), if speed requires it.
+   - E loses to v7 -> the online teacher on degraded views hurts. Next run: Large + teacher on the clean crop (step 2's
+     fix). If that also fails, go back to precomputed labels and fix only the crop mismatch (label the crop, not the
+     whole image).
+5. Not now: teacher ft8, more MobileNetV4 runs, 256 px input, more data of the same kind. Each waits for steps 1-4.
+
+**Update 13 Dec (user): stay with MobileNetV4 (medium) and find why it learns slower; E is on hold.** Per-epoch curves
+(RESULTS.md) show both MobileNetV4 runs far behind v7 from epoch 0. Two short kernels (branch `consistent-teacher`,
+`ml/kaggle_student_cd/m1`, `m2`): conv-medium, v7's precomputed ft7 labels (no online teacher), v7's 14-epoch schedule
+stopped after 4 epochs (`--stop-epoch 4`), so dev AUC per epoch compares directly with v7's log (t_reveal 0.920, 0.886,
+0.936, 0.935). One change each: m1 `--backbone-lr-mult 0.1`; m2 `--timm-tag e250_r384_in12k_ft_in1k`. ~45 min each.
+A variant that reaches v7's early curve gets a full 14-epoch run and the paired bootstrap.
+
+## 14 Dec 2026: next steps after f6 and an outside review (`docs/review-notes-2026-12-14.md`, checked by Claude)
+Status: f4 (medium, 14 ep) is still the most accurate student; f6 (small, 30 ep, `--online-crops-only`) ties f4@256
+directly (`ml/out/paired_f6_f4_256.txt`: nudity L1 n.s., each wins one L2 set, f6 fewer phone false covers) at half the
+phone cost (22 vs 44 ms). f7 (f4's recipe trained at 256, 30 ep) finished 15 Dec: no better than f6.
+**Beta model: f6** (15 Dec: f7 = medium @256, 30 ep, ties f6 everywhere at 2x latency; RESULTS.md "Full run f7").
+Next: calibrate (step 1) and `bench_phone.sh`.
+1. **Calibrate the app rule, not each head** (PC, no GPU): `calibrate.py` picks each threshold alone on old web crops;
+   the app covers when ANY of nude / strong / reveal / casualAtL2 passes (`FilterService.why()`), which is why reveal
+   needed the manual 0.6. Grid-search the threshold vector of `why()` on phone dev (509) + nudeall dev, with the
+   nudity L1 recall floor fixed first. Only 121 L2 positives: report CIs, prefer coarse grids.
+2. **Next GPU runs, one change each:**
+   - medium at 30 epochs with f6's recipe (`--online-crops-only`); f4/f7 never had it. Compares to f6 by backbone only.
+     ~6-7 h T4.
+   - the 45k oi3/oi4 rows: never wired in (`kaggle_student_cd/make.py` mounts only oi-fetch/oi-fetch2; old Student B
+     never ran). The online teacher labels them, so only the kernel sources and the label rows are needed.
+   - EMA (`make.py` passes `--ema 0`; v8 had EMA among many changes, so it was never tested alone).
+3. Rejected from the review, with reasons:
+   - Gate nudity on `woman` or raise `th.nude` at level 2+ to spare shirtless men: misses male genital nudity, which
+     only the nude head catches. Fix the model instead (the shirtless-men label pack, waiting for the user).
+   - `LETTERBOX=stretch` in training: already measured (RESULTS.md 10 Dec, pad vs stretch inside the noise).
+   - "Teacher on the clean crop for every sample": `--online-crops-only` already does it (`info["clean"]` is the crop
+     before degradations); uncropped samples already carry ft7's labels of the same clean image.
+   - Small -> medium cascade on the phone: two models and two calibrations, and the gains were measured on the same
+     509 regions the band was chosen on. Later, only if medium at 30 epochs is not enough.
+   - Not urgent: the 9 zone outputs in the app rule (`Modesty.kt` reads 6 of 15), a person/skin channel in CellNet.

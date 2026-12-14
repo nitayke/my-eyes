@@ -6,6 +6,7 @@ Scores every image ONCE with 5 crops and keeps both scores: whole = crop 0, tile
 Then a paired bootstrap of tiles - whole on the same rows (AUC, FPR at 95% / 98% recall).
 
     ml/.venv/Scripts/python ml/tiles_vs_whole.py ml/out/ft7/ft_last.pt [N=2000]
+    SETS=phone THREADS=2 ...   # only the phone label sets, 2 cores
 Scores are cached in ml/out/tiles_vs_whole_<ckpt dir>.json; delete it to re-score.
 """
 import glob
@@ -24,7 +25,7 @@ from exp0_eval import auc  # noqa: E402
 from levels import targets  # noqa: E402
 
 PHONE = ["apps/android-spike/tools/build/label_set", "apps/android-spike/tools/build/label_set_r3"]
-torch.set_num_threads(os.cpu_count())
+torch.set_num_threads(int(os.environ.get("THREADS", os.cpu_count())))  # THREADS=2 on a busy PC
 
 
 def teacher(ckpt):
@@ -99,6 +100,8 @@ def main():
     ckpt = sys.argv[1]
     n = next((int(a[2:]) for a in sys.argv[2:] if a.startswith("N=")), 2000)
     sets = {"dev": feed_test(part="dev"), "nude_dev": nude_test(part="dev"), "phone": phone_rows()}
+    if os.environ.get("SETS"):  # e.g. SETS=phone (feed/nude are answered from ft_scores_e5.json, RESULTS.md 10 Dec)
+        sets = {k: v for k, v in sets.items() if k in os.environ["SETS"].split(",")}
     cache = f"ml/out/tiles_vs_whole_{os.path.basename(os.path.dirname(ckpt))}.json"
     S = json.load(open(cache)) if os.path.exists(cache) else {}
     todo = sorted({r["path"] for rs in sets.values() for r in rs} - set(S))

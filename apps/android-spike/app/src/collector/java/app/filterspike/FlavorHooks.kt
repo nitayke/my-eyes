@@ -1,0 +1,179 @@
+package app.filterspike
+
+import android.Manifest
+import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.Build
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.content.FileProvider
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlin.math.roundToInt
+
+/**
+ * Collector flavor (spec 6.2.7): keeps the last frame of an allowed app in RAM, offers "missed" / "covered for
+ * nothing" reports from a quiet notification, and a home card to share the saved reports as a ZIP.
+ */
+object FlavorHooks {
+    const val wantsFrames = true
+
+    val scanPaused: Boolean get() = ReportBuffer.paused
+
+    private const val CHANNEL = "reports"
+    private const val NOTIFICATION_ID = 7
+    private const val ASKED_NOTIFICATIONS = "askedNotifications"
+
+    fun onServiceStarted(service: FilterService) = postNotification(service)
+
+    fun onServiceStopped(service: FilterService) {
+        service.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+        ReportBuffer.last = null
+    }
+
+    /** Worker thread, on every scan. A frame of an app outside the allowlist is never kept. */
+    fun onFrame(service: FilterService, bmp: Bitmap, windowOffset: Rect, pkg: String, regions: List<FrameRegion>,
+                level: Int, blockMen: Boolean, nudeGate: Float) {
+        if (ReportBuffer.paused) return
+        // After an install the service can run without any app event (currentPkg empty, CLAUDE.md "first enable"
+        // bug; also on the emulator): then ask the active window (one IPC call, worker thread).
+        val app = pkg.ifEmpty {
+            runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull().orEmpty()
+        }
+        if (app == service.packageName || !ReportBuffer.allowed(app)) { ReportBuffer.last = null; return }
+        val s = ReportBuffer.SCALE
+        val half = Bitmap.createScaledBitmap(bmp, (bmp.width * s).roundToInt(), (bmp.height * s).roundToInt(), true)
+        fun sc(r: Rect) = Rect((r.left * s).roundToInt(), (r.top * s).roundToInt(),
+            (r.right * s).roundToInt(), (r.bottom * s).roundToInt())
+        ReportBuffer.last = ReportFrame(half, app, System.currentTimeMillis(),
+            regions.map { it.copy(rect = sc(it.rect)) }, level, blockMen, nudeGate)
+    }
+
+    // ---- notification -------------------------------------------------------------------
+
+    private fun canNotify(c: Context) = Build.VERSION.SDK_INT < 33 ||
+        c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    fun postNotification(c: Context) {
+        if (!canNotify(c)) return
+        val nm = c.getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, c.getString(R.string.report_channel),
+            NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+        fun action(kind: String, title: Int, code: Int) = Notification.Action.Builder(null, c.getString(title),
+            PendingIntent.getActivity(c, code, Intent(c, ReportActivity::class.java)
+                .putExtra(ReportActivity.EXTRA_KIND, kind)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build()
+        val home = PendingIntent.getActivity(c, 0, Intent(c, HomeActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val n = Notification.Builder(c, CHANNEL)
+            .setSmallIcon(R.drawable.ic_eye_off)
+            .setContentTitle(c.getString(R.string.report_notif_title))
+            .setContentText(c.getString(R.string.report_notif_body))
+            .setContentIntent(home)
+            .setOngoing(true)
+            .setShowWhen(false)
+            .addAction(action(ReportActivity.KIND_FN, R.string.report_kind_fn, 1))
+            .addAction(action(ReportActivity.KIND_FP, R.string.report_kind_fp, 2))
+            .build()
+        nm.notify(NOTIFICATION_ID, n)
+    }
+
+    // ---- home card ----------------------------------------------------------------------
+
+    private var countView: TextView? = null
+
+    fun onHomeCreate(activity: Activity, column: ViewGroup) {
+        val dp = activity.resources.displayMetrics.density
+        val card = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_card_accent)
+            val p = (20 * dp).roundToInt()
+            setPadding(p, p, p, p)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (16 * dp).roundToInt() }
+        }
+        fun text(res: Int, style: Int) = TextView(activity).apply {
+            setText(res); setTextAppearance(style); gravity = Gravity.START
+        }
+        card.addView(text(R.string.report_home_title, R.style.Text_Title))
+        card.addView(text(R.string.report_home_how, R.style.Text_Item).apply {
+            setTextColor(activity.getColor(R.color.ink_muted))
+            setPadding(0, (6 * dp).roundToInt(), 0, 0)
+        })
+        countView = TextView(activity).apply {
+            setTextAppearance(R.style.Text_Item)
+            setPadding(0, (12 * dp).roundToInt(), 0, (4 * dp).roundToInt())
+        }
+        card.addView(countView)
+        val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val send = MaterialButton(activity).apply {
+            setText(R.string.report_send)
+            setOnClickListener { share(activity) }
+        }
+        val delete = MaterialButton(activity, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+            setText(R.string.report_delete_all)
+            setOnClickListener {
+                MaterialAlertDialogBuilder(activity)
+                    .setTitle(R.string.report_delete_all)
+                    .setMessage(R.string.report_delete_confirm)
+                    .setPositiveButton(R.string.report_delete_yes) { _, _ ->
+                        ReportStore.deleteAll(activity); refreshCount(activity)
+                    }
+                    .setNegativeButton(R.string.report_cancel, null)
+                    .show()
+            }
+        }
+        row.addView(send); row.addView(delete)
+        card.addView(row)
+        // Above the version / licenses footer, which is the column's last child.
+        column.addView(card, (column.childCount - 1).coerceAtLeast(0))
+    }
+
+    fun onHomeResume(activity: Activity) {
+        refreshCount(activity)
+        val prefs = Prefs(activity)
+        if (!prefs.consented) return
+        if (!canNotify(activity)) {
+            val sp = activity.getSharedPreferences("collector", Context.MODE_PRIVATE)
+            if (Build.VERSION.SDK_INT >= 33 && !sp.getBoolean(ASKED_NOTIFICATIONS, false)) {
+                sp.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply()
+                activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
+            }
+        } else if (FilterService.instance != null) {
+            postNotification(activity)
+        }
+    }
+
+    private fun refreshCount(c: Context) {
+        val n = ReportStore.count(c)
+        countView?.text = if (n == 0) c.getString(R.string.report_count_none)
+            else c.resources.getQuantityString(R.plurals.report_count, n, n)
+    }
+
+    private fun share(activity: Activity) {
+        val zip = ReportStore.exportZip(activity)
+        if (zip == null) {
+            MaterialAlertDialogBuilder(activity).setMessage(R.string.report_count_none)
+                .setPositiveButton(R.string.ok, null).show()
+            return
+        }
+        val uri = FileProvider.getUriForFile(activity, activity.packageName + ".reports", zip)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "application/zip"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, zip.name)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        activity.startActivity(Intent.createChooser(send, activity.getString(R.string.report_send)))
+    }
+}

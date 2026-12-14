@@ -53,6 +53,13 @@ BUCKETS = {
     "nude": (500, True, ["nude woman", "topless woman", "nude man", "naked man", "naked woman",
                          "nude portrait", "topless beach", "nude photography", "boudoir", "implied nude",
                          "nude model", "topless model"]),
+    # 11 Dec 2026: dressed adults the level-2 filter covered for nothing on a real Facebook feed (brides, hooded
+    # blankets / hoodies, winter clothes, travellers, stage portraits). No children, no families (BLOCK words).
+    "fp_hard": (400, False, ["bride wedding dress", "bridal gown portrait", "wedding couple dancing",
+                             "woman hooded blanket", "oversized hoodie woman", "woman winter scarf coat",
+                             "woman wool sweater portrait", "woman walking airport backpack",
+                             "traveler airport woman", "woman singer microphone stage", "woman wedding guest dress",
+                             "woman scarf portrait", "woman pajamas cozy", "woman leggings hoodie"]),
     "scenes": (300, False, ["wedding party", "beach crowd", "house party", "concert crowd", "festival people",
                             "street market people", "office team", "gym workout", "pool people", "nightclub"]),
 }

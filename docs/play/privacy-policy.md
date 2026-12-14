@@ -4,9 +4,7 @@
 > הפרטים בסוגריים המרובעים, ולהדביק את הכתובת ב-Play Console ובקבוע `PRIVACY_POLICY_URL`
 > ב-`HomeActivity.kt`. השם "מסנן תמונות" הוא שם עבודה (spec 8.1). כשמשנים שם, מעדכנים גם כאן.
 
-**עדכון אחרון:** [תאריך הפרסום]
-**מפתח:** [שם המפתח כפי שמופיע ב-Play Console]
-**יצירת קשר:** [כתובת מייל ייעודית לאפליקציה]
+**עדכון אחרון:** 14 בדצמבר 2026 · **מפתח:** נתאי קסנר · **יצירת קשר:** enay.app@gmail.com
 
 ## בקצרה
 האפליקציה מכסה תמונות לא צנועות על המסך. כל הבדיקה נעשית על הטלפון עצמו. **שום צילום מסך,
@@ -56,7 +54,7 @@
 
 # Privacy Policy – Image Filter (beta)
 
-**Last updated:** [date] · **Developer:** [developer name] · **Contact:** [email]
+**Last updated:** 14 December 2026 · **Developer:** נתאי קסנר · **Contact:** enay.app@gmail.com
 
 **Summary.** The app covers immodest images on the screen. All analysis happens on the device.
 **No screenshot, image, text or usage data is stored or leaves the device.** The app has no

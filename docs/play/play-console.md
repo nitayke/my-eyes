@@ -21,7 +21,7 @@
 | App or game | App |
 | Free or paid | Free (הבטא חינמית. **שימו לב:** אפליקציה שסומנה Free לא יכולה להפוך ל-Paid, אבל מנוי בתוך האפליקציה מותר. זה המודל של spec 1.4, אז Free נכון) |
 | Category | Tools (או Productivity) |
-| Contact email | [מייל ייעודי לאפליקציה, לא האישי] |
+| Contact email | enay.app@gmail.com |
 | Package | `app.imagefilter` (נקבע בהעלאה הראשונה, לתמיד) |
 
 ## 2. דף החנות
@@ -37,8 +37,8 @@
 > התמונה הבעייתית מכוסה.
 >
 > ✓ הכול על הטלפון: מודל בינה מלאכותית שרץ על המכשיר עצמו. בלי VPN, בלי תעודת הצפנה ובלי שרת.
-> ✓ פרטיות מלאה: שום צילום מסך, תמונה או מידע לא נשמרים ולא יוצאים מהטלפון. לאפליקציה אין בכלל
-> הרשאת אינטרנט.
+> ✓ פרטיות מלאה: שום צילום מסך, תמונה או טקסט מהמסך לא נשמרים ולא יוצאים מהטלפון. רק אם
+> תסכימו, נשלחים פעם ביום מספרים אנונימיים (כמה כיסויים, כמה הקשות) כדי לשפר את הדיוק.
 > ✓ ארבע רמות סינון: עירום בלבד; גם בגדי ים ולבוש חושפני; גם שרוול קצר ומעל הברך; או כל תמונה של
 > אישה. ובנוסף אפשרות לכסות גברים בלבוש חלקי.
 > ✓ בלי כיסויים בבנקים: באפליקציות בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.
@@ -54,9 +54,8 @@
 > מיותרים, ולפעמים גם פספוסים. נשמח לכל משוב.
 
 **גרפיקה (חובה):**
-- אייקון 512×512 PNG. כרגע אין אייקון (האפליקציה משתמשת באייקון ברירת המחדל של אנדרואיד). צריך
-  אחד נייטרלי, בלי מיתוג של שם (spec 8.1). מגן או עין מסוגננת.
-- Feature graphic 1024×500.
+- אייקון 512×512 PNG: `graphics/icon-512.png` (העין מאייקון האפליקציה, בלי טקסט ובלי שם).
+- Feature graphic 1024×500: `graphics/feature-1024x500.png` (אותה עין על שחור, בלי טקסט, כי השם עוד לא סופי).
 - לפחות 2 צילומי מסך של הטלפון: מסך הבית, מסך הגילוי, ודף ויקיפדיה ציבורי עם כיסוי מט (בלי
   תוכן מיני גם מתחת לכיסוי). לא לצלם פיד אישי.
 
@@ -88,6 +87,8 @@ No.
 - "Appeals to children": No.
 
 ### 3.6 Data safety
+> 🆕 **14 בדצמבר 2026:** התשובות למטה נכונות רק לגרסה בלי אינטרנט. עם המדדים בהסכמה (spec 6.2.8) צריך לסמן איסוף אופציונלי של App activity ו-App info and performance, מוצפן בהעברה, בלי שיתוף.
+
 | שאלה | תשובה |
 |---|---|
 | Does your app collect or share any of the required user data types? | **No** |
@@ -117,8 +118,9 @@ No (אין שימוש). אם Play שואל על `AD_ID`: האפליקציה לא
 > and draws opaque cover overlays (TYPE_ACCESSIBILITY_OVERLAY) over images that match the filter
 > level the user chose. The window list and the foreground package name are used only to capture
 > the right window and to show no overlay at all in banking, payment, health and government apps.
-> Screenshots are processed in memory and discarded immediately. Nothing is stored, transmitted
-> or shared: the app has no INTERNET permission. The service does not perform gestures or global
+> Screenshots are processed in memory and discarded immediately. Screenshots and screen content are never stored,
+> transmitted or shared. Only if the user opts in, aggregated counts (number of covers, taps on a cover,
+> scan times) are sent once a day, with no images, text or personal identifiers. The service does not perform gestures or global
 > actions, does not read typed text, and never prevents the user from disabling the service or
 > uninstalling the app.
 
@@ -149,12 +151,12 @@ in the app.
 
 ## 5. הזמנה לבודקים (טיוטה)
 > היי! אני בונה אפליקציה לשמירת עיניים: היא מכסה תמונות לא צנועות על המסך, והכול רץ על הטלפון
-> (שום תמונה לא יוצאת ממנו, ואין לה בכלל הרשאת אינטרנט). מחפש בודקים לבטא סגורה וחינמית ב-Google Play.
+> (שום תמונה לא יוצאת ממנו). מחפש בודקים לבטא סגורה וחינמית ב-Google Play.
 >
 > **מה צריך:** אנדרואיד 11 ומעלה, להישאר מצטרפים לבדיקה לפחות 14 יום ברצף (זו דרישה של גוגל לפני
 > שמותר לי לפרסם), ולהשאיר את האפליקציה מותקנת. משוב מתקבל בשמחה.
 > **מה מקבלים:** בזמן הבטא כל הרמות פתוחות. אחרי ההשקה: 3 חודשי פרימיום חינם, ואחריהם מחיר מייסדים
-> נעול (9.90 ש"ח לחודש). רמה 1 (עירום) תישאר חינם לתמיד.
+> נעול (9.90 ש"ח לחודש).
 >
 > **איך מצטרפים:** 1) שלחו לי את כתובת ה-Gmail שמחוברת ל-Play בטלפון. 2) כשאאשר, תקבלו קישור:
 > פותחים אותו, לוחצים "Become a tester", ומתקינים מהחנות.

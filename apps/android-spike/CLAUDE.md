@@ -1,0 +1,161 @@
+# CLAUDE.md: android-spike (the app)
+
+Rules in the root `CLAUDE.md` apply here too (Hebrew replies, one session owns the phone, privacy, i18n).
+Paths below are from the repo root unless they start inside `apps/android-spike/`.
+
+One AccessibilityService: motion, then drop rects and maybe show a veil, then debounce, capture,
+photo regions, classifier, covers. Every stage is timed into `Metrics`.
+File roles, converter setup and install steps: `apps/android-spike/README.md`.
+
+## Pipeline (as of 7 Dec 2026)
+- Our classifier (`Modesty.kt`, FP16 weights) on every photo region: up to `MAX_CLASSIFY`=12 inferences within
+  800 ms; leftovers are covered unclassified; `ScoreCache` reuses scores of photos seen before a short scroll; no
+  corner sub-tiles since 6 Dec (they added false covers).
+- MobileNetV3 at 320 px letterbox, whole region classified and covered, no detector (model details: `ml/CLAUDE.md`).
+- App cover thresholds live next to the model (`assets/modesty_320.json`, read by `ModestyThresholds.kt`,
+  written by `ml/calibrate.py --write`), not in code. Thresholds are per severity (guide section 7).
+- Which model is installed on the phone and the latest phone timings: `ml/RUNS.md` / `ml/RESULTS.md`.
+
+## Build
+No system JDK; use the local Temurin 17:
+```bash
+export JAVA_HOME="/c/Users/user/.jdks/jdk-17.0.21.1+2"
+cd apps/android-spike && ./gradlew assembleSpikeDebug     # internal spike (debug tools)
+./gradlew assemblePlayDebug bundlePlayRelease             # Play closed-testing build
+./gradlew assembleCollectorRelease                        # friends' report build (sign it, see below)
+```
+Flavors (spec 8.4.4): `spike` (`app.filterspike`, dumps, no consent gate) and `play`
+(`app.imagefilter`, permanent Play id, consent gate, no permissions at all today; INTERNET is coming for opt-in
+aggregated metrics only, decided 14 Dec 2026, spec 6.2.8), plus `collector`
+(`app.imagefilter.collector`, sideloaded APK for consenting friends, spec 6.2.7: image error reports
+saved on the phone and shared as a ZIP, still no INTERNET; its code lives only in `src/collector`, the
+others compile the no-op `src/noCollector/FlavorHooks.kt`; ingest with `ml/collector_ingest.py`). Release
+signing reads `keystore.properties` (gitignored); without it, sideload builds are signed with the debug key
+(`zipalign -P 16 4` + `apksigner`, build-tools 36.0.0). UI text lives only in `res/values/strings.xml`.
+The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tflite.py`.
+
+## UI (Compose since 11 Dec 2026, branch `compose-ui`)
+- Home, Welcome and Disclosure are Jetpack Compose (`ui/screens/`), built from `ui/components/NiComponents.kt` and
+  `ui/theme/` tokens only. Design rules: `docs/design/design-system.md`; phased plan: `docs/design/compose-refactor-plan.md`.
+  The accessibility overlays, `MainActivity` (spike panel) and the collector's `ReportActivity` stay plain Views; the
+  collector's home card is hosted in Compose through `AndroidView` (`FlavorHooks.onHomeCreate`).
+- Home is three pages in one activity (`HomeScreen`: Main / Settings / Info; system back returns to Main). Every
+  setting and action of the old single page is still there, only moved (design-system.md section 6, branch `ui-luxury`).
+- The hero lens PNGs are opaque RGB: anything drawn *behind* them is invisible. The glow is drawn on top with
+  `BlendMode.Screen` (`NiHeroEmblem`).
+- Phase 4 done (11 Dec 2026, after the user's phone check): the old screen layouts, `OrbView.kt`, their drawables,
+  colours, styles and `Motion` animation helpers are deleted. The remaining View styles/colours serve the overlays,
+  `MainActivity` and the collector.
+- Fonts are bundled in `res/font/` (user approved the download, 11 Dec 2026): IBM Plex Sans Hebrew (5 weights, Hebrew +
+  Latin, unified across titles and body since 15 Dec 2026 with Light 300 for Display/Headline/Ambient) and Inter (4
+  weights, numbers only, ~1.7 MB unsubsetted). OFL licenses in `docs/design/fonts/`.
+- Hero images: `res/drawable-nodpi/hero_lens_{active,paused}.png` and the intro's `hero_lens_{frosted,cracked}.webp`
+  (Gemini edits of the active lens, pixel-aligned, originals in `docs/design/art/`), 720 px, blacks crushed to 0 (JPEG noise showed a
+  faint square around the lens on OLED). Originals in `docs/design/`.
+- Launcher icon: adaptive (`mipmap-anydpi-v26`), the active lens on black; PNGs made from `docs/design/hero_lens_active.jpg`.
+  The Android 12+ launch splash is plain black with a blank icon (`values-v31/themes.xml`, user 11 Dec 2026: no logo on open).
+- Cold start on the Redmi 13 (11 Dec 2026, `am start -W`): debug ~2.4 s, release ~1.5 s, release after
+  `cmd package compile -m speed-profile` (what Play's baseline profile gives) ~0.8 s. Judge startup only on release.
+- Layout direction comes from `ui_language` (`NiTheme`), like `Ui.applyLanguageDirection` for Views.
+- Compose added `app.imagefilter.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core's own signature permission,
+  not a user permission) to the merged manifest; no other permission changed. Debug APK 49 -> 63 MB, Play AAB ~20 MB
+  (R8 still off).
+
+## No emulator (user, 15 Dec 2026)
+**Never start the emulator** (AVD `spike36` still exists; leave it). Every device check runs on the user's phone (below),
+and only when the user asks for it, under the one-session-owns-the-phone rule. No phone connected: say so and ask; don't
+fall back to the emulator. Build and JVM/PC tests need no device.
+Enable the service: `adb shell settings put secure enabled_accessibility_services app.filterspike/app.filterspike.FilterService`.
+Logs: `adb logcat -s FilterSpike`. adb is not on PATH: `C:/Users/user/AppData/Local/Android/Sdk/platform-tools/adb.exe`.
+
+## Phone (Redmi 13, Android 14, HyperOS; touch it only when the user asks)
+- Wireless adb: the connect port (and IP) change when developer options change; find it with
+  `adb mdns services`, then `adb connect`. If the port refuses, ask the user for IP:port and a pairing code
+  (`adb pair`). HyperOS also needs "Install via USB" and "USB debugging (Security settings)".
+- Installing an update can leave our accessibility service disabled. The first enable after an install often left
+  `windows` empty (no app window, nothing scanned until toggled again). Re-setting `serviceInfo` (6 Dec 2026) did NOT
+  fix it: still 3 of 3 installs on 6 Dec (open bug). A fallback (window id from `rootInActiveWindow` / the current app's
+  events, else display capture for 30 s) is in `FilterService.startScan` but not yet verified on the phone. Until it is,
+  phone test scripts must toggle the service off and on after installing. The collector falls back to
+  `rootInActiveWindow`'s package when no app event came yet (seen on the emulator after a reinstall, 10 Dec 2026).
+- Toggling the service off/on via `settings put` in quick succession can leave the process with NO overlay windows while
+  scans keep running (`ScanRecord rects=N`, nothing on screen, none of our windows in `dumpsys window windows`).
+  Test scripts: `am force-stop app.filterspike` between off and on (open bug, 7 Dec 2026).
+- 11 Dec 2026, twice: right after `adb install`, off (`""`) + force-stop + on left the service disabled: within seconds
+  the system reset `enabled_accessibility_services` to null and `accessibility_enabled` to 0. Setting the list again plus
+  `settings put secure accessibility_enabled 1`, without a force-stop, bound it. Always check
+  `dumpsys accessibility | grep "Enabled services"` after re-enabling, not only the setting.
+- Sideloaded accessibility apps hit Android 13+ "restricted settings": the user allows them in the app info menu.
+
+## Open items (shared with `play`)
+First-enable empty `windows` (above); the veil re-appearing on Instagram `reason=content` events (by the code,
+content events no longer raise the veil; SMART mode not re-tested); battery (unmeasured); every touch schedules a full scan
+220 ms later, except while the soft keyboard is up (14 Dec 2026, `keyboardShown()`; WhatsApp: 4 of 4 touches skipped).
+`metrics.csv` has `newRegions` (regions no cache or page memory knew): a short WhatsApp check had 18 of 31 scans at 0. The "~200 ms unexplained latency" is
+the debounce (phone, 14 Dec 2026): `ScanRecord.latencyMs` runs from the motion, so touch scans show latency minus
+capture/convert/infer of ~250 ms (220 ms debounce); scans while scrolling start at once (residual ~18 ms).
+Collector: "covered for nothing" on a real cover and the whole flow on a real phone are untested (10 Dec 2026).
+
+## Hard-won facts (don't rediscover these)
+- **Tap to reveal (14 Dec 2026, `Overlay.RevealButton`):** covers stay one non-touchable window; each reveal button is its
+  own small touchable `TYPE_ACCESSIBILITY_OVERLAY` window, shown only when the screen is still (moving many small windows
+  per scroll frame would cost a WindowManager IPC each). A press on our button also reaches the 1x1 outside-touch window,
+  so `onTouchDown` is delayed 40 ms and dropped if a button was pressed (else untracked devices clear the covers on the
+  very tap that reveals). Revealed photos are matched across scans by IoU >= 0.5 in content coordinates
+  (`cover rect + anchorY`). To test the hold tier without nudity, build once with `t_nude_sure` 0 in the sidecar.
+- All overlays must be `TYPE_ACCESSIBILITY_OVERLAY` (touches pass through even when opaque).
+  `TYPE_APPLICATION_OVERLAY` above 80% opacity blocks touches on Android 12+.
+- `takeScreenshotOfWindow` (API 34+) excludes our overlays, so the veil can stay up during capture.
+  `takeScreenshot` includes them: on API 30-33 the veil comes down first, and a display capture may add
+  rects but never remove them (spec 3.3.8). `adb screencap` also includes our overlays.
+- **Redmi 13 performance:** GPU delegate fastest (NudeNet 92ms). XNNPACK in LiteRT 1.0.1 ignores
+  `setNumThreads`, but it is still the classifier's CPU fallback (since 5 Dec): plain CPU kernels are ~4-6x
+  slower (~100 ms vs 16-27 ms, Small 320). FP32 is no faster than FP16.
+- Check any new model on the phone with `tools/bench_phone.sh` ("Replacing N out of N" = all ops on the GPU;
+  the Hardsigmoid trap is in `ml/CLAUDE.md`).
+- Fill model input from a `FloatArray` with one bulk put (6ms), never per-element `FloatBuffer.put` (170ms).
+- Classifier speed (6 Dec 2026): the invoke is the cost (Large ~32 ms on the GPU), input prep only ~6 ms per region.
+  `Modesty` runs a batch-4 interpreter on the GPU (`resizeInput` on the b1 model, 22 ms per image) and caches the
+  GPU kernels in `codeCacheDir` (`setSerializationParams`: start 1.8 s -> 0.3 s). One GpuDelegate per interpreter.
+- `PhotoRegions.find` costs ~4 ms on the PC JVM but ~40 ms (p90 ~90) on the phone (logged as `regions:`).
+  `Bitmap.getPixels` is slow on the phone (per-pixel conversion, 15-45 ms per scan): read once with
+  `copyPixelsToBuffer` (bytes R,G,B,A). The first find after start costs ~500 ms (cold JIT): warmed up at start.
+- **PhotoRegions has one implementation: `PhotoRegions.kt`** (since 6 Dec 2026). PC scripts call
+  `tools/photo_regions.py` `find_regions(img, content)`, which compiles that file for the JVM (stand-ins in
+  `tools/regions_jvm/`, classes cached by source hash) and keeps one JVM server running. Change only the Kotlin;
+  `tools/test_photo_regions.py` (and `--bench`) test it directly. Do not write a Python copy again.
+- Texture alone misses smooth skin close-ups (no region at all): PhotoRegions "soft colour cells" fix it. Soft cells
+  must not count for XY-cut pieces, or a smooth photo shreds into dozens of regions. Flat illustrations remain a gap.
+- Debug model inputs: `adb shell touch /storage/emulated/0/Android/data/app.filterspike/files/dump_next`,
+  scroll once, pull `files/dump/`. FP/FN review: `tools/sample_feed.sh` + `tools/annotate_dump.py`. Dumps are
+  the user's screen: keep them under `tools/build/` (gitignored). Replay rule changes on `scan.json` in Python
+  before porting to Kotlin.
+- Scroll events (spec 3.3.10): Chrome reports each scroll twice (FrameLayout with pixel deltas + WebView
+  with scrollY in other units): lock onto one source per gesture. WhatsApp's chat is an old ListView
+  (delta 0,0, item indices only): `ListScrollProbe` measures item edges; the first child's top is clipped
+  to the list's top, so use unclipped edges. Facebook's RecyclerView reports deltas. WhatsApp's doodle
+  wallpaper is detected as photo regions (wasted inferences).
+- **YouTube sends no scroll events without `flagIncludeNotImportantViews`** (its feed RecyclerView is not important for
+  accessibility): covers stood still and jumped at the next scan (phone, 7 Dec 2026). Check `uiautomator events` vs our
+  `scroll` log lines when covers lag in an app.
+- Haptics audit (`dumpsys vibrator_manager`, 13 Dec 2026): an app's `View.performHapticFeedback` is played by the system and
+  logged as `opPkg=android`, not the app's package: match vibrations to actions by timestamp, never filter by package.
+  `adb shell input tap` produced no button haptics in Opal (real finger taps did): judge tap haptics only by hand.
+  Our Compose haptics as HyperOS plays them (Redmi 13): `ContextClick`/`GestureThresholdActivate` -> TICK, `Confirm` -> CLICK,
+  `LongPress` -> a double knock (1 ms, 75 ms gap, 76 ms); `TextHandleMove` is dropped. A haptic within ~150 ms of a
+  LongPress cuts its second knock (`cancelled_superseded`).
+- Screenshot callbacks run on `captureWorker` (14 Dec 2026): the HardwareBuffer -> ARGB copy (~10 MB) used to run on the
+  UI thread that moves covers while scrolling; `done` is posted back to main. Phone A/B, YouTube home feed, 25 slow
+  scrolls each (`tools/build/speedfix_1412/`, one run per build, with the two other 14 Dec fixes): scroll-scan
+  latency median 277 -> 247 ms (p90 495 -> 445), our process's janky frames 12.5% -> 10.7% (p90 frame 23 -> 16 ms).
+- Accessibility-tree walks are IPC (over 1 s in Chrome): never on the scan path (`treeWorker`, 40ms budget).
+- **litert-gpu-api 1.0.1 has no targetSdk in its manifest**, so the merger adds `READ_PHONE_STATE` and storage
+  permissions; the main manifest strips them. Check `merged_manifest/playRelease` after any dependency
+  change (Data safety "No data collected" relies on zero permissions until the opt-in metrics update, spec 6.2.8; after it,
+  INTERNET must be the only permission).
+- LiteRT 1.0.1 x86_64 `.so` files are 4 KB aligned (Play rejects): release builds ship ARM ABIs only.
+- HyperOS ignores `ACTION_ACCESSIBILITY_DETAILS_SETTINGS` and opens the general accessibility list.
+- Hebrew string resources: real newlines collapse, use `\n`; Latin text inside RTL needs `BidiFormatter.unicodeWrap`.
+- AGP downloads a missing SDK platform by itself when the license file exists.
+- **`tools/build` was wiped on 10 Dec 2026** (a `worktree remove --force`) and partly recovered: `tools/build/RECOVERY.md`.
+  Raw phone dumps (`phone_test`) and the clean cell-map screens are lost.

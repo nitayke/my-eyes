@@ -45,6 +45,8 @@ class FilterService : AccessibilityService() {
     private val worker = Executors.newSingleThreadExecutor()
     /** Accessibility-tree reads are IPC to the app (slow in Chrome); kept off the scan path. */
     private val treeWorker = Executors.newSingleThreadExecutor()
+    /** Screenshot callbacks: the ~10 MB HardwareBuffer copy runs here, not on the UI thread that moves covers. */
+    private val captureWorker = Executors.newSingleThreadExecutor()
     @Volatile private var treeBusy = false
     private lateinit var prefs: Prefs
     private lateinit var overlay: Overlay
@@ -164,6 +166,16 @@ class FilterService : AccessibilityService() {
      * no overlay) until the disclosure is accepted, and picks up consent on the next event.
      */
     private fun ensureStarted(): Boolean {
+        if (prefs.isBetaExpired()) {
+            if (started) {
+                main.removeCallbacks(scanRunnable)
+                if (::overlay.isInitialized) {
+                    overlay.clearRects()
+                    overlay.hideVeil(immediate = true)
+                }
+            }
+            return false
+        }
         if (started) return true
         if (!prefs.consented) return false
         started = true
@@ -172,10 +184,35 @@ class FilterService : AccessibilityService() {
             screenOffRegistered = true
         }
         Metrics.init(this)
+        Stats.markActive(this)
         overlay = Overlay(this) { onTouch() }
         overlay.attach()
         loadModels()
+        FlavorHooks.onServiceStarted(this)
         return true
+    }
+
+    // ---- collector flavor: error reports (spec 6.2.7); no-ops elsewhere ----------------------
+
+    /** A report screen opened (main thread): drop the covers and stop scanning until [resumeAfterReport]. */
+    fun pauseForReport() {
+        if (!started) return
+        main.removeCallbacks(scanRunnable)
+        generation++
+        overlay.clearRects()
+        overlay.hideVeil(immediate = true)
+    }
+
+    fun resumeAfterReport() {
+        if (started && !excluded) scheduleScan(WINDOW_DEBOUNCE_MS, "report")
+    }
+
+    /** Scores one box of a report frame on the worker thread; null when no model is loaded. */
+    fun classifyForReport(bmp: Bitmap, r: Rect, done: (Modesty.Scores?) -> Unit) {
+        worker.execute {
+            val s = runCatching { modesty?.classify(bmp, r) }.getOrNull()
+            main.post { done(s) }
+        }
     }
 
     private fun loadModels() {
@@ -232,6 +269,7 @@ class FilterService : AccessibilityService() {
     private fun stopFiltering() {
         if (!started) return
         started = false
+        FlavorHooks.onServiceStopped(this)
         if (screenOffRegistered) {
             runCatching { unregisterReceiver(screenOffReceiver) }
             screenOffRegistered = false
@@ -248,6 +286,7 @@ class FilterService : AccessibilityService() {
 
     override fun onDestroy() {
         instance = null
+        if (started) FlavorHooks.onServiceStopped(this)
         if (screenOffRegistered) {
             runCatching { unregisterReceiver(screenOffReceiver) }
             screenOffRegistered = false
@@ -257,6 +296,7 @@ class FilterService : AccessibilityService() {
         worker.execute { modesty?.close() }
         worker.shutdown()
         treeWorker.shutdown()
+        captureWorker.shutdown()
         super.onDestroy()
     }
 
@@ -410,12 +450,20 @@ class FilterService : AccessibilityService() {
      */
     private fun onTouch() {
         if (excluded || !overlay.isAttached) return
+        // Typing changes text, not photos (14 Dec 2026): with the keyboard up, a touch schedules no scan. A photo that
+        // does appear (a new chat message) comes with a content or window event, which scans on its own.
+        if (keyboardShown()) { Metrics.touchSkipped++; Log.d(TAG, "touch: keyboard up, no scan"); return }
         if (!canTrack()) return onMotion("touch", TOUCH_DEBOUNCE_MS)
         syncPrefs()
         lastMotionAt = SystemClock.uptimeMillis()
         lastMotionKind = "touch"
         scheduleScan(TOUCH_DEBOUNCE_MS, "touch")
     }
+
+    /** The soft keyboard is on screen: it is its own window in [getWindows] (needs the interactive-windows flag). */
+    private fun keyboardShown(): Boolean = runCatching {
+        windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+    }.getOrDefault(false)
 
     /**
      * Watchdog: a scan that never finishes must not leave the screen covered. Past
@@ -440,6 +488,8 @@ class FilterService : AccessibilityService() {
     }
 
     private fun startScan() {
+        if (prefs.isBetaExpired()) return
+        if (FlavorHooks.scanPaused) return   // a report screen is open (collector)
         if (excluded || !overlay.isAttached || modesty == null) {
             if (!excluded && overlay.isAttached && modesty == null &&
                 !modelsLoading && SystemClock.uptimeMillis() - lastModelLoadAttemptAt > 10_000L
@@ -654,7 +704,7 @@ class FilterService : AccessibilityService() {
             val nudeByReveal = modesty?.hasNude == false
             val blockMen = prefs.blockMen
             val mod = modesty
-            val th = mod?.thresholds ?: ModestyThresholds()
+            val th = mod?.thresholds(prefs.sensitivity) ?: ModestyThresholds()
             // The first rule that fires is also what the user is told the model saw (cover caption,
             // skip notice). Missing a revealing photo is worse than an extra cover (spec 2.3.3):
             // level 2 also covers confident level-3 scores, since 2-vs-3 confusion is acceptable.
@@ -676,6 +726,8 @@ class FilterService : AccessibilityService() {
             val modScores = ArrayList<Pair<Rect, Modesty.Scores>>()
             val unclassified = ArrayList<Rect>()
             var skippedSmall = 0
+            var newlyCovered = 0   // classified fresh in this scan and covered: the home screen's "covered today"
+            var newRegions = 0     // regions no cache or page memory knew: 0 = the scan found nothing new
             if (mod != null && (level > 0 || blockMen)) {
                 val classifyStart = SystemClock.uptimeMillis()
                 fun budgetLeft() = SystemClock.uptimeMillis() - classifyStart <= CLASSIFY_BUDGET_MS
@@ -719,6 +771,7 @@ class FilterService : AccessibilityService() {
                         else -> todo += r to thumb
                     }
                 }
+                newRegions = todo.size + unclassified.size
                 // Then the misses, largest first, a GPU batch at a time (4 images ~88 ms vs 4 x 32, Large):
                 // the budget is checked before each call, so it can be overrun by at most one call.
                 var i = 0
@@ -736,6 +789,7 @@ class FilterService : AccessibilityService() {
                     scoreCache.put(r, thumb, sc)
                     photoMemory.put(currentPkg, bmp, raw, r, pageRect(r), sc)
                 }
+                newlyCovered = fresh.count { (r, _) -> why(modScores.first { it.first === r }.second) != null }
                 // Remembered photos still on screen (same pixels) that this scan's finder missed or cut differently.
                 var kept = 0
                 if (!fullScreenVideo) for (h in photoMemory.visible(currentPkg, bmp, raw, pageRect(local), -off.left, -pageDy, usedPages)) {
@@ -765,13 +819,17 @@ class FilterService : AccessibilityService() {
                 val (whyRes, score) = hit
                 CoverRect(Rect(r).apply { offset(off.left, off.top) },
                     "modesty w%.2f c%.2f r%.2f m%.2f n%.2f s%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong),
-                    why = getString(whyRes), score = score)
+                    why = getString(whyRes), score = score, sure = s.nude >= th.nudeSure)
             } + unclassified.map {
-                CoverRect(Rect(it).apply { offset(off.left, off.top) }, "unclassified", why = getString(R.string.why_unclassified))
+                // Not classified yet: it may hide anything, so no reveal until a scan scores it.
+                CoverRect(Rect(it).apply { offset(off.left, off.top) }, "unclassified", why = getString(R.string.why_unclassified),
+                    revealable = false)
             }
             if (modScores.isNotEmpty()) Log.d(TAG, "modesty: " + modScores.joinToString { (r, s) ->
                 "[${r.left},${r.top} ${r.width()}x${r.height()}] w%.2f c%.2f r%.2f m%.2f n%.2f".format(
                     java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude) } + " (${mod?.lastInvokeMs}ms)")
+            Stats.markActive(this)
+            Stats.addCovered(this, newlyCovered)
             val t2 = SystemClock.uptimeMillis()
             val screenRegions = regions.map { Rect(it).apply { offset(off.left, off.top) } }
             val plainRects = modCovers
@@ -782,8 +840,20 @@ class FilterService : AccessibilityService() {
             val rects = if (!blurCovers) plainRects else plainRects.map { c ->
                 c.copy(blur = Blur.of(bmp, Rect(c.rect).apply { offset(-off.left, -off.top) }, tint))
             }
-            val frame = if (blurCovers) Blur.of(bmp, local, getColor(R.color.curtain), Blur.SCREEN_CELLS) else null
+            // The curtain is only ever shown through shouldVeil(), which is false with the veil off (the default).
+            val frame = if (blurCovers && prefs.veilMode != VeilMode.OFF)
+                Blur.of(bmp, local, getColor(R.color.curtain), Blur.SCREEN_CELLS) else null
             val frameRect = Rect(local).apply { offset(off.left, off.top) }
+            if (FlavorHooks.wantsFrames) runCatching {
+                // Collector: the frame as the user saw it, for an error report. Boxes in bitmap coordinates.
+                val coverBoxes = plainRects.map { Rect(it.rect).apply { offset(-off.left, -off.top) } }
+                fun covered(r: Rect) = coverBoxes.any { it.contains(r.centerX(), r.centerY()) }
+                val known = modScores.map { (r, s) -> FrameRegion(Rect(r), s, covered(r)) } +
+                    unclassified.map { FrameRegion(Rect(it), null, true) }
+                val rest = regions.filter { r -> known.none { Rect.intersects(it.rect, r) } }
+                    .map { FrameRegion(Rect(it), null, covered(it)) }
+                FlavorHooks.onFrame(this, bmp, Rect(off), currentPkg, known + rest, level, blockMen, th.nude)
+            }.onFailure { Log.e(TAG, "report frame", it) }
             bmp.recycle()
             if (dumping && dumpDir != null) runCatching {
                 // Coordinates are in screen pixels; the PC annotator halves them for screen.jpg.
@@ -836,7 +906,7 @@ class FilterService : AccessibilityService() {
                             else -> shownAt - motionAt
                         },
                         rects = rects.size, mediaDense = dense,
-                        regions = regions.size, tiles = tiles.size,
+                        regions = regions.size, tiles = tiles.size, newRegions = newRegions,
                     ))
                 }
                 if (scanPending) { scanPending = false; scheduleScan(0, "pending") }
@@ -983,27 +1053,32 @@ class FilterService : AccessibilityService() {
     // ---- capture ----------------------------------------------------------------------
 
     private fun captureDisplay(done: (Bitmap?, String?) -> Unit) {
-        takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, screenshotCallback(done))
+        takeScreenshot(Display.DEFAULT_DISPLAY, captureWorker, screenshotCallback(done))
     }
 
     private fun captureWindow(windowId: Int, done: (Bitmap?, String?) -> Unit) {
         if (Build.VERSION.SDK_INT < 34) return done(null, "API < 34")
-        takeScreenshotOfWindow(windowId, mainExecutor, screenshotCallback(done))
+        takeScreenshotOfWindow(windowId, captureWorker, screenshotCallback(done))
     }
 
+    /** Runs on [captureWorker]; [done] is posted back to the main thread (it touches overlay and scan state). */
     private fun screenshotCallback(done: (Bitmap?, String?) -> Unit) = object : TakeScreenshotCallback {
         override fun onSuccess(result: ScreenshotResult) {
             val hb = result.hardwareBuffer
             // HARDWARE bitmaps can't be read on the CPU; the copy is part of the measured cost.
-            val bmp = Bitmap.wrapHardwareBuffer(hb, result.colorSpace)
-                ?.let { hw -> hw.copy(Bitmap.Config.ARGB_8888, false).also { hw.recycle() } }
+            val bmp = runCatching {
+                Bitmap.wrapHardwareBuffer(hb, result.colorSpace)
+                    ?.let { hw -> hw.copy(Bitmap.Config.ARGB_8888, false).also { hw.recycle() } }
+            }.getOrNull()
             hb.close()
-            done(bmp, if (bmp == null) "wrapHardwareBuffer failed" else null)
+            main.post { done(bmp, if (bmp == null) "wrapHardwareBuffer failed" else null) }
         }
 
         override fun onFailure(errorCode: Int) {
-            done(null, if (errorCode == ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) "throttled"
-                       else "screenshot error $errorCode")
+            main.post {
+                done(null, if (errorCode == ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) "throttled"
+                           else "screenshot error $errorCode")
+            }
         }
     }
 

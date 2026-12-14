@@ -5,6 +5,11 @@ import android.content.Context
 enum class VeilMode { OFF, SMART, ALWAYS }
 enum class CaptureMode { AUTO, DISPLAY_ONLY }
 enum class TilingMode { REGIONS, FULL_SCREEN }
+/**
+ * How sure the classifier must be before it covers (spec 3.3.9.1): one of three threshold sets calibrated per model
+ * (ModestyThresholds). Order = the settings control, left to right in reading order.
+ */
+enum class Sensitivity { RELAXED, BALANCED, STRICT }
 /** Who marks photo cells for PhotoRegions: its colour rules, the photo-cell map model (CellMap), or both. */
 enum class RegionFinder { RULES, MODEL, UNION }
 
@@ -58,6 +63,17 @@ class Prefs(context: Context) {
         get() = !BuildConfig.REQUIRE_CONSENT || sp.getBoolean("consented", false)
         set(v) = sp.edit().putBoolean("consented", v).putLong("consentedAt", System.currentTimeMillis()).apply()
 
+    /** The animated first-launch welcome ([WelcomeActivity]) was shown once. */
+    var welcomeSeen: Boolean
+        get() = sp.getBoolean("welcomeSeen", false)
+        set(v) = sp.edit().putBoolean("welcomeSeen", v).apply()
+
+    /** Cover sensitivity (spec 3.3.9.1). BALANCED = the model's default thresholds. */
+    var sensitivity: Sensitivity
+        get() = sp.getString("sensitivity", null)?.let { runCatching { Sensitivity.valueOf(it) }.getOrNull() }
+            ?: Sensitivity.BALANCED
+        set(v) = sp.edit().putString("sensitivity", v.name).apply()
+
     /** Also cover photos of men who are shirtless or in swimwear/underwear. */
     var blockMen: Boolean
         get() = sp.getBoolean("blockMen", false)
@@ -86,4 +102,17 @@ class Prefs(context: Context) {
     var touchTrigger: Boolean
         get() = sp.getBoolean("touchTrigger", true)
         set(v) = sp.edit().putBoolean("touchTrigger", v).apply()
+
+    /**
+     * Offline beta expiry with a monotonic high-water mark so rolling the system clock backwards
+     * cannot re-enable an expired beta APK. Disabled when BETA_EXPIRY_EPOCH_MS == 0.
+     */
+    fun isBetaExpired(): Boolean {
+        val expiry = BuildConfig.BETA_EXPIRY_EPOCH_MS
+        if (expiry <= 0L) return false
+        val now = System.currentTimeMillis()
+        val high = sp.getLong("maxSeenTimeMs", 0L)
+        if (now > high) sp.edit().putLong("maxSeenTimeMs", now).apply()
+        return maxOf(now, high) >= expiry
+    }
 }

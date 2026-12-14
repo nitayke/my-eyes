@@ -1,0 +1,166 @@
+# CLAUDE.md: ml (classifier pipeline)
+
+Rules in the root `CLAUDE.md` apply here too (Hebrew replies, one session owns Kaggle and the phone, privacy).
+Paths below are from the repo root. Commands: `ml/README.md`. **Run status and next steps: `ml/RUNS.md`
+(the ledger; read it before planning a run).** Measured results: `ml/RESULTS.md`.
+
+## The classifier
+- Plan: [docs/ml-modesty-plan.md](../docs/ml-modesty-plan.md). MobileNetV3 at 320px letterbox, sigmoid outputs
+  (`t_woman, t_casual, t_reveal, t_manpart, t_nude`; per-zone outputs `levels.ZONES` / `OUTPUTS=zones` since guide v4;
+  `t_strong` = swimwear/underwear, belly, cleavage, upper thigh). Whole region classified and covered, no detector.
+  Small: 30-56 ms/region on the phone.
+- Teacher: fine-tuned SigLIP-base (`ml/kaggle_ft`), which beats linear heads. Students are distilled from it.
+  **No teacher on the device** (the app must fit weak phones).
+- **Shipped weights need a commercial-use license.** Ruled out: Ultralytics YOLO (AGPL, like NudeNet) and Apple
+  MobileCLIP / MobileCLIP2 (weights under "Apple ML Research Model" license: research only, fine-tunes included;
+  checked 13 Dec 2026). Check the weights' license (not just the code's) before proposing a new backbone.
+- Levels are derived from objective visible-skin answers in `ml/levels.py` per `docs/labeling-guide.md`
+  (v5: 1/10 size bar for women/nudity, implied nudity, girls 12+, drawings).
+- **PhotoRegions is not final and keeps changing (user, 5 Dec 2026): never train on its exact crops.** Train on
+  randomized crops around photos (jittered margins, partial cuts, UI around, as `fake_screen`) so the model fits any
+  splitter. Test sets keep full screens + photo boxes; PhotoRegions crops are derived by a re-runnable script
+  (`nude_screen_test_hr`).
+- **Object size in the model input is what matters.** Crop to the photo before blaming the model
+  (`tools/tiling_experiment.py`).
+
+## Data
+- Public images under `ml/data/` (gitignored): Fashionpedia (human attributes are POSITIVES only,
+  absence is not evidence), Open Images, no-people negatives, men, Wikimedia Commons incl. adult nudity
+  (`fetch_commons.py`: blocked subcategory words + strict SigLIP child gate, photos only; since 4 Dec the
+  assistant MAY view adult nudity to debug (developer's decision); anything that may show a minor
+  is dropped unviewed), phone-sized screenshots of public sites (`web_shots.py`), Openverse CC photos. **No porn datasets.**
+- Collector reports from friends: `ml/collector_ingest.py` unpacks a ZIP into `ml/data/collector/<friend>/`;
+  each friend is fixed to train OR test (spec 6.2.5). They never go to Gemini or Kaggle.
+- **Test set (never trained on):** `dataset.feed_test()` = feed + feed2 (user's phone dumps, LOCAL ONLY) +
+  web_test + every 6th Commons file (`is_holdout`). Labels = two Gemini models agreeing (prompt v2; older sets).
+- **Phone test set:** `ml/phone_label_set.py` + `ml/phone_label_eval.py`. After the 10 Dec 2026 `tools/build` wipe
+  (`apps/android-spike/tools/build/RECOVERY.md`) all label_set/label_set_r3 crops are back but only 188 of 509 regions
+  have labels (321 wait for Gemini: `ml/out/gemini_relabel_phone/TASK.md`, then `ml/phone_label_merge_gemini.py`).
+  Cell-map labels survive (`app_bench/cells*/labels.jsonl`, 596 screens) but the clean screens are lost; the rebuilt
+  PNGs (`ml/ungrid_cells.py`) were deleted on 13 Dec 2026 (they trained artifacts). Recollected phone screens:
+  `app_bench/cells_phone2/` (labels.jsonl + split.json, `cellmap.py --part phonetest`).
+- **Open Images human-verified labels are used up for skin photos** (fetch3, 10 Dec 2026): after fetch1 + fetch2, 0 new
+  people photos with swimwear/beach/fitness labels and 195 close-ups remained (31k dressed women, 42k men left).
+- **Open Images machine labels find skin photos, but most are not hosted** (fetch4, 10 Dec 2026): 38k picks (18k
+  swimwear, 20k summer/fitness), 75% returned HTTP 404 from the S3 image host (all errors were 404, retries change
+  nothing); 9.4k downloaded. Random machine-labeled ids 404 only ~15%. Open Images is about used up for swimwear.
+
+## Labeling (any agent)
+- **(user, 12 Dec 2026) Any agent (Claude, Gemini, etc.) may label images** per `docs/labeling-guide.md`.
+  The developer does not label.
+  Cheaper/faster models (e.g. Flash-Lite/Flash) for training labels. **Test labels: ONE vote, strong model (e.g. Gemini Pro / Flash if unavailable, or another agent); no
+  second model, no agreement step (user, 11 Dec 2026).** Older test sets were built from two agreeing votes.
+  Phone regions of the user's own screen MAY be labeled by agents; never other people's chats, never friends' collector data.
+- **Gemini via Google Antigravity (user, 7 Dec 2026)** uses the user's subscription (not a pay-per-token API key);
+  no per-image cost, but weekly quota is limited — spend it on the test set first.
+  **Batch workflow (when handing off to another agent/session):** prepare (a) a folder of images and (b) a self-contained task `.md` file
+  (instructions, the label schema from `docs/labeling-guide.md`, the exact output file name and jsonl format, which
+  images to cover). The labeling agent writes the labels file; scripts then merge and check them.
+  Keep each batch folder under `ml/out/` or `apps/android-spike/tools/build/` (gitignored), never in git.
+- Fast-loop check after each batch; stop a source when it stops helping. **Never generate images with Gemini for data** (design art for the app is allowed, root `CLAUDE.md`).
+  Gemini may refuse nude images: nudity labels come from Commons categories. Don't spend on more plain web crops.
+- Gemini API prices (older batches): Flash ~$0.0017/image, Flash-Lite ~$0.0008/image. Two models disagree ~2% with the
+  visible-skin prompt v2 (6% on feed/web crops: 64 of 1,086, dropped from the test unless a human label exists).
+
+## ML process rules (learned the hard way). Follow them before any training run.
+- **Decide on dev, report on test.** `EVAL_PART=dev` (default) for checkpoints, thresholds and ablations;
+  `EVAL_PART=test` only for the final report before a big decision. Never pick anything on test.
+- **Never train a student to find out whether a data or label change helps.** The student almost never
+  beats its teacher. First run the fast loop on the PC (`ml/ablate.py`, `ml/teacher_heads.py`). Train a
+  student only when the teacher improves beyond the 95% bootstrap interval (`exp0_eval.auc_ci`).
+- **Every number gets a confidence interval.** With ~115 level-2 positives, AUC moves +-0.02-0.03 by chance.
+  Compare models paired: `ml/eval_report.py`, `ml/vlm_eval.py`, `ml/paired_bootstrap.py`.
+- **Error analysis before data collection.** Break results down per category/group (bikini vs nude,
+  sleeveless vs t-shirt, men); aggregate AUC hides failures.
+- **Small test sets lie.** 37 nude positives said we matched NudeNet; 169 + hard negatives said 0.71 vs 0.91.
+- **A bigger teacher is not automatically better.** so400m heads lost to SigLIP-base because 7.5k "no person"
+  negatives turned them into person detectors. Cap the weight of no-person negatives; compare on the same rows.
+- **The bottleneck is trusted labels, not model size.** Cheap Gemini labels on hard cases are the best ROI.
+- NudeNet does not measure modesty (deep-V dress breast_covered 0.24, plain T-shirt 0.37): no thresholds fix that.
+
+## Photo-cell map (`ml/cellmap.py`): lessons from 7-11 Dec 2026 (details and numbers: RESULTS.md)
+- **v2 is a hard bar.** Wider nets (v3w), hard-negative synth + weighting (v4, v4h) and flat-cell weighting (v5f) all
+  landed inside the noise of v2, even with the original clean screens. Don't expect a recipe tweak to beat it.
+- **App-screen test since 13 Dec 2026: `--part mvtest`** (300 MobileViews screens, Antigravity boxes,
+  `ml/out/gemini_cells_mv/labels_checked.jsonl`). Training skips them in `--extra`; never train on them.
+  cellmap_mv saw their automatic boxes, so only runs without MobileViews in train before 13 Dec are clean there.
+- **Compare against v2 only on clean real screens:** the web test (`ml/data/region_bench`, 370 photos) is the only
+  intact real test. App screens in `app_bench` are now REBUILT copies: v2 scores ~+0.05-0.12 extra area on them, so
+  app numbers there are biased and only fair between two models both trained on the same rebuilt screens.
+- **Compare at equal misses, not at equal threshold** (models calibrate differently), and read 0-2 missed photos of
+  370 as noise. The real gap between runs is usually 1-2 pts of extra area.
+- **Do NOT train on the rebuilt screens** (`ml/ungrid_cells.py`): the model learns their blur and inpainted bands
+  (17 vs 13 web misses at 0.2). Denoising or sharpening the rebuilt copies does not fix them. (Deleted 13 Dec 2026.)
+- **Synth is required:** without `--synth` the model is clearly worse. `ml/out/cellmap_synth*` can be deleted by disk
+  cleanups; regenerate `synth_1..4` with `ml/cellmap_synth.py ml/out/cellmap_synth 1000 --seed N --classic --preview 0`
+  and check the train log says `synthetic screens: 4000` (an empty glob trains silently without synth).
+- **Internet screens work, automatic boxes are the limit.** MobileViews (`ml/fetch_mobileviews.py`, MIT) gave 1,202
+  screens of 607 apps and closed most of the gap; its view-tree boxes miss photos that are not image views and mark
+  some graphics. A missed photo trains as "not photo", the most harmful label error. The MobileViews training screens
+  were deleted on 13 Dec 2026 (user: too noisy; only the 300 checked test screens stay). Google Screen Annotation
+  (Rico) has the same flaw (logos and icons as IMAGE). The real gain is recollected phone screens with agent boxes.
+- View-tree filters that worked: image views >= 128 px, <= half the screen, >= 100 colours (the web rule's 40 let
+  logos and background art through); image buttons and full-screen backgrounds to ignore, never to "not photo".
+- MobileViews screens are robot-driven (many login/settings screens, few feeds): weight feed-like screens if
+  feeds (Instagram, TikTok, YouTube) are the target.
+
+## Kaggle (free T4)
+- Accounts: `nitayke`, token in `~/.kaggle/access_token` (never print it). Second account `shvushon2` (the user's
+  wife's, given 10 Dec 2026): token in `~/.kaggle/access_token_2`, used per command with
+  `KAGGLE_API_TOKEN="$(cat ~/.kaggle/access_token_2)" ml/.venv/Scripts/kaggle ...` (never print it). It cannot read
+  `nitayke`'s private datasets until they are shared with it (web UI) or re-uploaded under it. **Not usable for runs
+  (10 Dec 2026): not phone-verified and verification failed, so its kernels have no internet and no GPU.**
+  It holds private copies of `modesty-v8-state` (labels only) and `modesty-zone-labels`; nothing else.
+- Data: `ml/kaggle_pack.py` output (public training data + the whole test set; feed crops allowed there as TEST only;
+  raw dumps under `apps/.../tools/build` never leave the PC). Images ship as `img_XX.shard` files (old dataset `nitayke/modesty-train-data`, now
+  `modesty-train-bin`, + `modesty-phone-synth`, `modesty-ft1-weights`); every kernel calls
+  `kaggle_data.materialize()`, which unpacks them and fails fast if any test image is missing.
+- Student job `nitayke/modesty-student-train` (`ml/kaggle_kernel/`, `kaggle kernels push -p .`; results:
+  `kaggle kernels output nitayke/modesty-student-train -p ml/out/kaggle_out`). Free GPU is ~30 h/week: download
+  data in a CPU-only session, run a big teacher ONCE on GPU and save its embeddings/soft labels as a Kaggle
+  dataset, reuse them for every student run.
+- At most 2 GPU sessions at once (a queued kernel holds a slot); at most 5 batch CPU sessions per account
+  ("Maximum batch CPU session count of 5" on push). P100 is retired (use T4).
+- `datasets status` says "ready" for the OLD version while a new one processes: wait for the new lastUpdated in
+  `datasets list --mine` and check row counts in the kernel log. Then wait ~15 min more: a kernel started 3 min after
+  lastUpdated changed crashed on a missing test image (files still unpacking).
+- A QUEUED kernel can stay stuck for hours while new pushes start at once: ask the user to Stop Session (reCAPTCHA;
+  the CLI has no cancel), then push under a new slug. With a nearly empty weekly quota a kernel waited ~10 h in
+  QUEUED (28.6 of 30 h were used on 7 Dec; the reset time is unverified).
+- A dataset version with ~33k loose files (`--dir-mode zip`) was only partly unpacked (half the files missing, upload
+  reported success). **Kaggle auto-extracts uploaded `.tar` files** back into loose files (a 1.6 GB tar version sat in
+  processing for 9 h, 3-4 Dec): hence the `.shard` names. A new private dataset of .shard files was ready in ~5 min.
+- Always run a watchdog (Monitor) on dataset/kernel status with a heartbeat; never assume a push happened.
+- **Never build a set (or reload a JSON) inside a list comprehension over ~190k rows** (`[r for r in keep if r['path'] not in set(json.load(...)['drop'])]`):
+  the v8 stage 2 froze before `train args:` and burned 12 GPU hours with 0 epochs. Hoist it out of the loop (`kaggle_v8_all/run.py`).
+  Check for `train args:` and the first epoch line within ~20 min of any kernel start.
+  The same bug (zone-drop list reloaded per row) cost v7 ~9 GPU-h of setup; fixed in `ml/kaggle_kernel/run.py` (12 Dec),
+  still present in the generated `ml/kaggle_v8_resume/*/run.py` (regenerate before reuse).
+- **`kaggle kernels logs` returns an empty log while a kernel is RUNNING** (CLI 2.x, 12 Dec 2026): watch the status
+  only and ask the user to read the Logs tab in the web UI for the first epoch line; the full log comes with `output`.
+- Online teacher (ft7 on the student's augmented view, `train_student.py --teacher`, 12 Dec): ~30% of batch time on
+  the T4, ~670 s per 60k epoch (precomputed labels: 565 s), no OOM at bs 96 with conv-medium.
+- **Kernel chains:** a cancelled kernel is "not a valid kernel source"; pass big intermediate files (labels, embeddings,
+  `last.pt`) through a private dataset instead (`nitayke/modesty-v8-state`). `ml/kaggle_v8_resume/make_resume.py`
+  (resume kernel, `--init last.pt` is a warm restart: optimizer, EMA and LR schedule restart) and `orchestrator.py`
+  (watchdog that pushes a resume after a 9 h end) exist; the orchestrator's resume path was never tested end to end.
+- **Teacher labeling on Kaggle CPU** (4 cores, `ml/kaggle_label_cpu_bench`, 10 Dec 2026): one fine-tuned SigLIP-base
+  teacher, fp32, whole image = ~3 img/s (~9 h per 100k); whole + 4 corner tiles = 0.57 img/s (~49 h per 100k).
+  Dynamic INT8 (`quantize_dynamic` on Linear) is only 1.3x faster and wrecks the scores (p99 abs diff 0.37): never use it for labels.
+- The Qwen2.5-VL KV-cache shortcut in `ml/kaggle_vlm_label` fails (attention-mask size mismatch) and falls
+  back to ~4 s/image per T4: 100 GPU-min gave ~2.9k labels. Gemini is cheaper per useful label.
+- Kaggle CLI 2.x on Windows: run `datasets create` from inside the folder with `-p .`; needs `six`.
+
+## Export and PC facts
+- onnx2tf downloads a pickled calibration `.npy` unless one exists in its cwd (`export_tflite.py` writes one):
+  never enable `allow_pickle`.
+- **onnx2tf turns torch's Hardsigmoid (MobileNetV3) into `RELU_0_TO_1`, which the GPU delegate does not run**
+  (18 of 118 ops on the GPU, 35 ms vs 11 ms per region). `export_tflite.py` rewrites the activations with ReLU6
+  and fails if `RELU_0_TO_1` remains. Check any new model with `apps/android-spike/tools/bench_phone.sh`.
+- App thresholds are written next to the model: `ml/calibrate.py --write` -> `assets/modesty_320.json`.
+- ML on this PC: no CUDA; SigLIP-base embeds ~5 img/s; use Kaggle for heavy work. Disk is tight (~20GB):
+  store images at max side 512, delete archives after extraction.
+- transformers 5: image/text features return an object, use `.pooler_output`; SigLIP text needs
+  `padding="max_length"`.
+- A 64-bit dHash is useless for train/test leak checks: plain-background studio photos collide (1,192 false
+  "copies"). `ml/test_leak.py` confirms with a 256-bit dHash + 8x8 colour.

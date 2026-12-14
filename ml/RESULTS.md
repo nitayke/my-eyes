@@ -690,6 +690,55 @@ At equal misses web gains (2 missed: 0.134 -> 0.096 extra) but apps lose (3 miss
 every threshold above 0.1). last.pt = best.pt within noise. Not adopted: apps are the product, recall first.
 The release stays `cellmap_v2` at 0.2. `--flatw` stays in the code, off by default.
 
+### Cell map on screens rebuilt from grid renders (11 Dec 2026, after the tools/build wipe)
+The clean app_bench screens were lost; `ml/ungrid_cells.py` rebuilds them from the surviving `grid/*.jpg` renders
+(upscaled to 1080 wide from ~878 x 2000 JPEGs, grid lines, number boxes and yellow candidate dashes inpainted).
+596 screens (maps has no labels: 761 train screens vs 801 for v2). The synth `.npz` files had been deleted from
+`ml/out` by then; `synth_1..4` were regenerated with the same seeds (`--classic`).
+
+Fidelity: the release v2 on rebuilt vs original test-app screens (same labels), thr 0.018: extra +0.055 per screen.
+Denoising (fastNlMeans 3-10) or sharpening did not close the gap. Sweep of v2 on rebuilt screens (originals in the
+table above):
+
+| thr | test apps original missed / extra | test apps rebuilt | dev apps original | dev apps rebuilt |
+|---|---|---|---|---|
+| 0.15 | 5 / 0.205 | 1 / 0.340 | 3 / 0.171 | 1 / 0.282 |
+| 0.2 | 7 / 0.182 | 4 / 0.306 | 4 / 0.146 | 2 / 0.239 |
+| 0.3 | 8 / 0.141 | 9 / 0.249 | 8 / 0.094 | 6 / 0.183 |
+
+Retraining with the v2 recipe (30 epochs, synth 1-4) on rebuilt screens (`ml/out/cellmap_ungrid`), web test = real
+clean screens, the only fair comparison:
+
+| thr | web test v2 missed / extra | web test rebuilt-trained | test apps (rebuilt) v2 | test apps (rebuilt) rebuilt-trained |
+|---|---|---|---|---|
+| 0.073 | 12 / 0.152 | 12 / 0.178 | 1 / 0.387 | 1 / 0.365 |
+| 0.15 | 12 / 0.118 | 13 / 0.132 | 1 / 0.340 | 5 / 0.286 |
+| 0.2 | 13 / 0.105 | 17 / 0.114 | 4 / 0.306 | 5 / 0.249 |
+| 0.3 | 14 / 0.086 | 19 / 0.092 | 9 / 0.249 | 5 / 0.210 |
+
+Best dev AUC 0.961 vs 0.973. On real screens the rebuilt-trained model is worse (more misses, more extra area);
+it only wins on rebuilt screens, i.e. it learned their artifacts. Without synth it was worse still
+(`cellmap_ungrid_nosynth`). **Rebuilt screens are not a substitute: the release stays v2, and cell-map numbers
+measured on rebuilt app screens are biased (+0.05-0.12 extra area). Real retraining needs recollected screens.**
+
+### Cell map + MobileViews screens from the internet (11 Dec 2026)
+`ml/fetch_mobileviews.py`: 1,202 phone screens (607 apps, 2024, 1080 x 2340) streamed from MobileViews (Hugging Face
+`mllmTeam/MobileViews`, MIT), boxes from the view hierarchy: image views >= 128 px, <= half the screen, >= 100 colours
+= photo; buttons, full-screen backgrounds, icons/logos = ignore. Spot check: most boxes right; misses (images that are
+not image views, e.g. Compose tiles) and some graphics (a BMI gauge) remain. Same recipe as `cellmap_ungrid` (30 ep,
+synth 1-4, rebuilt app screens) + these screens in train only (`cellmap.py train --extra ml/data/mobileviews`):
+
+| thr | dev apps (rebuilt) ungrid / +MV / v2 | dev web ungrid / +MV / v2 | web test ungrid / +MV / v2 |
+|---|---|---|---|
+| 0.15 | 1 / 0.232 · 0 / 0.258 · 1 / 0.282 | 2 / 0.203 · 2 / 0.195 · 2 / 0.163 | 13 / 0.132 · 10 / 0.142 · 12 / 0.118 |
+| 0.2 | 6 / 0.203 · 0 / 0.209 · 2 / 0.239 | 2 / 0.171 · 2 / 0.159 · 2 / 0.133 | 17 / 0.114 · 13 / 0.124 · 13 / 0.105 |
+| 0.3 | 7 / 0.152 · 3 / 0.157 · 6 / 0.183 | 3 / 0.126 · 2 / 0.119 · 2 / 0.100 | 19 / 0.092 · 15 / 0.101 · 14 / 0.086 |
+
+(missed photos / extra area.) MobileViews helps over the rebuilt-only run (dev apps: 0 vs 6 misses at 0.2 for the
+same extra area; web test: 13 vs 17), but still trails v2 on the clean web test (~2 pts more extra area at equal
+misses) and on dev web. Dev AUC 0.956 (v2 0.973, not comparable: dev apps are rebuilt). **v2 stays.** The automatic
+boxes are the weak point: Gemini-checked MobileViews labels (or recollected phone screens) are the next step.
+
 ## Male close-up training pool (`ext_explicit_train`): fast loop (7 Dec 2026, `ml/ablate_explicit.py`)
 - `ml/fetch_explicit_train.py`: 1,524 Commons photos (penis / male masturbation categories, child gate removed 279,
   disjoint from explicit_test and nude_test by file and photo series). Gemini via Antigravity (Flash = A, Pro = B)
@@ -789,8 +838,22 @@ These are whole, uncut Commons photos, so the gap is NOT an edge-case effect:
 
 Leading hypothesis (untested): v8's timm head pools by mean only (+ one Linear); v7 pools mean + max (+ MLP). Nudity is a small
 local cue that a mean dilutes. `ml/head_probe.py` tests it (logistic probes on each backbone's mean / max / mean+max pooled
-features, trained on build() nude vs hard negatives, scored on nude_test dev). Started 10 Dec, stopped at v7 train features
-5120/9225 (no cache is written until a feature pass ends): rerun it from the start.
+features, trained on build() nude vs hard negatives, scored on nude_test dev). Result (10 Dec, `ml/out/head_probe_v7_v8.txt`; train 9,225 = 5,225 nude + 4,000 hard negatives; nude_test dev 321):
+
+| probe on backbone features | mean | mean+max | max | the model's own head |
+|---|---|---|---|---|
+| v7 AUC | 0.892 [0.849-0.929] | 0.910 [0.872-0.941] | **0.932** [0.902-0.955] | 0.905 |
+| v8 AUC | 0.911 [0.875-0.941] | 0.913 [0.876-0.943] | 0.892 [0.854-0.924] | 0.858 |
+| bikini false covers @98% (v7 / v8) | 61 / 56% | 51 / 56% | 38 / 44% | 59 / 90% |
+
+- The pooling hypothesis is wrong for v8: a mean-only linear probe on v8's features already reaches 0.911 (= v7). The nude-vs-swimwear
+  information IS in v8's backbone; v8's trained head/objective loses it (-0.05). Likely suspect: feature distillation, whose
+  projection reads the same 1280-d pre-logit vector as the score head (`feat_proj` on `in_dim`), so matching SigLIP's embedding
+  shapes the very vector the nudity score is read from; or the averaged nudity labels. Next v8-type run: `--feat-weight 0` only.
+- For v7, a max-pooled probe beats its own head (0.932 vs 0.905, bikini false covers 38% vs 59%): a nudity head that reads max-pooled
+  features may help the Large student too (unpaired CIs overlap: suggestive, not proven).
+- Caveat: the probes train on hard Commons-category labels, the same source as nude_test's labels; the students learned from teacher
+  soft labels. Compare probes with probes; the probe-vs-own-head gap is partly that label match (v7's is only +0.005).
 
 **Phone speed** (`BENCH_QUICK=1 tools/bench_phone.sh`, Redmi 13, ReLU6 export, 40 runs, ms per image; order v8, Large, v8 again,
 v8 repeat within 0.5 ms; v8 66/66 ops and Large 130/130 ops on the GPU; raw `apps/android-spike/tools/build/bench_v8`, `bench_large`):
@@ -817,3 +880,617 @@ on the same rows (bootstrap 95% CI of the AUC difference, tiles - whole). No new
 - Reading: tiles add nothing measurable to the teacher's ranking. Whole-image teacher (one 224 px look) is still
   ~0.96 on nudity vs the student's ~0.91 at 320: the teacher's lead is the model, not tiles or resolution.
   Not covered here: the phone label set and full phone layouts (`ml/tiles_vs_whole.py` covers the phone set).
+
+## Student v7 vs its teacher: fit or generalization? (10 Dec 2026, `ml/distill_gap.py`, log `ml/out/distill_gap_v7.log`)
+Teacher label on both sides = the v8 recipe (nudity mean(ft3, ft7), others ft7, max over whole + 4 tiles). v7 was
+trained on ft7-only nudity, so the train-side nudity gap is slightly overstated. "agree" = AUC of v7 against teacher > 0.5.
+
+| rows | woman MAE / agree | reveal MAE / agree | nude MAE / agree / err>0.3 |
+|---|---|---|---|
+| train random (1,500) | 0.072 / 0.982 | 0.076 / 0.979 | 0.035 / 0.995 / 1.9% |
+| train boundary (980, teacher reveal or nude > 0.5) | 0.040 / 0.977 | 0.076 / 0.967 | 0.048 / 0.992 / 3.9% |
+| train Commons (912) | 0.063 / 0.976 | 0.056 / 0.982 | 0.088 / 0.963 / 9.9% |
+| test nude_test dev (321, held-out Commons) | 0.089 / 0.970 | 0.082 / 0.981 | 0.148 / 0.911 / 17.1% |
+| test feed_test dev (579) | 0.124 / 0.935 | 0.110 / 0.953 | 0.060 / 0.967 / 5.5% |
+
+True-label AUC on test: nudity teacher 0.965 / v7 0.906; feed L2 (reveal) 0.985 / 0.959; feed woman 0.978 / 0.931.
+- Reading: mostly a generalization gap. v7 copies the teacher closely on its training images (agree 0.97-0.99) and
+  about twice as badly on unseen images of the same kind (Commons nudity 0.963 -> 0.911; feed crops 0.94-0.95).
+  Nudity is also partly under-fit on train (Commons 0.963, 10% of rows off by > 0.3), where the pool is small
+  (~3.3k Commons rows; only 8% of random pool rows are teacher-nude).
+- Lever: more images for distillation where it fails (nudity-domain photos, phone-feed-like crops), labeled by the
+  teacher; not a bigger student or a higher input size.
+
+## Teacher labels: whole image vs whole + 4 corner tiles (10 Dec 2026, `ml/tiles_vs_whole.py`, ft7, PC CPU)
+Question: tiles cost 5x on a CPU (`ml/kaggle_label_cpu_bench`), so can CPU labeling skip them? Paired bootstrap
+(2,000 resamples, same rows), tiles minus whole. Log: `ml/out/tiles_vs_whole_ft7.log`.
+
+| set | level | pos / n | AUC whole -> tiles | diff [95% CI] | FPR@95 whole -> tiles |
+|---|---|---|---|---|---|
+| dev | L1 | 37 / 553 | 0.998 -> 1.000 | +0.002 [+0.000, +0.007] | 0.000 -> 0.000 |
+| dev | L2 | 214 / 566 | 0.983 -> 0.987 | +0.004 [-0.002, +0.010] | 0.071 -> 0.054 (n.s.) |
+| dev | L3 | 223 / 566 | 0.981 -> 0.985 | +0.004 [-0.002, +0.010] | 0.070 -> 0.058 (n.s.) |
+| nude_test dev | L1 | 108 / 321 | 0.957 -> 0.959 | +0.002 [-0.009, +0.014] | 0.183 -> 0.113 (n.s.) |
+| phone | L2 | 114 / 507 | 0.966 -> 0.966 | -0.000 [-0.005, +0.004] | 0.132 -> 0.183 (n.s.) |
+| phone | L3 | 131 / 507 | 0.951 -> 0.947 | -0.004 [-0.009, +0.001] | 0.330 -> 0.282 (n.s.) |
+
+No difference outside the noise on any set (dev L1 touches 0 with only 37 positives; nude_test with 108 shows
+nothing). Decision: CPU teacher labels use the whole image only (~9 h per 100k per teacher on Kaggle CPU).
+
+## Facebook feed test pack (`ml/out/gemini_phone_fbtest`, 11 Dec 2026): one vote (Copilot agent)
+60 regions of the user's own Facebook feed, labeled once (`labels_copilot.jsonl`, guide v5), against the scores of the
+installed `play` model (t_reveal threshold 0.6, `model_scores.tsv`). Too small for CIs; read it as a case list.
+- **50 control regions:** 0 covered at level 2, and none labeled level 1-2 (43 no woman / not revealing, 6 level 4,
+  1 unreadable). No miss, no false cover.
+- **10 `fb_hard` regions (the ones the user saw covered):** by the labels, 2 of them are real level 2 (fb001 bride with
+  cleavage 0.98, fb003 corset-like sleeveless top 0.94): correct covers. Real false covers: fb002 (level 3, bare upper
+  arms, 0.97) and fb004 (level 4, couple in jackets, 0.70). fb006-fb010 score 0.22-0.40: no longer covered at 0.6.
+- **One miss caused by the 0.49 -> 0.6 change:** fb005, a woman in a swimsuit (level 2), scores 0.50. Recall first:
+  the 0.6 threshold costs real level-2 recall, as `calibrate.py` predicted (90% -> 85%).
+
+## MobileNetV4 conv-medium: phone speed before any training (11 Dec 2026)
+Question: can a bigger student (capacity, not more data) fit the Redmi 13 budget (9 thumbnails < 1 s per scan)?
+Untrained exports (random weights, same `Net` head, 15 outputs, ReLU6 export, FP16), TFLite `benchmark_model`
+(nightly Feb 2025, re-downloaded: the old copy was lost with `tools/build`), 40 runs. All ops on the GPU for every model.
+Raw: `apps/android-spike/tools/build/bench_mv4m/`; models `ml/out/bench_mv4m/` (both gitignored).
+
+| model (params) | GPU b1 | GPU b9 (per image) | XNNPACK 4t b1 | XNNPACK 4t b9 |
+|---|---|---|---|---|
+| v7 MobileNetV3 Large 320 (3.5M) | 30.1 | 175.5 (19.5) | 42.3 | 356.8 |
+| v8 MobileNetV4 conv-small 320 (2.5M) | 22.0 | 140.0 (15.6) | 24.1 | 210.9 |
+| MobileNetV4 conv-medium 320 (8.5M) | 69.6 | 513.0 (57.0) | 94.6 | 903.0 |
+| MobileNetV4 conv-medium 256 (8.5M) | 43.6 | 331.1 (36.8) | 61.0 | 581.5 |
+
+- GPU numbers match the 10 Dec run (v8 23.2, Large 32.8 ms). XNNPACK b1 is lower than on 10 Dec (v8 47.5, Large 73.4):
+  not explained (different run, battery 55%, 29-32 C); compare models only within one run.
+- conv-medium 320 costs ~2.9x Large on a 3x3 grid (513 vs 176 ms GPU). With capture + regions + debounce (~250 ms)
+  a 9-thumbnail scan lands near 0.75 s on the GPU: inside 1 s but with little margin; on a phone without a working GPU
+  delegate (XNNPACK) the grid alone takes 0.9 s, over budget.
+- conv-medium 256 costs ~1.9x Large (331 ms per grid GPU, 0.58 s XNNPACK): fits, but 256 px loses detail that matters
+  for small evidence (straps, nude vs swimwear in thumbnails). Accuracy at either size is unknown until trained.
+
+## Teacher ft7 vs Student v7 on false-cover cases (12 Dec 2026, PC)
+Question (step 2 before GPU runs): are the phone false covers caused by the teacher `ft7` (`ml/out/ft7/ft_last.pt`) or
+by the student `v7` (`ml/out/student_v7/out/best.pt@large`, distillation gap)?
+- **Facebook feed pack (`ml/out/gemini_phone_fbtest`, 60 crops):**
+  - `fb004` (false cover, couple in jackets, L4): phone 0.70 / v7 0.57 -> **ft7 0.27** (clean negative).
+  - `fb005` (true L2 miss at 0.6, swimsuit): phone 0.50 / v7 0.47 -> **ft7 0.79** (`t_strong` 0.66; caught easily).
+  - `fb001`, `fb003` (true L2): v7 0.97, 0.94; ft7 0.95, 0.99.
+  - `fb002` (L3 bare upper arms, false cover at L2): v7 0.98, ft7 0.95 (the one case where both are high).
+  - `fb006`-`fb010`: phone 0.22-0.40 -> ft7 0.00-0.06 (except `fb009` 0.29).
+  - `fb_control` (50 crops): 0/50 >= 0.50 for both v7 and ft7.
+- **Labeled phone test set (`label_set` + `label_set_r3`, 188 regions, 38 L2 pos, 144 annoying negatives):**
+
+| model | L2 AUC | annoying @85% rec | @90% rec | @95% rec | @100% rec | @0.60 thr (rec / ann) | @0.49 thr (rec / ann) |
+|---|---|---|---|---|---|---|---|
+| v7 (Student Large) | 0.946 | 12.5% | 22.9% | 28.5% | 40.3% | 86.8% / 12.5% | 89.5% / 18.1% |
+| **ft7 (Teacher)** | **0.977** | **2.8%** | **3.5%** | **10.4%** | **13.9%** | **92.1% / 6.9%** | **92.1% / 8.3%** |
+
+- Of v7's 22 annoying false covers at `s2 >= 0.49`, **17/22 (77%) are below 0.49 in ft7** (8/22 below 0.20); only 5/22
+  are also >= 0.49 in ft7.
+- **Conclusion:** the bottleneck is student distillation (capacity / data), NOT the teacher `ft7`. Skip `ft8` for now
+  and proceed directly to Kaggle GPU runs **Student A** (`MobileNetV4 conv-medium 320`) and **Student B** (`v7 Large + 45k oi3/oi4`).
+
+## Nudity false covers per negative group (12 Dec 2026)
+`nude_test` hard negatives (all parts), v7 scores from `ml/out/explicit_scores_v7.json` (PhotoRegions + tiles), app
+threshold t_nude 0.3: shirtless men 44% of 152, bikini 44% of 104, lingerie 22% of 158 covered as nudity.
+SigLIP-base teacher heads (whole images) at the threshold giving 98% nude_test recall: dev shirtless men 43% of 87,
+bikini 49% of 61, lingerie 46% of 65; test 38% / 40% / 24%. No CIs computed (groups of 43-158).
+
+## Student D (MobileNetV4 conv-medium 320, consistent online ft7 teacher), 12 Dec 2026
+Kernel `nitayke/modesty-student-d-mv4m` (branch `consistent-teacher`, `ml/kaggle_student_cd`): v7 data and schedule
+(14 x 60k, bs 96, lr 3e-3, no EMA), v7 head, ft7 scoring each augmented view online. T4: setup 171 s (the 9 h zone-drop
+bug is fixed), 100 batches 116 s of which teacher 35 s (~30%), ~670 s per epoch (v7 565 s), whole run ~2.5 h. No OOM.
+Kernel dev (end): L2 0.948 vs v7 0.959, nudity 0.943 vs 0.965, woman 0.927 vs 0.929.
+Paired bootstrap on dev (`ml/paired_bootstrap.py`, 2000 resamples), D - v7:
+
+| level | pos | AUC | FPR@95 | FPR@98 |
+|---|---|---|---|---|
+| L1 | 37 | -0.006 [-0.015, +0.002] | +0.105 [-0.040, +0.136] | -0.012 [-0.045, +0.132] |
+| L2 | 214 | **-0.013 [-0.023, -0.003]** | +0.131 [-0.025, +0.189] | -0.054 [-0.201, +0.196] |
+| L3 | 223 | **-0.011 [-0.021, -0.002]** | +0.102 [-0.012, +0.183] | -0.047 [-0.262, +0.209] |
+| L4 | 293 | -0.007 [-0.018, +0.004] | +0.037 [-0.083, +0.122] | -0.084 [-0.197, +0.135] |
+
+- D is significantly worse than v7 on L2/L3 AUC, by the same -0.013 as v8 (MobileNetV4 conv-small, 8 Dec). A 2.4x
+  bigger model did not help: MobileNetV4 in our recipe (lr, no EMA, head, timm weights at 256) or the online teacher on
+  degraded views (JPEG, downscale, blur, small avatars) are the suspects, not capacity. Student C (conv-small, same
+  recipe) separates nothing alone; the planned Large + online-teacher run separates the teacher from the backbone.
+- Phone set (false covers, the target metric) not measured yet: its labels were being merged by another session.
+- Next steps (Large + online teacher, a PC check of ft7 on augmented views, phone-set eval): `ml/RUNS.md`, 13 Dec section.
+
+### Why does MobileNetV4 lose? Per-epoch dev curves (13 Dec 2026, from the kernel logs)
+Kernel dev `t_reveal` AUC after each epoch (same 14 x 60k OneCycle schedule, lr peak at epoch ~1.4):
+
+| epoch | 0 | 1 | 2 | 3 | 5 | 9 | 13 |
+|---|---|---|---|---|---|---|---|
+| v7 (MobileNetV3 Large, precomputed ft7) | 0.920 | 0.886 | 0.936 | 0.935 | 0.948 | 0.956 | 0.959 |
+| D (MobileNetV4 conv-medium, online ft7) | 0.856 | 0.889 | 0.906 | 0.922 | 0.933 | 0.940 | 0.947 |
+| v8 (MobileNetV4 conv-small; 18 epochs, lr 2e-3, EMA) | 0.843 | 0.882 | 0.891 | 0.908 | 0.913 | 0.937 | 0.955 (0.953 at its last epoch, 17) |
+
+- Both MobileNetV4 runs start far behind (0.84-0.86 vs 0.92 after one epoch) and never close the gap; the curves look
+  like slower transfer, not like overfitting. The gap at epochs 0-3 (~0.03-0.08) is much larger than the end gap, so
+  short runs (3-4 epochs) can compare MobileNetV4 recipes cheaply.
+- Checked: timm's MobileNetV4 configs use the same ImageNet mean/std as our `Net`; the logs show the HF weight request
+  (weights were downloaded, not random). The optimizer is one AdamW lr (3e-3) for backbone and head alike.
+- Open: are MobileNetV4's pretrained features worse for our task (linear probe on frozen features would say), or does
+  the fine-tuning recipe (one high lr for all layers) hurt it more than MobileNetV3? Plan: `docs/TODO.md`.
+
+### Short run m1: MobileNetV4 conv-medium with backbone LR x0.1 (13 Dec 2026)
+Kernel `nitayke/modesty-mv4m-short-bblr`: v7's precomputed ft7 labels and 14-epoch schedule, stopped after 4 epochs;
+only change vs v7 besides the backbone: backbone LR peak 3e-4 (head 3e-3). T4: setup 168 s, ~550 s per epoch (v7 565).
+Kernel dev / test AUC per epoch (outputs `ml/out/short_m1/`):
+
+| epoch | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| dev t_reveal: v7 | 0.920 | 0.886 | 0.936 | 0.935 |
+| dev t_reveal: **m1** | **0.943** | **0.928** | **0.939** | **0.939** |
+| dev t_reveal: D | 0.856 | 0.889 | 0.906 | 0.922 |
+| dev t_nude: v7 / m1 | 0.899 / 0.941 | 0.901 / 0.944 | 0.921 / 0.951 | 0.885 / 0.936 |
+| dev t_woman: v7 / m1 | 0.898 / 0.911 | 0.873 / 0.916 | 0.904 / 0.920 | 0.917 / 0.917 |
+| test t_reveal: v7 / m1 | 0.915 / 0.940 | 0.879 / 0.945 | 0.915 / 0.946 | 0.939 / 0.956 |
+
+- m1 is ahead of v7 at every epoch on dev and test: the slow start of MobileNetV4 was the one high LR wiping its
+  pretrained features, not the architecture. D's curve also had the online teacher, so m1 vs D mixes two changes;
+  m1 vs v7 is the clean comparison (same labels and schedule). Whether a lower backbone LR also helps MobileNetV3 is
+  untested. Early epochs only: the full 14-epoch run and the paired bootstrap decide.
+
+### Short run m2: MobileNetV4 conv-medium with ImageNet-12k weights at 384, v7's LR (13 Dec 2026)
+Kernel `nitayke/modesty-mv4m-short-in12k` (`--timm-tag e250_r384_in12k_ft_in1k`, one LR 3e-3 for all layers),
+outputs `ml/out/short_m2/`. Dev t_reveal per epoch 0.804, 0.889, 0.903, 0.894 (m1 0.943, 0.928, 0.939, 0.939);
+t_nude 0.610, 0.786, 0.852, 0.863; t_manpart 0.552 after epoch 0. Worse than m1, v7 and even D early on.
+- Fits the m1 finding: with the high LR the pretrained features are wiped, whichever weights they were. ImageNet-12k
+  weights WITH the low backbone LR are untested.
+
+### Short run m3: ImageNet-12k weights + backbone LR x0.1 (13 Dec 2026)
+Kernel `nitayke/modesty-mv4m-short-in12k-bblr`, outputs `ml/out/short_m3/`. Dev per epoch (m1 in brackets):
+t_reveal 0.924, 0.934, 0.927, 0.933 (0.943, 0.928, 0.939, 0.939); t_nude 0.911, 0.916, 0.934, 0.931
+(0.941, 0.944, 0.951, 0.936); t_woman 0.887, 0.911, 0.876, 0.906 (0.911, 0.916, 0.920, 0.917).
+- The low backbone LR rescues these weights too (m2 0.804 -> 0.924 after epoch 0), but they stay at or below the
+  ImageNet-1k weights of m1 on almost every output. Keep m1's default weights; no combined run.
+
+### Short run s1: MobileNetV4 conv-small + backbone LR x0.1 (13 Dec 2026)
+Kernel `nitayke/modesty-mv4s-short-bblr`, outputs `ml/out/short_s1/`, ~495 s per epoch. Dev per epoch:
+
+| epoch | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| t_reveal: v7 / v8 / **s1** / m1 | 0.920 / 0.845 / **0.916** / 0.943 | 0.886 / 0.878 / **0.921** / 0.928 | 0.936 / 0.899 / **0.934** / 0.939 | 0.935 / 0.890 / **0.935** / 0.939 |
+| t_nude: v7 / v8 / **s1** / m1 | 0.899 / 0.773 / **0.875** / 0.941 | 0.901 / 0.864 / **0.927** / 0.944 | 0.921 / 0.882 / **0.950** / 0.951 | 0.885 / 0.902 / **0.940** / 0.936 |
+| t_woman: v7 / v8 / **s1** / m1 | 0.898 / 0.851 / **0.900** / 0.911 | 0.873 / 0.848 / **0.900** / 0.916 | 0.904 / 0.896 / **0.913** / 0.920 | 0.917 / 0.883 / **0.915** / 0.917 |
+
+- conv-small with the low backbone LR closes v8's whole early gap: level with v7 on t_reveal, ahead on nudity, slightly
+  behind m1 (medium). At 22 ms per region on the Redmi 13 GPU (Large 30, medium 70) it is the speed choice if its full
+  run holds up. (v8 also differed in labels, EMA and feature distillation, so s1 vs v8 is not a one-change comparison.)
+
+### Full run f1: MobileNetV4 conv-medium + backbone LR x0.1, 14 epochs (13 Dec 2026)
+Kernel `nitayke/modesty-mv4m-full-bblr`, outputs `ml/out/full_f1/`. Kernel dev at the end vs v7: t_reveal 0.959 = 0.959,
+t_nude 0.972 vs 0.965, t_woman 0.934 vs 0.929, t_manpart 0.964 vs 0.960. f1 leads by 0.01-0.07 in epochs 0-4, then
+v7 catches up as the LR falls. Paired bootstrap on dev, f1 - v7 (best.pt both, 2000 resamples, `ml/out/paired_v7_f1.txt`):
+
+| level | pos | AUC | FPR@95 | FPR@98 |
+|---|---|---|---|---|
+| L1 | 37 | +0.002 [-0.000, +0.006] | -0.041 [-0.053, +0.006] | -0.017 [-0.053, +0.010] |
+| L2 | 214 | +0.001 [-0.008, +0.012] | -0.009 [-0.139, +0.171] | +0.071 [-0.119, +0.316] |
+| L3 | 223 | -0.000 [-0.011, +0.009] | +0.029 [-0.101, +0.178] | +0.111 [-0.134, +0.343] |
+| L4 | 293 | +0.001 [-0.010, +0.012] | +0.007 [-0.115, +0.101] | -0.073 [-0.206, +0.101] |
+
+- **The low backbone LR fixed MobileNetV4 (D lost -0.013 on L2) but conv-medium only ties v7**: no significant
+  difference anywhere on dev. At ~3x v7's phone latency (70 vs 30 ms) medium is not worth it on dev evidence.
+  The next question is conv-small (s1 short run = v7 early, 22 ms): a full run that ties v7 makes small the speed
+  pick. The phone set (false covers) is still unmeasured for all of them.
+- **Nudity on nude_test dev** (108 held-out Commons nudes + 213 hard negatives; `paired_bootstrap.py SET=nude`):
+  f1 - v7 AUC +0.019 [-0.003, +0.043], FPR@95 +0.019 [-0.245, +0.227], FPR@98 -0.033 [-0.323, +0.205]. Not
+  significant, but the point is positive and the teacher leads both by far (ft7 0.965 vs v7 0.906 on the same set).
+- **Correction to "near the ceiling":** the student is NOT near the teacher (dev L2 0.959 vs 0.985, nudity 0.906 vs
+  0.965, phone L2 0.946 vs 0.977). The distill-gap check (10 Dec) says the gap is generalization: the student copies
+  ft7 on its train images (0.97-0.99) but not on unseen ones, so more capacity alone does not close it. Next: the
+  consistent online teacher (fresh teacher labels on every augmented view) with the fixed LR, kernels f3 (small) and
+  f4 (medium) in `ml/kaggle_student_cd`.
+- **Nudity on nude_test + explicit_test dev** (262 positives, 237 negatives; `SET=nudeall`): f1 - v7 AUC
+  **+0.031 [+0.012, +0.049], significant**; FPR@95 -0.139 [-0.333, +0.048], FPR@98 -0.004 [-0.217, +0.079]. With the
+  full nudity dev set (not only the 37 feed nudes) conv-medium does beat v7 on nudity. Use `SET=nudeall` for every
+  nudity comparison from now on; the negatives (213 hard + 24 explicit_test negatives) are what still limit FPR CIs.
+
+### Full run f2: MobileNetV4 conv-small + backbone LR x0.1, 14 epochs (13 Dec 2026)
+Kernel `modesty-mv4s-full-bblr-r2` (`ml/kaggle_student_cd/f2`), precomputed ft7 labels, output `ml/out/full_f2`.
+Dev t_reveal / t_nude per epoch: 0.916/0.898 ... ep8 0.949/0.955, end 0.950/0.965 (v7 end 0.959/0.965, f1 0.959/0.972).
+Paired bootstrap (best.pt, 2000 resamples, `ml/out/paired_v7_f2.txt`):
+
+| set | f2 - v7 AUC | FPR@95 | FPR@98 |
+|---|---|---|---|
+| feed dev L1 (37 pos) | -0.003 [-0.008, +0.002] | +0.006 [-0.045, +0.091] | +0.074 [-0.043, +0.104] |
+| feed dev L2 (214 pos) | **-0.010 [-0.019, -0.001]** | +0.111 [-0.017, +0.202] | +0.102 [-0.142, +0.247] |
+| feed dev L3 | **-0.010 [-0.020, -0.001]** | | |
+| feed dev L4 | +0.006 [-0.005, +0.017] | | |
+| nudity dev (nudeall, 262 pos) | +0.008 [-0.011, +0.026] | -0.080 [-0.209, +0.092] | +0.122 [-0.170, +0.186] |
+
+f2 - f1 on nudity (nudeall): **-0.023 [-0.039, -0.008]**.
+- **conv-small loses**: significantly behind v7 on L2/L3 and behind medium on nudity; it only ties v7 on nudity.
+  The speed pick (22 ms) costs accuracy with this recipe. Medium (f1) is the accuracy pick; its phone cost
+  (70 ms at 320, 44 ms at 256) is the open question. Online-teacher runs f3 (small) and f4 (medium) still pending.
+
+### Full run f3: conv-small + backbone LR x0.1 + consistent online teacher ft7 (13 Dec 2026)
+Kernel `modesty-mv4s-full-bblr-online-r2` (`ml/kaggle_student_cd/f3`), one change vs f2: ft7 labels each augmented view.
+~645 s/epoch (f2 ~495). Output `ml/out/full_f3`. Dev t_reveal / t_nude: f3 end 0.961/0.966 vs f2 0.950/0.965;
+f3 is ahead of f2 from epoch 5 on L2. Paired bootstrap (`ml/out/paired_f3.txt`):
+
+| comparison | feed dev L2 (214 pos) | feed dev L1 (37) | nudity nudeall L1 (262) |
+|---|---|---|---|
+| f3 - f2 (online teacher effect) | +0.008 [-0.000, +0.017] | -0.001 [-0.015, +0.014] | +0.008 [-0.006, +0.022] |
+| f3 - v7 | -0.001 [-0.010, +0.008] | -0.003 [-0.018, +0.009] | +0.015 [-0.004, +0.034] |
+| f3 - f1 (medium, no online teacher) | -0.003 [-0.013, +0.007] | | -0.016 [-0.032, +0.001] |
+
+- **The online teacher lifts conv-small to v7's level** (borderline on L2 vs f2: lower bound -0.000); f2 was
+  significantly behind v7 on L2, f3 is not. Nudity: f3 is between v7 and f1, neither difference significant.
+  FPR CIs are too wide to read. f3 = v7 accuracy at 22 vs 30 ms on the phone. f4 (medium + online teacher) pending.
+
+### Phone set, all 509 regions (14 Dec 2026, `ml/phone_label_eval.py`, `ml/out/phone_eval_509.txt`)
+The 321 relabeled regions (three Antigravity agents, `ml/out/gemini_relabel_phone/labels_part1..3.jsonl`, one vote,
+spot check of 4 images: `seen` matches) merged with the 188 recovered ones: 121 L2 positives, 6 nude.
+Annoying covers at equal L2 recall (fair across calibrations; the app thresholds are v7's):
+
+| model | L2 AUC | @90% | @95% | @100% |
+|---|---|---|---|---|
+| v7 (Large) | 0.947 | 13% | 23% | 47% |
+| f1 (medium, bblr) | **0.958** | **9%** | **14%** | 57% |
+| f2 (small, bblr) | 0.942 | 15% | 27% | 45% |
+| f3 (small, bblr, online teacher) | 0.931 | 18% | 24% | 78% |
+| ft7 (teacher) | 0.970 | 3% | 8% | 65% |
+
+- No CIs yet (121 positives: AUC moves about +-0.02 by chance); a paired phone bootstrap is the next check.
+- **f1 is the best student on the phone** (fewest annoying covers at 90-95% recall). **f3 is the worst**, although it
+  was the best small model on dev: the online teacher may hurt exactly on phone-like views. D (online teacher) was
+  also weak. Suspect: ft7 labels degraded augmented views (small, cut, blurred) badly, which the precomputed labels
+  (teacher on the clean image) avoid. Check before more online-teacher runs: teacher on degraded views (PC).
+- **Paired phone bootstrap** (`ml/phone_bootstrap.py`, 2000 resamples, `ml/out/phone_bootstrap_509.txt`), vs v7:
+  f1 AUC +0.012 [-0.001, +0.024], ann@95 -0.089 [-0.187, +0.051]; f2 -0.005 [-0.017, +0.006]; f3 -0.015
+  [-0.039, +0.006]; f3 - f2 -0.010 [-0.033, +0.010]; **ft7 +0.023 [+0.004, +0.042], ann@90 -0.097 [-0.207, -0.023]**.
+  No student differs significantly from v7 on the phone (f1 is closest, f3 "worst" is not significant); only the
+  teacher is clearly better. 121 positives are still too few to separate students.
+
+### Teacher ft7 on the student's augmented views (14 Dec 2026, `ml/teacher_aug_check.py`, `ml/out/teacher_aug_check.txt`)
+ft7 on clean images vs each train_student augmentation (2 draws each), scored against the clean image's true label.
+AUC change vs clean [95% CI], and the share of positives scored < 0.5:
+
+| view | feed dev L2 (214 pos) | pos < 0.5 | nudity dev (262 pos) | pos < 0.5 |
+|---|---|---|---|---|
+| clean | 0.983 | 4.7% | 0.963 | 5.7% |
+| flip + colour jitter | +0.002 [-0.000, +0.005] | 4.2% | -0.002 [-0.007, +0.002] | 5.0% |
+| downscale + JPEG | **-0.011 [-0.023, -0.002]** | 8.9% | **-0.021 [-0.032, -0.010]** | 10.3% |
+| fake screen | -0.003 [-0.011, +0.003] | 5.1% | -0.009 [-0.019, +0.001] | 8.0% |
+| fake UI (avatar, card, bars) | -0.005 [-0.014, +0.003] | 9.3% | **-0.034 [-0.051, -0.018]** | 11.8% |
+| crop (60-100%) | -0.004 [-0.014, +0.004] | 7.0% | -0.004 [-0.015, +0.007] | 6.5% |
+| deep zoom (2-25% area) | -0.144 * | 66.8% | -0.283 * | 84.4% |
+
+- The teacher is robust to flips, jitter, crops and fake screens, but **on downscaled/JPEG and fake-UI views it misses
+  about twice as many positives** (nudity 5.7% -> 10-12%). Those label-preserving views are exactly where the online
+  teacher replaces a correct clean-image label with a worse one: the student learns "small compressed nude = not nude".
+  Deep zoom: negatives stay negative (0-1.7% >= 0.5); positives drop, which is partly real (the skin is cut away).
+- **Next recipe: online teacher only where the view can change the label** (crop, deep zoom); on label-preserving
+  views (flip, jitter, downscale, JPEG, blur, fake screen, fake UI) keep the precomputed clean-image label.
+
+### Full run f4: conv-medium + backbone LR x0.1 + consistent online teacher ft7 (14 Dec 2026)
+`modesty-mv4m-full-bblr-online-r3`, 14 epochs, ~2.7 h T4. Final t_reveal/t_nude 0.975/0.972. **Best student so far.**
+Paired bootstrap (`ml/out/paired_f4.txt`, 2000 resamples; positive = f4 better):
+- Feed dev L2: vs f1 +0.013 [+0.004, +0.023]*, vs v7 +0.014 [+0.005, +0.025]*. L3/L4 also significant vs both.
+- nudeall L1 (262 pos): vs v7 +0.034 [+0.015, +0.053]*, vs f1 +0.003 (n.s.).
+- Phone 509 (`ml/out/phone_eval_509b.txt`, `phone_bootstrap_509b.txt`): L2 AUC 0.962, annoying covers at 90/95/100%
+  recall 9%/12%/41% (v7 13%/23%/47%). **First student significantly better than v7 on the phone**: AUC +0.015
+  [+0.003, +0.029]*, ann95 -0.116 [-0.241, -0.030]*. vs f1: +0.004 (n.s.).
+- At the app thresholds (tuned for v7) f4 has L2 recall 82% vs 87%: calibration only; recalibrate before shipping.
+- The online teacher helped medium (f4 vs f1 on feed L2 +0.013*) but not small (f3 vs f2 +0.008, borderline;
+  phone f3 worst). Medium has the capacity to fit the noisier per-view labels; small does not.
+  Still pending: the online-teacher-only-on-crops fix (teacher misses ~2x positives on down+JPEG / fake-UI views).
+
+### Full run f5: conv-small + online teacher on cropped/zoomed views only (14 Dec 2026)
+`modesty-mv4s-full-bblr-onlinecrop` (`--online-crops-only`: the teacher scores ~58% of the views, the crop before
+fake screen/UI, downscale, JPEG and jitter; other views keep the precomputed labels). 14 epochs, ~580 s/epoch (f3 645).
+Final t_reveal/t_nude 0.965/0.959. Paired (`ml/out/paired_f5.txt`, positive = f5 better):
+- Feed L2: vs f2 +0.013 [+0.004, +0.023]*, vs f3 +0.005 n.s., vs v7 +0.003 n.s.
+- nudeall L1: vs f3 -0.015 [-0.032, +0.001] (borderline worse), vs f2 -0.008, vs v7 -0.000.
+- Phone 509 (`phone_eval_509d.txt`, `phone_bootstrap_509d.txt`): AUC 0.942 (f2 0.942, f3 0.932, v7 0.947, f4 0.962),
+  annoying covers at 90/95/100% 14%/19%/47%. vs v7 -0.004 n.s.; vs f3 +0.011 n.s.
+- **The fix did not lift conv-small.** Every conv-small recipe (f2, f3, f5) lands at v7's level; only conv-medium (f4)
+  beats v7. f6 (f5 at 30 epochs) will tell whether small is capacity-bound or under-trained.
+
+### Full run f6: f5 at 30 epochs (conv-small, online teacher on crops only; 14 Dec 2026)
+`modesty-mv4s-30ep-bblr-onlinecrop`, ~4.7 h T4. The in-training test AUCs (0.961/0.964) and train loss (1.676 vs
+f5 1.707) looked flat, **but the held-out sets moved**: (`ml/out/paired_f6.txt`, positive = f6 better)
+- nudeall L1: vs f5 +0.017 [+0.004, +0.032]*, vs v7 +0.017 [+0.000, +0.033]*, vs f4 -0.016 [-0.033, -0.000]*.
+- nudeall L2: vs f5 +0.036*, vs v7 +0.042*, vs f4 +0.025*.
+- Feed L2: vs f5 -0.004, vs v7 -0.001 (n.s.), vs f4 -0.015 [-0.024, -0.006]*.
+- Phone 509 (`phone_eval_509e.txt`, `phone_bootstrap_509e.txt`): AUC 0.957 (f5 0.942, v7 0.947, f4 0.962); annoying
+  covers at 90/95/100% recall 11%/15%/30% (v7 13%/23%/47%, f4 9%/12%/41%). vs f5 +0.015 [+0.004, +0.025]*;
+  vs v7 AUC +0.010 n.s., ann95 -0.083 [-0.210, -0.003]*.
+- **Longer training helps conv-small** (my "capacity ceiling" call from the training curves was wrong). Small at 30
+  epochs beats v7 on nudity and on the phone at 95% recall, but stays behind f4 (medium, 14 epochs) on feed L2 and
+  nudity L1. Medium was not tried at 30 epochs.
+
+### Full run f7: conv-medium trained at 256 px, 30 epochs, online teacher on all views (15 Dec 2026)
+`modesty-mv4m-30ep-bblr-online-256` (f4's recipe + `--size 256 --epochs 30`), ~5.3 h T4, 44 ms/region on the Redmi.
+Evaluated at 256 (`ml/out/paired_f7.txt`, `phone_eval_509f.txt`, `phone_bootstrap_509f.txt`; positive = f7 better):
+- vs f6 (small, 30 ep, 22 ms): feed L2 +0.006 n.s., feed L1 +0.003 n.s.; nudeall L1 -0.000, nudeall L2 -0.019
+  [-0.040, +0.001]; phone AUC 0.959 vs 0.957 (+0.002 n.s.), annoying covers at 95% recall 15% vs 15%.
+  **No difference anywhere, at twice the latency.**
+- vs f4 (medium @320, 14 ep): feed L2 -0.009*, nudeall L1 -0.017*; phone -0.003 n.s. 256 costs accuracy that 30 epochs
+  did not buy back.
+- vs f4 evaluated at 256 without retraining: feed L2 -0.005, nudeall L1 -0.007 (both n.s.): training at 256 for 30
+  epochs gave nothing over simply feeding f4 smaller input.
+- vs v7: nudeall L2 +0.022*, phone ann95 15% vs 23%*.
+- **Beta model: f6** (RUNS.md 14 Dec rule "f6 unless f7 clearly beats it").
+- Note: the app thresholds in `modesty_320.json` changed on main since 14 Dec (sensitivity presets), so the "app thr"
+  recall lines differ from earlier sections; the equal-recall columns are unaffected.
+
+### Cascade small -> medium on the phone set, simulated (14 Dec 2026, `ml/out/phone_scores_509e.npz`)
+f6 (small, 22 ms) scores every region; regions at or above a low cutoff go to f4 (medium @320, 70 ms), whose score
+decides. Cutoff = f6's lowest L2-positive score **on this same set** (optimistic: no positive is lost by construction).
+- Escalated 50% of regions, mean ~57 ms/region; L2 AUC 0.964; annoying covers at 90/95/100% recall 9%/11%/27%
+  (f4 alone 9%/12%/41%, f6 alone 11%/15%/30%). Worst case, a 9-photo grid all escalated: 9 x 92 ms = 0.83 s.
+- A cutoff that lets small drop 2% of positives escalates 41% but loses 3 positives (recall can no longer reach 100%).
+- Verdict: about medium-@320 quality at ~57 ms mean. Only worth it if f7 (medium @256, 44 ms, one model) falls short.
+
+### f4 at lower input sizes, no retraining (14 Dec 2026, env SIZE / `@256` in the eval scripts)
+The 320-trained f4 fed 256 or 224 px letterboxed input on the PC (`ml/out/paired_f4_res.txt`, `phone_eval_509c.txt`,
+`phone_bootstrap_509c.txt`; positive = the low-res f4 better). Phone latency of conv-medium: 70 ms @320, 44 ms @256.
+- **256**: feed L2 vs v7 +0.010 [+0.001, +0.021]*, nudeall L1 vs v7 +0.024 [+0.004, +0.043]*. Cost vs f4@320:
+  L2 -0.004 (n.s.), nudeall L1 -0.009 [-0.020, +0.000]. Phone L2 AUC 0.954 (v7 0.947, f4@320 0.962): vs v7 +0.007 n.s.;
+  annoying covers at 90/95/100% recall 8%/19%/64%.
+- **224**: feed L2 vs v7 +0.008 n.s., feed L1 vs f4@320 -0.007*; nudeall L1 vs v7 +0.022*. Phone AUC 0.942, below v7.
+- Without any training at 256, f4 still beats v7 on the dev sets; a run trained at 256 should recover part of the gap
+  to f4@320. 224 loses too much on the phone. Next: f4's recipe trained at SIZE=256.
+- **f6@320 vs f4@256 directly** (`ml/out/paired_f6_f4_256.txt`, positive = f6 better): nudeall L1 -0.007 [-0.023, +0.009]
+  (n.s.), nudeall L2 +0.026*; feed L2 -0.011 [-0.021, -0.003]*, feed L1 -0.002 n.s.; phone L2 AUC 0.957 vs 0.954, annoying
+  @95/100% 15%/30% vs 19%/64%. A near tie on accuracy (each wins one L2 set, nudity equal) at half the phone cost for f6
+  (22 vs 44 ms per region on the GPU).
+
+### Frozen-feature probe: pretrained backbones on level 2 (13 Dec 2026, `ml/backbone_probe.py`, PC CPU)
+Each backbone frozen at its public pretrained weights; last feature map mean (+ max) pooled; standardized L2 logistic
+probe on L2 = max(t_reveal, t_nude), 8,000 `build()` rows (4,000 pos, seed 0); scored on feed_test dev (566 rows,
+214 pos, the kernel dev). Input 320 letterbox unless noted. Log: `ml/out/backbone_probe.log`.
+
+| backbone (weights) | params | L2 AUC [95% CI] | vs mv3l (paired bootstrap) | FPR@95 | FPR@98 |
+|---|---|---|---|---|---|
+| MobileNetV3 Large (torchvision V2, v7's init) | 3.0M | 0.917 [0.890-0.940] | — | 36% | 55% |
+| same at 224 | 3.0M | 0.895 | **-0.023 [-0.039, -0.007]** | 45% | 63% |
+| MobileNetV4 conv-small (timm default, v8/C) | 2.5M | 0.915 | -0.002 [-0.022, +0.019] | 41% | 58% |
+| MobileNetV4 conv-medium (timm default, D) | 8.4M | 0.918 | +0.000 [-0.021, +0.021] | 44% | 67% |
+| MobileNetV4 conv-medium in12k r384 (M2's init) | 8.4M | 0.928 | +0.010 [-0.008, +0.029] | 33% | 44% |
+| PP-LCNetV2 base (ssld) | 5.4M | 0.928 | +0.011 [-0.007, +0.029] | 39% | 61% |
+| PP-HGNetV2-B0 (ssld stage2) | 3.9M | **0.932** | +0.015 [-0.002, +0.033] | 31% | **34%** |
+| RepViT-M0.9 (dist 450e) | 4.7M | 0.923 (mean only 0.931) | +0.005 [-0.014, +0.025] | 46% | 54% |
+| EfficientViT-M2 (224) | 4.0M | 0.861 | **-0.056 [-0.083, -0.030]** | 57% | 71% |
+| StarNet-S2 | 3.4M | 0.897 | -0.020 [-0.042, +0.001] | 53% | 64% |
+| TinyCLIP ViT-8M/16 (224; CLS token 0.925) | 8.1M | 0.898 | -0.020 [-0.045, +0.005] | 47% | 72% |
+
+- **MobileNetV4's pretrained features are as good as MobileNetV3 Large's** (small -0.002, medium +0.000). So V4's
+  training loss (-0.013 after fine-tuning; 0.84-0.86 vs 0.92 after epoch 1, i.e. below what a frozen probe already gets)
+  comes from fine-tuning damaging the features, i.e. the recipe (one high lr for all layers), not the starting weights.
+  Supports M1 (10x lower backbone lr). The in12k weights (M2) are slightly better frozen, not significantly.
+- No candidate beats v3-Large significantly. HGNetV2-B0 is the best (0.932, FPR@98 34% vs 55%, CI just touches 0) at
+  3.9M params: the one worth a phone speed check. TinyCLIP's text-image pretraining does not help here; EfficientViT-M2
+  is clearly worse.
+- 224 input loses -0.023 frozen for v3-Large: a warning for the planned 224 run (fine-tuning may recover some of it).
+- The 80-image smoke run of the same script had RepViT/TinyCLIP/StarNet far ahead and V4 > V3: that was noise.
+- Limits: frozen probe != fine-tuned model; FPR@98 rests on ~4 positives at 214 pos (noisy). PC CPU ms are not phone ms.
+
+## Are v7's misses small? (TODO task 9, 13 Dec 2026, `ml/miss_size.py`)
+v7 (installed, app thresholds from `modesty_320.json`), all on dev.
+- **Phone set, level 2:** 107 positives after the Copilot merge, 23 missed (78.5%). But 19 of the 23 misses are
+  Copilot rows, and on viewing most of them the label does not describe the image at all (e.g. `instagram_web3_s18_0073`
+  is a forehead close-up labeled "crop top exposes belly"; `instagram_web3_s5_0134` is a table of actors' heights labeled
+  "bare shoulder"; `facebook2_s12_0011` is a "+" button labeled "white camisole"). **So the Copilot labels of rows
+  158-321 are not trustworthy either**, despite its "re-viewed one by one" claim (ids and labels look shifted).
+- On the 188 trusted (pre-12-Dec) rows only: 38 L2 positives, 4 missed (89.5%): a spaghetti-strap top (20.7% of the
+  screen), a sheer crystal bodice (30.4%), a mini skirt with bare thighs (80.2%) and a white tank top (6.2%).
+  **Three of four misses are big regions, not small ones**: on this set the misses cannot be excused by size.
+  Median region area: all positives 9.9% of the screen, misses 8.0% (Copilot rows included).
+- **Nudity (L1) by layout** (`nude_screen_test` dev, the whole 720 px layout classified as ONE region, t_nude 0.3):
+  clean photo 94% (102/108) | post 100% | grid2 71% | article 57% | grid3 47%. When the nude photo is a small part of
+  the classified region (a 3x3 grid tile, a photo inside article text) v7 misses half of them, e.g. a nude figure in one
+  tile of a 3x3 grid scored 0.01. These are visible thumbnails on a real phone, so they cannot be dropped from the
+  target; the fix is cutting the region to the photo (PhotoRegions / cell map), as "object size in the model input is
+  what matters" says. The hr screens with photo boxes (`nude_screen_test_hr`), which would measure the app's real crops,
+  are no longer on disk.
+- Scores: `ml/out/miss_size_v7.jsonl` (+ contact sheet `.jpg`), `ml/out/miss_size_v7_nude_layouts.json`.
+- **Update, same day, after removing ALL Copilot phone labels** (188 trusted regions, 38 L2 pos, `phone_label_eval.py`):
+  v7 at the app thresholds: L2 recall 89% (34/38; Wilson 95% CI ~76-96%) with 15% annoying covers; L3 recall 89%,
+  covers on no-woman 9%; L4 recall 100% (98/98). At equal L2 recall, annoying covers 23% (90%) / 28% (95%) / 40% (100%).
+  The 4 misses by eye: the REGIONS are not small (median 25.5% of the screen vs 14.7% for all positives), but the
+  EXPOSURE inside them is: a white tank top showing only the tops of the shoulders (6.2%), a strap top where the straps
+  are barely visible under the face (20.7%), small full-body women in a full-screen TikTok frame, mini skirt (80.2%),
+  and one real hard case, a sheer crystal bodice close-up with no face (30.4%). So "small" here means a small exposed
+  area or small people inside a big region (the same lesson as nudity), not a small region; three of the four are
+  borderline level-2 calls (shoulder tops). 38 positives are far too few to set targets on.
+
+## Cell map v2 on the MobileViews test set (13 Dec 2026, `cellmap.py --part mvtest`)
+- **The set:** 300 MobileViews screens (1080x2340, robot-driven app screens, 600+ apps), boxes by Antigravity
+  (`ml/out/gemini_cells_mv/labels_checked.jsonl`): it checked Copilot's 240 (110 kept, 130 fixed: Copilot's boxes were
+  wrong on more than half) and drew the last 60; 228 zoom views were saved, so it did look. A 12-screen sample with the
+  boxes drawn matched every `seen` line and looked right (two debatable calls: an illustrated ad banner as a photo, an
+  app icon left out). 643 photos >= 128 px, 47 avatars. **Test only:** `list_rows("train")` skips these screens in
+  `--extra` dirs. cellmap_mv trained on their automatic boxes, so it is not clean here; v2 (no MobileViews) is.
+- **Black band fix (same day):** 273 of the 300 screens have a pure-black band under the nav bar (median 420 px)
+  that the phone never shows, and v2 marked it as photo. `list_rows("mvtest")` now adds it to ignore and
+  `regions` trims it from the content box. Numbers below are after the fix (before it, extra area at 0.2 read 28.7%).
+- **Cells:** v2 AUC 0.952 [0.937-0.962] vs PhotoRegions colour rules 0.863 [0.841-0.878].
+- **Whole PhotoRegions pipeline** (content < 50% covered = missed photo; extra = non-photo screen area covered):
+
+  | finder | missed photos | extra area | regions/screen |
+  |---|---|---|---|
+  | colour rules | 6.8% | 14.9% | 3.2 |
+  | v2 @ 0.5 | 8.4% | 13.5% | 3.6 |
+  | v2 @ 0.3 | 5.6% | 18.9% | 4.5 |
+  | **v2 @ 0.2 (app)** | **4.5%** | **23.7%** | 5.2 |
+  | v2 @ 0.1 | 3.0% | 32.2% | 6.4 |
+  | v2 @ 0.022 (dev 97%) | 0.2% (1) | 46.1% | 9.8 |
+
+  For comparison, the web test at 0.2: 3.5% missed (13 of 370), 10.5% extra. **On app screens v2 covers about twice
+  as much non-photo area as on web pages**: that is the gap the user feels.
+- **Where the extra area comes from** (per-screen false cells at 0.2, worst 12 viewed): full-screen colourful or
+  gradient backgrounds (radio apps, splash screens), illustrated screens (cartoon avatars, calendar art) and the black
+  band. Misses at 0.2 are small thumbnails in rows (135-170 px: employee avatars, food category tiles, album art),
+  the same ones the cell-level eval misses, so it is the cell map and not the region building.
+- **No clean public alternative found (13 Dec):** Google Screen Annotation (Rico, CC-BY-4.0) marks logos, icons, a
+  colour picker and banners as IMAGE and misses some photos, on 2016-17 screens at 540 x 960; AMEX (CC-BY-4.0) boxes
+  only interactive elements; MoCon is non-commercial. Both "automatic" sources share MobileViews' flaw (a photo with no
+  box trains as "not photo"). Downloads deleted; MobileViews training screens deleted too (user: too noisy).
+- Logs: `ml/out/cellmap_v2_eval_mvtest.log`, `cellmap_v2_regions_mvtest.log` (dev thresholds),
+  `cellmap_v2_regions_mvtest_app.log` (0.2/0.3/0.5, drawings in `ml/out/cellmap_v2/regions_mvtest/`).
+
+## Cell map on recollected phone screens, round 1 (13 Dec 2026)
+- Data: `app_bench/cells_phone2` round 1, Antigravity boxes (190 screens; 10 edge slivers < 128 px moved to ignore;
+  12-screen visual check clean). Train = web2 + synth 1-4 + 153 phone screens (no other app screens exist any more);
+  dev = 66 web screens only. `phonetest` = 37 held-out phone screens (116 photos), `mvtest` = 300 MobileViews (643).
+- ph1 = from scratch, 30 ep; ph2ft = v2 fine-tuned 20 ep at lr 5e-4 (`--init`). Missed photos (< 50% content covered)
+  / extra area, whole PhotoRegions pipeline:
+
+  | thr | v2 phone | ph1 phone | ph2ft phone | v2 mv | ph1 mv | ph2ft mv |
+  |---|---|---|---|---|---|---|
+  | 0.1 | 1 / 31.9% | 1 / 30.5% | 1 / 27.5% | 15 / 32.2% | 0 / 44.0% | 6 / 38.4% |
+  | 0.15 | 1 / 27.2% | 1 / 25.1% | 1 / 23.6% | 19 / 26.8% | 1 / 38.0% | 11 / 32.5% |
+  | 0.2 | 2 / 24.6% | 4 / 20.9% | 2 / 20.6% | 23 / 23.7% | 5 / 33.1% | 14 / 28.1% |
+  | 0.3 | 2 / 19.7% | 4 / 15.1% | 4 / 16.0% | 30 / 18.9% | 12 / 26.3% | 21 / 21.7% |
+  | 0.5 | 4 / 14.6% | 8 / 10.4% | 6 / 11.1% | 46 / 13.5% | 26 / 18.0% | 36 / 14.9% |
+
+- **At equal misses both new models beat v2**: mvtest ~15 misses: v2 32.2%, ph2ft ~30%, ph1 26.3% (at 12); ~1 phone
+  miss: v2 27.2%, ph1 25.1%, ph2ft 23.6%. ph1 vs ph2ft is within noise (37 phone screens are few). **153 clean phone
+  screens are worth at least v2's 576 old app screens.** Not yet exported or tried on the phone.
+- Correction: the earlier "v2 misses 4.5% of photos" on mvtest was the content-uncovered share; v2 at 0.2 misses 23
+  of 643 photos (3.6%).
+
+## Cell map on phone screens, rounds 1 + 2 (13 Dec 2026)
+- Round 2: 137 more screens (Antigravity, 0 bad boxes, 0 slivers, 12-screen check clean). Train = web2 + synth 1-4 +
+  251 phone screens; `phonetest` now 76 screens / 265 photos (all of Temu, never in train). ph1b = scratch 30 ep,
+  ph2b = v2 fine-tuned 20 ep at lr 5e-4. Missed photos / extra area (PhotoRegions alone: phone 6 / 21.8%, mv 31 / 14.9%):
+
+  | thr | v2 phone | ph1 phone | ph2ft phone | ph1b phone | ph2b phone | v2 mv | ph1b mv | ph2b mv |
+  |---|---|---|---|---|---|---|---|---|
+  | 0.05 | 0 / 39.9% | 0 / 40.7% | 0 / 37.9% | 0 / 40.5% | 0 / 39.2% | 5 / 39.0% | 2 / 50.2% | 3 / 48.0% |
+  | 0.1 | 1 / 34.5% | 1 / 32.9% | 1 / 31.1% | 0 / 34.3% | 0 / 31.0% | 15 / 32.2% | 3 / 43.6% | 10 / 40.1% |
+  | 0.15 | 1 / 29.3% | 1 / 28.2% | 1 / 26.1% | 0 / 29.1% | **0 / 26.2%** | 19 / 26.8% | 4 / 38.6% | 12 / 35.0% |
+  | 0.2 | 3 / 27.0% | 4 / 24.4% | 4 / 22.6% | 2 / 26.0% | 3 / 23.2% | 23 / 23.7% | 9 / 34.7% | 15 / 30.2% |
+  | 0.3 | 3 / 21.7% | 4 / 19.1% | 6 / 17.7% | 3 / 21.2% | 4 / 18.4% | 30 / 18.9% | 16 / 27.4% | 19 / 23.8% |
+  | 0.5 | 6 / 15.6% | 11 / 12.5% | 8 / 12.6% | 7 / 13.7% | 8 / 12.6% | 46 / 13.5% | 36 / 17.5% | 41 / 15.9% |
+
+- **Zero misses on the phone set: ph2b@0.15 26.2% extra vs v2 39.9% (v2 needs 1 miss for 29.3%).** At 3-4 misses the
+  models are level (v2 21.7%, ph1b 21.2%). On mvtest ph2b beats v2 at 15-19 misses (30.2/23.8% vs 32.2/26.8%) and is
+  level at ~12. Round 2 helped mostly the zero-miss end (ph2ft needed 1 miss for the same area). Gains are modest;
+  candidate = ph2b at 0.15. Not yet exported or checked on the phone.
+- **ph2b@0.15's 12 mvtest misses (14 Dec 2026, looked at each):** 4 screens. 5 food category icons in circles
+  (mv3_201_108), 3 album-art CD graphics on a dark radio app (mv3_165_073), 1 faded background behind text
+  (mv0_042_374), and 3 circular face avatars of men, 144 px, on a dark staff list (mv3_243_113). Only the avatars are
+  photos of people; nothing revealing. The map scores the avatars in spots (max 0.28-0.67 on 1-2 cells, the rest
+  < 0.15), so the components stay under MIN_CELL_COUNT 10 and PhotoRegions drops them. Weak spot: mid-size round
+  avatars on dark UI, just above the 128 px bar.
+
+## Map errors vs PhotoRegions errors: a perfect map (14 Dec 2026, `cellmap.py regions`, finder `oracle_map`)
+- `oracle_map` feeds PhotoRegions a flawless cell mask built from the true boxes (cell centre inside a photo/avatar
+  box), so what is left is PhotoRegions' own error. phonetest (76 screens, 265 photos):
+
+  | finder | iou>=0.7 | merged | split | missed | extra area | regions/screen |
+  |---|---|---|---|---|---|---|
+  | colour rules | 0.547 | 0.181 | 0.091 | 6 | 21.8% | 4.6 |
+  | perfect map | 0.668 | 0.136 | 0.128 | 5 | 6.3% | 4.1 |
+  | ph2b @0.15 | 0.487 | 0.287 | 0.079 | 0 | 26.2% | 8.2 |
+
+- **Extra area is mostly the map's fault** (26% -> 6% with a perfect map). **Separating photos is half PhotoRegions'
+  fault**: even with a perfect map 14% of photos are merged with a neighbour and 13% split, a third not boxed well
+  (iou < 0.7). The perfect map's 5 misses are photos cut by the bottom edge of the content area (y > 2250), a
+  content-area artifact, not real misses.
+
+## PhotoRegions: gutter tolerance 12 -> 30 (14 Dec 2026, `ml/regions_phone_bench.py`)
+- Phone bench: PhotoRegions is not trained, so the 251 phone TRAIN screens (578 photos) are its dev set; phonetest only
+  for the report. Finders: perfect map (oracle), v2 @0.2 (never saw phone screens), ph2b @0.15.
+- Cause of most merges: light-gray grid gutters (AliExpress) failed the flat-line test (every sample within 12 levels)
+  because a tinted banner or card edge crossed them (range 17); Telegram photos glued to text the same way.
+- `SPLIT_TOL` sweep on dev (merged / split / iou>=0.7 / extra, ph2b): 12: 9.8 / 6.5 / 0.557 / 24.1%; 20: 6.4 / 8.2 /
+  0.570 / 22.7%; 30: 4.5 / 8.9 / 0.608 / 20.8%; 40: 4.5 / 10.0 / 0.598 / 20.4%. Misses unchanged everywhere. Picked 30.
+- **phonetest (265 photos), 12 -> 30:** ph2b merged 28.7% -> 15.8%, iou>=0.7 0.487 -> 0.555, extra 26.2% -> 22.2%,
+  misses 0 -> 0; v2 merged 29.8% -> 15.8%, extra 27.0% -> 22.9%, misses 3 -> 3; perfect map merged 13.6% -> 3.0%,
+  iou>=0.7 0.668 -> 0.792. Splits rise a little (ph2b 7.9% -> 10.2%): pieces still tile the photo.
+- Web: model mode web dev (130 photos) iou>=0.7 0.569 -> 0.562, extra 20.4% -> 19.9%; colour rules (region_bench)
+  shop merges 10.8% -> 5.4%, the rest within noise. `test_photo_regions.py` passes.
+- Tried and dropped: splitting each region along the page's gutter network (flat runs >= 64 px, components): objects
+  inside photos on a flat background became their own pieces (splits 9.5% -> 27% on the perfect map), and merging them
+  back undid the gain.
+- Left: Temu-style staggered grids still merge on the perfect map (XY-cut needs full-length lines), and most extra
+  area is the map's (perfect map 3.5% vs 22%).
+
+## Where ph2b's extra area comes from: the map or PhotoRegions (14 Dec 2026, ph2b@0.15, SPLIT_TOL 30)
+- Extra area of the raw cell mask (its cells as boxes) vs of PhotoRegions' rectangles from that mask vs from a
+  perfect map. Phone dev (251 train screens): mask 11.4%, rectangles 20.8%, perfect map 1.8%. Phonetest (76): 12.3%,
+  22.2%, 3.5%. **PhotoRegions about doubles the map's own extra area** (stray cells and bridges become whole
+  rectangles, grow, merges): AliExpress 27 -> 42%, Telegram 14.5 -> 29.5%, web 13.6 -> 25%. So about half of the
+  extra area is the step from mask to rectangles, not the map. With a perfect map that step adds almost nothing.
+
+## "Sure nudity" gate for the no-tap-reveal tier (14 Dec 2026, `ml/nude_gate.py`, v7 = app model, dev parts)
+Question: above which `t_nude` score can a cover skip tap-to-reveal (long press only; no reveal in cooldown mode)?
+What matters is *innocent* photos stuck under it (modest woman, shirtless man, no person); bikini/lingerie stuck is
+mild. Below the gate the normal cover (t_nude 0.3) stays, with tap-to-reveal.
+
+| gate | feed_test dev (553, 37 nude): nude in tier / innocent stuck | nude_test dev (321, 108 nude; 87 shirtless men, 126 bikini+lingerie): nude / shirtless men / bikini+lingerie | phone label_set (299, 0 nude): innocent stuck |
+|---|---|---|---|
+| 0.30 (cover) | 35 / 16 (4 men, 4 modest, 8 other) | 102 / 34 / 43 | 4 (2 men, 2 modest) |
+| 0.70 | 34 / 1 modest | 88 / 14 / 24 | 1 modest |
+| 0.80 | 34 / 1 modest | 83 / 7 / 17 | 0 |
+| 0.90 | 30 / 0 | 74 / 4 / 12 | 0 |
+| 0.95 | 29 / 0 | 65 / 2 / 9 | 0 |
+
+- **Proposed gate 0.9:** no innocent photo stuck on the realistic sets (feed, phone); 4 of 87 shirtless men (5%) on the
+  adversarial nude_test. It takes 81% of feed nudes and 69% of nude_test nudes into the strict tier; the rest stay
+  covered at the normal tier (tap to reveal).
+- Small sets (37 / 108 nudes, phone set has none): read +-10 pts. The gate belongs to the model: re-run this script
+  for any new model before it ships (f4/f6 candidates).
+
+## Cell map with a box head, first try (14 Dec 2026, `ml/cellbox.py`, branch cellbox)
+- Idea: every photo cell also predicts its photo's 4 edge distances (FCOS-style, -log IoU loss), so the model cuts
+  the screen into rectangles itself instead of PhotoRegions. Same CellNet (13k params) + a depthwise block and a
+  1x1 conv (4 outputs). Init v2, ph2b recipe (20 ep, lr 5e-4, head lr x6), box weight 0.1. Dev = 8 whole phone
+  scroll sessions held out of train (60 screens, 155 photos); baseline = same run with box weight 0.
+- Decoding with perfect targets: 99.4% of dev photos at IoU >= 0.7, 0 merges, 0 splits (decoder is fine).
+- **Failed.** Train -log IoU ended at 0.58 (per-cell IoU ~0.56): cells disagree about their photo's box, so
+  decoding gives many offset boxes. Dev @0.15: box 60% iou>=0.7, merged 22%, split 73%, extra 14.8% vs the same
+  model's cell mask + PhotoRegions 70%, 0%, 11%, 13.4%. NMS on the boxes did not change this. The tiny net with its
+  ~1000 px context cannot regress edges of big photos; a wider net or a different target would be needed.
+- Note: on this dev split PhotoRegions has 0 merges (the merge-heavy apps, Temu and AliExpress dark, are elsewhere),
+  so it cannot show a merge gain; phonetest can.
+
+## Cell map with a neighbour-link (affinity) head (14 Dec 2026, `ml/cellbox.py --mode aff`, branch cellbox)
+- Each cell also predicts "the cell to my right / below is the same photo" (2 logits; balanced BCE on pairs where
+  one cell is a photo). Decode: union-find over mask cells with link >= tau; components of >= 10 cells and >= 4x4
+  are photos (cell bounding box, or PhotoRegions run on each component alone, "+PR"); small pieces join the
+  component they touch most. Perfect links: 98.4% iou>=0.7, 1% merged. Init v2, ph2b recipe, link weight 0.1.
+- Dev = 10 held-out phone sessions (84 screens, 192 photos, ali_dark and tg_dark added). Same model, @0.15:
+
+  | decode | iou>=0.7 | merged | split | missed | extra |
+  |---|---|---|---|---|---|
+  | mask + PhotoRegions | 0.677 | 3.1% | 8.3% | 4 | 17.0% |
+  | links tau 0.3 (cell boxes) | 0.677 | 13.5% | 12.5% | 5 | 11.6% |
+  | links tau 0.3 + PR | 0.693 | 2.6% | 18.2% | 5 | 13.7% |
+
+- Mixed: links cut extra area by 3-5 pts but split more and miss one more photo (recall first). Not adopted yet.
+
+## WhatsApp chat wallpaper: doodle synth + real private chats (14 Dec 2026, branch cellbox)
+- v2/ph2b marked ~43% of dark WhatsApp chat screens as photo (doodle wallpaper). Added `--mix doodle` synth (1500,
+  `ml/out/cellmap_synth_doodle`) -> ph2d; plus 75 private-chat screens (view-tree boxes, `cells_phone3`, never
+  Gemini) -> ph2w. `watest` = 4 held-out chats, 32 screens, 31 photos. Missed / extra area @0.15 (@0.2):
+  ph2b 0 / 53.0% (49.2%), ph2d 0 / 39.5% (34.0%), ph2w 0 / 25.3% (21.2%).
+- ph2w elsewhere @0.15: web dev 2 missed / 23.9% (ph2b 2 / 19.9%), phonetest 0 / 25.2% (ph2b 0 / 22.2%):
+  chats much better, other screens ~3 pts more extra area. Not exported yet.
+
+## Box head and link head: shelved (14 Dec 2026)
+- `ml/cellbox.py` (both heads above) was removed after the runs; the code is in commit b97e031 (`git show
+  b97e031:ml/cellbox.py`). Box head: low odds with this tiny net (cells cannot see far edges; a wider net costs
+  phone time). Link head: cut extra area 3-5 pts but split more and missed one more photo; worth another look only
+  with more real screens. Better data (doodle synth, real chats -> ph2w) moved the numbers far more than new heads.
+
+## Sensitivity presets on f6 (15 Dec 2026, `calibrate.py --presets`, dev, each head alone)
+Balanced = the shipped thresholds; strict/relaxed calibrated at recall targets and clamped to balanced; relaxed never
+moves t_nude. TPR / FPR on feed_test dev (t_nude on nude_test dev, hard negatives):
+- reveal: relaxed 0.88 70%/1%, balanced 0.70 84%/4%, strict 0.42 92%/14%.
+- strong: relaxed 0.80 76%/4%, balanced 0.65 82%/7%, strict 0.44 92%/13%.
+- casual: relaxed 0.88 70%/1%, balanced 0.70 83%/4%, strict 0.53 90%/10%.
+- woman: relaxed 0.81 80%/6%, balanced 0.45 92%/23%, strict 0.14 97%/49%. manpart: 0.84 74%/1%, 0.55 85%/6%, 0.13 94%/22%.
+- nude: relaxed = balanced 0.40 87%/19%, strict 0.26 94%/32%.
+- The full recall-first targets for strict were unusable: t_nude @98% = 0.05 (72% hard-neg false covers), t_woman @99%
+  = 0.08 (61%), t_strong @98% = 0.15 (34%). Per-head numbers only: the app covers when any rule passes, so the combined
+  false-cover rate per level is higher (not measured here; RUNS.md step 1).

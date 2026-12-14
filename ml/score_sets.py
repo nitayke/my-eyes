@@ -2,7 +2,7 @@
 {path: [5 outputs]} files that ml/nude_eval.py reads with --scores NAME=file.
 
     ml/.venv/Scripts/python ml/score_sets.py ml/out/scores v3=ml/out/student_v3/out/best.pt v4l=ml/out/student_v4l/out/best.pt@large ft2=teacher:ml/out/ft2/ft_last.pt
-Writes <out>/<NAME>_nude.json. Students score the whole image; teachers max(whole, 4 corner tiles).
+Writes <out>/<NAME>_nude.json. Students score the whole image; teachers too (no corner tiles since 10 Dec 2026).
 """
 import json
 import os

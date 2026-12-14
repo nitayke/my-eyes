@@ -60,7 +60,9 @@ print(f"label rows {len(rows)}, image present {len(keep)}, dropped {len(rows) - 
 if len(keep) < 0.9 * len(rows):
     raise SystemExit("more than 10% of the labeled images are missing: check the data, not the code")
 if zl:
-    keep = [r for r in keep if r["path"] not in set(json.load(open(zl[0]))["drop"])]
+    # Load the drop list once: inside the comprehension it re-read zone_labels.json for every row (~9 h of GPU in v7).
+    drop = set(json.load(open(zl[0]))["drop"])
+    keep = [r for r in keep if r["path"] not in drop]
     print("zone dataset rows kept", len(keep), flush=True)
 
 labels = "/kaggle/working/labels_present.json"

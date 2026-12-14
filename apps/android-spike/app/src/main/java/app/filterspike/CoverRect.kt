@@ -5,9 +5,11 @@ import android.graphics.Rect
 /**
  * A rectangle to cover on screen. [reason]: debug text (scores). [why]: what the model saw, in the user's words (cover caption,
  * skip notice); [score]: the score that triggered it, 0 if none. [blur]: heavily blurred pixels
- * of the covered area (see [Blur]); null draws an opaque cover.
+ * of the covered area (see [Blur]); null draws an opaque cover. [revealable]: the user may uncover it (tap to
+ * reveal, spec 2.3.4); false for regions not classified yet. [sure]: sure nudity, revealed only by a long press.
  */
 data class CoverRect(
     val rect: Rect, val reason: String, val blur: android.graphics.Bitmap? = null,
     val why: String = "", val score: Float = 0f,
+    val revealable: Boolean = true, val sure: Boolean = false,
 )

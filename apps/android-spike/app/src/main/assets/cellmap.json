@@ -1,5 +1,5 @@
 {
- "model": "cellmap_v2 (ml/out/cellmap_release/cellmap_v2.pt, ep 23)",
- "thr": 0.2,
- "note": "max(photo, avatar) cell probability; region-level sweep on dev, ml/RESULTS.md"
+ "model": "cellmap_ph2b (ml/out/cellmap_ph2b/best.pt)",
+ "thr": 0.15,
+ "note": "14 Dec 2026: ph2b trained on 327 phone screens; 0 missed photos on phonetest at thr 0.15"
 }

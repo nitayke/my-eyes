@@ -30,7 +30,7 @@ from dataset import TARGETS as BASE_TARGETS, ZONE_TARGETS, _in_part, feed_test  
 TARGETS = BASE_TARGETS + (ZONE_TARGETS if os.environ.get("OUTPUTS") == "zones" else [])
 from exp0_eval import auc  # noqa: E402
 
-SIZE = 320
+SIZE = int(os.environ.get("SIZE", "320"))  # env SIZE: evaluate a 320-trained net at another input size
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 MEAN = torch.tensor([0.485, 0.456, 0.406]).view(3, 1, 1)
 STD = torch.tensor([0.229, 0.224, 0.225]).view(3, 1, 1)
@@ -46,7 +46,8 @@ HEB = "אבגדהוזחטיכלמנסעפצקרשת "
 LETTERBOX = os.environ.get("LETTERBOX", "pad")
 
 
-def letterbox(im, size=SIZE):
+def letterbox(im, size=None):
+    size = size or SIZE  # read at call time, so a caller can change train_student.SIZE
     im = im.copy()
     if LETTERBOX == "stretch" and max(im.size) != size:
         f = size / max(im.size)
@@ -120,16 +121,19 @@ def fake_ui_positive(im, rng):
     return c
 
 
-def augment(im, rng, is_layout=False):
+def augment(im, rng, is_layout=False, info=None):
     if rng.random() < 0.5:
         im = im.transpose(Image.FLIP_LEFT_RIGHT)
-    # Avoid cropping out small subjects on pre-composed phone layouts (teacher labels are max over tiles).
+    # Avoid cropping out small subjects on pre-composed phone layouts (older teacher labels were max over corner tiles).
     if not is_layout and rng.random() < 0.5:  # tile-like crop
         w, h = im.size
         s = rng.uniform(0.6, 1.0)
         cw, ch = int(w * s), int(h * rng.uniform(0.6, 1.0))
         x, y = rng.randrange(w - cw + 1), rng.randrange(h - ch + 1)
         im = im.crop((x, y, x + cw, y + ch))
+        if info is not None:
+            info["cropped"] = True
+            info["clean"] = im  # the crop before the label-preserving degradations (teacher view, crops-only mode)
     if not is_layout:
         u = rng.random()
         if u < 0.25:
@@ -170,8 +174,12 @@ def to_tensor(im):
 
 
 class DS(torch.utils.data.Dataset):
-    def __init__(self, rows, train, zoom_p=0.15, emb=None):
-        self.rows, self.train, self.zoom_p, self.emb = rows, train, zoom_p, emb
+    def __init__(self, rows, train, zoom_p=0.15, emb=None, online=False, online_crops=False):
+        self.rows, self.train, self.zoom_p, self.emb, self.online = rows, train, zoom_p, emb, online
+        # online_crops: the teacher labels only views whose CONTENT changed (tile crop, deep zoom), and sees the
+        # crop before fake screen/UI, downscale, JPEG, blur and jitter: ft7 misses ~2x the positives on those
+        # degraded views (ml/teacher_aug_check.py). Other views keep the precomputed clean-image labels.
+        self.online_crops = online_crops
         self.emb_dim = emb.shape[1] if emb is not None else 0
 
     def __len__(self):
@@ -188,6 +196,7 @@ class DS(torch.utils.data.Dataset):
         hard = torch.tensor([1.0 if r.get(t) is not None else 0.0 if r.get("soft_" + t) is not None else -1.0
                              for t in TARGETS])
         zoomed = False
+        info = {}
         if self.train:
             layout = is_layout_row(r)
             # Deep zoom on photos with clear negative targets: a crop cannot add skin or people,
@@ -196,13 +205,34 @@ class DS(torch.utils.data.Dataset):
             if not layout and self.zoom_p > 0 and has_neg and rng.random() < self.zoom_p:
                 im = deep_zoom(im, rng)
                 zoomed = True
+                info["clean"] = im
                 keep_neg = ((hard == 1.0) & (y == 0.0)) | ((hard == 0.0) & (y < 0.05))
                 hard = torch.where(keep_neg, hard, torch.full_like(hard, -1.0))
             else:
-                im = augment(im, rng, is_layout=layout)
+                im = augment(im, rng, is_layout=layout, info=info)
             from torchvision.transforms import ColorJitter
             im = ColorJitter(0.3, 0.3, 0.3, 0.03)(im)
         x = to_tensor(letterbox(im))
+        if self.online and self.online_crops:
+            if not (zoomed or info.get("cropped")):  # content unchanged: precomputed labels, no teacher
+                return x, y, hard, torch.zeros(3, 224, 224), torch.tensor(0.0)
+            orig_hard = torch.tensor([1.0 if r.get(t) is not None else 0.0 for t in TARGETS])
+            hard = torch.where((orig_hard == 1.0) & (y == 0.0), torch.ones_like(hard), torch.zeros_like(hard))
+            xt = (to_tensor(info["clean"].resize((224, 224), Image.BICUBIC)) - 0.5) / 0.5
+            return x, y, hard, xt, torch.tensor(1.0)
+        if self.online:
+            # Consistent teacher: the teacher scores exactly this view (after crop, fake screen, JPEG, jitter),
+            # resized to 224 as it was trained (kaggle_ft EVAL_TF). Every target without a trusted hard label
+            # gets the teacher's score; on a cropped view a hard POSITIVE may be cut away, so it goes to the
+            # teacher too (hard negatives stay: a crop cannot add skin or people).
+            orig_hard = torch.tensor([1.0 if r.get(t) is not None else 0.0 for t in TARGETS])
+            if zoomed or info.get("cropped"):
+                keep = (orig_hard == 1.0) & (y == 0.0)
+            else:
+                keep = orig_hard == 1.0
+            hard = torch.where(keep, torch.ones_like(hard), torch.zeros_like(hard))
+            xt = (to_tensor(im.resize((224, 224), Image.BICUBIC)) - 0.5) / 0.5
+            return x, y, hard, xt, torch.tensor(1.0)
         if self.emb is not None:
             eidx = r.get("emb_idx")
             if eidx is not None and not zoomed and 0 <= eidx < len(self.emb):
@@ -215,16 +245,29 @@ class DS(torch.utils.data.Dataset):
         return x, y, hard
 
 
+MV4_V7HEAD = {"mv4s": "mobilenetv4_conv_small", "mv4m": "mobilenetv4_conv_medium"}
+
+
 class Net(nn.Module):
     """Backbone + head; input RGB 0..1 (NCHW), normalization inside, sigmoid outputs."""
 
-    def __init__(self, arch, n_out=None, attn_pool=False, feat_dim=0, pretrained=True):
+    def __init__(self, arch, n_out=None, attn_pool=False, feat_dim=0, pretrained=True, timm_tag=""):
         super().__init__()
         self.arch = arch
         self.backbone = None
         self.features = None
         self.attn = None
-        if arch == "mv4_small":
+        if arch in MV4_V7HEAD:
+            # MobileNetV4 backbone with v7's head (mean + max pool over the last feature map + MLP), not v8's
+            # single Linear on timm's pooled 1280-d vector (v8 lost nudity; the head was one suspect).
+            import timm
+            name = MV4_V7HEAD[arch] + (f".{timm_tag}" if timm_tag else "")  # tag = which pretrained weights
+            self.backbone = timm.create_model(name, pretrained=pretrained, num_classes=0, global_pool="")
+            c = self.backbone.num_features
+            self.attn = nn.Sequential(nn.Conv2d(c, c // 4, 1), nn.Hardswish(), nn.Conv2d(c // 4, 1, 1)) if attn_pool else None
+            in_dim = 3 * c if attn_pool else 2 * c
+            self.head = nn.Sequential(nn.Linear(in_dim, 256), nn.Hardswish(), nn.Dropout(0.2), nn.Linear(256, n_out or len(TARGETS)))
+        elif arch == "mv4_small":
             import timm
             self.backbone = timm.create_model("mobilenetv4_conv_small", pretrained=pretrained, num_classes=0)
             in_dim = 1280
@@ -246,10 +289,10 @@ class Net(nn.Module):
 
     def forward(self, x, logits=False, return_feat=False):
         xn = (x - self.mean) / self.std
-        if self.backbone is not None:
+        if self.backbone is not None and self.arch == "mv4_small":
             h = self.backbone.forward_head(self.backbone.forward_features(xn), pre_logits=True)
         else:
-            f = self.features(xn)
+            f = self.backbone.forward_features(xn) if self.backbone is not None else self.features(xn)
             pooled = [f.mean((2, 3)), f.amax((2, 3))]
             if self.attn is not None:
                 a = torch.softmax(self.attn(f).flatten(2), dim=-1)   # [B, 1, H*W]
@@ -260,12 +303,37 @@ class Net(nn.Module):
         return (out, h) if return_feat else out
 
 
+def load_teacher(ckpt):
+    """Fine-tuned SigLIP-base teacher (ml/kaggle_ft Net): 15 outputs in TARGETS order with OUTPUTS=zones."""
+    from transformers import SiglipVisionConfig, SiglipVisionModel
+
+    class Teacher(nn.Module):
+        def __init__(self, n):
+            super().__init__()
+            self.enc = SiglipVisionModel(SiglipVisionConfig.from_pretrained("google/siglip-base-patch16-224"))
+            self.head = nn.Linear(self.enc.config.hidden_size, n)
+
+        def forward(self, x):
+            return self.head(self.enc(pixel_values=x).pooler_output)
+
+    sd = torch.load(ckpt, map_location="cpu")
+    sd = sd.get("model", sd)
+    if sd["head.weight"].shape[0] != len(TARGETS):
+        raise SystemExit(f"teacher has {sd['head.weight'].shape[0]} outputs, student targets {len(TARGETS)} (OUTPUTS=zones?)")
+    net = Teacher(sd["head.weight"].shape[0])
+    net.load_state_dict(sd)
+    return net.eval()
+
+
 def load_net(ckpt, arch="small"):
     """A checkpoint with however many outputs it was trained with (v3: 5, v4: 6, v6+: 15)."""
     sd = torch.load(ckpt, map_location="cpu")
     sd = {k: v for k, v in sd.items() if not k.startswith("feat_proj.")}
     if any(k.startswith("backbone.") for k in sd):
-        arch = "mv4_small"
+        if "head.3.weight" not in sd:
+            arch = "mv4_small"   # v8: single Linear head
+        else:                    # v7 head: conv-small has ~2.5M backbone params, conv-medium ~8.4M
+            arch = "mv4m" if sum(v.numel() for k, v in sd.items() if k.startswith("backbone.")) > 5e6 else "mv4s"
     n_out = sd["head.1.weight"].shape[0] if "head.1.weight" in sd else sd["head.3.weight"].shape[0]
     net = Net(arch, n_out=n_out, attn_pool="attn.0.weight" in sd, pretrained=False)
     net.load_state_dict(sd, strict=True)
@@ -308,7 +376,7 @@ def human_crops():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--arch", default="small", choices=["small", "large", "mv4_small"])
+    ap.add_argument("--arch", default="small", choices=["small", "large", "mv4_small", "mv4s", "mv4m"])
     ap.add_argument("--epochs", type=int, default=8)
     ap.add_argument("--bs", type=int, default=48)
     ap.add_argument("--lr", type=float, default=2e-3)
@@ -325,12 +393,27 @@ def main():
     ap.add_argument("--pos-weight", default="1,1.5,3,2,4,3",
                     help="extra loss weight on positives per target (recall first: missing a revealing photo is worse)")
     ap.add_argument("--init", default="", help="start from this checkpoint")
+    ap.add_argument("--teacher", default="", help="ft_last.pt: run the teacher online on each augmented view "
+                    "(consistent distillation); the label file's soft_* values then only steer the sampler")
+    ap.add_argument("--online-crops-only", action="store_true", help="with --teacher: teacher labels only "
+                    "cropped/zoomed views (seen before the degradations); other views keep the label file's labels")
+    ap.add_argument("--size", type=int, default=0, help="train at this input size instead of 320")
     ap.add_argument("--max-per-epoch", type=int, default=0, help="subsample each epoch (pilots)")
+    ap.add_argument("--max-steps", type=int, default=0, help="stop each epoch after N batches (dry runs)")
+    ap.add_argument("--stop-epoch", type=int, default=0, help="stop after N epochs but keep the --epochs LR schedule "
+                    "(short runs comparable to the first epochs of a full run)")
+    ap.add_argument("--backbone-lr-mult", type=float, default=1.0, help="backbone LR = lr x this (head keeps lr)")
+    ap.add_argument("--timm-tag", default="", help="MobileNetV4 pretrained weights tag, e.g. e250_r384_in12k_ft_in1k")
     ap.add_argument("--out", required=True)
     ap.add_argument("--labels", default="ml/out/soft_labels.jsonl", help=".jsonl or .json list of rows")
     ap.add_argument("--test-json", default="", help="test rows as json (remote runs); default: dataset.feed_test()")
     ap.add_argument("--workers", type=int, default=6)
     args = ap.parse_args()
+    if args.size:  # input size other than 320 (letterbox reads the global at call time; workers fork after this)
+        global SIZE
+        SIZE = args.size
+        os.environ["SIZE"] = str(SIZE)  # spawned (non-fork) DataLoader workers re-import the module
+        print("input size", SIZE, flush=True)
     torch.set_num_threads(8)
     os.makedirs(args.out, exist_ok=True)
     rows = (json.load(open(args.labels)) if args.labels.endswith(".json")
@@ -363,18 +446,33 @@ def main():
             w[i] = min(10.0, w[i] * (1.0 + 2.0 * min(ve, 1.0)))
     n = args.max_per_epoch or len(rows)
     sampler = torch.utils.data.WeightedRandomSampler(w, n, replacement=True)
-    dl = torch.utils.data.DataLoader(DS(rows, True, zoom_p=args.zoom_p, emb=emb), batch_size=args.bs, sampler=sampler,
+    teacher = None
+    if args.teacher:
+        if emb is not None:
+            raise SystemExit("--teacher and --feat-emb together are not supported")
+        teacher = load_teacher(args.teacher).to(DEV)
+        for p_ in teacher.parameters():
+            p_.requires_grad_(False)
+        print("online teacher:", args.teacher, flush=True)
+    dl = torch.utils.data.DataLoader(DS(rows, True, zoom_p=args.zoom_p, emb=emb, online=teacher is not None,
+                                        online_crops=args.online_crops_only),
+                                     batch_size=args.bs, sampler=sampler,
                                      num_workers=args.workers, persistent_workers=True, drop_last=True)
     feat_dim = int(emb.shape[1]) if emb is not None else 0
-    net = Net(args.arch, attn_pool=args.attn_pool, feat_dim=feat_dim).to(DEV)
+    net = Net(args.arch, attn_pool=args.attn_pool, feat_dim=feat_dim, timm_tag=args.timm_tag).to(DEV)
     if args.init:
         net.load_state_dict(torch.load(args.init, map_location="cpu"), strict=False)
     ema_net = copy.deepcopy(net).eval() if args.ema > 0 else None
     pw = [float(v) for v in args.pos_weight.split(",")]
     pw += [2.0] * (len(TARGETS) - len(pw))  # zone outputs (OUTPUTS=zones): rarer positives, weight 2
     pw = torch.tensor(pw[:len(TARGETS)]).to(DEV)
-    opt = torch.optim.AdamW(net.parameters(), lr=args.lr, weight_decay=1e-4)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, args.lr, total_steps=args.epochs * len(dl), pct_start=0.1)
+    bb = net.backbone if net.backbone is not None else net.features
+    bb_ids = {id(p) for p in bb.parameters()}
+    groups = [dict(params=list(bb.parameters()), lr=args.lr * args.backbone_lr_mult),
+              dict(params=[p for p in net.parameters() if id(p) not in bb_ids], lr=args.lr)]
+    opt = torch.optim.AdamW(groups, lr=args.lr, weight_decay=1e-4)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, [g["lr"] for g in groups],
+                                                total_steps=args.epochs * len(dl), pct_start=0.1)
     use_amp = (DEV == "cuda")
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
     bce = nn.BCEWithLogitsLoss(reduction="none")
@@ -387,8 +485,22 @@ def main():
     for ep in range(args.epochs):
         net.train()
         t0, tot, tot_f = time.time(), 0.0, 0.0
+        t_teach, nb = 0.0, 0
         for batch in dl:
-            if emb is not None:
+            if teacher is not None:
+                x, y, hard, xt, use_t = batch
+                t1 = time.time()
+                use_t = use_t.to(DEV) > 0.5
+                y = y.to(DEV)
+                if use_t.any():  # crops-only mode: the teacher scores only the flagged (cropped/zoomed) views
+                    with torch.no_grad(), torch.amp.autocast("cuda", enabled=(DEV == "cuda")):
+                        p_t = torch.sigmoid(teacher(xt[use_t.cpu()].to(DEV)).float())
+                    y_t = y.clone()
+                    y_t[use_t] = p_t
+                    y = torch.where((hard.to(DEV) > 0.5) | ~use_t[:, None], y, y_t)
+                t_teach += time.time() - t1
+                t_emb = emb_ok = None
+            elif emb is not None:
                 x, y, hard, t_emb, emb_ok = batch
                 t_emb, emb_ok = t_emb.to(DEV), emb_ok.to(DEV)
             else:
@@ -430,6 +542,11 @@ def main():
                     for ep_b, b in zip(ema_net.buffers(), net.buffers()):
                         ep_b.copy_(b)
             tot += loss.item()
+            nb += 1
+            if ep == 0 and nb in (20, 100):
+                print(f"speed: {nb} batches in {time.time() - t0:.0f} s, teacher {t_teach:.1f} s", flush=True)
+            if args.max_steps and nb >= args.max_steps:
+                break
         res, _ = evaluate(net, dev)
         score = np.nanmean([res["t_casual"], res["t_reveal"], res.get("t_nude", np.nan)])
         pick_net, pick_res, pick_tag = net, res, "raw"
@@ -451,6 +568,8 @@ def main():
         if score > best:
             best = score
             torch.save(clean_sd(pick_net), os.path.join(args.out, "best.pt"))
+        if args.stop_epoch and ep + 1 >= args.stop_epoch:
+            break
     json.dump(dict(args=vars(args), log=log), open(os.path.join(args.out, "log.json"), "w"), indent=1)
 
 

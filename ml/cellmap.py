@@ -12,9 +12,13 @@ Data (all local, gitignored):
   dev    DEV_APPS + ~15% of web2 URLs        -> epoch / threshold choice
   test   app_bench/cells_test (YouTube, Netflix, Temu, Telegram: apps never in train)
          ml/data/region_bench (older web set, no URL overlap with web2)
+  phonetest  held-out recollected phone screens (app_bench/cells_phone2, split.json "test"); "train" ones join train
+  mvtest 300 MobileViews screens, boxes checked/drawn by Antigravity (ml/out/gemini_cells_mv/labels_checked.jsonl,
+         13 Dec 2026). TEST ONLY: --extra never trains on them (MV_TEST). cellmap_mv trained on their automatic
+         boxes before that, so only models without MobileViews in train (v2) are clean there.
 
     ml/.venv/Scripts/python ml/cellmap.py train ml/out/cellmap_v1 [--epochs 40]
-    ml/.venv/Scripts/python ml/cellmap.py eval ml/out/cellmap_v1 [--part test] [--draw]
+    ml/.venv/Scripts/python ml/cellmap.py eval ml/out/cellmap_v1 [--part test|mvtest] [--draw]
 
 Eval metrics are per cell (cells >= 50% inside a photo box = positive, cells touching no box = negative,
 partial and ignore cells skipped), with a 95% bootstrap interval over screens, against PhotoRegions'
@@ -37,6 +41,14 @@ from PIL import Image
 APP_BENCH = "apps/android-spike/tools/build/app_bench"
 WEB_TRAIN = "ml/data/region_bench_web2"
 WEB_TEST = "ml/data/region_bench"
+EXTRA_TRAIN = []  # --extra: dirs added to train only: labels.jsonl (Gemini, cell_labels format) if present, else
+                  # rects.jsonl {"file", "photos", "ignore"} (automatic boxes, ml/fetch_mobileviews.py)
+NO_APPS = []  # --no-apps: train without the REBUILT app_bench/cells screens (dev keeps DEV_APPS for epoch choice)
+PHONE2 = f"{APP_BENCH}/cells_phone2"  # recollected phone screens (13 Dec 2026): labels.jsonl + split.json
+PHONE3 = f"{APP_BENCH}/cells_phone3/whatsapp"  # private WhatsApp chats (14 Dec 2026), boxes from the view tree
+# checked by eye (never Gemini: other people's chats). Whole chats (both themes) are held out as watest.
+PHONE3_TEST = ("wa_g666_", "wa_kaveret_", "wa_ruach_", "wa_minhelet_")
+MV_TEST = "ml/out/gemini_cells_mv"  # labels_checked.jsonl + the PNG screens (test only)
 DEV_APPS = {"instagram", "tubi", "ebay", "whatsapp", "google_news", "ynet"}
 DOWN = 8          # screen px per input px (nearest sampling, as PhotoRegions.SAMPLE)
 STRIDE = 4        # input px per output cell  -> 32 screen px cells
@@ -50,22 +62,94 @@ def _web_dev(url):
     return int(hashlib.md5(url.encode()).hexdigest(), 16) % 100 < 15
 
 
+def black_bottom(path):
+    """Height of the pure-black band under the nav bar of a MobileViews screen (273 of the 300 test screens have
+    one, median 420 px). The phone never shows it, so evaluation ignores it."""
+    a = np.asarray(Image.open(path).convert("L"))[::4, ::8].max(1)
+    y = len(a)
+    while y > 0 and a[y - 1] <= 8:
+        y -= 1
+    return (len(a) - y) * 4
+
+
+def mv_test_names():
+    """Base names (no extension) of the MobileViews test screens: never train on them."""
+    lab = f"{MV_TEST}/labels_checked.jsonl"
+    if not os.path.exists(lab):
+        return set()
+    return {json.loads(l)["file"].rsplit(".", 1)[0] for l in open(lab, encoding="utf8") if l.strip()}
+
+
+def phone2_rows(split):
+    """Recollected phone screens of one split ("train" / "test"; "gap" screens are never labeled)."""
+    sp = f"{PHONE2}/split.json"
+    labs = [p for p in (f"{PHONE2}/labels.jsonl", f"{PHONE2}/labels_r2.jsonl") if os.path.exists(p)]
+    if not (labs and os.path.exists(sp)):
+        return []
+    which = json.load(open(sp, encoding="utf8"))
+    rows = []
+    for line in (l for p in labs for l in open(p, encoding="utf8") if l.strip()):
+        r = json.loads(line)
+        if which.get(r["file"]) == split and r.get("checked") != "could not open":
+            rows.append((f"{PHONE2}/{r['file']}", r["photos"], r["avatars"], r["ignore"], "phone:" + r["app"], True))
+    return rows
+
+
+def phone3_rows(split):
+    lab = f"{PHONE3}/labels_auto.jsonl"
+    if not os.path.exists(lab):
+        return []
+    rows = []
+    for line in open(lab, encoding="utf8"):
+        r = json.loads(line)
+        if r["file"].startswith(PHONE3_TEST) == (split == "test"):
+            rows.append((f"{PHONE3}/{r['file']}", r["photos"], r["avatars"], r["ignore"], "phone:whatsapp_chat", True))
+    return rows
+
+
 def list_rows(part):
     """(image path, photos, avatars, ignore, group, is_phone) rows of one split."""
     rows = []
+    if part == "watest":
+        return phone3_rows("test")
+    if part == "phonetest":
+        return phone2_rows("test")
+    if part == "mvtest":
+        for line in open(f"{MV_TEST}/labels_checked.jsonl", encoding="utf8"):
+            r = json.loads(line)
+            if r["checked"] != "could not open":
+                path = f"{MV_TEST}/{r['file']}"
+                band = black_bottom(path)
+                W, H = Image.open(path).size
+                ign = list(r["ignore"]) + ([[0, H - band, W, H]] if band > 0 else [])
+                rows.append((path, r["photos"], r["avatars"], ign, "mv", False))
+        return rows
     if part in ("train", "dev"):
         for app in sorted(os.listdir(f"{APP_BENCH}/cells")):
             lab = f"{APP_BENCH}/cells/{app}/labels.jsonl"
-            if not os.path.exists(lab) or (app in DEV_APPS) != (part == "dev"):
+            if not os.path.exists(lab) or (app in DEV_APPS) != (part == "dev") or (part == "train" and NO_APPS):
                 continue
             for line in open(lab, encoding="utf8"):
                 r = json.loads(line)
+                if not os.path.exists(f"{APP_BENCH}/cells/{app}/{r['file']}"):
+                    continue  # rebuilt screens deleted 13 Dec 2026; only recollected PNGs remain
                 rows.append((f"{APP_BENCH}/cells/{app}/{r['file']}", r["photos"], r["avatars"], r["ignore"],
                              "app:" + app, False))
         for line in open(f"{WEB_TRAIN}/rects.jsonl", encoding="utf8"):
             r = json.loads(line)
             if _web_dev(r["url"]) == (part == "dev"):
                 rows.append((f"{WEB_TRAIN}/{r['file']}", r["photos"], [], [], "web", False))
+        if part == "train":
+            rows += phone2_rows("train") + phone3_rows("train")
+            held = mv_test_names()
+            for d in EXTRA_TRAIN:
+                lab = f"{d}/labels.jsonl" if os.path.exists(f"{d}/labels.jsonl") else f"{d}/rects.jsonl"
+                for line in open(lab, encoding="utf8"):
+                    r = json.loads(line)
+                    if r["file"].rsplit(".", 1)[0] in held:
+                        continue
+                    rows.append((f"{d}/{r['file']}", r["photos"], r.get("avatars", []), r.get("ignore", []),
+                                 "extra:" + os.path.basename(d.rstrip("/")), False))
     else:
         for app in sorted(os.listdir(f"{APP_BENCH}/cells_test")):
             lab = f"{APP_BENCH}/cells_test/{app}/labels.jsonl"
@@ -73,6 +157,8 @@ def list_rows(part):
                 continue
             for line in open(lab, encoding="utf8"):
                 r = json.loads(line)
+                if not os.path.exists(f"{APP_BENCH}/cells_test/{app}/{r['file']}"):
+                    continue  # rebuilt screens deleted 13 Dec 2026
                 rows.append((f"{APP_BENCH}/cells_test/{app}/{r['file']}", r["photos"], r["avatars"], r["ignore"],
                              "app:" + app, False))
         for line in open(f"{WEB_TEST}/rects.jsonl", encoding="utf8"):
@@ -432,7 +518,8 @@ def load_synth(pattern):
     return imgs, masks
 
 
-def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 40), hardneg=0.0, flatw=False):
+def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 40), hardneg=0.0, flatw=False,
+          init=None, lr=3e-3):
     os.makedirs(out, exist_ok=True)
     torch.manual_seed(seed)
     torch.set_num_threads(4)
@@ -443,10 +530,15 @@ def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 
                   dark_p=0.5 if synth_glob else 0.0)
     dl = torch.utils.data.DataLoader(ds, batch_size=16, shuffle=True, num_workers=0)
     model = CellNet(widths)
+    if init:  # fine-tune from a checkpoint (e.g. v2, whose training screens are lost): its widths win
+        ck0 = torch.load(init)
+        model = CellNet(tuple(ck0.get("widths", widths)))
+        model.load_state_dict(ck0["model"])
+        print(f"init from {init} (ep {ck0.get('ep')}), lr {lr}", flush=True)
     print("params", sum(p.numel() for p in model.parameters()), "MACs/screen %.1fM" % (macs(model) / 1e6), flush=True)
-    opt = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=1e-4)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     steps = epochs * len(dl)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=3e-3, total_steps=steps, pct_start=0.1)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=lr, total_steps=steps, pct_start=0.1)
     best, log = -1, []
     for ep in range(epochs):
         model.train(); t0 = time.time(); tot = 0
@@ -490,7 +582,9 @@ def evaluate(out, part, draw):
     barrs = cell_eval_arrays(rows, data, baseline_scorer())
     print(f"baseline PhotoRegions ran in {time.time() - t0:.0f}s")
     groups = sorted({a[2] for a in arrs})
-    sel = {"all": lambda g: True, "apps": lambda g: g.startswith("app:"), "web": lambda g: g == "web"}
+    sel = {"all": lambda g: True, "apps": lambda g: g.startswith("app:"), "web": lambda g: g == "web",
+           "mv": lambda g: g == "mv",
+           "phone": lambda g: g.startswith("phone:")}
     sel.update({g: (lambda gg: (lambda g: g == gg))(g) for g in groups if g.startswith("app:")})
     res = {}
     for name, f in sel.items():
@@ -533,6 +627,19 @@ def model_cell_mask(model, full, content, thr):
     return np.maximum(p[0], p[1])[:gh, :gw] >= thr
 
 
+def oracle_cell_mask(full, content, boxes):
+    """Perfect cell mask from the true boxes (cell centre inside a photo/avatar box) on PhotoRegions' grid:
+    what PhotoRegions makes of a flawless map, so its own merges/splits show apart from the map's errors."""
+    l, t, r, b = content
+    c = DOWN * STRIDE
+    gh, gw = ((b - t) // DOWN) // STRIDE, ((r - l) // DOWN) // STRIDE
+    ys = t + np.arange(gh) * c + c // 2; xs = l + np.arange(gw) * c + c // 2
+    m = np.zeros((gh, gw), bool)
+    for x0, y0, x1, y1 in boxes:
+        m[np.ix_((ys >= y0) & (ys < y1), (xs >= x0) & (xs < x1))] = True
+    return m
+
+
 def region_eval(out, part, thr_names, draw):
     """Whole PhotoRegions (boxes, growing, splitting) fed by the colour rules vs by the model's cell mask,
     scored with ml/region_bench.py's per-photo metrics. Thresholds come from dev (as in `eval`)."""
@@ -548,16 +655,18 @@ def region_eval(out, part, thr_names, draw):
     allthr = {"dev95": thr_for_recall(darrs, 0.95), "dev97": thr_for_recall(darrs, 0.97),
               "dev99": thr_for_recall(darrs, 0.99),
               "nomiss": next((t for t in cand if photo_metrics(darrs, t)["missed"] == 0), cand[-1])}
-    thrs = {k: allthr[k] for k in thr_names}
+    thrs = {k: allthr[k] if k in allthr else float(k) for k in thr_names}  # names or plain numbers (app: 0.2)
     print("thresholds", {k: round(v, 3) for k, v in thrs.items()}, flush=True)
     rows = list_rows(part)
-    finders = {"PhotoRegions": None, **{f"model@{k}": v for k, v in thrs.items()}}
+    finders = {"PhotoRegions": None, "oracle_map": "oracle", **{f"model@{k}": v for k, v in thrs.items()}}
     recs = {k: [] for k in finders}; screens = {k: [] for k in finders}
     t0 = time.time()
     for n, row in enumerate(rows):
         full = np.asarray(Image.open(row[0]).convert("RGB"))
         H, W = full.shape[:2]
         content = content_of(W, H)
+        if row[4] == "mv":
+            content = (content[0], content[1], content[2], H - black_bottom(row[0]))
         gray = np.asarray(Image.fromarray(full).convert("L"), dtype=np.int16)
         boxes = [b for b in row[1] + row[2] if b[2] - b[0] >= 128 and b[3] - b[1] >= 128]
         ign = list(row[3])
@@ -565,11 +674,13 @@ def region_eval(out, part, thr_names, draw):
             empty = [b for b in boxes if _empty_box(gray, b)]
             ign += empty
             boxes = [b for b in rb._dedupe(boxes) if b not in empty and rb.photographic(full, b)]
-        group = "apps" if row[4].startswith("app:") else "web"
+        group = "apps" if row[4].startswith("app:") else ("phone" if row[4].startswith("phone:") else row[4])
         for k, thr in finders.items():
             ts = time.perf_counter()
             if thr is None:
                 regs = find_regions(full, content)
+            elif thr == "oracle":
+                regs = find_regions(full, content, oracle_cell_mask(full, content, boxes))
             else:
                 regs = find_regions(full, content, model_cell_mask(model, full, content, thr))
             ms = (time.perf_counter() - ts) * 1000
@@ -579,7 +690,7 @@ def region_eval(out, part, thr_names, draw):
             recs[k] += sr
             screens[k].append({"file": os.path.basename(row[0]), "group": group, "regions": len(regs), "ms": ms,
                                "regs": regs, "extra": rb.extra_area(boxes + ign, regs, H, W)})
-            if draw and thr is not None and k == f"model@{thr_names[0]}":
+            if draw and k == f"model@{thr_names[0]}":
                 from PIL import ImageDraw
                 d = f"{out}/regions_{part}"; os.makedirs(d, exist_ok=True)
                 im = Image.fromarray(full); dr = ImageDraw.Draw(im)
@@ -594,7 +705,9 @@ def region_eval(out, part, thr_names, draw):
     keys = ["photos", "iou>=0.7", "merged", "split", "area_covered", "missed(<50%)", "content_covered",
             "content_miss", "extra_area", "regions_per_screen"]
     res = {}
-    for g in ("apps", "web"):
+    for g in ("apps", "web", "mv", "phone"):
+        if not any(s["group"] == g for s in screens["PhotoRegions"]):
+            continue
         print(f"== {part} / {g}")
         print(f"  {'':22s}" + "".join(f"{x[:12]:>13s}" for x in keys))
         for k in finders:
@@ -776,15 +889,22 @@ def main():
     ap.add_argument("--widths", default="16,32,40", help="train: CellNet channel widths (phone speed: RESULTS.md)")
     ap.add_argument("--hardneg", type=float, default=0.0, help="train: extra weight on confident non-photo cells")
     ap.add_argument("--flatw", action="store_true", help="train: flat cells inside photos weigh 0")
-    ap.add_argument("--part", default="dev", choices=["dev", "test"])
+    ap.add_argument("--extra", default="", help="train: comma-separated extra screen dirs (rects.jsonl), train only")
+    ap.add_argument("--init", default=None, help="train: start from this checkpoint (fine-tune)")
+    ap.add_argument("--lr", type=float, default=3e-3, help="train: peak learning rate (fine-tune: ~3e-4)")
+    ap.add_argument("--no-apps", action="store_true", help="train: drop the rebuilt app_bench/cells screens")
+    ap.add_argument("--part", default="dev", choices=["dev", "test", "mvtest", "phonetest", "watest"])
     ap.add_argument("--draw", action="store_true")
     ap.add_argument("--thr", default="dev95,dev97,nomiss", help="regions: dev thresholds to compare; "
                     "kinds: plain numbers, e.g. 0.1,0.2")
     ap.add_argument("--models", default=None, help="kinds: comma-separated run dirs or .pt files (default: out)")
     a = ap.parse_args()
+    EXTRA_TRAIN.extend(d for d in a.extra.split(",") if d)
+    if a.no_apps:
+        NO_APPS.append(True)
     if a.cmd == "train":
         train(a.out, a.epochs, a.seed, a.synth, a.n_per_epoch, tuple(int(v) for v in a.widths.split(",")),
-              a.hardneg, a.flatw)
+              a.hardneg, a.flatw, a.init, a.lr)
     elif a.cmd == "kinds":
         ms, th = (a.models or a.out).split(","), [float(v) for v in a.thr.split(",")]
         res = kinds_eval(ms, a.synth, th) if a.synth else real_kinds_eval(ms, th)

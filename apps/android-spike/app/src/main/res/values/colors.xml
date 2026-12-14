@@ -1,18 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One accent (deep green) on warm neutrals. Dark variants in values-night. -->
+<!-- App screens are always dark: a night ground, one glowing jade accent, tiles. The overlay colours
+     at the bottom follow the phone's light/dark mode (values-night), because they sit on other apps. -->
 <resources>
-    <color name="bg">#F5F4EF</color>
-    <color name="surface">#FFFFFF</color>
-    <color name="surface_dim">#ECEAE3</color>
-    <color name="ink">#1B1D1A</color>
-    <color name="ink_muted">#5F625C</color>
-    <color name="line">#DEDBD2</color>
-    <color name="accent">#1F5C4E</color>
-    <color name="on_accent">#FFFFFF</color>
-    <color name="accent_soft">#E1EDE7</color>
-    <color name="on_accent_soft">#0E3A30</color>
-    <color name="status_off">#A3A59F</color>
-    <color name="status_wait">#C28A1E</color>
+    <color name="bg">#000000</color>   <!-- pure OLED black, same as NiColors.BgPureBlack -->
+    <color name="surface">#0F1412</color>
+    <color name="surface_raised">#18201D</color>
+    <color name="ink">#F2F4F1</color>
+    <color name="ink_muted">#A9B3AE</color>
+    <color name="line">#1C2321</color>
+    <color name="accent">#5FD3B0</color>
+    <color name="accent_bright">#7FE0C2</color>
+    <color name="on_accent">#04231B</color>
+    <color name="accent_soft">#0C1C17</color>
+    <color name="accent_line">#24493E</color>
+    <color name="on_accent_soft">#B9C7C1</color>
+    <color name="switch_off_track">#2A3330</color>
+    <color name="switch_off_thumb">#8E9893</color>
     <!-- Overlays: the scroll curtain and the photo covers (spec 3.3.10). Opaque, calm. -->
     <color name="curtain">#E3ECE7</color>
     <color name="curtain_mark">#5F8A7E</color>

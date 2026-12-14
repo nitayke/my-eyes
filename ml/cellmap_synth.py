@@ -17,6 +17,9 @@ ml/cutouts.py), big circles and other shapes, rotated and overlapping photos (co
 headers with an avatar over the cover photo), people cut out on promo banners, fashion models on white tiles.
 Their labels are the exact shape (cells touched by the visible photo pixels), not the bounding box. Every photo
 also gets kind tags (`tags` in the .npz, with an instance map `inst`), so recall can be measured per kind.
+--mix doodle (14 Dec 2026) is mostly chats over dense line-art wallpapers like WhatsApp's default doodle
+(v2 and ph2b marked ~63% of a real dark WhatsApp group chat as photo): edge sketches of pool photos tiled faintly
+over the background, or tiles of many thin-stroke shapes; group chats get small sender avatars by the bubbles.
 --part test draws photos and cut-outs only from the held-out sixth of the sources (md5 of the file name, see
 ml/cutouts.py) that no train screen uses: a synthetic per-kind test set.
 """
@@ -272,6 +275,56 @@ class Screen:
             self.icons(90, H - nb // 2 - 30, 4, 60, 190)
         return sb, H - nb
 
+    def doodle2(self):
+        """Dense line-art wallpaper (hard negative), as WhatsApp's default chat background: thin strokes a few
+        levels off the background colour. Either a faint edge sketch of a pool photo, tiled, or tiles packed with
+        many small stroked shapes."""
+        import cv2
+        rng = self.rng
+        if self.dark:
+            self.bg = tuple(rng.randint(8, 30) for _ in range(3))
+        else:
+            self.bg = tuple(rng.randint(200, 240) for _ in range(3))
+        self.d.rectangle((0, 0, W, H), fill=self.bg)
+        k = rng.randint(8, 30) if self.dark else -rng.randint(12, 40)
+        c = tuple(min(255, max(0, v + k)) for v in self.bg)
+        if rng.random() < 0.5:
+            t = rng.randint(300, 600)
+            src = Image.open(rng.choice(POOL)).convert("L").resize((t, t))
+            e = cv2.Canny(np.asarray(src), rng.randint(60, 120), rng.randint(150, 250))
+            e = cv2.dilate(e, np.ones((2, 2), np.uint8)) > 0
+            if rng.random() < 0.5:
+                e = e | e[:, ::-1]  # symmetric, more drawing-like
+            tile = np.tile(e, (H // t + 1, W // t + 1))[:H, :W]
+            a = np.array(self.im)
+            a[tile] = c
+            self.im.paste(Image.fromarray(a))
+            self.d = ImageDraw.Draw(self.im)
+            return
+        step = rng.randint(90, 200)
+        wd = rng.choice([2, 2, 3, 4])
+        for yy in range(0, H, step):
+            for xx in range(0, W, step):
+                for _ in range(rng.randint(3, 8)):
+                    x, y = xx + rng.randint(0, step - 20), yy + rng.randint(0, step - 20)
+                    sz = rng.randint(14, max(16, step // 2))
+                    kind = rng.randrange(6)
+                    box = (x, y, x + sz, y + sz)
+                    if kind == 0:
+                        self.d.ellipse(box, outline=c, width=wd)
+                    elif kind == 1:
+                        self.d.arc(box, rng.randint(0, 180), rng.randint(200, 360), fill=c, width=wd)
+                    elif kind == 2:
+                        self.d.line([(x + rng.randint(0, sz), y + rng.randint(0, sz)) for _ in range(rng.randint(2, 5))],
+                                    fill=c, width=wd, joint="curve")
+                    elif kind == 3:
+                        self.d.rounded_rectangle(box, radius=sz // 4, outline=c, width=wd)
+                    elif kind == 4:
+                        self.d.polygon([(x + rng.randint(0, sz), y + rng.randint(0, sz)) for _ in range(3)],
+                                       outline=c, width=wd)
+                    else:
+                        self.d.text((x, y), rng.choice("♥♪★☂✈☕⚽✿☀✉☎⌚⚓✂"), fill=c, font=font("latin", sz))
+
     def doodles(self):
         c = tuple(min(255, max(0, v + self.rng.choice([-1, 1]) * self.rng.randint(8, 22))) for v in self.bg)
         for _ in range(self.rng.randint(150, 400)):
@@ -316,8 +369,11 @@ class Screen:
                 y += 20
 
     def chat(self, y0, y1):
-        if self.rng.random() < 0.6:
+        if MIX == "doodle" and self.rng.random() < 0.85:
+            self.doodle2()
+        elif self.rng.random() < 0.6:
             self.wallpaper() if self.rng.random() < 0.7 else self.doodles()
+        group = MIX == "doodle" and self.rng.random() < 0.6  # sender avatars by their bubbles
         hdr = self.rng.randint(110, 170)
         self.d.rectangle((0, y0, W, y0 + hdr), fill=self.card)
         av = self.rng.choice([80, 100, 128, 140])
@@ -333,6 +389,11 @@ class Screen:
             col = mine if me else theirs
             bw = self.rng.randint(300, 900)
             x0 = W - 30 - bw if me else 30
+            if group and not me:
+                sa = self.rng.choice([64, 72, 84, 96])
+                self.photo((W - 20 - sa, y, W - 20 - sa + sa, y + sa) if self.rng.random() < 0.5 else (14, y, 14 + sa, y + sa),
+                           "avatar")
+                x0 = 30 + sa if x0 == 30 else x0
             if self.rng.random() < 0.3:  # photo / video message
                 ph = self.rng.randint(240, 800)
                 self.d.rounded_rectangle((x0, y, x0 + bw, y + ph + 70), 24, fill=col)
@@ -902,6 +963,8 @@ class Screen:
         top, bot = self.bars()
         kinds = ["feed", "chat", "grid", "video", "people", "text", "chat_list", "news"]
         weights = HARD_WEIGHTS if HARD else [3, 3, 2, 2, 1.5, 1.5, 0, 0]
+        if MIX == "doodle":  # chats over line-art wallpapers dominate; the rest keeps the mix
+            weights = [1, 8, 1, 0.5, 0.5, 0.5, 2, 1]
         if MIX == "shapes":  # new kinds dominate; the old ones stay so the mix is not all collages
             kinds = kinds + ["profile", "collage", "banner", "shop_white", "shapes_row"]
             weights = [1, 2.5, 1, 1, 0.5, 0.5, 0.5, 1] + [3, 3, 2.5, 2.5, 3]
@@ -946,7 +1009,7 @@ def main():
     ap.add_argument("--preview", type=int, default=12)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--classic", action="store_true", help="old layout mix without chat_list / news")
-    ap.add_argument("--mix", default="classic", choices=["classic", "shapes"])
+    ap.add_argument("--mix", default="classic", choices=["classic", "shapes", "doodle"])
     ap.add_argument("--part", default="train", choices=["train", "test"])
     a = ap.parse_args()
     global HARD, MIX

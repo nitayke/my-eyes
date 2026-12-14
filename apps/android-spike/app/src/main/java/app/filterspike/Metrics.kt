@@ -26,6 +26,8 @@ data class ScanRecord(
     val mediaDense: Boolean,
     val regions: Int = 0,
     val tiles: Int = 0,
+    /** Regions that no cache or page memory knew (classified now, or covered unclassified past the cap). */
+    val newRegions: Int = 0,
 )
 
 object Metrics {
@@ -36,6 +38,8 @@ object Metrics {
 
     @Volatile var throttled = 0
     @Volatile var discarded = 0
+    /** Touches that scheduled no scan because the keyboard was up. */
+    @Volatile var touchSkipped = 0
     @Volatile var lastError: String? = null
 
     fun init(context: Context) {
@@ -44,7 +48,7 @@ object Metrics {
         if (!BuildConfig.DEBUG_TOOLS) return
         file = File(context.getExternalFilesDir(null) ?: context.filesDir, "metrics.csv").also {
             if (!it.exists()) it.writeText(
-                "trigger,pkg,capture,veil,captureMs,convertMs,inferMs,latencyMs,peekMs,rects,mediaDense,regions,tiles\n"
+                "trigger,pkg,capture,veil,captureMs,convertMs,inferMs,latencyMs,peekMs,rects,mediaDense,regions,tiles,newRegions\n"
             )
         }
     }
@@ -59,7 +63,7 @@ object Metrics {
         runCatching {
             file?.appendText(
                 listOf(r.trigger, r.pkg, r.captureKind, r.veilAtCapture, r.captureMs, r.convertMs,
-                    r.inferMs, r.latencyMs, r.peekMs ?: "", r.rects, r.mediaDense, r.regions, r.tiles)
+                    r.inferMs, r.latencyMs, r.peekMs ?: "", r.rects, r.mediaDense, r.regions, r.tiles, r.newRegions)
                     .joinToString(",") + "\n"
             )
         }
@@ -67,7 +71,7 @@ object Metrics {
 
     @Synchronized
     fun reset() {
-        records.clear(); throttled = 0; discarded = 0; lastError = null
+        records.clear(); throttled = 0; discarded = 0; touchSkipped = 0; lastError = null
     }
 
     @Synchronized
