@@ -1417,3 +1417,9 @@ v7 (installed, app thresholds from `modesty_320.json`), all on dev.
   ph2b 0 / 53.0% (49.2%), ph2d 0 / 39.5% (34.0%), ph2w 0 / 25.3% (21.2%).
 - ph2w elsewhere @0.15: web dev 2 missed / 23.9% (ph2b 2 / 19.9%), phonetest 0 / 25.2% (ph2b 0 / 22.2%):
   chats much better, other screens ~3 pts more extra area. Not exported yet.
+
+## Box head and link head: shelved (14 Dec 2026)
+- `ml/cellbox.py` (both heads above) was removed after the runs; the code is in commit b97e031 (`git show
+  b97e031:ml/cellbox.py`). Box head: low odds with this tiny net (cells cannot see far edges; a wider net costs
+  phone time). Link head: cut extra area 3-5 pts but split more and missed one more photo; worth another look only
+  with more real screens. Better data (doodle synth, real chats -> ph2w) moved the numbers far more than new heads.
