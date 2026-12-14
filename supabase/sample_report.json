@@ -25,12 +25,35 @@
   "discarded": 12,
   "reconnects": 1,
   "apps": {
-    "instagram": {"covers": 20, "reveals": 3, "reveals_hold": 0, "recovers": 1},
-    "facebook": {"covers": 0, "reveals": 0, "reveals_hold": 0, "recovers": 0},
-    "tiktok": {"covers": 0, "reveals": 0, "reveals_hold": 0, "recovers": 0},
-    "youtube": {"covers": 5, "reveals": 1, "reveals_hold": 0, "recovers": 0},
-    "chrome": {"covers": 0, "reveals": 0, "reveals_hold": 0, "recovers": 0},
-    "whatsapp": {"covers": 0, "reveals": 0, "reveals_hold": 0, "recovers": 0},
-    "other": {"covers": 5, "reveals": 0, "reveals_hold": 0, "recovers": 0}
+    "instagram": {
+      "covers": 20,
+      "reveals": 3,
+      "reveals_hold": 0,
+      "recovers": 1
+    },
+    "youtube": {
+      "covers": 5,
+      "reveals": 1,
+      "reveals_hold": 0,
+      "recovers": 0
+    },
+    "ynet": {
+      "covers": 2,
+      "reveals": 0,
+      "reveals_hold": 0,
+      "recovers": 0
+    },
+    "chrome": {
+      "covers": 1,
+      "reveals": 0,
+      "reveals_hold": 0,
+      "recovers": 0
+    },
+    "other": {
+      "covers": 2,
+      "reveals": 0,
+      "reveals_hold": 0,
+      "recovers": 0
+    }
   }
 }

@@ -38,7 +38,7 @@ import android.view.WindowManager.LayoutParams as LP
  */
 class Overlay(
     private val context: Context,
-    /** The app on screen now, for the opt-in metrics' per-app split ([ReportApp]; any other app is "other"). */
+    /** The app on screen now, for the opt-in metrics' per-app split ([ReportApps]; any other app is "other"). */
     private val pkgNow: () -> String = { "" },
     private val onTouchDown: () -> Unit,
 ) {

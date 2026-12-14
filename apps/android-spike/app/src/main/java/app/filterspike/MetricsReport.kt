@@ -4,22 +4,67 @@ package app.filterspike
  * The opt-in daily report (spec 6.2.8), pure Kotlin so the unit tests run on the JVM. The field list in
  * docs/metrics.md is the contract: [MetricsReport.toJson] writes exactly those fields and nothing else, and the
  * server (supabase/functions/metrics/schema.ts) rejects a report with any other field. No identifier of any kind,
- * no package names (apps outside [ReportApp] are only counted as "other"), no times, only the reported day's date.
+ * no package names (only short keys of [ReportApps], at most six, the rest as "other"), no times, only the date.
  */
 
-/** The six apps reported by name (developer, 14 Dec 2026); every other app is [OTHER], without its package. */
-enum class ReportApp(val key: String, val packages: Set<String>) {
-    INSTAGRAM("instagram", setOf("com.instagram.android", "com.instagram.lite")),
-    FACEBOOK("facebook", setOf("com.facebook.katana", "com.facebook.lite")),
-    TIKTOK("tiktok", setOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")),
-    YOUTUBE("youtube", setOf("com.google.android.youtube")),
-    CHROME("chrome", setOf("com.android.chrome")),
-    WHATSAPP("whatsapp", setOf("com.whatsapp", "com.whatsapp.w4b")),
-    OTHER("other", emptySet());
+/**
+ * The closed allowlist of photo-heavy apps that may be named in a report (user, 15 Dec 2026). Each report names at
+ * most [TOP_N] of them, the day's top apps by covers ([MetricsReport.topApps]); every other app, and allowlisted apps
+ * outside the top, are summed into "other" without a name. A package that is not listed here is never sent.
+ * Keep in step with `supabase/functions/metrics/schema.ts` (APPS) and docs/metrics.md section 4: a unit test checks both.
+ * Packages: global apps as published on Play; the Israeli ones checked on APK mirror listings (15 Dec 2026).
+ */
+object ReportApps {
+    class App(val key: String, val packages: Set<String>)
 
-    companion object {
-        fun of(pkg: String?): ReportApp = entries.firstOrNull { pkg != null && pkg in it.packages } ?: OTHER
-    }
+    val LIST: List<App> = listOf(
+        App("instagram", setOf("com.instagram.android", "com.instagram.lite")),
+        App("facebook", setOf("com.facebook.katana", "com.facebook.lite")),
+        App("tiktok", setOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")),
+        App("youtube", setOf("com.google.android.youtube")),
+        App("chrome", setOf("com.android.chrome")),
+        App("whatsapp", setOf("com.whatsapp", "com.whatsapp.w4b")),
+        App("telegram", setOf("org.telegram.messenger", "org.telegram.messenger.web")),
+        App("samsung_internet", setOf("com.sec.android.app.sbrowser")),
+        App("firefox", setOf("org.mozilla.firefox")),
+        App("edge", setOf("com.microsoft.emmx")),
+        App("opera", setOf("com.opera.browser", "com.opera.mini.native")),
+        App("brave", setOf("com.brave.browser")),
+        App("pinterest", setOf("com.pinterest")),
+        App("snapchat", setOf("com.snapchat.android")),
+        App("x", setOf("com.twitter.android")),
+        App("reddit", setOf("com.reddit.frontpage")),
+        App("threads", setOf("com.instagram.barcelona")),
+        App("google", setOf("com.google.android.googlequicksearchbox")),
+        App("messenger", setOf("com.facebook.orca")),
+        App("linkedin", setOf("com.linkedin.android")),
+        App("yad2", setOf("com.goldtouch.ct.yad2")),
+        App("ynet", setOf("com.goldtouch.ynet")),
+        App("walla", setOf("com.walla")),
+        App("n12", setOf("com.keshet.mako.VOD")),
+        App("kan", setOf("com.applicaster.il.ch1")),
+        App("haaretz", setOf("com.haaretz", "com.themarker")),
+        App("kikar", setOf("kikar.hashabat")),
+        App("bhol", setOf("co.pushapp.bholapp")),
+        App("srugim", setOf("com.gaiamobile.serugim")),
+        App("aliexpress", setOf("com.alibaba.aliexpresshd")),
+        App("temu", setOf("com.einnovation.temu")),
+        App("shein", setOf("com.zzkko")),
+        App("amazon", setOf("com.amazon.mShop.android.shopping")),
+    )
+    const val OTHER_KEY = "other"
+    /** Index of "other" in the per-app arrays (after the allowlist). */
+    val OTHER: Int = LIST.size
+    val SIZE: Int = LIST.size + 1
+    const val TOP_N = 6
+
+    private val byPackage: Map<String, Int> =
+        LIST.withIndex().flatMap { (i, a) -> a.packages.map { it to i } }.toMap()
+
+    /** The allowlist index of [pkg], or [OTHER]. */
+    fun of(pkg: String?): Int = pkg?.let { byPackage[it] } ?: OTHER
+
+    fun indexOfKey(key: String): Int = LIST.indexOfFirst { it.key == key }.let { if (it < 0) OTHER else it }
 }
 
 /**
@@ -72,10 +117,12 @@ class DayCounts(val day: Long) {
     var throttled = 0
     var discarded = 0
     var reconnects = 0
-    val appCovers = IntArray(ReportApp.entries.size)
-    val appReveals = IntArray(ReportApp.entries.size)
-    val appRevealsHold = IntArray(ReportApp.entries.size)
-    val appRecovers = IntArray(ReportApp.entries.size)
+    /** Per app, indexed by [ReportApps.of] (the allowlist, then "other"). [appScans] only ranks apps; never sent. */
+    val appCovers = IntArray(ReportApps.SIZE)
+    val appReveals = IntArray(ReportApps.SIZE)
+    val appRevealsHold = IntArray(ReportApps.SIZE)
+    val appRecovers = IntArray(ReportApps.SIZE)
+    val appScans = IntArray(ReportApps.SIZE)
     val latency = MsHistogram()
     val infer = MsHistogram()
 
@@ -94,7 +141,7 @@ class DayCounts(val day: Long) {
 
     private fun arrays() = listOf(
         "appCovers" to appCovers, "appReveals" to appReveals, "appRevealsHold" to appRevealsHold,
-        "appRecovers" to appRecovers, "latency" to latency.counts, "infer" to infer.counts,
+        "appRecovers" to appRecovers, "appScans" to appScans, "latency" to latency.counts, "infer" to infer.counts,
     )
 
     companion object {
@@ -195,10 +242,24 @@ object MetricsReport {
         return v.joinToString(",\n", prefix = "{\n", postfix = "\n}") { (k, x) -> "  \"$k\": $x" }
     }
 
-    private fun apps(c: DayCounts): String = ReportApp.entries.joinToString(",\n", prefix = "{\n", postfix = "\n  }") { a ->
-        val i = a.ordinal
-        "    \"${a.key}\": {\"covers\": ${c.appCovers[i]}, \"reveals\": ${c.appReveals[i]}, " +
-            "\"reveals_hold\": ${c.appRevealsHold[i]}, \"recovers\": ${c.appRecovers[i]}}"
+    /**
+     * The day's top [ReportApps.TOP_N] allowlisted apps that were used (scanned or counted at all), by covers, then
+     * scans, then allowlist order. Fewer when fewer were used.
+     */
+    fun topApps(c: DayCounts): List<Int> = ReportApps.LIST.indices
+        .filter { c.appScans[it] + c.appCovers[it] + c.appReveals[it] + c.appRevealsHold[it] + c.appRecovers[it] > 0 }
+        .sortedWith(compareByDescending<Int> { c.appCovers[it] }.thenByDescending { c.appScans[it] }.thenBy { it })
+        .take(ReportApps.TOP_N)
+
+    private fun apps(c: DayCounts): String {
+        val top = topApps(c)
+        fun sum(a: IntArray) = a.indices.filter { it !in top }.sumOf { a[it] }   // "other" + allowlisted outside top
+        fun entry(key: String, cov: Int, rev: Int, hold: Int, rec: Int) =
+            "    \"$key\": {\"covers\": $cov, \"reveals\": $rev, \"reveals_hold\": $hold, \"recovers\": $rec}"
+        val rows = top.map { i ->
+            entry(ReportApps.LIST[i].key, c.appCovers[i], c.appReveals[i], c.appRevealsHold[i], c.appRecovers[i])
+        } + entry(ReportApps.OTHER_KEY, sum(c.appCovers), sum(c.appReveals), sum(c.appRevealsHold), sum(c.appRecovers))
+        return rows.joinToString(",\n", prefix = "{\n", postfix = "\n  }")
     }
 
     /** Days among the 7 ending on [day] (inclusive) on which the filter ran. */

@@ -161,6 +161,8 @@ Collector: "covered for nothing" on a real cover and the whole flow on a real ph
   permissions. The endpoint comes from `metrics.properties` (gitignored) or `-PmetricsUrl`; empty = count but never send.
   The collector has `METRICS_ENABLED=false` and keeps the old "no internet" strings as overrides. The request sets its own
   User-Agent (the default one names the Android build). A new report field = schema 2 (supabase/README.md).
+  Per-app: the day's top 6 of the `ReportApps` allowlist (~30 photo-heavy apps, by covers then scans), the rest as "other";
+  the allowlist must match `schema.ts` and docs/metrics.md section 4 (`MetricsReportTest.allowlistMatchesServerAndDocs`).
 - LiteRT 1.0.1 x86_64 `.so` files are 4 KB aligned (Play rejects): release builds ship ARM ABIs only.
 - HyperOS ignores `ACTION_ACCESSIBILITY_DETAILS_SETTINGS` and opens the general accessibility list.
 - Hebrew string resources: real newlines collapse, use `\n`; Latin text inside RTL needs `BidiFormatter.unicodeWrap`.

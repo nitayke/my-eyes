@@ -18,8 +18,9 @@ class MetricsReportTest {
     private fun busyDay(): DayCounts = DayCounts(20442).apply {
         scans = 900; newRegions = 400; covers = 30; coveredUnclassified = 2; reveals = 4; revealsHold = 1
         recovers = 1; throttled = 3; discarded = 12; reconnects = 1
-        appCovers[ReportApp.INSTAGRAM.ordinal] = 20; appCovers[ReportApp.OTHER.ordinal] = 10
-        appReveals[ReportApp.of("com.instagram.android").ordinal] = 4
+        appCovers[ReportApps.of("com.instagram.android")] = 20; appCovers[ReportApps.OTHER] = 10
+        appReveals[ReportApps.of("com.instagram.android")] = 4
+        appScans[ReportApps.of("com.instagram.android")] = 500; appScans[ReportApps.OTHER] = 400
         repeat(10) { latency.add(250L + it * 20); infer.add(40L) }
     }
 
@@ -32,11 +33,11 @@ class MetricsReportTest {
     @Test fun reportHasExactlyTheListedFields() {
         val json = MetricsReport.toJson(envelope(), busyDay())
         assertEquals(MetricsReport.FIELDS, topKeys(json))
-        val apps = ReportApp.entries.map { it.key }
+        val apps = ReportApps.LIST.map { it.key } + ReportApps.OTHER_KEY
         val allowed = MetricsReport.FIELDS + MetricsReport.APP_FIELDS + apps
         val used = allQuotedKeys.findAll(json).map { it.groupValues[1] }.toSet()
         assertTrue("unexpected keys: ${used - allowed.toSet()}", allowed.containsAll(used))
-        assertEquals(apps.toSet(), apps.filter { "\"$it\":" in json }.toSet())
+        assertEquals(setOf("instagram", "other"), apps.filter { "\"$it\":" in json }.toSet())
     }
 
     @Test fun noIdentifierOrPackageName() {
@@ -47,10 +48,51 @@ class MetricsReportTest {
     }
 
     @Test fun otherAppsAreCountedAsOtherWithoutTheirName() {
-        assertEquals(ReportApp.OTHER, ReportApp.of("com.example.secretchat"))
-        assertEquals(ReportApp.OTHER, ReportApp.of(null))
-        assertEquals(ReportApp.WHATSAPP, ReportApp.of("com.whatsapp"))
-        assertEquals(ReportApp.TIKTOK, ReportApp.of("com.zhiliaoapp.musically"))
+        assertEquals(ReportApps.OTHER, ReportApps.of("com.example.secretchat"))
+        assertEquals(ReportApps.OTHER, ReportApps.of(null))
+        assertEquals(ReportApps.indexOfKey("whatsapp"), ReportApps.of("com.whatsapp"))
+        assertEquals(ReportApps.indexOfKey("haaretz"), ReportApps.of("com.themarker"))
+        assertEquals(ReportApps.LIST.size, ReportApps.LIST.map { it.key }.toSet().size)
+    }
+
+    /** Top 6 by covers (ties by scans); the rest, allowlisted or not, summed into "other" without a name. */
+    @Test fun onlyTheTopSixAreNamed() {
+        val c = DayCounts(20442)
+        val keys = listOf("instagram", "facebook", "tiktok", "youtube", "chrome", "whatsapp", "telegram", "ynet")
+        keys.forEachIndexed { n, k ->
+            val i = ReportApps.indexOfKey(k)
+            c.appCovers[i] = 10 - n; c.appScans[i] = 1; c.appReveals[i] = 1
+        }
+        // Three apps tie at 3 covers: scans decide (chrome 9 > ynet 2 > telegram 1), so chrome takes the last place.
+        for ((k, scans) in listOf("chrome" to 9, "ynet" to 2, "telegram" to 1)) {
+            c.appCovers[ReportApps.indexOfKey(k)] = 3; c.appScans[ReportApps.indexOfKey(k)] = scans
+        }
+        c.appCovers[ReportApps.OTHER] = 7; c.appReveals[ReportApps.OTHER] = 2   // e.g. a gallery: never named
+        val json = MetricsReport.toJson(envelope(), c)
+        val named = MetricsReport.topApps(c).map { ReportApps.LIST[it].key }
+        assertEquals(listOf("instagram", "facebook", "tiktok", "youtube", "whatsapp", "chrome"), named)
+        // other = telegram (3) + ynet (3) + not allowlisted (7) covers; reveals 1 + 1 + 2
+        assertTrue(json, json.contains("\"other\": {\"covers\": 13, \"reveals\": 4,"))
+        assertFalse(json.contains("telegram")); assertFalse(json.contains("ynet"))
+        assertEquals(c.appCovers.sum(), Regex("\"covers\": (\\d+)").findAll(json.substringAfter("\"apps\"")).sumOf { it.groupValues[1].toInt() })
+    }
+
+    @Test fun unusedAppsAreNotNamed() {
+        val c = DayCounts(20442)
+        c.appScans[ReportApps.indexOfKey("kikar")] = 3
+        assertEquals(listOf(ReportApps.indexOfKey("kikar")), MetricsReport.topApps(c))
+        assertEquals(emptyList<Int>(), MetricsReport.topApps(DayCounts(20442)))
+    }
+
+    /** The allowlist lives in the code, the server schema and docs/metrics.md: they must match. */
+    @Test fun allowlistMatchesServerAndDocs() {
+        val keys = ReportApps.LIST.map { it.key }
+        val ts = java.io.File("../../../supabase/functions/metrics/schema.ts").readText()
+        val tsKeys = Regex("\"([a-z0-9_]+)\"").findAll(ts.substringAfter("export const APPS = [").substringBefore("]"))
+            .map { it.groupValues[1] }.toList()
+        assertEquals(keys, tsKeys)
+        val doc = java.io.File("../../../docs/metrics.md").readText()
+        for (k in keys) assertTrue("docs/metrics.md lacks `$k`", doc.contains("`$k`"))
     }
 
     @Test fun freeTextCannotRideAlongInStrings() {

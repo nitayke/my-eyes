@@ -106,7 +106,7 @@ No.
 | קטגוריה → סוג | למה | Purpose |
 |---|---|---|
 | App activity → **App interactions** | הקשות על "הצג את התמונה", לחיצות ארוכות, "כסה שוב", מספר כיסויים | Analytics, App functionality |
-| App activity → **Installed apps** (שמרני) | הפירוק לשש אפליקציות (אינסטגרם, פייסבוק, טיקטוק, יוטיוב, כרום, וואטסאפ) מגלה באילו מהן השתמשו באותו יום. סימון שמרני: עדיף לסמן מאשר להיתפס בהסתרה | Analytics |
+| App activity → **Installed apps** (שמרני) | עד 6 האפליקציות המובילות של היום, מתוך רשימה סגורה של כ-30 (metrics.md סעיף 4), מגלות באילו מהן השתמשו הכי הרבה באותו יום. סימון שמרני: עדיף לסמן מאשר להיתפס בהסתרה | Analytics |
 | App info and performance → **Diagnostics** | ניתוקים ועליות מחדש של השירות, סריקות שנזרקו | Analytics |
 | App info and performance → **Other app performance data** | זמני סריקה וזמני מודל (חציון ו-p90) | Analytics |
 
@@ -141,9 +141,11 @@ No (אין שימוש). אם Play שואל על `AD_ID`: האפליקציה לא
 > Screenshots are processed in memory and discarded immediately. Screenshots and screen content are never stored,
 > transmitted or shared. Only if the user opts in (a separate switch, off by default), aggregated daily counts are
 > sent once a day: numbers of covers, taps that reveal or re-cover an image, scan times, app and Android version,
-> phone model, filter level and days since install. Covers, reveals and re-covers are counted separately for six
-> apps (Instagram, Facebook, TikTok, YouTube, Chrome, WhatsApp), so a report shows which of these six apps were used
-> that day; every other app is counted as "other", without its name. Reports contain no images, screen text, URLs,
+> phone model, filter level and days since install. Covers, reveals and re-covers are counted separately for up to six
+> apps per day: the day's top apps by covers, chosen only from a fixed allowlist of about 30 common photo-heavy apps
+> (social networks, browsers, news and shopping apps such as Instagram, YouTube, Chrome, ynet and AliExpress). So a
+> report shows which of these listed apps were used most that day; every other app is counted as "other", without its
+> name, and an app outside the allowlist is never named. Reports contain no images, screen text, URLs,
 > names, exact times or identifiers of any kind (no account, no install ID), and the app shows the exact last report
 > to the user. The service does not perform gestures or global
 > actions, does not read typed text, and never prevents the user from disabling the service or

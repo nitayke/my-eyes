@@ -53,9 +53,11 @@
   לחצת "כסה שוב".
 - ביצועים: חציון ו-90% של זמן הסריקה ושל זמן הבדיקה במודל, כמה סריקות נדחו או נזרקו, וכמה פעמים
   השירות עלה מחדש.
-- כיסויים, חשיפות, לחיצות ארוכות ו"כסה שוב" בנפרד לכל אחת מהאפליקציות אינסטגרם, פייסבוק, טיקטוק,
-  יוטיוב, כרום ווואטסאפ. **לכן הדיווח מגלה באילו מהאפליקציות האלה השתמשת באותו יום.** כל שאר
-  האפליקציות נספרות יחד תחת "אחר", בלי שמן.
+- כיסויים, חשיפות, לחיצות ארוכות ו"כסה שוב" בנפרד לעד 6 אפליקציות: אלה שכוסו בהן הכי הרבה תמונות באותו
+  יום, ורק מתוך רשימה קבועה של כ-30 אפליקציות נפוצות עם הרבה תמונות (רשתות חברתיות, דפדפנים, אתרי חדשות
+  וקניות; למשל אינסטגרם, יוטיוב, כרום, ynet ועליאקספרס). **לכן הדיווח מגלה באילו מהאפליקציות האלה השתמשת
+  הכי הרבה באותו יום.** כל שאר האפליקציות נספרות יחד תחת "אחר", בלי שמן, ואפליקציה שאינה ברשימה (למשל
+  גלריית התמונות) אף פעם לא נשלחת בשמה. הרשימה המלאה: אינסטגרם, פייסבוק, טיקטוק, יוטיוב, כרום, וואטסאפ, טלגרם, הדפדפן של סמסונג, פיירפוקס, אדג', אופרה, בריייב, פינטרסט, סנאפצ'ט, איקס (טוויטר), רדיט, ת'רדס, אפליקציית גוגל, מסנג'ר, לינקדאין, יד2, ynet, וואלה, 12+ (N12), כאן, הארץ ו-TheMarker, כיכר השבת, בחדרי חרדים, סרוגים, עליאקספרס, טמו, שיין ואמזון.
 
 **מה לעולם לא נשלח:** תמונות, צילומי מסך, וקטורים, טקסט מהמסך, כתובות אתרים, שמות של אנשים או
 צ'אטים, שמות של אפליקציות אחרות, שעות מדויקות, מיקום, מזהה פרסום, חשבון, מספר טלפון או כל מזהה
@@ -122,9 +124,11 @@ whether the service is enabled; days since install and active days in the last 7
 counts of scans, newly checked images, covers, covers left unchecked, "show image" taps, long
 presses on sure nudity and "cover again" taps; median and 90th-percentile scan and inference times,
 throttled/discarded scans and service restarts; and covers, reveals, long presses and "cover
-again" separately for Instagram, Facebook, TikTok, YouTube, Chrome and WhatsApp, **so a report
-shows which of these six apps were used that day**; all other apps are counted together as
-"other", without their names. *Never sent:* images, screenshots, embeddings, screen text, URLs,
+again" separately for up to 6 apps: the ones with the most covers that day, chosen only from a
+fixed list of about 30 common photo-heavy apps (Instagram, Facebook, TikTok, YouTube, Chrome, WhatsApp, Telegram, Samsung Internet, Firefox, Edge, Opera, Brave, Pinterest, Snapchat, X (Twitter), Reddit, Threads, the Google app, Messenger, LinkedIn, Yad2, ynet, Walla, 12+ (N12), Kan, Haaretz and TheMarker, Kikar HaShabbat, Behadrei Haredim, Srugim, AliExpress, Temu, SHEIN and Amazon), **so a report
+shows which of these listed apps were used most that day**; all other apps, and listed apps outside
+the top 6, are counted together as "other", without their names, and an app outside the list (for
+example the photo gallery) is never named. *Never sent:* images, screenshots, embeddings, screen text, URLs,
 names of people or chats, names of other apps, exact times, location, advertising ID, account,
 phone number or any other identifier. There is no install ID, so two reports cannot be linked to
 the same phone or person. Reports are sent over HTTPS to our server on Supabase (EU), which checks

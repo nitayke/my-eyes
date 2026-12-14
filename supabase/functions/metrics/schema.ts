@@ -1,7 +1,17 @@
 // Schema 1 of the daily report (docs/metrics.md). Kept apart from index.ts so it can be tested with
 // `deno test supabase/functions/metrics/` without a database.
 
-export const APPS = ["instagram", "facebook", "tiktok", "youtube", "chrome", "whatsapp", "other"] as const;
+// The closed allowlist of photo-heavy apps a report may name (docs/metrics.md section 4). Same keys, same order
+// as ReportApps.LIST in apps/android-spike/.../MetricsReport.kt (a unit test there checks this list).
+export const APPS = [
+  "instagram", "facebook", "tiktok", "youtube", "chrome", "whatsapp", "telegram", "samsung_internet",
+  "firefox", "edge", "opera", "brave", "pinterest", "snapchat", "x", "reddit", "threads", "google",
+  "messenger", "linkedin", "yad2", "ynet", "walla", "n12", "kan", "haaretz", "kikar", "bhol", "srugim",
+  "aliexpress", "temu", "shein", "amazon",
+] as const;
+export const OTHER = "other";
+/** At most this many allowlisted apps per report (the phone's top apps of the day), plus "other". */
+export const TOP_N = 6;
 export const APP_FIELDS = ["covers", "reveals", "reveals_hold", "recovers"] as const;
 
 type Kind = "int" | "intOrNull" | "bool" | "day" | "version" | "device" | "apps";
@@ -63,8 +73,11 @@ function sameKeys(o: Record<string, unknown>, keys: readonly string[]): boolean 
 }
 
 function validApps(v: unknown): boolean {
-  if (!isObject(v) || !sameKeys(v, APPS)) return false;
-  return APPS.every((a) => {
+  if (!isObject(v) || !Object.hasOwn(v, OTHER)) return false;
+  const named = Object.keys(v).filter((k) => k !== OTHER);
+  const allow: readonly string[] = APPS;
+  if (named.length > TOP_N || !named.every((k) => allow.includes(k))) return false;
+  return Object.keys(v).every((a) => {
     const c = v[a];
     return isObject(c) && sameKeys(c, APP_FIELDS) && APP_FIELDS.every((f) => isCount(c[f]));
   });

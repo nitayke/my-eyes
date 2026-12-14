@@ -108,24 +108,24 @@ object DailyMetrics {
     /** Writes today's counts now (service shutting down, app going to the background). */
     fun flush(c: Context) = save(c)
 
-    fun onScan(c: Context, latencyMs: Long, inferMs: Long, newRegions: Int) = count(c) {
-        it.scans++; it.newRegions += newRegions; it.latency.add(latencyMs); it.infer.add(inferMs)
+    fun onScan(c: Context, pkg: String?, latencyMs: Long, inferMs: Long, newRegions: Int) = count(c) {
+        it.scans++; it.appScans[ReportApps.of(pkg)]++; it.newRegions += newRegions; it.latency.add(latencyMs); it.infer.add(inferMs)
     }
 
     fun onCovers(c: Context, pkg: String?, classified: Int, unclassified: Int) {
         if (classified <= 0 && unclassified <= 0) return
         count(c) {
-            it.covers += classified; it.appCovers[ReportApp.of(pkg).ordinal] += classified
+            it.covers += classified; it.appCovers[ReportApps.of(pkg)] += classified
             it.coveredUnclassified += unclassified
         }
     }
 
     fun onReveal(c: Context, pkg: String?, sure: Boolean) = count(c) {
-        val i = ReportApp.of(pkg).ordinal
+        val i = ReportApps.of(pkg)
         if (sure) { it.revealsHold++; it.appRevealsHold[i]++ } else { it.reveals++; it.appReveals[i]++ }
     }
 
-    fun onRecover(c: Context, pkg: String?) = count(c) { it.recovers++; it.appRecovers[ReportApp.of(pkg).ordinal]++ }
+    fun onRecover(c: Context, pkg: String?) = count(c) { it.recovers++; it.appRecovers[ReportApps.of(pkg)]++ }
     fun onThrottled(c: Context) = count(c) { it.throttled++ }
     fun onDiscarded(c: Context) = count(c) { it.discarded++ }
     fun onServiceConnected(c: Context) = count(c) { it.reconnects++ }

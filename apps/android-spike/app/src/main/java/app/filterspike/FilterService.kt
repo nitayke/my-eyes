@@ -919,7 +919,7 @@ class FilterService : AccessibilityService() {
                         rects = rects.size, mediaDense = dense,
                         regions = regions.size, tiles = tiles.size, newRegions = newRegions,
                     ))
-                    DailyMetrics.onScan(this, shownAt - motionAt, t2 - t1, newRegions)
+                    DailyMetrics.onScan(this, currentPkg, shownAt - motionAt, t2 - t1, newRegions)
                     DailyMetrics.send(this)
                 }
                 if (scanPending) { scanPending = false; scheduleScan(0, "pending") }

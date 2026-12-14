@@ -6,7 +6,7 @@ const NOW = new Date("2026-12-21T09:00:00Z");
 
 function sample(): Record<string, unknown> {
   const apps: Record<string, unknown> = {};
-  for (const a of APPS) apps[a] = Object.fromEntries(APP_FIELDS.map((f) => [f, 1]));
+  for (const a of [...APPS.slice(0, 6), "other"]) apps[a] = Object.fromEntries(APP_FIELDS.map((f) => [f, 1]));
   return {
     schema: 1, day: "2026-12-20", app_version: "0.5.0-beta1", model_version: "full_f6",
     android_sdk: 34, device_model: "Xiaomi 23129RN51X", level: 2, block_men: false,
@@ -28,6 +28,18 @@ Deno.test("an extra field rejects the whole report", () => {
   const s = sample();
   (s.apps as Record<string, unknown>)["com.example"] = { covers: 1, reveals: 0, reveals_hold: 0, recovers: 0 };
   assertEquals(validate(s, NOW), null);
+});
+
+Deno.test("apps: at most six allowlisted keys plus other", () => {
+  const seven = sample();
+  (seven.apps as Record<string, unknown>)["telegram"] = { covers: 1, reveals: 0, reveals_hold: 0, recovers: 0 };
+  assertEquals(validate(seven, NOW), null);
+  const few = sample();
+  few.apps = { kikar: { covers: 1, reveals: 0, reveals_hold: 0, recovers: 0 }, other: { covers: 0, reveals: 0, reveals_hold: 0, recovers: 0 } };
+  assert(validate(few, NOW) !== null);
+  const noOther = sample();
+  delete (noOther.apps as Record<string, unknown>)["other"];
+  assertEquals(validate(noOther, NOW), null);
 });
 
 Deno.test("a missing field or wrong type is rejected", () => {
