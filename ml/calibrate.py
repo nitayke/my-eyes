@@ -84,6 +84,8 @@ if args.write or args.out:
     keep = ("t_reveal", "t_casual", "t_woman", "t_manpart", "t_nude") + (("t_strong",) if has_strong else ())
     th = {k: v for k, v in best.items() if k in keep}
     th["t_casual_at_l2"] = max(th.get("t_casual", 0.5), 0.7)
+    # Sure-nudity gate (tap to reveal, spec 2.3.4): not calibrated here; measure it per model with ml/nude_gate.py.
+    th["t_nude_sure"] = 0.9
     json.dump(dict(model=args.ckpt.replace("\\", "/").split("/")[-3 if "/out/" in args.ckpt else -2], ckpt=args.ckpt, eval_part="dev",
                    nude_cal=nude_cal, recall={k: RECALL[k] for k in keep}, thresholds=th), open(SIDECAR, "w", newline="\n"), indent=1)
     print("wrote", SIDECAR)

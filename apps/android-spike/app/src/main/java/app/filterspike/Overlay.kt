@@ -26,6 +26,13 @@ import android.view.WindowManager.LayoutParams as LP
  *   which looked washed-out and broken (user, 3 Dec 2026).
  * - touch: a 1x1 window with FLAG_WATCH_OUTSIDE_TOUCH that reports finger-down anywhere
  *   (ACTION_OUTSIDE, no coordinates) before the first scroll event arrives.
+ * - reveal buttons (tap to reveal, spec 2.3.4): a few small touchable windows, one per big cover,
+ *   in its bottom-left corner. Only they take touches; the rest of every cover stays pass-through,
+ *   so scrolling and tapping the app work as before. They appear only once the screen is still
+ *   ([BUTTON_DELAY_MS] after the last move) and vanish on any motion, so they never move with the
+ *   content (no per-frame window moves) and do not clutter scrolling. Sure nudity needs a
+ *   [HOLD_MS] press. A revealed photo stays uncovered while it is on screen (tracked scrolling),
+ *   with a small "cover again" button; any untracked motion ([clearRects]) forgets it.
  *
  * Main thread only.
  */
@@ -33,6 +40,27 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
 
     private val wm = context.getSystemService(WindowManager::class.java)
     private val density = context.resources.displayMetrics.density
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Every cover of the last scan, revealed ones included (the view draws the others). */
+    private var covers: List<CoverRect> = emptyList()
+    /** Revealed photos in content coordinates: the cover rect shifted by the anchor it was measured at. */
+    private val revealed = ArrayList<RectF>()
+    private val buttonPx = (BUTTON_DP * density).toInt()
+    private val buttons = List(MAX_BUTTONS) { RevealButton(context, ::onButton, ::onButtonDown) }
+    private val buttonParams = List(MAX_BUTTONS) {
+        LP(buttonPx, buttonPx, LP.TYPE_ACCESSIBILITY_OVERLAY,
+            LP.FLAG_NOT_FOCUSABLE or LP.FLAG_LAYOUT_IN_SCREEN or LP.FLAG_LAYOUT_NO_LIMITS or LP.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.TOP or Gravity.START
+            fitInsetsTypes = 0
+            layoutInDisplayCutoutMode = LP.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+    }
+    private var buttonsShown = false
+    /** Our own reveal buttons were pressed: that finger-down is not a motion of the app. */
+    private var ownTouchAt = 0L
+    private val placeButtonsRunnable = Runnable { placeButtons() }
 
     private val rectView = RectView(context)
     private val veilView = CurtainView(context)
@@ -76,7 +104,7 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
     var showLabels = true
     var touchEnabled = true
 
-    val currentRects: List<CoverRect> get() = rectView.rects
+    val currentRects: List<CoverRect> get() = covers
 
     init {
         veilView.visibility = View.INVISIBLE
@@ -85,7 +113,14 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         touchView.setOnTouchListener { _, e ->
             if (touchEnabled &&
                 (e.actionMasked == MotionEvent.ACTION_OUTSIDE || e.actionMasked == MotionEvent.ACTION_DOWN)
-            ) onTouchDown()
+            ) {
+                // A press on a reveal button reaches this window too (as ACTION_OUTSIDE), in either
+                // order: wait a moment and drop it if it was ours, so revealing never raises the
+                // veil or clears the covers (untracked devices).
+                main.postDelayed({
+                    if (android.os.SystemClock.uptimeMillis() - ownTouchAt > OWN_TOUCH_MS) onTouchDown()
+                }, OWN_TOUCH_WAIT_MS)
+            }
             false
         }
     }
@@ -93,7 +128,8 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
     fun attach() {
         if (attached) return
         wm.addView(rectView, rectParams)
-        wm.addView(veilView, veilParams)   // added after rects, so it sits above them
+        for (i in buttons.indices) { buttons[i].visibility = View.GONE; wm.addView(buttons[i], buttonParams[i]) }
+        wm.addView(veilView, veilParams)   // added after rects and buttons, so it sits above them
         wm.addView(touchView, touchParams)
         wm.addView(noticeView, noticeParams)   // last: above the curtain
         attached = true
@@ -114,6 +150,11 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
     fun detach() {
         if (!attached) return
         runCatching { wm.removeView(rectView) }
+        hideButtons()
+        main.removeCallbacks(placeButtonsRunnable)
+        for (b in buttons) runCatching { wm.removeView(b) }
+        revealed.clear()
+        covers = emptyList()
         runCatching { wm.removeView(veilView) }
         runCatching { wm.removeView(touchView) }
         noticeView.removeCallbacks(hideNotice)
@@ -133,9 +174,24 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
      */
     fun setRects(rects: List<CoverRect>, anchorY: Float = rectView.contentY) {
         rectView.showLabels = showLabels
-        rectView.rects = rects
+        covers = rects
         rectView.anchorY = anchorY
+        applyRevealed()
+        // Still screen with buttons up (a content rescan): update them in place, no blink.
+        if (buttonsShown) placeButtons() else scheduleButtons()
+    }
+
+    /** Draws every cover except the revealed ones. */
+    private fun applyRevealed() {
+        rectView.rects = if (revealed.isEmpty()) covers else covers.filterNot { isRevealed(it) }
         refresh()
+    }
+
+    private fun contentRect(c: CoverRect) = RectF(c.rect).apply { offset(0f, rectView.anchorY) }
+
+    private fun isRevealed(c: CoverRect): Boolean {
+        val k = contentRect(c)
+        return revealed.any { iou(it, k) >= REVEAL_IOU }
     }
 
     /**
@@ -144,9 +200,12 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
      */
     fun setScroll(scrollY: Float, leadPx: Int) {
         if (scrollY == rectView.contentY && leadPx == rectView.leadPx) return
+        val moved = scrollY != rectView.contentY
         rectView.contentY = scrollY
         rectView.leadPx = leadPx
         if (rectView.visibility == View.VISIBLE) rectView.invalidate()
+        if (moved) hideButtons()
+        scheduleButtons()
     }
 
     /** Thin outlines around detected photo regions; drawn only while debug labels are on. */
@@ -157,8 +216,103 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
 
     fun clearRects() {
         rectView.debugBoxes = emptyList()
+        revealed.clear()   // untracked motion: content positions are no longer comparable
         setRects(emptyList())
     }
+
+    private fun scheduleButtons() {
+        main.removeCallbacks(placeButtonsRunnable)
+        if (attached && covers.isNotEmpty()) main.postDelayed(placeButtonsRunnable, BUTTON_DELAY_MS)
+    }
+
+    /**
+     * One button per big cover that is fully on screen (largest first), in its bottom-left corner.
+     * Revealed photos get a "cover again" button in the same place. Only while the screen is still.
+     */
+    private fun placeButtons() {
+        if (!attached || veilShown) return
+        // Never rebind a button under the finger (a hold in progress would switch photos).
+        if (buttons.any { it.busy }) { scheduleButtons(); return }
+        val screen = wm.currentWindowMetrics.bounds
+        val dy = rectView.anchorY - rectView.contentY
+        val minSide = MIN_COVER_DP * density
+        val inset = (BUTTON_INSET_DP * density).toInt()
+        // The visible part of each cover: a cover cut by the screen edge gets its button in the
+        // corner of what is on screen.
+        val picks = covers.asSequence()
+            .filter { it.revealable }
+            .map { c -> c to Rect(c.rect).apply { offset(0, dy.toInt()); if (!intersect(screen)) setEmpty() } }
+            .filter { (_, r) -> !r.isEmpty && minOf(r.width(), r.height()) >= minSide }
+            .sortedByDescending { (_, r) -> r.width().toLong() * r.height() }
+            .take(MAX_BUTTONS).toList()
+        for (i in buttons.indices) {
+            val b = buttons[i]; val p = buttonParams[i]
+            val pick = picks.getOrNull(i)
+            if (pick == null) { hideButton(b, p); continue }
+            val (c, r) = pick
+            b.bind(c, when { isRevealed(c) -> RevealMode.RECOVER; c.sure -> RevealMode.HOLD
+                else -> RevealMode.REVEAL })
+            val x = r.left + inset; val y = r.bottom - inset - buttonPx
+            val wasTouchable = p.flags and LP.FLAG_NOT_TOUCHABLE == 0
+            if (p.x != x || p.y != y || !wasTouchable) {
+                p.x = x; p.y = y; p.flags = p.flags and LP.FLAG_NOT_TOUCHABLE.inv()
+                runCatching { wm.updateViewLayout(b, p) }
+            }
+            if (b.visibility != View.VISIBLE) {
+                b.alpha = 0f; b.visibility = View.VISIBLE
+                b.animate().alpha(1f).setDuration(BUTTON_FADE_MS).start()
+            }
+        }
+        buttonsShown = picks.isNotEmpty()
+    }
+
+    private fun hideButton(b: RevealButton, p: LP) {
+        if (b.visibility == View.GONE) return
+        b.cancelHold(); b.animate().cancel(); b.visibility = View.GONE
+        p.flags = p.flags or LP.FLAG_NOT_TOUCHABLE
+        runCatching { wm.updateViewLayout(b, p) }
+    }
+
+    private fun hideButtons() {
+        if (!buttonsShown) return
+        buttonsShown = false
+        for (i in buttons.indices) hideButton(buttons[i], buttonParams[i])
+    }
+
+    private fun onButtonDown() { ownTouchAt = android.os.SystemClock.uptimeMillis() }
+
+    private fun onButton(b: RevealButton) {
+        val c = b.target ?: return
+        when (b.mode) {
+            RevealMode.RECOVER -> {
+                val k = contentRect(c)
+                revealed.removeAll { iou(it, k) >= REVEAL_IOU }
+                applyRevealed()
+                placeButtons()
+            }
+            RevealMode.HOLD, RevealMode.REVEAL -> {
+                Stats.addReveal(context, sure = b.mode == RevealMode.HOLD)
+                revealed += contentRect(c)
+                while (revealed.size > MAX_REVEALED) revealed.removeAt(0)
+                // A short fade of this one cover, then it is gone; the button turns into "cover again".
+                rectView.fading = c
+                android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
+                    duration = REVEAL_FADE_MS
+                    addUpdateListener { rectView.fadeAlpha = it.animatedValue as Float; rectView.invalidate() }
+                    addListener(object : android.animation.AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(a: android.animation.Animator) {
+                            rectView.fading = null; rectView.fadeAlpha = 1f
+                            applyRevealed(); placeButtons()
+                        }
+                    })
+                    start()
+                }
+            }
+        }
+    }
+
+    /** Sure nudity tapped instead of held: say how to see it. */
+    private fun onHoldHint() = showNotice(context.getString(R.string.reveal_hold_hint), HINT_MS)
 
     private fun refresh() {
         // GONE when empty, so the window costs nothing to composite.
@@ -182,6 +336,7 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
     fun showVeil() {
         if (!attached || veilShown) return
         veilShown = true
+        hideButtons()
         veilView.animate().cancel()
         if (veilView.visibility != View.VISIBLE) { veilView.alpha = 0f; veilView.visibility = View.VISIBLE }
         veilView.animate().alpha(1f).setDuration(FADE_IN_MS).start()
@@ -258,6 +413,9 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         var contentY = 0f
         /** Signed: > 0 stretches covers upwards (content moving up), < 0 downwards. */
         var leadPx = 0
+        /** The cover being revealed, drawn at [fadeAlpha] while it fades out. */
+        var fading: CoverRect? = null
+        var fadeAlpha = 1f
         private val d = context.resources.displayMetrics.density
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.cover) }
         private val blurPaint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -292,6 +450,7 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
             for (c in rects) {
                 val rf = RectF(c.rect)
                 if (leadPx > 0) rf.top -= leadPx else rf.bottom -= leadPx
+                val layer = if (c === fading) canvas.saveLayerAlpha(rf, (fadeAlpha * 255).toInt()) else -1
                 val blur = c.blur
                 if (blur != null) {
                     // Opaque fill first (blurred pixels are opaque too; this only guards the edges).
@@ -328,11 +487,145 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
                         canvas.drawText(line, c.rect.left + 10 * d, y, text); y += 13 * d
                     }
                 }
+                if (layer >= 0) canvas.restoreToCount(layer)
             }
         }
     }
 
+    /**
+     * The small round button on a cover: an eye (tap to reveal), an eye with a ring (sure nudity:
+     * hold [HOLD_MS] while the ring fills), or a crossed eye on a revealed photo (cover it again).
+     * The window is [BUTTON_DP] for an easy hit; the visible disc is smaller.
+     */
+    private inner class RevealButton(
+        context: Context, private val onAction: (RevealButton) -> Unit, private val onDown: () -> Unit,
+    ) : View(context) {
+        var mode = RevealMode.REVEAL; private set
+        var target: CoverRect? = null; private set
+        private val d = density
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(125, 16, 16, 20) }
+        private val fillPressed = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(185, 16, 16, 20) }
+        private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 1 * d; color = Color.argb(80, 255, 255, 255)
+        }
+        private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 2.5f * d; color = Color.argb(70, 255, 255, 255)
+        }
+        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 2.5f * d; color = Color.WHITE; strokeCap = Paint.Cap.ROUND
+        }
+        private val eye = context.getDrawable(R.drawable.ic_eye)!!.mutate().apply { setTint(Color.argb(240, 255, 255, 255)) }
+        private val eyeOff = context.getDrawable(R.drawable.ic_eye_off)!!.mutate().apply { setTint(Color.argb(240, 255, 255, 255)) }
+        private var pressed0 = false
+        val busy get() = pressed0 && visibility == View.VISIBLE
+        private var progress = 0f
+        private var hold: android.animation.ValueAnimator? = null
+        private val arc = RectF()
+
+        fun bind(c: CoverRect, m: RevealMode) {
+            target = c
+            if (mode != m) { mode = m; cancelHold(); invalidate() }
+            contentDescription = context.getString(if (m == RevealMode.RECOVER) R.string.recover_photo else R.string.reveal_photo)
+        }
+
+        fun cancelHold() {
+            hold?.cancel(); hold = null
+            if (progress != 0f || pressed0) { progress = 0f; pressed0 = false; invalidate() }
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val cx = width / 2f; val cy = height / 2f
+            val r = DISC_DP * d / 2
+            canvas.drawCircle(cx, cy, r, if (pressed0) fillPressed else fill)
+            if (mode == RevealMode.HOLD) {
+                arc.set(cx - r, cy - r, cx + r, cy + r)
+                canvas.drawCircle(cx, cy, r, track)
+                if (progress > 0f) canvas.drawArc(arc, -90f, 360f * progress, false, ring)
+            } else canvas.drawCircle(cx, cy, r, edge)
+            val s = (ICON_DP * d).toInt()
+            val m = if (mode == RevealMode.RECOVER) eyeOff else eye
+            m.setBounds((cx - s / 2).toInt(), (cy - s / 2).toInt(), (cx + s / 2).toInt(), (cy + s / 2).toInt())
+            m.draw(canvas)
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    onDown()
+                    pressed0 = true; invalidate()
+                    if (mode == RevealMode.HOLD) startHold()
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val slop = 8 * d
+                    if (e.x < -slop || e.y < -slop || e.x > width + slop || e.y > height + slop) cancelHold()
+                }
+                MotionEvent.ACTION_UP -> {
+                    val wasPressed = pressed0
+                    if (mode == RevealMode.HOLD) {
+                        if (hold != null) { cancelHold(); if (wasPressed) onHoldHint() }
+                    } else if (wasPressed) {
+                        pressed0 = false; invalidate()
+                        performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+                        onAction(this)
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> cancelHold()
+            }
+            return true
+        }
+
+        private fun startHold() {
+            hold?.cancel()
+            hold = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = HOLD_MS
+                interpolator = android.view.animation.LinearInterpolator()
+                addUpdateListener { progress = it.animatedValue as Float; invalidate() }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    private var cancelled = false
+                    override fun onAnimationCancel(a: android.animation.Animator) { cancelled = true }
+                    override fun onAnimationEnd(a: android.animation.Animator) {
+                        if (cancelled) return
+                        hold = null; progress = 0f; pressed0 = false; invalidate()
+                        performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+                        onAction(this@RevealButton)
+                    }
+                })
+                start()
+            }
+        }
+    }
+
+    private enum class RevealMode { REVEAL, HOLD, RECOVER }
+
     companion object {
+        /** Reveal buttons: touch window, visible disc and icon (dp); covers smaller than MIN_COVER_DP get none. */
+        const val BUTTON_DP = 44
+        const val DISC_DP = 32
+        const val ICON_DP = 18
+        const val BUTTON_INSET_DP = 6
+        const val MIN_COVER_DP = 96
+        const val MAX_BUTTONS = 6
+        /** The screen must be still this long before the buttons appear. */
+        const val BUTTON_DELAY_MS = 450L
+        const val BUTTON_FADE_MS = 180L
+        const val REVEAL_FADE_MS = 160L
+        const val HOLD_MS = 2000L
+        const val HINT_MS = 1600L
+        const val MAX_REVEALED = 24
+        /** A cover of a later scan is the same revealed photo above this overlap. */
+        const val REVEAL_IOU = 0.5f
+        const val OWN_TOUCH_MS = 250L
+        const val OWN_TOUCH_WAIT_MS = 40L
+
+        fun iou(a: RectF, b: RectF): Float {
+            val w = minOf(a.right, b.right) - maxOf(a.left, b.left)
+            val h = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)
+            if (w <= 0f || h <= 0f) return 0f
+            val i = w * h
+            return i / (a.width() * a.height() + b.width() * b.height() - i)
+        }
+
         const val FADE_IN_MS = 90L
         const val FADE_OUT_MS = 140L
         const val NOTICE_MS = 2500L

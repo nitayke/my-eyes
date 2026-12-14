@@ -808,9 +808,11 @@ class FilterService : AccessibilityService() {
                 val (whyRes, score) = hit
                 CoverRect(Rect(r).apply { offset(off.left, off.top) },
                     "modesty w%.2f c%.2f r%.2f m%.2f n%.2f s%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong),
-                    why = getString(whyRes), score = score)
+                    why = getString(whyRes), score = score, sure = s.nude >= th.nudeSure)
             } + unclassified.map {
-                CoverRect(Rect(it).apply { offset(off.left, off.top) }, "unclassified", why = getString(R.string.why_unclassified))
+                // Not classified yet: it may hide anything, so no reveal until a scan scores it.
+                CoverRect(Rect(it).apply { offset(off.left, off.top) }, "unclassified", why = getString(R.string.why_unclassified),
+                    revealable = false)
             }
             if (modScores.isNotEmpty()) Log.d(TAG, "modesty: " + modScores.joinToString { (r, s) ->
                 "[${r.left},${r.top} ${r.width()}x${r.height()}] w%.2f c%.2f r%.2f m%.2f n%.2f".format(

@@ -97,6 +97,12 @@ capture/convert/infer of ~250 ms (220 ms debounce); scans while scrolling start 
 Collector: "covered for nothing" on a real cover and the whole flow on a real phone are untested (10 Dec 2026).
 
 ## Hard-won facts (don't rediscover these)
+- **Tap to reveal (14 Dec 2026, `Overlay.RevealButton`):** covers stay one non-touchable window; each reveal button is its
+  own small touchable `TYPE_ACCESSIBILITY_OVERLAY` window, shown only when the screen is still (moving many small windows
+  per scroll frame would cost a WindowManager IPC each). A press on our button also reaches the 1x1 outside-touch window,
+  so `onTouchDown` is delayed 40 ms and dropped if a button was pressed (else untracked devices clear the covers on the
+  very tap that reveals). Revealed photos are matched across scans by IoU >= 0.5 in content coordinates
+  (`cover rect + anchorY`). To test the hold tier without nudity, build once with `t_nude_sure` 0 in the sidecar.
 - All overlays must be `TYPE_ACCESSIBILITY_OVERLAY` (touches pass through even when opaque).
   `TYPE_APPLICATION_OVERLAY` above 80% opacity blocks touches on Android 12+.
 - `takeScreenshotOfWindow` (API 34+) excludes our overlays, so the veil can stay up during capture.
