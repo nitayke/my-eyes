@@ -1205,6 +1205,14 @@ f5 1.707) looked flat, **but the held-out sets moved**: (`ml/out/paired_f6.txt`,
   epochs beats v7 on nudity and on the phone at 95% recall, but stays behind f4 (medium, 14 epochs) on feed L2 and
   nudity L1. Medium was not tried at 30 epochs.
 
+### Cascade small -> medium on the phone set, simulated (14 Dec 2026, `ml/out/phone_scores_509e.npz`)
+f6 (small, 22 ms) scores every region; regions at or above a low cutoff go to f4 (medium @320, 70 ms), whose score
+decides. Cutoff = f6's lowest L2-positive score **on this same set** (optimistic: no positive is lost by construction).
+- Escalated 50% of regions, mean ~57 ms/region; L2 AUC 0.964; annoying covers at 90/95/100% recall 9%/11%/27%
+  (f4 alone 9%/12%/41%, f6 alone 11%/15%/30%). Worst case, a 9-photo grid all escalated: 9 x 92 ms = 0.83 s.
+- A cutoff that lets small drop 2% of positives escalates 41% but loses 3 positives (recall can no longer reach 100%).
+- Verdict: about medium-@320 quality at ~57 ms mean. Only worth it if f7 (medium @256, 44 ms, one model) falls short.
+
 ### f4 at lower input sizes, no retraining (14 Dec 2026, env SIZE / `@256` in the eval scripts)
 The 320-trained f4 fed 256 or 224 px letterboxed input on the PC (`ml/out/paired_f4_res.txt`, `phone_eval_509c.txt`,
 `phone_bootstrap_509c.txt`; positive = the low-res f4 better). Phone latency of conv-medium: 70 ms @320, 44 ms @256.
