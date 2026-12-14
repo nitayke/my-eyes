@@ -474,8 +474,9 @@ A variant that reaches v7's early curve gets a full 14-epoch run and the paired 
 ## 14 Dec 2026: next steps after f6 and an outside review (`docs/review-notes-2026-12-14.md`, checked by Claude)
 Status: f4 (medium, 14 ep) is still the most accurate student; f6 (small, 30 ep, `--online-crops-only`) ties f4@256
 directly (`ml/out/paired_f6_f4_256.txt`: nudity L1 n.s., each wins one L2 set, f6 fewer phone false covers) at half the
-phone cost (22 vs 44 ms). f7 (f4's recipe trained at 256) is still running.
-**Beta model:** f6 unless f7 clearly beats it; then calibrate (step 1) and `bench_phone.sh`.
+phone cost (22 vs 44 ms). f7 (f4's recipe trained at 256, 30 ep) finished 15 Dec: no better than f6.
+**Beta model: f6** (15 Dec: f7 = medium @256, 30 ep, ties f6 everywhere at 2x latency; RESULTS.md "Full run f7").
+Next: calibrate (step 1) and `bench_phone.sh`.
 1. **Calibrate the app rule, not each head** (PC, no GPU): `calibrate.py` picks each threshold alone on old web crops;
    the app covers when ANY of nude / strong / reveal / casualAtL2 passes (`FilterService.why()`), which is why reveal
    needed the manual 0.6. Grid-search the threshold vector of `why()` on phone dev (509) + nudeall dev, with the
