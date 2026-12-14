@@ -30,8 +30,9 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
     data class Scores(val woman: Float, val casual: Float, val reveal: Float, val manPartial: Float, val nude: Float,
                       val strong: Float = 0f)
 
-    /** Cover thresholds shipped with this model (assets/modesty_320.json, written by ml/calibrate.py). */
-    val thresholds: ModestyThresholds = ModestyThresholds.load(context)
+    /** Cover thresholds shipped with this model, per sensitivity setting (assets/modesty_320.json, ml/calibrate.py). */
+    private val thresholdSets: Map<Sensitivity, ModestyThresholds> = ModestyThresholds.load(context)
+    fun thresholds(s: Sensitivity): ModestyThresholds = thresholdSets.getValue(s)
 
     private val gpus = ArrayList<GpuDelegate>()
     private val interpreter: Interpreter
