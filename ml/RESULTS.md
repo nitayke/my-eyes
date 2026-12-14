@@ -1406,3 +1406,22 @@ v7 (installed, app thresholds from `modesty_320.json`), all on dev.
   22.2%, 3.5%. **PhotoRegions about doubles the map's own extra area** (stray cells and bridges become whole
   rectangles, grow, merges): AliExpress 27 -> 42%, Telegram 14.5 -> 29.5%, web 13.6 -> 25%. So about half of the
   extra area is the step from mask to rectangles, not the map. With a perfect map that step adds almost nothing.
+
+## "Sure nudity" gate for the no-tap-reveal tier (14 Dec 2026, `ml/nude_gate.py`, v7 = app model, dev parts)
+Question: above which `t_nude` score can a cover skip tap-to-reveal (long press only; no reveal in cooldown mode)?
+What matters is *innocent* photos stuck under it (modest woman, shirtless man, no person); bikini/lingerie stuck is
+mild. Below the gate the normal cover (t_nude 0.3) stays, with tap-to-reveal.
+
+| gate | feed_test dev (553, 37 nude): nude in tier / innocent stuck | nude_test dev (321, 108 nude; 87 shirtless men, 126 bikini+lingerie): nude / shirtless men / bikini+lingerie | phone label_set (299, 0 nude): innocent stuck |
+|---|---|---|---|
+| 0.30 (cover) | 35 / 16 (4 men, 4 modest, 8 other) | 102 / 34 / 43 | 4 (2 men, 2 modest) |
+| 0.70 | 34 / 1 modest | 88 / 14 / 24 | 1 modest |
+| 0.80 | 34 / 1 modest | 83 / 7 / 17 | 0 |
+| 0.90 | 30 / 0 | 74 / 4 / 12 | 0 |
+| 0.95 | 29 / 0 | 65 / 2 / 9 | 0 |
+
+- **Proposed gate 0.9:** no innocent photo stuck on the realistic sets (feed, phone); 4 of 87 shirtless men (5%) on the
+  adversarial nude_test. It takes 81% of feed nudes and 69% of nude_test nudes into the strict tier; the rest stay
+  covered at the normal tier (tap to reveal).
+- Small sets (37 / 108 nudes, phone set has none): read +-10 pts. The gate belongs to the model: re-run this script
+  for any new model before it ships (f4/f6 candidates).
