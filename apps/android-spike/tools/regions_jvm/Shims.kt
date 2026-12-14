@@ -13,8 +13,12 @@ class Bitmap(val width: Int, val height: Int, val px: IntArray) {
     val rowBytes get() = width * 4
     val generationId = 0
 
-    /** Like Android: R, G, B, A bytes per pixel, row after row. */
+    /** Like Android: R, G, B, A bytes per pixel, row after row (an IntBuffer gets them as little-endian ints). */
     fun copyPixelsToBuffer(dst: java.nio.Buffer) {
+        if (dst is java.nio.IntBuffer) {
+            for (p in px) dst.put((p and 0xFF00FF00.toInt()) or ((p and 0xFF) shl 16) or ((p shr 16) and 0xFF))
+            return
+        }
         val b = dst as java.nio.ByteBuffer
         for (p in px) { b.put((p shr 16).toByte()); b.put((p shr 8).toByte()); b.put(p.toByte()); b.put((p ushr 24).toByte()) }
     }

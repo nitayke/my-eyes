@@ -45,6 +45,8 @@ class FilterService : AccessibilityService() {
     private val worker = Executors.newSingleThreadExecutor()
     /** Accessibility-tree reads are IPC to the app (slow in Chrome); kept off the scan path. */
     private val treeWorker = Executors.newSingleThreadExecutor()
+    /** Screenshot callbacks: the ~10 MB HardwareBuffer copy runs here, not on the UI thread that moves covers. */
+    private val captureWorker = Executors.newSingleThreadExecutor()
     @Volatile private var treeBusy = false
     private lateinit var prefs: Prefs
     private lateinit var overlay: Overlay
@@ -284,6 +286,7 @@ class FilterService : AccessibilityService() {
         worker.execute { modesty?.close() }
         worker.shutdown()
         treeWorker.shutdown()
+        captureWorker.shutdown()
         super.onDestroy()
     }
 
@@ -818,7 +821,9 @@ class FilterService : AccessibilityService() {
             val rects = if (!blurCovers) plainRects else plainRects.map { c ->
                 c.copy(blur = Blur.of(bmp, Rect(c.rect).apply { offset(-off.left, -off.top) }, tint))
             }
-            val frame = if (blurCovers) Blur.of(bmp, local, getColor(R.color.curtain), Blur.SCREEN_CELLS) else null
+            // The curtain is only ever shown through shouldVeil(), which is false with the veil off (the default).
+            val frame = if (blurCovers && prefs.veilMode != VeilMode.OFF)
+                Blur.of(bmp, local, getColor(R.color.curtain), Blur.SCREEN_CELLS) else null
             val frameRect = Rect(local).apply { offset(off.left, off.top) }
             if (FlavorHooks.wantsFrames) runCatching {
                 // Collector: the frame as the user saw it, for an error report. Boxes in bitmap coordinates.
@@ -1029,27 +1034,32 @@ class FilterService : AccessibilityService() {
     // ---- capture ----------------------------------------------------------------------
 
     private fun captureDisplay(done: (Bitmap?, String?) -> Unit) {
-        takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, screenshotCallback(done))
+        takeScreenshot(Display.DEFAULT_DISPLAY, captureWorker, screenshotCallback(done))
     }
 
     private fun captureWindow(windowId: Int, done: (Bitmap?, String?) -> Unit) {
         if (Build.VERSION.SDK_INT < 34) return done(null, "API < 34")
-        takeScreenshotOfWindow(windowId, mainExecutor, screenshotCallback(done))
+        takeScreenshotOfWindow(windowId, captureWorker, screenshotCallback(done))
     }
 
+    /** Runs on [captureWorker]; [done] is posted back to the main thread (it touches overlay and scan state). */
     private fun screenshotCallback(done: (Bitmap?, String?) -> Unit) = object : TakeScreenshotCallback {
         override fun onSuccess(result: ScreenshotResult) {
             val hb = result.hardwareBuffer
             // HARDWARE bitmaps can't be read on the CPU; the copy is part of the measured cost.
-            val bmp = Bitmap.wrapHardwareBuffer(hb, result.colorSpace)
-                ?.let { hw -> hw.copy(Bitmap.Config.ARGB_8888, false).also { hw.recycle() } }
+            val bmp = runCatching {
+                Bitmap.wrapHardwareBuffer(hb, result.colorSpace)
+                    ?.let { hw -> hw.copy(Bitmap.Config.ARGB_8888, false).also { hw.recycle() } }
+            }.getOrNull()
             hb.close()
-            done(bmp, if (bmp == null) "wrapHardwareBuffer failed" else null)
+            main.post { done(bmp, if (bmp == null) "wrapHardwareBuffer failed" else null) }
         }
 
         override fun onFailure(errorCode: Int) {
-            done(null, if (errorCode == ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) "throttled"
-                       else "screenshot error $errorCode")
+            main.post {
+                done(null, if (errorCode == ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) "throttled"
+                           else "screenshot error $errorCode")
+            }
         }
     }
 

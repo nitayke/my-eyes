@@ -88,7 +88,9 @@ Logs: `adb logcat -s FilterSpike`. Don't accept Chrome's first-run terms. Real t
 
 ## Open items (shared with `play`)
 First-enable empty `windows` (above); the veil re-appearing on Instagram `reason=content` events (by the code,
-content events no longer raise the veil; SMART mode not re-tested); ~200 ms unexplained latency; battery (unmeasured).
+content events no longer raise the veil; SMART mode not re-tested); ~200 ms unexplained latency (likely suspect, 14 Dec 2026:
+`ScanRecord.latencyMs` runs from the motion, so it includes the debounce, 140 ms after a scroll and 220 ms after a
+touch; every touch, keyboard taps included, schedules a full scan); battery (unmeasured).
 Collector: "covered for nothing" on a real cover and the whole flow on a real phone are untested (10 Dec 2026).
 
 ## Hard-won facts (don't rediscover these)
@@ -133,6 +135,8 @@ Collector: "covered for nothing" on a real cover and the whole flow on a real ph
   Our Compose haptics as HyperOS plays them (Redmi 13): `ContextClick`/`GestureThresholdActivate` -> TICK, `Confirm` -> CLICK,
   `LongPress` -> a double knock (1 ms, 75 ms gap, 76 ms); `TextHandleMove` is dropped. A haptic within ~150 ms of a
   LongPress cuts its second knock (`cancelled_superseded`).
+- Screenshot callbacks run on `captureWorker` (14 Dec 2026): the HardwareBuffer -> ARGB copy (~10 MB) used to run on the
+  UI thread that moves covers while scrolling; `done` is posted back to main. Not yet re-timed on the phone.
 - Accessibility-tree walks are IPC (over 1 s in Chrome): never on the scan path (`treeWorker`, 40ms budget).
 - **litert-gpu-api 1.0.1 has no targetSdk in its manifest**, so the merger adds `READ_PHONE_STATE` and storage
   permissions; the main manifest strips them. Check `merged_manifest/playRelease` after any dependency

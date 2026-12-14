@@ -221,7 +221,6 @@ object PhotoRegions {
     }
 
     /** Reused between scans (find() runs on one worker thread): a full screen is ~10 MB. */
-    private var rawBytes: java.nio.ByteBuffer? = null
     private var rawPixels = IntArray(0)
     private var rawOf: Bitmap? = null
     private var rawGen = -1
@@ -236,17 +235,12 @@ object PhotoRegions {
         // CellMap reads the same bitmap just before find(): one copy per scan (generationId changes on any edit).
         if (rawOf === bmp && rawGen == bmp.generationId) return rawPixels
         val n = bmp.width * bmp.height
-        if (rawPixels.size < n) {
-            rawPixels = IntArray(n)
-            rawBytes = java.nio.ByteBuffer.allocateDirect(n * 4).order(java.nio.ByteOrder.nativeOrder())
-        }
-        val bb = rawBytes!!
+        if (rawPixels.size < n) rawPixels = IntArray(n)
         if (bmp.config == Bitmap.Config.ARGB_8888 && bmp.rowBytes == bmp.width * 4 &&
             java.nio.ByteOrder.nativeOrder() == java.nio.ByteOrder.LITTLE_ENDIAN) {
-            bb.clear()
-            bmp.copyPixelsToBuffer(bb)
-            bb.rewind()
-            bb.asIntBuffer().get(rawPixels, 0, n)
+            // One copy straight into the int array (R,G,B,A bytes read as little-endian ints = 0xAABBGGRR);
+            // a direct ByteBuffer plus asIntBuffer().get() copied the ~10 MB frame twice.
+            bmp.copyPixelsToBuffer(java.nio.IntBuffer.wrap(rawPixels, 0, n))
         } else {
             bmp.getPixels(rawPixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
             for (i in 0 until n) rawPixels[i] = argb(rawPixels[i])    // ARGB -> the same 0xAABBGGRR order (a swap)

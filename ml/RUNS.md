@@ -464,3 +464,28 @@ the T4, ~565 s per 60k epoch), so the GPU has room for the teacher; new images t
 stopped after 4 epochs (`--stop-epoch 4`), so dev AUC per epoch compares directly with v7's log (t_reveal 0.920, 0.886,
 0.936, 0.935). One change each: m1 `--backbone-lr-mult 0.1`; m2 `--timm-tag e250_r384_in12k_ft_in1k`. ~45 min each.
 A variant that reaches v7's early curve gets a full 14-epoch run and the paired bootstrap.
+
+## 14 Dec 2026: next steps after f6 and an outside review (`docs/review-notes-2026-12-14.md`, checked by Claude)
+Status: f4 (medium, 14 ep) is still the most accurate student; f6 (small, 30 ep, `--online-crops-only`) ties f4@256
+directly (`ml/out/paired_f6_f4_256.txt`: nudity L1 n.s., each wins one L2 set, f6 fewer phone false covers) at half the
+phone cost (22 vs 44 ms). f7 (f4's recipe trained at 256) is still running.
+**Beta model:** f6 unless f7 clearly beats it; then calibrate (step 1) and `bench_phone.sh`.
+1. **Calibrate the app rule, not each head** (PC, no GPU): `calibrate.py` picks each threshold alone on old web crops;
+   the app covers when ANY of nude / strong / reveal / casualAtL2 passes (`FilterService.why()`), which is why reveal
+   needed the manual 0.6. Grid-search the threshold vector of `why()` on phone dev (509) + nudeall dev, with the
+   nudity L1 recall floor fixed first. Only 121 L2 positives: report CIs, prefer coarse grids.
+2. **Next GPU runs, one change each:**
+   - medium at 30 epochs with f6's recipe (`--online-crops-only`); f4/f7 never had it. Compares to f6 by backbone only.
+     ~6-7 h T4.
+   - the 45k oi3/oi4 rows: never wired in (`kaggle_student_cd/make.py` mounts only oi-fetch/oi-fetch2; old Student B
+     never ran). The online teacher labels them, so only the kernel sources and the label rows are needed.
+   - EMA (`make.py` passes `--ema 0`; v8 had EMA among many changes, so it was never tested alone).
+3. Rejected from the review, with reasons:
+   - Gate nudity on `woman` or raise `th.nude` at level 2+ to spare shirtless men: misses male genital nudity, which
+     only the nude head catches. Fix the model instead (the shirtless-men label pack, waiting for the user).
+   - `LETTERBOX=stretch` in training: already measured (RESULTS.md 10 Dec, pad vs stretch inside the noise).
+   - "Teacher on the clean crop for every sample": `--online-crops-only` already does it (`info["clean"]` is the crop
+     before degradations); uncropped samples already carry ft7's labels of the same clean image.
+   - Small -> medium cascade on the phone: two models and two calibrations, and the gains were measured on the same
+     509 regions the band was chosen on. Later, only if medium at 30 epochs is not enough.
+   - Not urgent: the 9 zone outputs in the app rule (`Modesty.kt` reads 6 of 15), a person/skin channel in CellNet.
