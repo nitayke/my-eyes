@@ -91,4 +91,17 @@ class Prefs(context: Context) {
     var touchTrigger: Boolean
         get() = sp.getBoolean("touchTrigger", true)
         set(v) = sp.edit().putBoolean("touchTrigger", v).apply()
+
+    /**
+     * Offline beta expiry with a monotonic high-water mark so rolling the system clock backwards
+     * cannot re-enable an expired beta APK. Disabled when BETA_EXPIRY_EPOCH_MS == 0.
+     */
+    fun isBetaExpired(): Boolean {
+        val expiry = BuildConfig.BETA_EXPIRY_EPOCH_MS
+        if (expiry <= 0L) return false
+        val now = System.currentTimeMillis()
+        val high = sp.getLong("maxSeenTimeMs", 0L)
+        if (now > high) sp.edit().putLong("maxSeenTimeMs", now).apply()
+        return maxOf(now, high) >= expiry
+    }
 }

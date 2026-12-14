@@ -40,6 +40,7 @@ android {
             versionNameSuffix = "-spike"
             buildConfigField("boolean", "DEBUG_TOOLS", "true")
             buildConfigField("boolean", "REQUIRE_CONSENT", "false")
+            buildConfigField("long", "BETA_EXPIRY_EPOCH_MS", "0L")
         }
         // Google Play closed testing. No debug dumps or metrics
         // files, prominent disclosure + consent before the service does anything (spec 8.4.2).
@@ -47,6 +48,8 @@ android {
             dimension = "dist"
             buildConfigField("boolean", "DEBUG_TOOLS", "false")
             buildConfigField("boolean", "REQUIRE_CONSENT", "true")
+            // Sideloaded beta expiry: 2027-01-15T00:00:00Z (1 month from 14 Dec 2026). Set 0L for paid release.
+            buildConfigField("long", "BETA_EXPIRY_EPOCH_MS", "1799971200000L")
         }
         // Error reports with images, for a few consenting adult friends only (spec 6.2.7). Sideloaded APK,
         // never uploaded to Play. Its code lives only in src/collector; the other flavors compile the no-op
@@ -58,6 +61,7 @@ android {
             versionNameSuffix = "-collector"
             buildConfigField("boolean", "DEBUG_TOOLS", "false")
             buildConfigField("boolean", "REQUIRE_CONSENT", "true")
+            buildConfigField("long", "BETA_EXPIRY_EPOCH_MS", "0L")
         }
     }
 

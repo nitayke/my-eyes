@@ -88,7 +88,7 @@ import app.filterspike.ui.theme.balanced
 import kotlinx.coroutines.delay
 
 /** Where the filter stands, in the order the home screen checks it. */
-enum class FilterStatus { NoConsent, ServiceOff, ServiceKilled, Running }
+enum class FilterStatus { NoConsent, ServiceOff, ServiceKilled, Running, BetaExpired }
 
 /** Everything the home screen shows. Built by HomeActivity from Prefs, Stats and the service. */
 data class HomeUiState(
@@ -264,6 +264,7 @@ private fun statusTitle(s: FilterStatus) = when (s) {
     FilterStatus.ServiceOff -> R.string.status_service_off_title
     FilterStatus.ServiceKilled -> R.string.status_service_killed_title
     FilterStatus.Running -> R.string.status_on_title
+    FilterStatus.BetaExpired -> R.string.status_beta_expired_title
 }
 
 /** The name at the start (a "(…)" suffix, like "beta", becomes a small tag), the status pill at the end. */
@@ -283,11 +284,12 @@ private fun TopRow(status: FilterStatus, modifier: Modifier = Modifier) {
                 when (status) {
                     FilterStatus.Running -> R.string.status_pill_on
                     FilterStatus.NoConsent -> R.string.status_pill_off
+                    FilterStatus.BetaExpired -> R.string.status_pill_expired
                     else -> R.string.status_pill_action
                 }
             ),
             isActive = status == FilterStatus.Running,
-            warning = status == FilterStatus.ServiceOff || status == FilterStatus.ServiceKilled,
+            warning = status == FilterStatus.ServiceOff || status == FilterStatus.ServiceKilled || status == FilterStatus.BetaExpired,
         )
     }
 }
@@ -335,6 +337,11 @@ private fun StatusBlock(
                     style = NiType.Body.balanced(),
                     textAlign = TextAlign.Center,
                 )
+                FilterStatus.BetaExpired -> Text(
+                    stringResource(R.string.status_beta_expired_body).noOrphan(),
+                    style = NiType.Body.balanced(),
+                    textAlign = TextAlign.Center,
+                )
                 else -> Text(stringResource(R.string.setup_intro).noOrphan(), style = NiType.Body.balanced(), textAlign = TextAlign.Center)
             }
 
@@ -343,7 +350,7 @@ private fun StatusBlock(
                 SetupSteps(current = if (status == FilterStatus.NoConsent) 1 else 2, serviceLabel = serviceLabel)
             }
 
-            if (status != FilterStatus.Running) {
+            if (status != FilterStatus.Running && status != FilterStatus.BetaExpired) {
                 Spacer(Modifier.height(24.dp))
                 NiPrimaryButton(
                     text = stringResource(

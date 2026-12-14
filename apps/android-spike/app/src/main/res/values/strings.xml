@@ -58,6 +58,9 @@
     <string name="status_pill_on">מוגן</string>
     <string name="status_pill_off">מושהה</string>
     <string name="status_pill_action">נדרשת פעולה</string>
+    <string name="status_pill_expired">פג תוקף</string>
+    <string name="status_beta_expired_title">גרסת הבטא הסתיימה</string>
+    <string name="status_beta_expired_body">תקופת הניסיון של הגרסה הזו הסתיימה (15 בינואר 2027). להמשך שימוש, התקינו את הגרסה העדכנית.</string>
     <string name="status_no_consent_title">הסינון כבוי</string>
     <string name="action_enable">הפעלת הסינון</string>
     <string name="status_service_off_title">עוד צעד אחד</string>
