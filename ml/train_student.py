@@ -397,6 +397,7 @@ def main():
                     "(consistent distillation); the label file's soft_* values then only steer the sampler")
     ap.add_argument("--online-crops-only", action="store_true", help="with --teacher: teacher labels only "
                     "cropped/zoomed views (seen before the degradations); other views keep the label file's labels")
+    ap.add_argument("--size", type=int, default=0, help="train at this input size instead of 320")
     ap.add_argument("--max-per-epoch", type=int, default=0, help="subsample each epoch (pilots)")
     ap.add_argument("--max-steps", type=int, default=0, help="stop each epoch after N batches (dry runs)")
     ap.add_argument("--stop-epoch", type=int, default=0, help="stop after N epochs but keep the --epochs LR schedule "
@@ -408,6 +409,11 @@ def main():
     ap.add_argument("--test-json", default="", help="test rows as json (remote runs); default: dataset.feed_test()")
     ap.add_argument("--workers", type=int, default=6)
     args = ap.parse_args()
+    if args.size:  # input size other than 320 (letterbox reads the global at call time; workers fork after this)
+        global SIZE
+        SIZE = args.size
+        os.environ["SIZE"] = str(SIZE)  # spawned (non-fork) DataLoader workers re-import the module
+        print("input size", SIZE, flush=True)
     torch.set_num_threads(8)
     os.makedirs(args.out, exist_ok=True)
     rows = (json.load(open(args.labels)) if args.labels.endswith(".json")
