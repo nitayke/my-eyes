@@ -88,8 +88,9 @@ Logs: `adb logcat -s FilterSpike`. Don't accept Chrome's first-run terms. Real t
 
 ## Open items (shared with `play`)
 First-enable empty `windows` (above); the veil re-appearing on Instagram `reason=content` events (by the code,
-content events no longer raise the veil; SMART mode not re-tested); battery (unmeasured); every touch, keyboard taps
-included, schedules a full scan 220 ms later (count how many find anything new). The "~200 ms unexplained latency" is
+content events no longer raise the veil; SMART mode not re-tested); battery (unmeasured); every touch schedules a full scan
+220 ms later, except while the soft keyboard is up (14 Dec 2026, `keyboardShown()`; WhatsApp: 4 of 4 touches skipped).
+`metrics.csv` has `newRegions` (regions no cache or page memory knew): a short WhatsApp check had 18 of 31 scans at 0. The "~200 ms unexplained latency" is
 the debounce (phone, 14 Dec 2026): `ScanRecord.latencyMs` runs from the motion, so touch scans show latency minus
 capture/convert/infer of ~250 ms (220 ms debounce); scans while scrolling start at once (residual ~18 ms).
 Collector: "covered for nothing" on a real cover and the whole flow on a real phone are untested (10 Dec 2026).

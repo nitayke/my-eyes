@@ -440,12 +440,20 @@ class FilterService : AccessibilityService() {
      */
     private fun onTouch() {
         if (excluded || !overlay.isAttached) return
+        // Typing changes text, not photos (14 Dec 2026): with the keyboard up, a touch schedules no scan. A photo that
+        // does appear (a new chat message) comes with a content or window event, which scans on its own.
+        if (keyboardShown()) { Metrics.touchSkipped++; Log.d(TAG, "touch: keyboard up, no scan"); return }
         if (!canTrack()) return onMotion("touch", TOUCH_DEBOUNCE_MS)
         syncPrefs()
         lastMotionAt = SystemClock.uptimeMillis()
         lastMotionKind = "touch"
         scheduleScan(TOUCH_DEBOUNCE_MS, "touch")
     }
+
+    /** The soft keyboard is on screen: it is its own window in [getWindows] (needs the interactive-windows flag). */
+    private fun keyboardShown(): Boolean = runCatching {
+        windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+    }.getOrDefault(false)
 
     /**
      * Watchdog: a scan that never finishes must not leave the screen covered. Past
@@ -708,6 +716,7 @@ class FilterService : AccessibilityService() {
             val unclassified = ArrayList<Rect>()
             var skippedSmall = 0
             var newlyCovered = 0   // classified fresh in this scan and covered: the home screen's "covered today"
+            var newRegions = 0     // regions no cache or page memory knew: 0 = the scan found nothing new
             if (mod != null && (level > 0 || blockMen)) {
                 val classifyStart = SystemClock.uptimeMillis()
                 fun budgetLeft() = SystemClock.uptimeMillis() - classifyStart <= CLASSIFY_BUDGET_MS
@@ -751,6 +760,7 @@ class FilterService : AccessibilityService() {
                         else -> todo += r to thumb
                     }
                 }
+                newRegions = todo.size + unclassified.size
                 // Then the misses, largest first, a GPU batch at a time (4 images ~88 ms vs 4 x 32, Large):
                 // the budget is checked before each call, so it can be overrun by at most one call.
                 var i = 0
@@ -887,7 +897,7 @@ class FilterService : AccessibilityService() {
                             else -> shownAt - motionAt
                         },
                         rects = rects.size, mediaDense = dense,
-                        regions = regions.size, tiles = tiles.size,
+                        regions = regions.size, tiles = tiles.size, newRegions = newRegions,
                     ))
                 }
                 if (scanPending) { scanPending = false; scheduleScan(0, "pending") }
