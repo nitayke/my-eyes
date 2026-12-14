@@ -45,6 +45,9 @@ EXTRA_TRAIN = []  # --extra: dirs added to train only: labels.jsonl (Gemini, cel
                   # rects.jsonl {"file", "photos", "ignore"} (automatic boxes, ml/fetch_mobileviews.py)
 NO_APPS = []  # --no-apps: train without the REBUILT app_bench/cells screens (dev keeps DEV_APPS for epoch choice)
 PHONE2 = f"{APP_BENCH}/cells_phone2"  # recollected phone screens (13 Dec 2026): labels.jsonl + split.json
+PHONE3 = f"{APP_BENCH}/cells_phone3/whatsapp"  # private WhatsApp chats (14 Dec 2026), boxes from the view tree
+# checked by eye (never Gemini: other people's chats). Whole chats (both themes) are held out as watest.
+PHONE3_TEST = ("wa_g666_", "wa_kaveret_", "wa_ruach_", "wa_minhelet_")
 MV_TEST = "ml/out/gemini_cells_mv"  # labels_checked.jsonl + the PNG screens (test only)
 DEV_APPS = {"instagram", "tubi", "ebay", "whatsapp", "google_news", "ynet"}
 DOWN = 8          # screen px per input px (nearest sampling, as PhotoRegions.SAMPLE)
@@ -92,9 +95,23 @@ def phone2_rows(split):
     return rows
 
 
+def phone3_rows(split):
+    lab = f"{PHONE3}/labels_auto.jsonl"
+    if not os.path.exists(lab):
+        return []
+    rows = []
+    for line in open(lab, encoding="utf8"):
+        r = json.loads(line)
+        if r["file"].startswith(PHONE3_TEST) == (split == "test"):
+            rows.append((f"{PHONE3}/{r['file']}", r["photos"], r["avatars"], r["ignore"], "phone:whatsapp_chat", True))
+    return rows
+
+
 def list_rows(part):
     """(image path, photos, avatars, ignore, group, is_phone) rows of one split."""
     rows = []
+    if part == "watest":
+        return phone3_rows("test")
     if part == "phonetest":
         return phone2_rows("test")
     if part == "mvtest":
@@ -123,7 +140,7 @@ def list_rows(part):
             if _web_dev(r["url"]) == (part == "dev"):
                 rows.append((f"{WEB_TRAIN}/{r['file']}", r["photos"], [], [], "web", False))
         if part == "train":
-            rows += phone2_rows("train")
+            rows += phone2_rows("train") + phone3_rows("train")
             held = mv_test_names()
             for d in EXTRA_TRAIN:
                 lab = f"{d}/labels.jsonl" if os.path.exists(f"{d}/labels.jsonl") else f"{d}/rects.jsonl"
@@ -876,7 +893,7 @@ def main():
     ap.add_argument("--init", default=None, help="train: start from this checkpoint (fine-tune)")
     ap.add_argument("--lr", type=float, default=3e-3, help="train: peak learning rate (fine-tune: ~3e-4)")
     ap.add_argument("--no-apps", action="store_true", help="train: drop the rebuilt app_bench/cells screens")
-    ap.add_argument("--part", default="dev", choices=["dev", "test", "mvtest", "phonetest"])
+    ap.add_argument("--part", default="dev", choices=["dev", "test", "mvtest", "phonetest", "watest"])
     ap.add_argument("--draw", action="store_true")
     ap.add_argument("--thr", default="dev95,dev97,nomiss", help="regions: dev thresholds to compare; "
                     "kinds: plain numbers, e.g. 0.1,0.2")

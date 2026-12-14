@@ -1409,3 +1409,11 @@ v7 (installed, app thresholds from `modesty_320.json`), all on dev.
   | links tau 0.3 + PR | 0.693 | 2.6% | 18.2% | 5 | 13.7% |
 
 - Mixed: links cut extra area by 3-5 pts but split more and miss one more photo (recall first). Not adopted yet.
+
+## WhatsApp chat wallpaper: doodle synth + real private chats (14 Dec 2026, branch cellbox)
+- v2/ph2b marked ~43% of dark WhatsApp chat screens as photo (doodle wallpaper). Added `--mix doodle` synth (1500,
+  `ml/out/cellmap_synth_doodle`) -> ph2d; plus 75 private-chat screens (view-tree boxes, `cells_phone3`, never
+  Gemini) -> ph2w. `watest` = 4 held-out chats, 32 screens, 31 photos. Missed / extra area @0.15 (@0.2):
+  ph2b 0 / 53.0% (49.2%), ph2d 0 / 39.5% (34.0%), ph2w 0 / 25.3% (21.2%).
+- ph2w elsewhere @0.15: web dev 2 missed / 23.9% (ph2b 2 / 19.9%), phonetest 0 / 25.2% (ph2b 0 / 22.2%):
+  chats much better, other screens ~3 pts more extra area. Not exported yet.
