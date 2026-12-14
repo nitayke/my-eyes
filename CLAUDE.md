@@ -71,8 +71,9 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   Measured results: `ml/RESULTS.md`. App open items: `apps/android-spike/CLAUDE.md`.
 
 ## Privacy and data rules (everywhere, every session)
-- **User/beta builds never upload images (or embeddings).** Upload or export code exists only in the separate
-  `collector` flavor, never compiled into others (spec 6.2.2, 6.2.7).
+- **User/beta builds never upload images (or embeddings).** Image upload or export code exists only in the separate
+  `collector` flavor, never compiled into others (spec 6.2.2, 6.2.7). Since 14 Dec 2026 (user) `play` may get INTERNET
+  only for opt-in aggregated counters: no images, screen text, URLs or personal ids (spec 6.2.8).
 - Real phone data only from a `collector` build on the developer's and a few consenting friends' phones
   (spec 6.2.7): never upload crops the model suspects are nude. Since 11 Dec 2026 (user) a collector report MAY come from
   any scanned app (chats and gallery included; banks etc. are never scanned): only crops the friend chose to report and

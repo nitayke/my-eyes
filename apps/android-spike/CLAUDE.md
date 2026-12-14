@@ -25,7 +25,8 @@ cd apps/android-spike && ./gradlew assembleSpikeDebug     # internal spike (debu
 ./gradlew assembleCollectorRelease                        # friends' report build (sign it, see below)
 ```
 Flavors (spec 8.4.4): `spike` (`app.filterspike`, dumps, no consent gate) and `play`
-(`app.imagefilter`, permanent Play id, consent gate, no permissions at all), plus `collector`
+(`app.imagefilter`, permanent Play id, consent gate, no permissions at all today; INTERNET is coming for opt-in
+aggregated metrics only, decided 14 Dec 2026, spec 6.2.8), plus `collector`
 (`app.imagefilter.collector`, sideloaded APK for consenting friends, spec 6.2.7: image error reports
 saved on the phone and shared as a ZIP, still no INTERNET; its code lives only in `src/collector`, the
 others compile the no-op `src/noCollector/FlavorHooks.kt`; ingest with `ml/collector_ingest.py`). Release
@@ -144,7 +145,8 @@ Collector: "covered for nothing" on a real cover and the whole flow on a real ph
 - Accessibility-tree walks are IPC (over 1 s in Chrome): never on the scan path (`treeWorker`, 40ms budget).
 - **litert-gpu-api 1.0.1 has no targetSdk in its manifest**, so the merger adds `READ_PHONE_STATE` and storage
   permissions; the main manifest strips them. Check `merged_manifest/playRelease` after any dependency
-  change (Data safety "No data collected" relies on zero permissions).
+  change (Data safety "No data collected" relies on zero permissions until the opt-in metrics update, spec 6.2.8; after it,
+  INTERNET must be the only permission).
 - LiteRT 1.0.1 x86_64 `.so` files are 4 KB aligned (Play rejects): release builds ship ARM ABIs only.
 - HyperOS ignores `ACTION_ACCESSIBILITY_DETAILS_SETTINGS` and opens the general accessibility list.
 - Hebrew string resources: real newlines collapse, use `\n`; Latin text inside RTL needs `BidiFormatter.unicodeWrap`.

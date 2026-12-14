@@ -37,8 +37,8 @@
 > התמונה הבעייתית מכוסה.
 >
 > ✓ הכול על הטלפון: מודל בינה מלאכותית שרץ על המכשיר עצמו. בלי VPN, בלי תעודת הצפנה ובלי שרת.
-> ✓ פרטיות מלאה: שום צילום מסך, תמונה או מידע לא נשמרים ולא יוצאים מהטלפון. לאפליקציה אין בכלל
-> הרשאת אינטרנט.
+> ✓ פרטיות מלאה: שום צילום מסך, תמונה או טקסט מהמסך לא נשמרים ולא יוצאים מהטלפון. רק אם
+> תסכימו, נשלחים פעם ביום מספרים אנונימיים (כמה כיסויים, כמה הקשות) כדי לשפר את הדיוק.
 > ✓ ארבע רמות סינון: עירום בלבד; גם בגדי ים ולבוש חושפני; גם שרוול קצר ומעל הברך; או כל תמונה של
 > אישה. ובנוסף אפשרות לכסות גברים בלבוש חלקי.
 > ✓ בלי כיסויים בבנקים: באפליקציות בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.
@@ -87,6 +87,8 @@ No.
 - "Appeals to children": No.
 
 ### 3.6 Data safety
+> 🆕 **14 בדצמבר 2026:** התשובות למטה נכונות רק לגרסה בלי אינטרנט. עם המדדים בהסכמה (spec 6.2.8) צריך לסמן איסוף אופציונלי של App activity ו-App info and performance, מוצפן בהעברה, בלי שיתוף.
+
 | שאלה | תשובה |
 |---|---|
 | Does your app collect or share any of the required user data types? | **No** |
@@ -116,8 +118,9 @@ No (אין שימוש). אם Play שואל על `AD_ID`: האפליקציה לא
 > and draws opaque cover overlays (TYPE_ACCESSIBILITY_OVERLAY) over images that match the filter
 > level the user chose. The window list and the foreground package name are used only to capture
 > the right window and to show no overlay at all in banking, payment, health and government apps.
-> Screenshots are processed in memory and discarded immediately. Nothing is stored, transmitted
-> or shared: the app has no INTERNET permission. The service does not perform gestures or global
+> Screenshots are processed in memory and discarded immediately. Screenshots and screen content are never stored,
+> transmitted or shared. Only if the user opts in, aggregated counts (number of covers, taps on a cover,
+> scan times) are sent once a day, with no images, text or personal identifiers. The service does not perform gestures or global
 > actions, does not read typed text, and never prevents the user from disabling the service or
 > uninstalling the app.
 
@@ -148,7 +151,7 @@ in the app.
 
 ## 5. הזמנה לבודקים (טיוטה)
 > היי! אני בונה אפליקציה לשמירת עיניים: היא מכסה תמונות לא צנועות על המסך, והכול רץ על הטלפון
-> (שום תמונה לא יוצאת ממנו, ואין לה בכלל הרשאת אינטרנט). מחפש בודקים לבטא סגורה וחינמית ב-Google Play.
+> (שום תמונה לא יוצאת ממנו). מחפש בודקים לבטא סגורה וחינמית ב-Google Play.
 >
 > **מה צריך:** אנדרואיד 11 ומעלה, להישאר מצטרפים לבדיקה לפחות 14 יום ברצף (זו דרישה של גוגל לפני
 > שמותר לי לפרסם), ולהשאיר את האפליקציה מותקנת. משוב מתקבל בשמחה.
