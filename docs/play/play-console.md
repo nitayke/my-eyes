@@ -21,7 +21,7 @@
 | App or game | App |
 | Free or paid | Free (הבטא חינמית. **שימו לב:** אפליקציה שסומנה Free לא יכולה להפוך ל-Paid, אבל מנוי בתוך האפליקציה מותר. זה המודל של spec 1.4, אז Free נכון) |
 | Category | Tools (או Productivity) |
-| Contact email | [מייל ייעודי לאפליקציה, לא האישי] |
+| Contact email | enay.app@gmail.com |
 | Package | `app.imagefilter` (נקבע בהעלאה הראשונה, לתמיד) |
 
 ## 2. דף החנות
