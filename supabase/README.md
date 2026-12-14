@@ -1,0 +1,50 @@
+# שרת המדדים המצטברים (Supabase)
+
+> מה זה: השרת הקטן שמקבל את המדדים המצטברים בהסכמה (spec 6.2.8). רשימת השדות, שהיא החוזה, נמצאת ב-[docs/metrics.md](../docs/metrics.md).
+> בקוד האפליקציה: `DailyMetrics.kt` (צבירה ושליחה) ו-`MetricsReport.kt` (בניית הדיווח).
+
+## מה יש כאן
+- `migrations/20261215000000_metrics_daily.sql`: הטבלה `metrics_daily`. רק הוספה, בלי מזהה, בלי IP ובלי שעה. כל שורה מקבלת מזהה אקראי (uuid) ואת התאריך שבו הגיעה. שורות נמחקות אחרי 12 חודשים (pg_cron).
+- `functions/metrics/`: פונקציית Edge שמקבלת דיווח, בודקת שהוא תואם בדיוק לרשימה (שדה מיותר, חסר או מסוג לא נכון פוסל את כל הדיווח), ושומרת רק את השדות. היא לא קוראת את כתובת ה-IP ולא את הכותרות, ולא כותבת את הדיווח ללוג.
+- `functions/metrics/schema_test.ts`: בדיקות לבודק השדות (`deno test supabase/functions/metrics/`). בלי deno: בדיקת היחידה `MetricsReportTest` באפליקציה כותבת דיווח לדוגמה ל-`apps/android-spike/app/build/metrics_report_sample.json`, ו-`schema.ts` נטען גם ב-node 22 עם `--experimental-strip-types` (כך נבדק ב-15 בדצמבר 2026 שהדיווח של האפליקציה עובר את הבודק של השרת).
+- `config.toml`: הפונקציה פתוחה בלי מפתח (`verify_jwt = false`). האפליקציה לא שולחת שום מפתח או חשבון.
+
+## ההתקנה (צעדים שלך, פעם אחת)
+יצירת חשבון ופרויקט היא צעד שלך. אני לא יוצר חשבונות או מפתחות.
+
+1. **חשבון ופרויקט:** נרשמים ב-supabase.com ויוצרים פרויקט חדש (התוכנית החינמית מספיקה). אזור: Frankfurt (eu-central-1), קרוב לישראל ובתוך האיחוד האירופי. את סיסמת מסד הנתונים שומרים במנהל הסיסמאות.
+2. **Supabase CLI:** מתקינים לפי האתר שלהם (ב-Windows למשל `scoop install supabase`), ואז:
+   ```powershell
+   supabase login
+   ```
+3. **קישור הריפו לפרויקט** (את ה-project ref רואים בכתובת של הפרויקט בדשבורד):
+   ```powershell
+   supabase link --project-ref <project-ref>
+   ```
+4. **הטבלה:**
+   ```powershell
+   supabase db push
+   ```
+   אם pg_cron לא מופעל בפרויקט, מפעילים אותו ב-Database > Extensions ומריצים שוב.
+5. **הפונקציה:**
+   ```powershell
+   supabase functions deploy metrics --no-verify-jwt
+   ```
+6. **כתובת לאפליקציה:** יוצרים את הקובץ `apps/android-spike/metrics.properties` (הוא ב-gitignore) לפי `metrics.properties.example`:
+   ```
+   metricsUrl=https://<project-ref>.supabase.co/functions/v1/metrics
+   ```
+   ובונים מחדש. בלי הקובץ האפליקציה סופרת מקומית ומראה את המתג, אבל לא שולחת כלום.
+
+## בדיקה מהמחשב
+שליחת דיווח לדוגמה (אחרי שהפונקציה עלתה). התשובה צריכה להיות 204. דיווח עם שדה נוסף מקבל 422:
+```powershell
+curl.exe -i -X POST https://<project-ref>.supabase.co/functions/v1/metrics -H "Content-Type: application/json" --data-binary "@supabase/sample_report.json"
+```
+- את הדיווחים קוראים ב-Table Editor או ב-SQL Editor בדשבורד. אין גישה לטבלה דרך ה-API הציבורי: RLS פעיל, בלי מדיניות קריאה.
+- לנקות דיווחי בדיקה: `delete from metrics_daily where app_version like '%-spike';` ב-SQL Editor (בגרסת spike הגרסה מסתיימת ב-`-spike`).
+
+## מה צריך לדעת על פרטיות
+- **הטבלה לא שומרת IP, שעה או מזהה.** אבל Supabase עצמה שומרת לוגים של בקשות (כולל IP) לזמן קצר, לפי התוכנית: בתוכנית החינמית בערך יום. אנחנו לא קוראים אותם ולא מעתיקים מהם. מדיניות הפרטיות אומרת את זה.
+- **כל אחד יכול לשלוח דיווח** (אין מפתח). הבודק פוסל כל מה שלא תואם לרשימה, אז אי אפשר להכניס לטבלה טקסט חופשי, אבל אפשר להכניס מספרים מזויפים. בבטא זה מקובל. אם יהיה צורך: הגבלת קצב או סינון דיווחים חריגים בניתוח.
+- **שינוי ברשימת השדות** = גרסת סכמה חדשה: עדכון `docs/metrics.md`, מיגרציה חדשה, `schema.ts`, `MetricsReport.kt`, מדיניות הפרטיות ו-Data safety, באותו commit.

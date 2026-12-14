@@ -36,7 +36,12 @@ import android.view.WindowManager.LayoutParams as LP
  *
  * Main thread only.
  */
-class Overlay(private val context: Context, private val onTouchDown: () -> Unit) {
+class Overlay(
+    private val context: Context,
+    /** The app on screen now, for the opt-in metrics' per-app split ([ReportApp]; any other app is "other"). */
+    private val pkgNow: () -> String = { "" },
+    private val onTouchDown: () -> Unit,
+) {
 
     private val wm = context.getSystemService(WindowManager::class.java)
     private val density = context.resources.displayMetrics.density
@@ -285,6 +290,7 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         val c = b.target ?: return
         when (b.mode) {
             RevealMode.RECOVER -> {
+                DailyMetrics.onRecover(context, pkgNow())
                 val k = contentRect(c)
                 revealed.removeAll { iou(it, k) >= REVEAL_IOU }
                 applyRevealed()
@@ -292,6 +298,7 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
             }
             RevealMode.HOLD, RevealMode.REVEAL -> {
                 Stats.addReveal(context, sure = b.mode == RevealMode.HOLD)
+                DailyMetrics.onReveal(context, pkgNow(), sure = b.mode == RevealMode.HOLD)
                 revealed += contentRect(c)
                 while (revealed.size > MAX_REVEALED) revealed.removeAt(0)
                 // A short fade of this one cover, then it is gone; the button turns into "cover again".

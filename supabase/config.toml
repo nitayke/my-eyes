@@ -1,0 +1,7 @@
+# Minimal Supabase CLI config for this repo (spec 6.2.8: opt-in aggregated metrics only).
+# The project ref is given on the command line (`supabase link --project-ref ...`), never committed.
+project_id = "imagefilter-metrics"
+
+[functions.metrics]
+# The app sends no key and no account: anyone may post a report, the function validates it.
+verify_jwt = false

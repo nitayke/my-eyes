@@ -25,8 +25,8 @@ cd apps/android-spike && ./gradlew assembleSpikeDebug     # internal spike (debu
 ./gradlew assembleCollectorRelease                        # friends' report build (sign it, see below)
 ```
 Flavors (spec 8.4.4): `spike` (`app.filterspike`, dumps, no consent gate) and `play`
-(`app.imagefilter`, permanent Play id, consent gate, no permissions at all today; INTERNET is coming for opt-in
-aggregated metrics only, decided 14 Dec 2026, spec 6.2.8), plus `collector`
+(`app.imagefilter`, permanent Play id, consent gate; INTERNET is its only permission, for opt-in aggregated metrics
+only, spec 6.2.8, `DailyMetrics.kt`; spike has it too), plus `collector`
 (`app.imagefilter.collector`, sideloaded APK for consenting friends, spec 6.2.7: image error reports
 saved on the phone and shared as a ZIP, still no INTERNET; its code lives only in `src/collector`, the
 others compile the no-op `src/noCollector/FlavorHooks.kt`; ingest with `ml/collector_ingest.py`). Release
@@ -153,6 +153,12 @@ Collector: "covered for nothing" on a real cover and the whole flow on a real ph
   permissions; the main manifest strips them. Check `merged_manifest/playRelease` after any dependency
   change (Data safety "No data collected" relies on zero permissions until the opt-in metrics update, spec 6.2.8; after it,
   INTERNET must be the only permission).
+- **Opt-in metrics (15 Dec 2026, spec 6.2.8, docs/metrics.md schema 1):** `MetricsReport.kt` (pure, unit-tested) writes the
+  report; `DailyMetrics.kt` counts in memory (saved every 30 s), keeps the finished day as pending and posts yesterday
+  only, once, from the service or the home screen. No WorkManager: it adds RECEIVE_BOOT_COMPLETED/WAKE_LOCK/network-state
+  permissions. The endpoint comes from `metrics.properties` (gitignored) or `-PmetricsUrl`; empty = count but never send.
+  The collector has `METRICS_ENABLED=false` and keeps the old "no internet" strings as overrides. The request sets its own
+  User-Agent (the default one names the Android build). A new report field = schema 2 (supabase/README.md).
 - LiteRT 1.0.1 x86_64 `.so` files are 4 KB aligned (Play rejects): release builds ship ARM ABIs only.
 - HyperOS ignores `ACTION_ACCESSIBILITY_DETAILS_SETTINGS` and opens the general accessibility list.
 - Hebrew string resources: real newlines collapse, use `\n`; Latin text inside RTL needs `BidiFormatter.unicodeWrap`.

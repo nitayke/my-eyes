@@ -105,6 +105,9 @@ data class HomeUiState(
     val autoSkip: Boolean,
     val veilMode: Int,
     val versionName: String,
+    /** The opt-in metrics switch and its page exist in this build (play, spike; not the collector). */
+    val showMetrics: Boolean = false,
+    val metricsOn: Boolean = false,
 )
 
 /** What the home screen can ask for. HomeActivity wires each one to the same calls as before. */
@@ -120,10 +123,15 @@ class HomeActions(
     val onPrivacyPolicy: () -> Unit,
     val onWithdraw: () -> Unit,
     val onSpikePanel: () -> Unit,
+    val onMetrics: (Boolean) -> Unit = {},
+    /** The exact body of the last report sent and the date it was sent on, or null. */
+    val metricsLastSent: () -> Pair<String, String>? = { null },
+    /** Today's report so far, as it would be sent tomorrow. */
+    val metricsPreview: () -> String = { "" },
 )
 
-/** The home screen's pages: the calm main page, and the two pages its rows open. */
-private enum class HomePage { Main, Settings, Info }
+/** The home screen's pages: the calm main page, the two pages its rows open, and "what was sent" under Settings. */
+private enum class HomePage { Main, Settings, Info, Metrics }
 
 private val levelTitles = listOf(R.string.level_1_title, R.string.level_2_title,
     R.string.level_3_title, R.string.level_4_title)
@@ -151,7 +159,9 @@ fun HomeScreen(
     flavorSlot: @Composable () -> Unit = {},
 ) {
     var page by rememberSaveable { mutableStateOf(HomePage.Main) }
-    BackHandler(enabled = page != HomePage.Main) { page = HomePage.Main }
+    BackHandler(enabled = page != HomePage.Main) {
+        page = if (page == HomePage.Metrics) HomePage.Settings else HomePage.Main
+    }
 
     // First open: the lens starts paused and lights up a moment later; afterwards it follows the status.
     // playIntro turns true once, in onResume after the welcome closes (before the next frame).
@@ -184,7 +194,10 @@ fun HomeScreen(
                 playEntrance = playEntrance, scroll = mainScroll, flavorSlot = flavorSlot,
                 onOpen = { page = it },
             )
-            HomePage.Settings -> SettingsPage(state, actions) { page = HomePage.Main }
+            HomePage.Settings -> SettingsPage(state, actions, onOpenMetrics = { page = HomePage.Metrics }) {
+                page = HomePage.Main
+            }
+            HomePage.Metrics -> MetricsPage(state, actions) { page = HomePage.Settings }
             HomePage.Info -> InfoPage(state, actions) { page = HomePage.Main }
         }
     }
@@ -511,7 +524,7 @@ private fun NavCard(level: Int, onOpen: (HomePage) -> Unit, modifier: Modifier =
 // Settings page
 
 @Composable
-private fun SettingsPage(state: HomeUiState, actions: HomeActions, onBack: () -> Unit) {
+private fun SettingsPage(state: HomeUiState, actions: HomeActions, onOpenMetrics: () -> Unit, onBack: () -> Unit) {
     PageColumn(rememberScrollState()) {
         NiPageHeader(stringResource(R.string.nav_settings_title), onBack)
         Spacer(Modifier.height(28.dp))
@@ -562,6 +575,17 @@ private fun SettingsPage(state: HomeUiState, actions: HomeActions, onBack: () ->
                     )
                 }
             }
+            if (state.showMetrics) {
+                Group(stringResource(R.string.home_metrics_title)) {
+                    NiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
+                        NiToggleRow(R.drawable.ic_sliders, stringResource(R.string.home_metrics_toggle),
+                            stringResource(R.string.home_metrics_toggle_sub), state.metricsOn, actions.onMetrics)
+                        NiDivider(startIndent = 56.dp)
+                        NiNavRow(R.drawable.ic_eye, stringResource(R.string.home_metrics_sent),
+                            stringResource(R.string.home_metrics_sent_sub), onOpenMetrics)
+                    }
+                }
+            }
             if (state.status == FilterStatus.Running) {
                 // Always one tap away, never hidden (spec 1.2.3), just not the loudest thing on the screen.
                 NiTextButton(
@@ -571,6 +595,56 @@ private fun SettingsPage(state: HomeUiState, actions: HomeActions, onBack: () ->
                 )
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// "What was sent" page (spec 6.2.8): the exact body of the last report, and today's report so far
+
+@Composable
+private fun MetricsPage(state: HomeUiState, actions: HomeActions, onBack: () -> Unit) {
+    val last = remember { actions.metricsLastSent() }
+    val preview = remember { actions.metricsPreview() }
+    PageColumn(rememberScrollState()) {
+        NiPageHeader(stringResource(R.string.metrics_page_title), onBack)
+        Spacer(Modifier.height(28.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(NiDimens.SectionGap)) {
+            Text(stringResource(R.string.metrics_intro).noOrphan(), style = NiType.Supporting)
+            if (!state.metricsOn) Text(stringResource(R.string.metrics_off_note), style = NiType.Caption)
+            Group(stringResource(R.string.metrics_last_title)) {
+                if (last == null) {
+                    Text(stringResource(R.string.metrics_none_sent), style = NiType.Supporting)
+                } else {
+                    Text(stringResource(R.string.metrics_last_on, "\u2068${last.second}\u2069"), style = NiType.Caption)
+                    ReportBox(last.first)
+                }
+            }
+            Group(stringResource(R.string.metrics_preview_title)) {
+                Text(stringResource(R.string.metrics_preview_note).noOrphan(), style = NiType.Caption)
+                ReportBox(preview)
+            }
+        }
+    }
+}
+
+/** The report text exactly as sent: left to right, monospace, never rewrapped into the RTL page. */
+@Composable
+private fun ReportBox(body: String) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Text(
+            body,
+            style = NiType.Caption.copy(
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                color = NiColors.TextPrimary,
+                textDirection = androidx.compose.ui.text.style.TextDirection.Ltr,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(NiDimens.CardRadius))
+                .background(NiColors.BgSurface)
+                .border(1.dp, NiColors.BorderSubtle, RoundedCornerShape(NiDimens.CardRadius))
+                .padding(16.dp),
+        )
     }
 }
 

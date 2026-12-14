@@ -11,7 +11,7 @@
     <string name="app_name">מסנן תמונות (בטא)</string>
     <string name="service_label">מסנן תמונות</string>
     <!-- Shown by Android on the service's page in Settings > Accessibility. -->
-    <string name="service_description">מכסה תמונות לא צנועות על המסך, לפי רמת הסינון שבחרת. השירות מצלם את האפליקציה הפתוחה, ומודל שרץ על הטלפון בודק את התמונות שבה. שום צילום מסך, תמונה או מידע לא נשמרים ולא יוצאים מהטלפון. לאפליקציה אין הרשאת אינטרנט. אפשר לכבות את השירות כאן בכל רגע.</string>
+    <string name="service_description">מכסה תמונות לא צנועות על המסך, לפי רמת הסינון שבחרת. השירות מצלם את האפליקציה הפתוחה, ומודל שרץ על הטלפון בודק את התמונות שבה. שום צילום מסך או תמונה לא נשמרים ולא יוצאים מהטלפון. נתונים סטטיסטיים (מספרים בלבד) נשלחים רק אם הסכמת לכך באפליקציה. אפשר לכבות את השירות כאן בכל רגע.</string>
 
     <!-- Prominent disclosure (Play User Data policy, AccessibilityService API). Keep the same
          wording in docs/play/privacy-policy.md and docs/play/play-console.md. -->
@@ -23,17 +23,22 @@
     <string name="disclosure_use_title">מה הוא עושה עם זה</string>
     <string name="disclosure_use_body">מודל בינה מלאכותית שרץ על הטלפון עצמו בודק את אזורי התמונה, ומכסה תמונות לפי רמת הסינון שבחרת. צילום המסך נמחק מהזיכרון מיד אחרי הבדיקה.</string>
     <string name="disclosure_not_title">מה לא קורה</string>
-    <string name="disclosure_not_body">• שום צילום מסך, תמונה, טקסט או מידע על השימוש שלך לא נשמר ולא יוצא מהטלפון, ולא מועבר לאף אחד. לאפליקציה אין בכלל הרשאת אינטרנט.\n• השירות לא קורא את מה שמקלידים ולא משנה הגדרות; הוא לא מבצע פעולות בשמך אלא אם הפעלת במפורש דילוג אוטומטי על סרטון קצר שכוסה.\n• באפליקציות בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.</string>
+    <string name="disclosure_not_body">• שום צילום מסך, תמונה או טקסט מהמסך לא נשמר ולא יוצא מהטלפון, ולא מועבר לאף אחד.\n• הרשאת האינטרנט משמשת רק לשיתוף נתונים סטטיסטיים, ורק אם בחרת בזה למטה (כבוי כברירת מחדל): פעם ביום, מספרים מצטברים בלבד, בלי שום מזהה.\n• השירות לא קורא את מה שמקלידים ולא משנה הגדרות; הוא לא מבצע פעולות בשמך אלא אם הפעלת במפורש דילוג אוטומטי על סרטון קצר שכוסה.\n• באפליקציות בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.</string>
     <string name="disclosure_off_title">כיבוי והסרה</string>
     <string name="disclosure_off_body">אפשר לכבות את השירות בכל רגע בהגדרות > נגישות, ולהסיר את האפליקציה כרגיל. האפליקציה לא מונעת כיבוי או הסרה.</string>
     <string name="disclosure_agree">אני מסכים/ה, להמשך</string>
     <string name="disclosure_decline">לא עכשיו</string>
+    <!-- Opt-in aggregated metrics (spec 6.2.8, docs/metrics.md): its own choice on the disclosure, off by default -->
+    <string name="disclosure_metrics_title">שיתוף נתונים סטטיסטיים (רשות)</string>
+    <string name="disclosure_metrics_body">• כדי לדעת כמה כיסויים מיותרים יש אצל משתמשים אמיתיים, אפשר לשלוח פעם ביום מספרים מצטברים על היום הקודם: כמה תמונות כוסו, כמה פעמים לחצת \"הצג את התמונה\" או \"כסה שוב\", זמני סריקה, כמה ימים השירות פעל, רמת הסינון, גרסת האפליקציה, גרסת אנדרואיד, דגם הטלפון ומספר הימים מאז ההתקנה.\n• המספרים נספרים בנפרד לאינסטגרם, פייסבוק, טיקטוק, יוטיוב, כרום ווואטסאפ, ולכן הדיווח מגלה באילו מהן השתמשת באותו יום. כל שאר האפליקציות נספרות יחד, בלי שמן.\n• לעולם לא נשלחים: תמונות, צילומי מסך, טקסט מהמסך, כתובות אתרים, שמות, שעות, מיקום או כל מזהה. אין חשבון ואין מזהה התקנה, כך שאי אפשר לחבר שני דיווחים לאותו טלפון, והשרת לא שומר כתובת IP.\n• אפשר לכבות בכל רגע בהגדרות, ושם גם לראות בדיוק מה נשלח בפעם האחרונה. בלי שיתוף הסינון עובד בדיוק אותו דבר.</string>
+    <string name="disclosure_metrics_toggle">לשתף נתונים סטטיסטיים</string>
+    <string name="disclosure_metrics_toggle_sub">מספרים בלבד, פעם ביום. אפשר לשנות בהגדרות.</string>
 
     <!-- First launch: calm welcome screen before the home screen. -->
     <string name="welcome_title">מסנן תמונות חכם, ישירות על המכשיר</string>
     <string name="welcome_body">מכסה תמונות לא צנועות בזמן אמת בכל אפליקציה, לפי רמת הסינון שבחרת.</string>
     <string name="welcome_point_local_title">100% על הטלפון</string>
-    <string name="welcome_point_local_sub">הבדיקה רצה מקומית במכשיר, בלי הרשאת אינטרנט.</string>
+    <string name="welcome_point_local_sub">הבדיקה רצה מקומית במכשיר, ושום תמונה לא יוצאת ממנו.</string>
     <string name="welcome_point_privacy_title">אפס שמירה ושליחה</string>
     <string name="welcome_point_privacy_sub">אף תמונה או צילום מסך לא נשמרים ולא יוצאים החוצה.</string>
     <string name="welcome_point_control_title">שליטה מלאה בכל רגע</string>
@@ -123,8 +128,8 @@
     <string name="veil_note_always">בכל גלילה המסך מכוסה לרגע, עד שהבדיקה מסתיימת.</string>
 
     <!-- Home: privacy, beta, footer -->
-    <string name="home_privacy_headline">שום דבר לא יוצא מהטלפון</string>
-    <string name="home_privacy_note">כל הבדיקה נעשית על הטלפון. צילומי מסך ותמונות לא נשמרים ולא נשלחים, ולאפליקציה אין הרשאת אינטרנט. בבנקים, תשלומים, קופות חולים וממשלה לא מוצג שום כיסוי.</string>
+    <string name="home_privacy_headline">שום תמונה לא יוצאת מהטלפון</string>
+    <string name="home_privacy_note">כל הבדיקה נעשית על הטלפון. צילומי מסך ותמונות לא נשמרים ולא נשלחים. נתונים סטטיסטיים (מספרים בלבד, בלי מזהה) נשלחים רק אם הפעלת את זה בהגדרות. בבנקים, תשלומים, קופות חולים וממשלה לא מוצג שום כיסוי.</string>
     <string name="home_privacy_policy">מדיניות הפרטיות המלאה</string>
     <string name="home_beta_title">בטא</string>
     <string name="home_beta_note">זו גרסת בטא סגורה וחינמית. המודל עדיין משתפר ויתעדכן דרך עדכוני אפליקציה רגילים. יכולים להיות כיסויים מיותרים, ולפעמים גם פספוסים. משוב שולחים בקבוצת הבודקים או דרך דף הבדיקה ב-Google Play.</string>
@@ -139,4 +144,19 @@
     <string name="nav_settings_title">הגדרות הסינון</string>
     <string name="nav_info_title">פרטיות ומידע</string>
     <string name="nav_back">חזרה</string>
+
+    <!-- Settings: opt-in aggregated metrics (spec 6.2.8) and the "what was sent" page -->
+    <string name="home_metrics_title">נתונים סטטיסטיים</string>
+    <string name="home_metrics_toggle">שיתוף נתונים סטטיסטיים</string>
+    <string name="home_metrics_toggle_sub">פעם ביום, מספרים מצטברים בלבד, בלי תמונות ובלי מזהה. עוזר לנו להפחית כיסויים מיותרים.</string>
+    <string name="home_metrics_sent">מה נשלח בפעם האחרונה</string>
+    <string name="home_metrics_sent_sub">הדיווח המדויק, כמו שיצא מהטלפון</string>
+    <string name="metrics_page_title">מה נשלח</string>
+    <string name="metrics_intro">כל שדה כאן הוא מספר, תאריך או גרסה. כך בדיוק נראה הדיווח שיוצא מהטלפון. הרשימה המלאה של השדות, ומה כל אחד אומר, מופיעה במדיניות הפרטיות.</string>
+    <string name="metrics_last_title">הדיווח האחרון</string>
+    <string name="metrics_last_on">נשלח בתאריך %1$s</string>
+    <string name="metrics_none_sent">עוד לא נשלח שום דיווח.</string>
+    <string name="metrics_off_note">השיתוף כבוי, ולכן לא נשלח כלום.</string>
+    <string name="metrics_preview_title">היום עד עכשיו (עוד לא נשלח)</string>
+    <string name="metrics_preview_note">כך ייראה הדיווח על היום אם היום ייגמר עכשיו. הוא נשלח רק מחר, ורק אם השיתוף פעיל.</string>
 </resources>

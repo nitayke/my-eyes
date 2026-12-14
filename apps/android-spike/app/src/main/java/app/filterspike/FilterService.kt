@@ -124,6 +124,8 @@ class FilterService : AccessibilityService() {
         // HyperOS sometimes ignores setServiceInfo during initial bind; retry shortly after.
         main.postDelayed({ if (instance === this) reapplyServiceInfo() }, 500L)
         ensureStarted()
+        DailyMetrics.onServiceConnected(this)
+        DailyMetrics.send(this)
     }
 
     /**
@@ -185,7 +187,7 @@ class FilterService : AccessibilityService() {
         }
         Metrics.init(this)
         Stats.markActive(this)
-        overlay = Overlay(this) { onTouch() }
+        overlay = Overlay(this, pkgNow = { currentPkg }) { onTouch() }
         overlay.attach()
         loadModels()
         FlavorHooks.onServiceStarted(this)
@@ -286,6 +288,7 @@ class FilterService : AccessibilityService() {
 
     override fun onDestroy() {
         instance = null
+        DailyMetrics.flush(this)
         if (started) FlavorHooks.onServiceStopped(this)
         if (screenOffRegistered) {
             runCatching { unregisterReceiver(screenOffReceiver) }
@@ -616,6 +619,7 @@ class FilterService : AccessibilityService() {
             scanInFlight = false
             if (err == "throttled") {
                 Metrics.throttled++
+                DailyMetrics.onThrottled(this)
                 main.postDelayed(scanRunnable, THROTTLE_RETRY_MS)
             } else {
                 Log.w(TAG, "capture failed ($kind): $err")
@@ -830,6 +834,8 @@ class FilterService : AccessibilityService() {
                     java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude) } + " (${mod?.lastInvokeMs}ms)")
             Stats.markActive(this)
             Stats.addCovered(this, newlyCovered)
+            DailyMetrics.markActive(this)
+            DailyMetrics.onCovers(this, currentPkg, newlyCovered, unclassified.size)
             val t2 = SystemClock.uptimeMillis()
             val screenRegions = regions.map { Rect(it).apply { offset(off.left, off.top) } }
             val allRects = modCovers
@@ -881,6 +887,7 @@ class FilterService : AccessibilityService() {
                 if (gen != generation) {
                     Log.d(TAG, "scan discarded: motion during scan")
                     Metrics.discarded++
+                    DailyMetrics.onDiscarded(this)
                 } else {
                     if (kind == "display" && reason == "content") {
                         // Self-capture guard (spec 3.3.8): with no motion since the last scan the
@@ -912,6 +919,8 @@ class FilterService : AccessibilityService() {
                         rects = rects.size, mediaDense = dense,
                         regions = regions.size, tiles = tiles.size, newRegions = newRegions,
                     ))
+                    DailyMetrics.onScan(this, shownAt - motionAt, t2 - t1, newRegions)
+                    DailyMetrics.send(this)
                 }
                 if (scanPending) { scanPending = false; scheduleScan(0, "pending") }
             }

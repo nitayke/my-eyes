@@ -16,6 +16,17 @@ val keystoreProps = Properties().apply {
 fun signingValue(key: String, env: String): String? =
     keystoreProps.getProperty(key) ?: System.getenv(env)
 
+// Opt-in metrics endpoint (spec 6.2.8, supabase/README.md). Not secret, but project-specific, so it stays out of
+// git: metrics.properties next to settings.gradle.kts (gitignored), or -PmetricsUrl=... / -PmetricsKey=...
+// Empty URL: the app counts and shows the consent switch, but sends nothing.
+val metricsProps = Properties().apply {
+    val f = rootProject.file("metrics.properties")
+    if (f.exists()) f.inputStream().use(::load)
+}
+fun metricsValue(key: String): String =
+    (project.findProperty(key) as String?) ?: metricsProps.getProperty(key) ?: ""
+fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 android {
     namespace = "app.filterspike"   // code namespace only; users never see it
     compileSdk = 36
@@ -41,6 +52,9 @@ android {
             buildConfigField("boolean", "DEBUG_TOOLS", "true")
             buildConfigField("boolean", "REQUIRE_CONSENT", "false")
             buildConfigField("long", "BETA_EXPIRY_EPOCH_MS", "0L")
+            buildConfigField("boolean", "METRICS_ENABLED", "true")
+            buildConfigField("String", "METRICS_URL", quoted(metricsValue("metricsUrl")))
+            buildConfigField("String", "METRICS_KEY", quoted(metricsValue("metricsKey")))
         }
         // Google Play closed testing. No debug dumps or metrics
         // files, prominent disclosure + consent before the service does anything (spec 8.4.2).
@@ -50,6 +64,10 @@ android {
             buildConfigField("boolean", "REQUIRE_CONSENT", "true")
             // Sideloaded beta expiry: 2027-01-15T00:00:00Z (1 month from 14 Dec 2026). Set 0L for paid release.
             buildConfigField("long", "BETA_EXPIRY_EPOCH_MS", "1799971200000L")
+            // Opt-in aggregated daily metrics (spec 6.2.8): INTERNET only for this (src/play/AndroidManifest.xml).
+            buildConfigField("boolean", "METRICS_ENABLED", "true")
+            buildConfigField("String", "METRICS_URL", quoted(metricsValue("metricsUrl")))
+            buildConfigField("String", "METRICS_KEY", quoted(metricsValue("metricsKey")))
         }
         // Error reports with images, for a few consenting adult friends only (spec 6.2.7). Sideloaded APK,
         // never uploaded to Play. Its code lives only in src/collector; the other flavors compile the no-op
@@ -62,6 +80,10 @@ android {
             buildConfigField("boolean", "DEBUG_TOOLS", "false")
             buildConfigField("boolean", "REQUIRE_CONSENT", "true")
             buildConfigField("long", "BETA_EXPIRY_EPOCH_MS", "0L")
+            // No INTERNET here, so no metrics either: the switch and the screen are hidden.
+            buildConfigField("boolean", "METRICS_ENABLED", "false")
+            buildConfigField("String", "METRICS_URL", "\"\"")
+            buildConfigField("String", "METRICS_KEY", "\"\"")
         }
     }
 
