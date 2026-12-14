@@ -1381,3 +1381,16 @@ v7 (installed, app thresholds from `modesty_320.json`), all on dev.
   22.2%, 3.5%. **PhotoRegions about doubles the map's own extra area** (stray cells and bridges become whole
   rectangles, grow, merges): AliExpress 27 -> 42%, Telegram 14.5 -> 29.5%, web 13.6 -> 25%. So about half of the
   extra area is the step from mask to rectangles, not the map. With a perfect map that step adds almost nothing.
+
+## Cell map with a box head, first try (14 Dec 2026, `ml/cellbox.py`, branch cellbox)
+- Idea: every photo cell also predicts its photo's 4 edge distances (FCOS-style, -log IoU loss), so the model cuts
+  the screen into rectangles itself instead of PhotoRegions. Same CellNet (13k params) + a depthwise block and a
+  1x1 conv (4 outputs). Init v2, ph2b recipe (20 ep, lr 5e-4, head lr x6), box weight 0.1. Dev = 8 whole phone
+  scroll sessions held out of train (60 screens, 155 photos); baseline = same run with box weight 0.
+- Decoding with perfect targets: 99.4% of dev photos at IoU >= 0.7, 0 merges, 0 splits (decoder is fine).
+- **Failed.** Train -log IoU ended at 0.58 (per-cell IoU ~0.56): cells disagree about their photo's box, so
+  decoding gives many offset boxes. Dev @0.15: box 60% iou>=0.7, merged 22%, split 73%, extra 14.8% vs the same
+  model's cell mask + PhotoRegions 70%, 0%, 11%, 13.4%. NMS on the boxes did not change this. The tiny net with its
+  ~1000 px context cannot regress edges of big photos; a wider net or a different target would be needed.
+- Note: on this dev split PhotoRegions has 0 merges (the merge-heavy apps, Temu and AliExpress dark, are elsewhere),
+  so it cannot show a merge gain; phonetest can.
