@@ -1467,3 +1467,15 @@ mild. Below the gate the normal cover (t_nude 0.3) stays, with tap-to-reveal.
   b97e031:ml/cellbox.py`). Box head: low odds with this tiny net (cells cannot see far edges; a wider net costs
   phone time). Link head: cut extra area 3-5 pts but split more and missed one more photo; worth another look only
   with more real screens. Better data (doodle synth, real chats -> ph2w) moved the numbers far more than new heads.
+
+## Sensitivity presets on f6 (15 Dec 2026, `calibrate.py --presets`, dev, each head alone)
+Balanced = the shipped thresholds; strict/relaxed calibrated at recall targets and clamped to balanced; relaxed never
+moves t_nude. TPR / FPR on feed_test dev (t_nude on nude_test dev, hard negatives):
+- reveal: relaxed 0.88 70%/1%, balanced 0.70 84%/4%, strict 0.42 92%/14%.
+- strong: relaxed 0.80 76%/4%, balanced 0.65 82%/7%, strict 0.44 92%/13%.
+- casual: relaxed 0.88 70%/1%, balanced 0.70 83%/4%, strict 0.53 90%/10%.
+- woman: relaxed 0.81 80%/6%, balanced 0.45 92%/23%, strict 0.14 97%/49%. manpart: 0.84 74%/1%, 0.55 85%/6%, 0.13 94%/22%.
+- nude: relaxed = balanced 0.40 87%/19%, strict 0.26 94%/32%.
+- The full recall-first targets for strict were unusable: t_nude @98% = 0.05 (72% hard-neg false covers), t_woman @99%
+  = 0.08 (61%), t_strong @98% = 0.15 (34%). Per-head numbers only: the app covers when any rule passes, so the combined
+  false-cover rate per level is higher (not measured here; RUNS.md step 1).

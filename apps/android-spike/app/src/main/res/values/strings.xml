@@ -114,6 +114,13 @@
     <string name="skip_streak_stop">דילגתי כמה פעמים ברצף ועצרתי. אפשר להמשיך לגלול</string>
 
     <!-- Home: veil -->
+    <string name="home_sensitivity_title">רגישות הכיסוי</string>
+    <string name="home_sensitivity_relaxed">מקלה</string>
+    <string name="home_sensitivity_balanced">מאוזנת</string>
+    <string name="home_sensitivity_strict">מחמירה</string>
+    <string name="sensitivity_note_relaxed">פחות כיסויים מיותרים. לפעמים תמונה חושפנית תישאר גלויה. עירום מכוסה כמו במצב מאוזן.</string>
+    <string name="sensitivity_note_balanced">ברירת המחדל: איזון בין תפיסה לכיסויים מיותרים.</string>
+    <string name="sensitivity_note_strict">כמעט שום תמונה חושפנית לא תפוספס, אבל יהיו יותר כיסויים מיותרים.</string>
     <string name="home_veil_title">כיסוי בזמן גלילה</string>
     <string name="home_veil_off">כבוי</string>
     <string name="home_veil_smart">חכם</string>

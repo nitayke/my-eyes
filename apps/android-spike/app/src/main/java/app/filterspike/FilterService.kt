@@ -704,7 +704,7 @@ class FilterService : AccessibilityService() {
             val nudeByReveal = modesty?.hasNude == false
             val blockMen = prefs.blockMen
             val mod = modesty
-            val th = mod?.thresholds ?: ModestyThresholds()
+            val th = mod?.thresholds(prefs.sensitivity) ?: ModestyThresholds()
             // The first rule that fires is also what the user is told the model saw (cover caption,
             // skip notice). Missing a revealing photo is worse than an extra cover (spec 2.3.3):
             // level 2 also covers confident level-3 scores, since 2-vs-3 confusion is acceptable.

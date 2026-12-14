@@ -8,6 +8,11 @@ docs/labeling-guide.md section 7), or best TPR - FPR when there are too few posi
 overrides every target with one value. --write saves them as the model's sidecar
 (apps/android-spike/app/src/main/assets/modesty_320.json, read by ModestyThresholds.kt), so the app
 never runs a new model with an old model's thresholds. Run it after export_tflite.py.
+
+    ml/.venv/Scripts/python ml/calibrate.py <ckpt> <arch> --presets
+Sensitivity presets (the app's settings, spec 3.3.9.1): keeps the sidecar's "thresholds" (the balanced default)
+and writes "presets" = {strict, relaxed}, each calibrated on dev at PRESET_RECALL and clamped to the default
+(strict never looser, relaxed never stricter); relaxed never touches t_nude (a missed nude photo is never OK).
 """
 import sys
 import os
@@ -33,7 +38,16 @@ ap.add_argument("--nude-recall", type=float, default=0.98,
 ap.add_argument("--nude-from-feed", action="store_true",
                 help="legacy: calibrate t_nude on feed_test(dev) instead of nude_test(dev)")
 ap.add_argument("--out", help="write the sidecar here instead of the app asset (a candidate model)")
+ap.add_argument("--presets", action="store_true",
+                help="add sensitivity presets (strict/relaxed) to the existing sidecar; its thresholds stay as they are")
 args = ap.parse_args()
+# Sensitivity presets: recall targets on dev. Strict = more recall for every output (the full recall-first targets,
+# e.g. t_nude 0.98 = 72% hard-negative false covers, t_woman 0.99 = 61%, were unusable on f6)
+# relaxed = fewer annoying covers. t_nude is never relaxed.
+PRESET_RECALL = dict(
+    strict=dict(t_nude=0.95, t_woman=0.97, t_strong=0.92, t_reveal=0.92, t_casual=0.90, t_manpart=0.92),
+    relaxed=dict(t_woman=0.80, t_strong=0.75, t_reveal=0.70, t_casual=0.70, t_manpart=0.75),
+)
 # Recall per output by severity (guide section 7). t_reveal relies on t_strong for the severe level-2 cases;
 # a model without a usable t_strong keeps t_reveal at 95% (98% cost student v3 72% false covers on dev).
 RECALL = dict(t_nude=args.nude_recall, t_woman=0.99, t_strong=0.98, t_reveal=0.90, t_casual=0.88, t_manpart=0.90)
@@ -79,6 +93,47 @@ if not args.nude_from_feed and "t_nude" in res:
     print(f"t_nude (nude_test dev) AUC {nres['t_nude']:.3f} pos {ny.sum():3d}/{len(ny)} | "
           f"@{nrec:.1%}: thr {best['t_nude']:.3f} hard-neg FPR {(ns[~ny] >= best['t_nude']).mean():.0%}")
 print("suggested thresholds:", best)
+
+
+def at_recall(scores_pos, rec):
+    return round(float(np.sort(scores_pos)[int(np.floor((1 - rec) * len(scores_pos)))]), 3)
+
+
+if args.presets:
+    SIDECAR = args.out or SIDECAR
+    side = json.load(open(SIDECAR, encoding="utf-8"))
+    base = side["thresholds"]
+    cols = {}   # target -> (scores, labels) on its calibration set
+    for j, t in enumerate(TARGETS):
+        if t in res and t in base:
+            m = np.array([r.get(t) is not None for r in rows])
+            cols[t] = (p[m, j], np.array([r[t] for r in rows if r.get(t) is not None], dtype=bool))
+    if "t_nude" in cols and nude_cal == "nude_test(dev)":
+        cols["t_nude"] = (ns, ny)
+    presets, measured = {}, {}
+    for name, rec in PRESET_RECALL.items():
+        th = {}
+        for t, (sc, y) in cols.items():
+            if t not in rec or y.sum() < 20:
+                continue
+            v = at_recall(sc[y], rec[t])
+            th[t] = min(v, base[t]) if name == "strict" else max(v, base[t])
+        if "t_casual" in th:   # level 2's casual rule moves with t_casual, as calibrate --write sets it
+            th["t_casual_at_l2"] = max(th["t_casual"], base.get("t_casual_at_l2", 0.7)) if name == "relaxed" \
+                else min(base.get("t_casual_at_l2", 0.85), max(th["t_casual"], 0.7))
+        presets[name] = th
+    for name, th in [("balanced", base)] + list(presets.items()):
+        row = {}
+        for t, (sc, y) in cols.items():
+            v = th.get(t, base[t])
+            row[t] = dict(thr=v, tpr=round(float((sc[y] >= v).mean()), 3), fpr=round(float((sc[~y] >= v).mean()), 3))
+        measured[name] = row
+        print(f"{name:9s} " + " | ".join(f"{t} {d['thr']:.2f} TPR {d['tpr']:.0%} FPR {d['fpr']:.0%}" for t, d in row.items()))
+    side["presets"] = presets
+    side["presets_measured"] = dict(eval_part="dev", nude_cal=nude_cal, recall_targets=PRESET_RECALL, **measured)
+    json.dump(side, open(SIDECAR, "w", newline="\n", encoding="utf-8"), indent=1, ensure_ascii=False)
+    print("wrote presets to", SIDECAR)
+    sys.exit(0)
 if args.write or args.out:
     SIDECAR = args.out or SIDECAR
     keep = ("t_reveal", "t_casual", "t_woman", "t_manpart", "t_nude") + (("t_strong",) if has_strong else ())

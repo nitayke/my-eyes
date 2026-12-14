@@ -104,6 +104,7 @@ data class HomeUiState(
     val blurCovers: Boolean,
     val autoSkip: Boolean,
     val veilMode: Int,
+    val sensitivity: Int,
     val versionName: String,
 )
 
@@ -117,6 +118,7 @@ class HomeActions(
     val onBlurCovers: (Boolean) -> Unit,
     val onAutoSkip: (Boolean) -> Unit,
     val onVeilMode: (Int) -> Unit,
+    val onSensitivity: (Int) -> Unit,
     val onPrivacyPolicy: () -> Unit,
     val onWithdraw: () -> Unit,
     val onSpikePanel: () -> Unit,
@@ -130,6 +132,9 @@ private val levelTitles = listOf(R.string.level_1_title, R.string.level_2_title,
 private val levelDescs = listOf(R.string.level_1_desc, R.string.level_2_desc,
     R.string.level_3_desc, R.string.level_4_desc)
 private val veilNotes = listOf(R.string.veil_note_off, R.string.veil_note_smart, R.string.veil_note_always)
+private val sensitivityNotes = listOf(
+    R.string.sensitivity_note_relaxed, R.string.sensitivity_note_balanced, R.string.sensitivity_note_strict,
+)
 
 /** Title of a level 1..4 (the levels the home screen offers). */
 @StringRes
@@ -525,6 +530,28 @@ private fun SettingsPage(state: HomeUiState, actions: HomeActions, onBack: () ->
                         onSelect = actions.onLevel,
                         recommended = 2,
                         recommendedLabel = stringResource(R.string.level_recommended),
+                    )
+                }
+            }
+            Group(stringResource(R.string.home_sensitivity_title)) {
+                NiSegmented(
+                    options = listOf(
+                        stringResource(R.string.home_sensitivity_relaxed),
+                        stringResource(R.string.home_sensitivity_balanced),
+                        stringResource(R.string.home_sensitivity_strict),
+                    ),
+                    selected = state.sensitivity,
+                    onSelect = actions.onSensitivity,
+                )
+                AnimatedContent(
+                    targetState = state.sensitivity,
+                    transitionSpec = { fadeIn(NiMotion.default()).togetherWith(fadeOut(NiMotion.default())) },
+                    label = "sensitivityNote",
+                ) { m ->
+                    Text(
+                        stringResource(sensitivityNotes[m]).noOrphan(),
+                        style = NiType.Caption,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     )
                 }
             }
