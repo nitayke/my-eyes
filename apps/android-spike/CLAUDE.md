@@ -88,9 +88,10 @@ Logs: `adb logcat -s FilterSpike`. Don't accept Chrome's first-run terms. Real t
 
 ## Open items (shared with `play`)
 First-enable empty `windows` (above); the veil re-appearing on Instagram `reason=content` events (by the code,
-content events no longer raise the veil; SMART mode not re-tested); ~200 ms unexplained latency (likely suspect, 14 Dec 2026:
-`ScanRecord.latencyMs` runs from the motion, so it includes the debounce, 140 ms after a scroll and 220 ms after a
-touch; every touch, keyboard taps included, schedules a full scan); battery (unmeasured).
+content events no longer raise the veil; SMART mode not re-tested); battery (unmeasured); every touch, keyboard taps
+included, schedules a full scan 220 ms later (count how many find anything new). The "~200 ms unexplained latency" is
+the debounce (phone, 14 Dec 2026): `ScanRecord.latencyMs` runs from the motion, so touch scans show latency minus
+capture/convert/infer of ~250 ms (220 ms debounce); scans while scrolling start at once (residual ~18 ms).
 Collector: "covered for nothing" on a real cover and the whole flow on a real phone are untested (10 Dec 2026).
 
 ## Hard-won facts (don't rediscover these)
@@ -136,7 +137,9 @@ Collector: "covered for nothing" on a real cover and the whole flow on a real ph
   `LongPress` -> a double knock (1 ms, 75 ms gap, 76 ms); `TextHandleMove` is dropped. A haptic within ~150 ms of a
   LongPress cuts its second knock (`cancelled_superseded`).
 - Screenshot callbacks run on `captureWorker` (14 Dec 2026): the HardwareBuffer -> ARGB copy (~10 MB) used to run on the
-  UI thread that moves covers while scrolling; `done` is posted back to main. Not yet re-timed on the phone.
+  UI thread that moves covers while scrolling; `done` is posted back to main. Phone A/B, YouTube home feed, 25 slow
+  scrolls each (`tools/build/speedfix_1412/`, one run per build, with the two other 14 Dec fixes): scroll-scan
+  latency median 277 -> 247 ms (p90 495 -> 445), our process's janky frames 12.5% -> 10.7% (p90 frame 23 -> 16 ms).
 - Accessibility-tree walks are IPC (over 1 s in Chrome): never on the scan path (`treeWorker`, 40ms budget).
 - **litert-gpu-api 1.0.1 has no targetSdk in its manifest**, so the merger adds `READ_PHONE_STATE` and storage
   permissions; the main manifest strips them. Check `merged_manifest/playRelease` after any dependency
