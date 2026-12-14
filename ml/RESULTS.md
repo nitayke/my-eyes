@@ -1214,6 +1214,10 @@ The 320-trained f4 fed 256 or 224 px letterboxed input on the PC (`ml/out/paired
 - **224**: feed L2 vs v7 +0.008 n.s., feed L1 vs f4@320 -0.007*; nudeall L1 vs v7 +0.022*. Phone AUC 0.942, below v7.
 - Without any training at 256, f4 still beats v7 on the dev sets; a run trained at 256 should recover part of the gap
   to f4@320. 224 loses too much on the phone. Next: f4's recipe trained at SIZE=256.
+- **f6@320 vs f4@256 directly** (`ml/out/paired_f6_f4_256.txt`, positive = f6 better): nudeall L1 -0.007 [-0.023, +0.009]
+  (n.s.), nudeall L2 +0.026*; feed L2 -0.011 [-0.021, -0.003]*, feed L1 -0.002 n.s.; phone L2 AUC 0.957 vs 0.954, annoying
+  @95/100% 15%/30% vs 19%/64%. A near tie on accuracy (each wins one L2 set, nudity equal) at half the phone cost for f6
+  (22 vs 44 ms per region on the GPU).
 
 ### Frozen-feature probe: pretrained backbones on level 2 (13 Dec 2026, `ml/backbone_probe.py`, PC CPU)
 Each backbone frozen at its public pretrained weights; last feature map mean (+ max) pooled; standardized L2 logistic
