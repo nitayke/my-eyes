@@ -1425,3 +1425,45 @@ mild. Below the gate the normal cover (t_nude 0.3) stays, with tap-to-reveal.
   covered at the normal tier (tap to reveal).
 - Small sets (37 / 108 nudes, phone set has none): read +-10 pts. The gate belongs to the model: re-run this script
   for any new model before it ships (f4/f6 candidates).
+
+## Cell map with a box head, first try (14 Dec 2026, `ml/cellbox.py`, branch cellbox)
+- Idea: every photo cell also predicts its photo's 4 edge distances (FCOS-style, -log IoU loss), so the model cuts
+  the screen into rectangles itself instead of PhotoRegions. Same CellNet (13k params) + a depthwise block and a
+  1x1 conv (4 outputs). Init v2, ph2b recipe (20 ep, lr 5e-4, head lr x6), box weight 0.1. Dev = 8 whole phone
+  scroll sessions held out of train (60 screens, 155 photos); baseline = same run with box weight 0.
+- Decoding with perfect targets: 99.4% of dev photos at IoU >= 0.7, 0 merges, 0 splits (decoder is fine).
+- **Failed.** Train -log IoU ended at 0.58 (per-cell IoU ~0.56): cells disagree about their photo's box, so
+  decoding gives many offset boxes. Dev @0.15: box 60% iou>=0.7, merged 22%, split 73%, extra 14.8% vs the same
+  model's cell mask + PhotoRegions 70%, 0%, 11%, 13.4%. NMS on the boxes did not change this. The tiny net with its
+  ~1000 px context cannot regress edges of big photos; a wider net or a different target would be needed.
+- Note: on this dev split PhotoRegions has 0 merges (the merge-heavy apps, Temu and AliExpress dark, are elsewhere),
+  so it cannot show a merge gain; phonetest can.
+
+## Cell map with a neighbour-link (affinity) head (14 Dec 2026, `ml/cellbox.py --mode aff`, branch cellbox)
+- Each cell also predicts "the cell to my right / below is the same photo" (2 logits; balanced BCE on pairs where
+  one cell is a photo). Decode: union-find over mask cells with link >= tau; components of >= 10 cells and >= 4x4
+  are photos (cell bounding box, or PhotoRegions run on each component alone, "+PR"); small pieces join the
+  component they touch most. Perfect links: 98.4% iou>=0.7, 1% merged. Init v2, ph2b recipe, link weight 0.1.
+- Dev = 10 held-out phone sessions (84 screens, 192 photos, ali_dark and tg_dark added). Same model, @0.15:
+
+  | decode | iou>=0.7 | merged | split | missed | extra |
+  |---|---|---|---|---|---|
+  | mask + PhotoRegions | 0.677 | 3.1% | 8.3% | 4 | 17.0% |
+  | links tau 0.3 (cell boxes) | 0.677 | 13.5% | 12.5% | 5 | 11.6% |
+  | links tau 0.3 + PR | 0.693 | 2.6% | 18.2% | 5 | 13.7% |
+
+- Mixed: links cut extra area by 3-5 pts but split more and miss one more photo (recall first). Not adopted yet.
+
+## WhatsApp chat wallpaper: doodle synth + real private chats (14 Dec 2026, branch cellbox)
+- v2/ph2b marked ~43% of dark WhatsApp chat screens as photo (doodle wallpaper). Added `--mix doodle` synth (1500,
+  `ml/out/cellmap_synth_doodle`) -> ph2d; plus 75 private-chat screens (view-tree boxes, `cells_phone3`, never
+  Gemini) -> ph2w. `watest` = 4 held-out chats, 32 screens, 31 photos. Missed / extra area @0.15 (@0.2):
+  ph2b 0 / 53.0% (49.2%), ph2d 0 / 39.5% (34.0%), ph2w 0 / 25.3% (21.2%).
+- ph2w elsewhere @0.15: web dev 2 missed / 23.9% (ph2b 2 / 19.9%), phonetest 0 / 25.2% (ph2b 0 / 22.2%):
+  chats much better, other screens ~3 pts more extra area. Not exported yet.
+
+## Box head and link head: shelved (14 Dec 2026)
+- `ml/cellbox.py` (both heads above) was removed after the runs; the code is in commit b97e031 (`git show
+  b97e031:ml/cellbox.py`). Box head: low odds with this tiny net (cells cannot see far edges; a wider net costs
+  phone time). Link head: cut extra area 3-5 pts but split more and missed one more photo; worth another look only
+  with more real screens. Better data (doodle synth, real chats -> ph2w) moved the numbers far more than new heads.

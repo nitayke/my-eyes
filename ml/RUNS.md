@@ -371,6 +371,13 @@ within ~20 min, stop if an epoch takes over ~20 min):
 - **14 Dec: PhotoRegions `SPLIT_TOL` 12 -> 30** (RESULTS.md "gutter tolerance"): phonetest merges 29% -> 16%, extra
   26% -> 22% with ph2b, 0 misses. Phone region bench: `ml/regions_phone_bench.py` (dev = phone train screens). Still
   open: staggered grids (Temu) need cuts that are not full-length lines.
+- **14 Dec: WhatsApp chats -> ph2w** (RESULTS.md "WhatsApp chat wallpaper"). v2/ph2b marked ~half of dark chat screens
+  as photo (doodle wallpaper). ph2w = v2 fine-tuned with doodle synth (`cellmap_synth.py --mix doodle`,
+  `ml/out/cellmap_synth_doodle`) + 75 private-chat screens (`cells_phone3`, view-tree boxes, never Gemini/Kaggle).
+  watest @0.15: extra 53% -> 25%, 0 misses; phonetest 0 misses, extra 22% -> 25%. Still > half the rectangles are on
+  no photo (phonetest 5.0 of 9.3 per screen); a mean-score filter cuts them but misses photos at once. Box / link
+  heads (`cellbox.py`) shelved. Next: export ph2w (the app has ph2b since fae4ce8) and check on the phone; measure
+  how many junk rectangles the modesty classifier covers.
 
 ## 12 Dec 2026: next students C and D (consistent teacher), replacing A and B (user)
 **Why:** the student copies ft7 well on its training images and about 2x worse on unseen ones (RESULTS "fit or
