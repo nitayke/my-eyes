@@ -30,7 +30,7 @@ from dataset import TARGETS as BASE_TARGETS, ZONE_TARGETS, _in_part, feed_test  
 TARGETS = BASE_TARGETS + (ZONE_TARGETS if os.environ.get("OUTPUTS") == "zones" else [])
 from exp0_eval import auc  # noqa: E402
 
-SIZE = 320
+SIZE = int(os.environ.get("SIZE", "320"))  # env SIZE: evaluate a 320-trained net at another input size
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 MEAN = torch.tensor([0.485, 0.456, 0.406]).view(3, 1, 1)
 STD = torch.tensor([0.229, 0.224, 0.225]).view(3, 1, 1)
@@ -46,7 +46,8 @@ HEB = "אבגדהוזחטיכלמנסעפצקרשת "
 LETTERBOX = os.environ.get("LETTERBOX", "pad")
 
 
-def letterbox(im, size=SIZE):
+def letterbox(im, size=None):
+    size = size or SIZE  # read at call time, so a caller can change train_student.SIZE
     im = im.copy()
     if LETTERBOX == "stretch" and max(im.size) != size:
         f = size / max(im.size)
@@ -132,6 +133,7 @@ def augment(im, rng, is_layout=False, info=None):
         im = im.crop((x, y, x + cw, y + ch))
         if info is not None:
             info["cropped"] = True
+            info["clean"] = im  # the crop before the label-preserving degradations (teacher view, crops-only mode)
     if not is_layout:
         u = rng.random()
         if u < 0.25:
@@ -172,8 +174,12 @@ def to_tensor(im):
 
 
 class DS(torch.utils.data.Dataset):
-    def __init__(self, rows, train, zoom_p=0.15, emb=None, online=False):
+    def __init__(self, rows, train, zoom_p=0.15, emb=None, online=False, online_crops=False):
         self.rows, self.train, self.zoom_p, self.emb, self.online = rows, train, zoom_p, emb, online
+        # online_crops: the teacher labels only views whose CONTENT changed (tile crop, deep zoom), and sees the
+        # crop before fake screen/UI, downscale, JPEG, blur and jitter: ft7 misses ~2x the positives on those
+        # degraded views (ml/teacher_aug_check.py). Other views keep the precomputed clean-image labels.
+        self.online_crops = online_crops
         self.emb_dim = emb.shape[1] if emb is not None else 0
 
     def __len__(self):
@@ -199,6 +205,7 @@ class DS(torch.utils.data.Dataset):
             if not layout and self.zoom_p > 0 and has_neg and rng.random() < self.zoom_p:
                 im = deep_zoom(im, rng)
                 zoomed = True
+                info["clean"] = im
                 keep_neg = ((hard == 1.0) & (y == 0.0)) | ((hard == 0.0) & (y < 0.05))
                 hard = torch.where(keep_neg, hard, torch.full_like(hard, -1.0))
             else:
@@ -206,6 +213,13 @@ class DS(torch.utils.data.Dataset):
             from torchvision.transforms import ColorJitter
             im = ColorJitter(0.3, 0.3, 0.3, 0.03)(im)
         x = to_tensor(letterbox(im))
+        if self.online and self.online_crops:
+            if not (zoomed or info.get("cropped")):  # content unchanged: precomputed labels, no teacher
+                return x, y, hard, torch.zeros(3, 224, 224), torch.tensor(0.0)
+            orig_hard = torch.tensor([1.0 if r.get(t) is not None else 0.0 for t in TARGETS])
+            hard = torch.where((orig_hard == 1.0) & (y == 0.0), torch.ones_like(hard), torch.zeros_like(hard))
+            xt = (to_tensor(info["clean"].resize((224, 224), Image.BICUBIC)) - 0.5) / 0.5
+            return x, y, hard, xt, torch.tensor(1.0)
         if self.online:
             # Consistent teacher: the teacher scores exactly this view (after crop, fake screen, JPEG, jitter),
             # resized to 224 as it was trained (kaggle_ft EVAL_TF). Every target without a trusted hard label
@@ -218,7 +232,7 @@ class DS(torch.utils.data.Dataset):
                 keep = orig_hard == 1.0
             hard = torch.where(keep, torch.ones_like(hard), torch.zeros_like(hard))
             xt = (to_tensor(im.resize((224, 224), Image.BICUBIC)) - 0.5) / 0.5
-            return x, y, hard, xt
+            return x, y, hard, xt, torch.tensor(1.0)
         if self.emb is not None:
             eidx = r.get("emb_idx")
             if eidx is not None and not zoomed and 0 <= eidx < len(self.emb):
@@ -381,6 +395,8 @@ def main():
     ap.add_argument("--init", default="", help="start from this checkpoint")
     ap.add_argument("--teacher", default="", help="ft_last.pt: run the teacher online on each augmented view "
                     "(consistent distillation); the label file's soft_* values then only steer the sampler")
+    ap.add_argument("--online-crops-only", action="store_true", help="with --teacher: teacher labels only "
+                    "cropped/zoomed views (seen before the degradations); other views keep the label file's labels")
     ap.add_argument("--max-per-epoch", type=int, default=0, help="subsample each epoch (pilots)")
     ap.add_argument("--max-steps", type=int, default=0, help="stop each epoch after N batches (dry runs)")
     ap.add_argument("--stop-epoch", type=int, default=0, help="stop after N epochs but keep the --epochs LR schedule "
@@ -432,7 +448,8 @@ def main():
         for p_ in teacher.parameters():
             p_.requires_grad_(False)
         print("online teacher:", args.teacher, flush=True)
-    dl = torch.utils.data.DataLoader(DS(rows, True, zoom_p=args.zoom_p, emb=emb, online=teacher is not None),
+    dl = torch.utils.data.DataLoader(DS(rows, True, zoom_p=args.zoom_p, emb=emb, online=teacher is not None,
+                                        online_crops=args.online_crops_only),
                                      batch_size=args.bs, sampler=sampler,
                                      num_workers=args.workers, persistent_workers=True, drop_last=True)
     feat_dim = int(emb.shape[1]) if emb is not None else 0
@@ -465,11 +482,16 @@ def main():
         t_teach, nb = 0.0, 0
         for batch in dl:
             if teacher is not None:
-                x, y, hard, xt = batch
+                x, y, hard, xt, use_t = batch
                 t1 = time.time()
-                with torch.no_grad(), torch.amp.autocast("cuda", enabled=(DEV == "cuda")):
-                    p_t = torch.sigmoid(teacher(xt.to(DEV)).float())
-                y = torch.where(hard.to(DEV) > 0.5, y.to(DEV), p_t)
+                use_t = use_t.to(DEV) > 0.5
+                y = y.to(DEV)
+                if use_t.any():  # crops-only mode: the teacher scores only the flagged (cropped/zoomed) views
+                    with torch.no_grad(), torch.amp.autocast("cuda", enabled=(DEV == "cuda")):
+                        p_t = torch.sigmoid(teacher(xt[use_t.cpu()].to(DEV)).float())
+                    y_t = y.clone()
+                    y_t[use_t] = p_t
+                    y = torch.where((hard.to(DEV) > 0.5) | ~use_t[:, None], y, y_t)
                 t_teach += time.time() - t1
                 t_emb = emb_ok = None
             elif emb is not None:

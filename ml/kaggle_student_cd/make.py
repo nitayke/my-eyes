@@ -136,6 +136,14 @@ VARIANTS = [
      "full run, conv-small, backbone LR x0.1, consistent online teacher ft7"),
     ("f4", "mv4m", "modesty-mv4m-full-bblr-online-r3", True, ["--backbone-lr-mult", "0.1"],
      "full run, conv-medium, backbone LR x0.1, consistent online teacher ft7"),
+    # 14 Dec 2026: ft7 misses ~2x the positives on downscaled/JPEG and fake-UI views (teacher_aug_check.py), so the
+    # online teacher labels only cropped/zoomed views, seen before those degradations. f5 = f3 + this fix;
+    # f6 = f5 at 30 epochs (curves still rise until the cosine LR reaches 0).
+    ("f5", "mv4s", "modesty-mv4s-full-bblr-onlinecrop", True, ["--backbone-lr-mult", "0.1", "--online-crops-only"],
+     "full run, conv-small, backbone LR x0.1, online teacher ft7 on cropped/zoomed views only"),
+    ("f6", "mv4s", "modesty-mv4s-30ep-bblr-onlinecrop", True,
+     ["--backbone-lr-mult", "0.1", "--online-crops-only", "--epochs", "30"],
+     "30 epochs, conv-small, backbone LR x0.1, online teacher ft7 on cropped/zoomed views only"),
 ]
 
 

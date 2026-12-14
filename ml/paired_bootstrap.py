@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dataset import explicit_test, feed_test, nude_test  # noqa: E402
 from eval_report import fpr_at, levels  # noqa: E402
 from exp0_eval import auc  # noqa: E402
+import train_student  # noqa: E402
 from train_student import evaluate, load_net  # noqa: E402
 
 args = [a for a in sys.argv[1:] if "=" in a]
@@ -31,7 +32,9 @@ for a in args:
 rows = {"nude": nude_test, "nudeall": lambda: nude_test() + explicit_test()}.get(SET, feed_test)()
 scores = {}
 for name, ck in models:
-    ckpt, arch = (ck.split("@") + ["small"])[:2]
+    ckpt, *opt = ck.split("@")  # ckpt[@large|@medium...][@256]: arch and an input size other than 320
+    arch = next((o for o in opt if not o.isdigit()), "small")
+    train_student.SIZE = next((int(o) for o in opt if o.isdigit()), 320)
     _, p = evaluate(load_net(ckpt, arch), rows)
     scores[name] = levels(p, rows)[0]
 (an, _), (bn, _) = models
