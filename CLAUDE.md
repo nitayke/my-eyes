@@ -58,6 +58,7 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   session is for conversation, analysis and code only: it reads results and logs, and if it needs the
   phone or a GPU run, it says so to the user instead of touching them. When unsure whether another
   session is using them, ask the user first. Touch the phone only when the user asks.
+- **Never start the Android emulator (user, 15 Dec 2026).** Device tests run only on the user's phone, when the user asks.
 
 ## Goals and where the current state lives
 - **User priorities:** recall first (a missed revealing/nude photo is unacceptable; extra covers are OK;
