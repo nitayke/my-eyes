@@ -145,8 +145,10 @@ VARIANTS = [
      ["--backbone-lr-mult", "0.1", "--online-crops-only", "--epochs", "30"],
      "30 epochs, conv-small, backbone LR x0.1, online teacher ft7 on cropped/zoomed views only"),
     # f4 at 256 px without retraining still beat v7 on dev (RESULTS.md 14 Dec); conv-medium is 44 ms @256 vs 70 @320.
-    ("f7", "mv4m", "modesty-mv4m-full-bblr-online-256-r2", True, ["--backbone-lr-mult", "0.1", "--size", "256"],
-     "full run, conv-medium at 256 px, backbone LR x0.1, consistent online teacher ft7 (f4 at 256)"),
+    # f6 showed 30 epochs help (RESULTS.md 14 Dec): f7 became 30 epochs, the fair comparison with f6 (small, 30 ep).
+    ("f7", "mv4m", "modesty-mv4m-30ep-bblr-online-256", True,
+     ["--backbone-lr-mult", "0.1", "--size", "256", "--epochs", "30"],
+     "30 epochs, conv-medium at 256 px, backbone LR x0.1, consistent online teacher ft7 (f4 at 256, 30 ep)"),
 ]
 
 
