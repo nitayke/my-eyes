@@ -1335,6 +1335,12 @@ v7 (installed, app thresholds from `modesty_320.json`), all on dev.
   models are level (v2 21.7%, ph1b 21.2%). On mvtest ph2b beats v2 at 15-19 misses (30.2/23.8% vs 32.2/26.8%) and is
   level at ~12. Round 2 helped mostly the zero-miss end (ph2ft needed 1 miss for the same area). Gains are modest;
   candidate = ph2b at 0.15. Not yet exported or checked on the phone.
+- **ph2b@0.15's 12 mvtest misses (14 Dec 2026, looked at each):** 4 screens. 5 food category icons in circles
+  (mv3_201_108), 3 album-art CD graphics on a dark radio app (mv3_165_073), 1 faded background behind text
+  (mv0_042_374), and 3 circular face avatars of men, 144 px, on a dark staff list (mv3_243_113). Only the avatars are
+  photos of people; nothing revealing. The map scores the avatars in spots (max 0.28-0.67 on 1-2 cells, the rest
+  < 0.15), so the components stay under MIN_CELL_COUNT 10 and PhotoRegions drops them. Weak spot: mid-size round
+  avatars on dark UI, just above the 128 px bar.
 
 ## Map errors vs PhotoRegions errors: a perfect map (14 Dec 2026, `cellmap.py regions`, finder `oracle_map`)
 - `oracle_map` feeds PhotoRegions a flawless cell mask built from the true boxes (cell centre inside a photo/avatar
