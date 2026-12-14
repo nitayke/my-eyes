@@ -1205,6 +1205,21 @@ f5 1.707) looked flat, **but the held-out sets moved**: (`ml/out/paired_f6.txt`,
   epochs beats v7 on nudity and on the phone at 95% recall, but stays behind f4 (medium, 14 epochs) on feed L2 and
   nudity L1. Medium was not tried at 30 epochs.
 
+### f6 thresholds for the app's combined rule (15 Dec 2026, `ml/calibrate_rule.py`, `ml/out/calib_rule_f6.txt`)
+Grid search (0.05 steps) of (t_nude, t_strong, t_reveal, t_casual_at_l2) under the app's union rule (`why()`), on dev:
+L1 recall = nudeall dev + feed dev nude (299 positives); L2 recall and annoying covers on phone (121 pos / 361
+annoying) and feed dev (214 / 343). Chosen on the same rows it reports (optimistic, coarse grid on purpose).
+- **The current sidecar misses nudity**: t_nude 0.40 gives L1 recall 88.6% (11% of nude photos uncovered at every
+  sensitivity; relaxed keeps t_nude). f6 reaches 95.7% at 0.20 (phone non-nude covered 1.6%, feed annoying 4.1%),
+  97.0% at 0.10 (4.0% / 12.0%); 98% only at 0.05 and 99% nowhere on the grid.
+- App now: balanced (0.40, 0.65, 0.70, 0.85): L2 recall phone 77.7% / feed 85.5%, annoying 4.4% / 6.7%;
+  strict: L1 93.6%, L2 88.4% / 91.6%, annoying 9.7% / 15.7%; relaxed: L2 62.8% / 79.4%, annoying 2.8% / 3.2%.
+- Proposed (t_nude, t_strong, t_reveal, t_casual_at_l2):
+  - strict (0.10, 0.45, 0.40, 0.70): L1 97.0%, L2 90.1% / 92.1%, annoying 11.1% / 18.4%.
+  - balanced (0.20, 0.70, 0.55, 0.90): L1 95.7%, L2 85.1% / 90.2%, annoying 5.0% / 10.5%.
+  - relaxed (0.20, 0.85, 0.75, 0.95): L1 95.7%, L2 71.1% / 85.0%, annoying 3.3% / 6.4%.
+- Paid-launch targets (L1 >= 99%, L2 >= 97% at <= 10% annoying) are out of reach for f6: L2 97% costs ~20% / 31%.
+
 ### Full run f7: conv-medium trained at 256 px, 30 epochs, online teacher on all views (15 Dec 2026)
 `modesty-mv4m-30ep-bblr-online-256` (f4's recipe + `--size 256 --epochs 30`), ~5.3 h T4, 44 ms/region on the Redmi.
 Evaluated at 256 (`ml/out/paired_f7.txt`, `phone_eval_509f.txt`, `phone_bootstrap_509f.txt`; positive = f7 better):
