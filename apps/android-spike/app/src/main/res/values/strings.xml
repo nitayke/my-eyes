@@ -99,6 +99,10 @@
     <string name="why_woman">אישה</string>
     <string name="why_man">גבר בלבוש חלקי</string>
     <string name="why_unclassified">עוד לא נבדק</string>
+    <!-- Tap to reveal (spec 2.3.4): the small button on a cover, and the hint for sure nudity -->
+    <string name="reveal_photo">הצג את התמונה</string>
+    <string name="recover_photo">כסה שוב</string>
+    <string name="reveal_hold_hint">החזק כדי לראות</string>
     <string name="why_with_score">%1$s, ביטחון %2$d%%</string>
     <string name="skip_done">דילגתי: %1$s</string>
     <string name="skip_failed">הסרטון כוסה (%1$s). לא הצלחתי לדלג</string>

@@ -32,6 +32,16 @@ object Stats {
         sp.edit().putLong(DAY, d).putInt(COVERED, base + n).apply()
     }
 
+    /**
+     * A cover the user revealed (spec 2.3.4.1: how often covers are opened is the false-cover signal), split by
+     * tier. Totals only, on the phone; the opt-in metrics (spec 6.2.8) will report them once they exist.
+     */
+    fun addReveal(c: Context, sure: Boolean) {
+        val k = if (sure) "revealSure" else "reveal"
+        val sp = prefs(c)
+        sp.edit().putInt(k, sp.getInt(k, 0) + 1).apply()
+    }
+
     fun coveredToday(c: Context): Int {
         val sp = prefs(c)
         return if (sp.getLong(DAY, -1) == today()) sp.getInt(COVERED, 0) else 0

@@ -22,6 +22,9 @@ data class ModestyThresholds(
     /** Strongly revealing (6th output). Off (above any score) unless the sidecar has t_strong: models
      *  before v6 have no usable 6th output. */
     val strong: Float = 2f,
+    /** Sure nudity (spec 2.3.4, 14 Dec 2026): covers at or above it skip tap-to-reveal, long press only.
+     *  Measured per model with ml/nude_gate.py; 0.9 for v7. */
+    val nudeSure: Float = 0.9f,
 ) {
     companion object {
         const val SIDECAR = "modesty_320.json"
@@ -36,6 +39,7 @@ data class ModestyThresholds(
                 reveal = f("t_reveal", d.reveal), casualAtL2 = f("t_casual_at_l2", d.casualAtL2),
                 casual = f("t_casual", d.casual), woman = f("t_woman", d.woman),
                 man = f("t_manpart", d.man), nude = f("t_nude", d.nude), strong = f("t_strong", d.strong),
+                nudeSure = f("t_nude_sure", d.nudeSure),
             )
         }
     }
