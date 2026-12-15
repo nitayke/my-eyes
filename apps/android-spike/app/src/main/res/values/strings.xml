@@ -118,6 +118,20 @@
     <string name="skip_failed">הסרטון כוסה (%1$s). לא הצלחתי לדלג</string>
     <string name="skip_streak_stop">דילגתי כמה פעמים ברצף ועצרתי. אפשר להמשיך לגלול</string>
 
+    <!-- Protected screens (FLAG_SECURE): the whole screen is covered and the user is asked. %1$s = a kind below. -->
+    <string name="secure_title">את המסך הזה אי אפשר לבדוק</string>
+    <string name="secure_body">פתחת %1$s. המסך הזה מוגן מצילום, ולכן לא נוכל לבדוק אותו ולכסות בו תמונות לא צנועות.\nבטוח שרוצים לראות אותו?</string>
+    <string name="secure_dont_ask">לא לשאול שוב על %1$s</string>
+    <string name="secure_show">להציג בכל זאת</string>
+    <string name="secure_back">חזרה</string>
+    <string name="secure_went_back">חזרתי אחורה: בחרת לא לפתוח %1$s</string>
+    <string name="secure_kind_wa_profile">תמונת פרופיל בוואטסאפ</string>
+    <string name="secure_kind_wa_media">תמונה מוגנת בוואטסאפ</string>
+    <string name="secure_kind_incognito">גלישה בסתר</string>
+    <string name="secure_kind_app">מסך מוגן ב-%1$s</string>
+    <string name="secure_kind_unknown">מסך מוגן</string>
+    <string name="home_secure_reset">לשאול שוב על מסכים מוגנים</string>
+
     <!-- Home: veil -->
     <string name="home_sensitivity_title">רגישות הכיסוי</string>
     <string name="home_sensitivity_relaxed">מקלה</string>

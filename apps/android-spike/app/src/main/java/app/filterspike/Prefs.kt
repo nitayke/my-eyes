@@ -104,6 +104,24 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("touchTrigger", v).apply()
 
     /**
+     * Remembered answers to the protected-screen question ([SecureGate]), per kind of screen:
+     * true = show it without asking, false = go back without asking, null = ask.
+     */
+    fun secureAnswer(kind: String): Boolean? =
+        if (sp.contains("secure:$kind")) sp.getBoolean("secure:$kind", false) else null
+
+    fun setSecureAnswer(kind: String, show: Boolean) = sp.edit().putBoolean("secure:$kind", show).apply()
+
+    val hasSecureAnswers: Boolean get() = sp.all.keys.any { it.startsWith("secure:") }
+
+    /** "Ask me again" in settings: forget every remembered answer. */
+    fun clearSecureAnswers() {
+        val e = sp.edit()
+        sp.all.keys.filter { it.startsWith("secure:") }.forEach { e.remove(it) }
+        e.apply()
+    }
+
+    /**
      * Offline beta expiry with a monotonic high-water mark so rolling the system clock backwards
      * cannot re-enable an expired beta APK. Disabled when BETA_EXPIRY_EPOCH_MS == 0.
      */

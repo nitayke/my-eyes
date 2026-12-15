@@ -106,6 +106,14 @@ restores the list, auto-brightness and media volume. `pull` runs `tools/battery_
 content events are rate-limited to one scan per `CONTENT_MIN_GAP_MS` (800 ms) with no "screen unchanged" check.
 
 ## Hard-won facts (don't rediscover these)
+- **Protected screens (`SecureGate`, 15 Dec 2026, phone):** `takeScreenshotOfWindow` fails with
+  `ERROR_TAKE_SCREENSHOT_SECURE_WINDOW` (6) on FLAG_SECURE windows; `takeScreenshot` (display, API 30-33 or "always the
+  whole screen" in the spike panel) returns them pure black with no error, so the spike's display mode tests the old-API
+  path on the Redmi. WhatsApp protects a contact's photo in `QuickContactActivity` (avatar popup) and `ViewProfilePhoto`,
+  but not a group's photo in the same screens. While the popup turns into the viewer one capture of the chat list
+  behind it succeeded: a single good capture must not end a protected screen (two in a row, or another screen class).
+  Chrome incognito: same `ChromeTabbedActivity`, capture refused. `uiautomator dump` fails on our Compose home ("could not
+  get idle state") and then `cat` prints the PREVIOUS dump: check its output line before reading the file.
 - **Tap to reveal (14 Dec 2026, `Overlay.RevealButton`):** covers stay one non-touchable window; each reveal button is its
   own small touchable `TYPE_ACCESSIBILITY_OVERLAY` window, shown only when the screen is still (moving many small windows
   per scroll frame would cost a WindowManager IPC each). A press on our button also reaches the 1x1 outside-touch window,
