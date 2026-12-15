@@ -1,0 +1,5 @@
+# Copy to metrics.properties (gitignored) after the Supabase setup in supabase/README.md.
+# The URL of the deployed Edge Function. Empty: the app counts locally but sends nothing.
+metricsUrl=https://YOUR-PROJECT-REF.supabase.co/functions/v1/metrics
+# Optional: only if the function is deployed with JWT verification on (config.toml turns it off).
+metricsKey=

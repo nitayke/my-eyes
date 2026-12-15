@@ -38,7 +38,8 @@
 >
 > ✓ הכול על הטלפון: מודל בינה מלאכותית שרץ על המכשיר עצמו. בלי VPN, בלי תעודת הצפנה ובלי שרת.
 > ✓ פרטיות מלאה: שום צילום מסך, תמונה או טקסט מהמסך לא נשמרים ולא יוצאים מהטלפון. רק אם
-> תסכימו, נשלחים פעם ביום מספרים אנונימיים (כמה כיסויים, כמה הקשות) כדי לשפר את הדיוק.
+> תסכימו (כבוי כברירת מחדל), נשלחים פעם ביום מספרים מצטברים בלי שום מזהה (כמה כיסויים, כמה
+> הקשות, זמני סריקה) כדי לשפר את הדיוק. בהגדרות רואים בדיוק מה נשלח.
 > ✓ ארבע רמות סינון: עירום בלבד; גם בגדי ים ולבוש חושפני; גם שרוול קצר ומעל הברך; או כל תמונה של
 > אישה. ובנוסף אפשרות לכסות גברים בלבוש חלקי.
 > ✓ בלי כיסויים בבנקים: באפליקציות בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.
@@ -47,7 +48,8 @@
 > **שימוש בשירות הנגישות (AccessibilityService API):**
 > כדי לראות מה מוצג על המסך ולכסות תמונות בזמן אמת, האפליקציה משתמשת ב-API של שירותי הנגישות
 > של אנדרואיד. השירות מצלם את האפליקציה הפתוחה כשהמסך משתנה, וקורא את רשימת החלונות ואת מבנה
-> החלון (איפה יש תמונות). הצילום נבדק על הטלפון ונמחק מיד. שום דבר לא נשמר, לא נשלח ולא משותף.
+> החלון (איפה יש תמונות). הצילום נבדק על הטלפון ונמחק מיד. שום דבר ממה שהשירות רואה לא נשמר, לא
+> נשלח ולא משותף.
 > לפני ההפעלה מוצג באפליקציה הסבר מלא, והשירות לא פועל בלי אישור שלכם.
 >
 > זו גרסת בטא סגורה. המודל עדיין משתפר ויתעדכן דרך עדכוני אפליקציה. יכולים להיות כיסויים
@@ -72,6 +74,9 @@
 > (Image Filter). Then open any app with photos, e.g. a public Wikipedia article about swimwear in
 > Chrome, and scroll: photos that match the chosen level are covered with a matte box. Level 2 is
 > the default. The service can be turned off at any time in Settings > Accessibility.
+> Optional statistics: the disclosure has a separate switch (off by default) for aggregated daily counts.
+> In the app, Settings > "נתונים סטטיסטיים" (Statistics) has the same switch and "מה נשלח בפעם האחרונה"
+> (What was sent last time), which shows the exact report.
 
 ### 3.3 Ads
 No.
@@ -87,17 +92,32 @@ No.
 - "Appeals to children": No.
 
 ### 3.6 Data safety
-> 🆕 **14 בדצמבר 2026:** התשובות למטה נכונות רק לגרסה בלי אינטרנט. עם המדדים בהסכמה (spec 6.2.8) צריך לסמן איסוף אופציונלי של App activity ו-App info and performance, מוצפן בהעברה, בלי שיתוף.
+> 🆕 **15 בדצמבר 2026:** עודכן למדדים המצטברים בהסכמה (spec 6.2.8, [metrics.md](../metrics.md)). הגרסה הראשונה
+> שעולה ל-Play כבר כוללת אותם, ולכן "No data collected" כבר לא נכון.
 
 | שאלה | תשובה |
 |---|---|
-| Does your app collect or share any of the required user data types? | **No** |
-| (אם נשאל) Is all of the user data collected by your app encrypted in transit? | לא רלוונטי, אין איסוף |
-| Do you provide a way for users to request that their data is deleted? | לא רלוונטי, אין איסוף |
+| Does your app collect or share any of the required user data types? | **Yes** |
+| Is all of the user data collected by your app encrypted in transit? | **Yes** (HTTPS בלבד) |
+| Do you provide a way for users to request that their data is deleted? | **No**, עם ההסבר: אין חשבון ואין מזהה, ולכן אי אפשר למצוא את הדיווחים של אדם מסוים. אפשר לכבות את השליחה בכל רגע, והדיווחים נמחקים אחרי 12 חודשים. (לבדוק מה הטופס מאפשר; אם הוא דורש Yes, לכתוב שבקשה במייל תטופל, ולהסביר שאין דרך לזהות דיווחים) |
 
-**למה "No" נכון:** ב-Play, "collected" פירושו מידע שיוצא מהמכשיר. עיבוד על המכשיר בלבד לא נחשב
-איסוף. לאפליקציה אין הרשאת `INTERNET` (נבדק במניפסט הממוזג של ה-AAB). **כשמוסיפים שליחה של
-משהו** (דיווח FP/FN, Supabase, חברותא), חייבים לעדכן את התשובות **לפני** העדכון.
+**סוגי המידע (כל אחד: Collected, לא Shared, Optional, לא Processed ephemerally):**
+
+| קטגוריה → סוג | למה | Purpose |
+|---|---|---|
+| App activity → **App interactions** | הקשות על "הצג את התמונה", לחיצות ארוכות, "כסה שוב", מספר כיסויים | Analytics, App functionality |
+| App activity → **Installed apps** (שמרני) | עד 6 האפליקציות המובילות של היום, מתוך רשימה סגורה של כ-30 (metrics.md סעיף 4), מגלות באילו מהן השתמשו הכי הרבה באותו יום. סימון שמרני: עדיף לסמן מאשר להיתפס בהסתרה | Analytics |
+| App info and performance → **Diagnostics** | ניתוקים ועליות מחדש של השירות, סריקות שנזרקו | Analytics |
+| App info and performance → **Other app performance data** | זמני סריקה וזמני מודל (חציון ו-p90) | Analytics |
+
+- **לא לסמן:** Device or other IDs (אין שום מזהה; דגם הטלפון וגרסת אנדרואיד אינם מזהים), Personal info,
+  Location, Web browsing, Messages, Photos and videos, Files.
+- **"Is this data collected, shared, or both?"** Collected בלבד. Supabase הוא ספק שירות שמעבד בשמנו, וזה לא
+  נחשב Shared לפי הגדרות Play.
+- **"Is this data processed ephemerally?"** No (נשמר עד 12 חודשים).
+- **"Is collection required or optional?"** Optional: כבוי כברירת מחדל, הסכמה במסך הגילוי ומתג בהגדרות.
+- **לפני כל שינוי** ברשימת השדות: לעדכן את הטבלה הזו, את מדיניות הפרטיות ואת `docs/metrics.md` **לפני** העדכון.
+- הרשאת `INTERNET` היא ההרשאה היחידה במניפסט הממוזג של `playRelease` (נבדק 15 בדצמבר 2026).
 
 ### 3.7 Government apps / Financial features / Health / News
 None / No.
@@ -119,8 +139,15 @@ No (אין שימוש). אם Play שואל על `AD_ID`: האפליקציה לא
 > level the user chose. The window list and the foreground package name are used only to capture
 > the right window and to show no overlay at all in banking, payment, health and government apps.
 > Screenshots are processed in memory and discarded immediately. Screenshots and screen content are never stored,
-> transmitted or shared. Only if the user opts in, aggregated counts (number of covers, taps on a cover,
-> scan times) are sent once a day, with no images, text or personal identifiers. The service does not perform gestures or global
+> transmitted or shared. Only if the user opts in (a separate switch, off by default), aggregated daily counts are
+> sent once a day: numbers of covers, taps that reveal or re-cover an image, scan times, app and Android version,
+> phone model, filter level and days since install. Covers, reveals and re-covers are counted separately for up to six
+> apps per day: the day's top apps by covers, chosen only from a fixed allowlist of about 30 common photo-heavy apps
+> (social networks, browsers, news and shopping apps such as Instagram, YouTube, Chrome, ynet and AliExpress). So a
+> report shows which of these listed apps were used most that day; every other app is counted as "other", without its
+> name, and an app outside the allowlist is never named. Reports contain no images, screen text, URLs,
+> names, exact times or identifiers of any kind (no account, no install ID), and the app shows the exact last report
+> to the user. The service does not perform gestures or global
 > actions, does not read typed text, and never prevents the user from disabling the service or
 > uninstalling the app.
 
