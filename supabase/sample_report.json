@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "day": "2026-12-20",
+  "app_version": "0.5.0-beta1-spike",
+  "model_version": "full_f6",
+  "android_sdk": 34,
+  "device_model": "Xiaomi 23129RN51X",
+  "level": 2,
+  "block_men": false,
+  "days_since_install": 17,
+  "active_days_7": 5,
+  "service_enabled": true,
+  "scans": 900,
+  "new_regions": 400,
+  "covers": 30,
+  "covered_unclassified": 2,
+  "reveals": 4,
+  "reveals_hold": 0,
+  "recovers": 1,
+  "latency_p50": 255,
+  "latency_p90": 485,
+  "infer_p50": 45,
+  "infer_p90": 95,
+  "throttled": 3,
+  "discarded": 12,
+  "reconnects": 1,
+  "apps": {
+    "instagram": {
+      "covers": 20,
+      "reveals": 3,
+      "reveals_hold": 0,
+      "recovers": 1
+    },
+    "youtube": {
+      "covers": 5,
+      "reveals": 1,
+      "reveals_hold": 0,
+      "recovers": 0
+    },
+    "ynet": {
+      "covers": 2,
+      "reveals": 0,
+      "reveals_hold": 0,
+      "recovers": 0
+    },
+    "chrome": {
+      "covers": 1,
+      "reveals": 0,
+      "reveals_hold": 0,
+      "recovers": 0
+    },
+    "other": {
+      "covers": 2,
+      "reveals": 0,
+      "reveals_hold": 0,
+      "recovers": 0
+    }
+  }
+}

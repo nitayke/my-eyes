@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- INTERNET is used only to send the opt-in aggregated daily metrics, and only with the user's consent
+     (spec 6.2.8, docs/metrics.md, DailyMetrics.kt). Never images, screen text or identifiers. The collector
+     flavor does not get it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>

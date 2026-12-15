@@ -53,4 +53,8 @@
     <string name="report_delete_all">מחיקת כל הדיווחים</string>
     <string name="report_delete_confirm">כל הדיווחים השמורים בטלפון יימחקו. דיווחים שכבר שלחת נשארים אצל מי שקיבל אותם (אפשר לבקש ממנו למחוק).</string>
     <string name="report_delete_yes">מחיקה</string>
+
+    <!-- No INTERNET in this flavor (no metrics): the main text before spec 6.2.8. -->
+    <string name="service_description">מכסה תמונות לא צנועות על המסך, לפי רמת הסינון שבחרת. השירות מצלם את האפליקציה הפתוחה, ומודל שרץ על הטלפון בודק את התמונות שבה. שום צילום מסך, תמונה או מידע לא נשמרים ולא יוצאים מהטלפון. לאפליקציה אין הרשאת אינטרנט. אפשר לכבות את השירות כאן בכל רגע.</string>
+    <string name="welcome_point_local_sub">הבדיקה רצה מקומית במכשיר, בלי הרשאת אינטרנט.</string>
 </resources>

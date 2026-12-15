@@ -19,6 +19,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +42,8 @@ import app.filterspike.ui.components.NiCard
 import app.filterspike.ui.components.NiIconChip
 import app.filterspike.ui.components.NiPrimaryButton
 import app.filterspike.ui.components.NiSecondaryButton
+import app.filterspike.ui.components.NiToggleRow
+import app.filterspike.ui.components.NiDivider
 import app.filterspike.ui.theme.NiColors
 import app.filterspike.ui.theme.NiDimens
 import app.filterspike.ui.theme.NiType
@@ -55,9 +61,12 @@ private val sections = listOf(
 /**
  * Prominent disclosure (Play User Data policy for the AccessibilityService API, spec 8.4.2): the full
  * `disclosure_*` text, then an explicit agree. The buttons stay pinned under the scrolling text.
+ * [showMetrics]: the separate opt-in for aggregated metrics (spec 6.2.8), off until the user turns it on;
+ * [onAgree] gets that choice.
  */
 @Composable
-fun DisclosureScreen(onAgree: () -> Unit, onDecline: () -> Unit) {
+fun DisclosureScreen(showMetrics: Boolean, onAgree: (metrics: Boolean) -> Unit, onDecline: () -> Unit) {
+    var metrics by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Column(
             Modifier
@@ -105,6 +114,30 @@ fun DisclosureScreen(onAgree: () -> Unit, onDecline: () -> Unit) {
                     )
                 }
             }
+            if (showMetrics) {
+                NiCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        NiIconChip(R.drawable.ic_chip)
+                        Spacer(Modifier.width(16.dp))
+                        Text(
+                            stringResource(R.string.disclosure_metrics_title),
+                            style = NiType.Subheading,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    NiBulletText(stringResource(R.string.disclosure_metrics_body), style = NiType.Body)
+                    Spacer(Modifier.height(8.dp))
+                    NiDivider()
+                    NiToggleRow(
+                        R.drawable.ic_sliders,
+                        stringResource(R.string.disclosure_metrics_toggle),
+                        stringResource(R.string.disclosure_metrics_toggle_sub),
+                        metrics,
+                        { metrics = it },
+                    )
+                }
+            }
         }
         Column(
             Modifier
@@ -122,7 +155,7 @@ fun DisclosureScreen(onAgree: () -> Unit, onDecline: () -> Unit) {
                 .padding(horizontal = NiDimens.ScreenPadding, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            NiPrimaryButton(stringResource(R.string.disclosure_agree), onClick = onAgree, strongHaptic = true)
+            NiPrimaryButton(stringResource(R.string.disclosure_agree), onClick = { onAgree(showMetrics && metrics) }, strongHaptic = true)
             NiSecondaryButton(stringResource(R.string.disclosure_decline), onClick = onDecline)
         }
     }

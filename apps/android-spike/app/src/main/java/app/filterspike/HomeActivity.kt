@@ -65,10 +65,14 @@ class HomeActivity : AppCompatActivity() {
             },
             onWithdraw = {
                 prefs.consented = false
+                DailyMetrics.setConsent(this, false)
                 FilterService.instance?.onConsentChanged()
                 refresh()
             },
             onSpikePanel = { startActivity(Intent(this, MainActivity::class.java)) },
+            onMetrics = { DailyMetrics.setConsent(this, it); refresh() },
+            metricsLastSent = { DailyMetrics.lastSent(this) },
+            metricsPreview = { DailyMetrics.previewToday(this) },
         )
 
         setContent {
@@ -111,6 +115,7 @@ class HomeActivity : AppCompatActivity() {
         refresh()
         Stats.prefs(this).registerOnSharedPreferenceChangeListener(statsListener)
         FlavorHooks.onHomeResume(this)
+        DailyMetrics.send(this)
     }
 
     override fun onPause() {
@@ -157,6 +162,8 @@ class HomeActivity : AppCompatActivity() {
             veilMode = prefs.veilMode.ordinal,
             sensitivity = prefs.sensitivity.ordinal,
             versionName = BuildConfig.VERSION_NAME,
+            showMetrics = DailyMetrics.available,
+            metricsOn = DailyMetrics.consented(this),
         )
     }
 

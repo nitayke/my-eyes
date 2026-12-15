@@ -9,7 +9,7 @@
 > השלבים כאן. המודל לבטא נבחר בין f4 ל-f7 ומעודכן במסלול ה-closed testing (סעיף 9).
 
 **מה כבר מוכן בקוד** (`apps/android-spike`, flavor `play`): package `app.imagefilter`, יעד API 36,
-בלי NudeNet, בלי הרשאת אינטרנט (🆕 תתווסף למדדים בהסכמה, spec 6.2.8), מסך גילוי והסכמה לפני ההפעלה, שירות שלא עושה כלום בלי הסכמה,
+בלי NudeNet, הרשאת אינטרנט רק למדדים המצטברים בהסכמה (spec 6.2.8, כבוי כברירת מחדל), מסך גילוי והסכמה לפני ההפעלה, שירות שלא עושה כלום בלי הסכמה,
 בלי כלי דיבאג, החרגת בנקים, תשלומים, קופות חולים וממשלה, ממשק בעברית שפתוח לשפות נוספות.
 
 ## 1. חשבון מפתחים (פעם אחת, כמה ימים)
@@ -73,7 +73,7 @@ cd apps/android-spike && JAVA_HOME="/c/Users/user/.jdks/jdk-17.0.21.1+2" ./gradl
 לפי [play-console.md](play-console.md):
 - [ ] Create app (שם, עברית, App, **Free**).
 - [ ] App content: Privacy policy, App access (עם ההוראות לבודק), Ads = No, Content rating,
-      Target audience = **18+ בלבד**, Data safety = **לפי המדדים בהסכמה** (spec 6.2.8; "No data collected" רק אם הגרסה עולה בלי מדדים), Government/Financial/Health = No.
+      Target audience = **18+ בלבד**, Data safety = **לפי המדדים בהסכמה** ([play-console.md](play-console.md) סעיף 3.6), Government/Financial/Health = No.
 - [ ] **Sensitive permissions → Accessibility API:** טקסט ההצהרה + קישור לסרטון.
 - [ ] Store listing: תיאור קצר ומלא, אייקון 512×512, Feature graphic 1024×500, לפחות 2 צילומי מסך.
       האייקון וה-Feature graphic מוכנים ב-`docs/play/graphics/`. חסרים צילומי המסך.

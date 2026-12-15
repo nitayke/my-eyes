@@ -25,8 +25,11 @@ class DisclosureActivity : AppCompatActivity() {
         setContent {
             NiTheme {
                 DisclosureScreen(
-                    onAgree = {
+                    showMetrics = DailyMetrics.available,
+                    onAgree = { metrics ->
                         prefs.consented = true
+                        // Its own choice, off unless the user turned it on here (spec 6.2.8).
+                        DailyMetrics.setConsent(this, metrics)
                         // The service may already be on (switched on in Settings first): start it now.
                         FilterService.instance?.onConsentChanged()
                         Ui.openAccessibilitySettings(this)
