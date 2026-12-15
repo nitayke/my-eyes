@@ -14,31 +14,31 @@
  "thresholds": {
   "t_woman": 0.45,
   "t_casual": 0.7,
-  "t_reveal": 0.7,
+  "t_reveal": 0.55,
   "t_manpart": 0.55,
-  "t_nude": 0.4,
-  "t_strong": 0.65,
-  "t_casual_at_l2": 0.85,
+  "t_nude": 0.2,
+  "t_strong": 0.7,
+  "t_casual_at_l2": 0.9,
   "t_nude_sure": 0.9
  },
- "note": "14 Dec 2026 (user: friend reported too many false covers, keep sensitivity relaxed): f6 (MobileNetV4-conv-small, 30 ep) with conservative thresholds to minimize false covers (t_nude 0.40 -> ~1% feed FPR / 19% hard-neg FPR; t_strong 0.65 -> ~7% FPR; t_reveal 0.70 -> 4% FPR; t_casual_at_l2 0.85).",
+ "note": "15 Dec 2026 (user approved): t_nude/t_strong/t_reveal/t_casual_at_l2 of all three presets set by ml/calibrate_rule.py on the app's combined cover rule (phone 509 + nudeall dev + feed dev, ml/out/calib_rule_f6.txt). The 14 Dec relaxed setting (t_nude 0.40) caught only 88.6% of nude photos. Relaxed inherits balanced t_nude. t_woman/t_casual/t_manpart unchanged; presets_measured below is the older per-head calibration.",
  "presets": {
   "strict": {
    "t_woman": 0.144,
    "t_casual": 0.531,
-   "t_reveal": 0.42,
+   "t_reveal": 0.4,
    "t_manpart": 0.131,
-   "t_nude": 0.259,
-   "t_strong": 0.436,
+   "t_nude": 0.1,
+   "t_strong": 0.45,
    "t_casual_at_l2": 0.7
   },
   "relaxed": {
    "t_woman": 0.808,
    "t_casual": 0.876,
-   "t_reveal": 0.88,
+   "t_reveal": 0.75,
    "t_manpart": 0.839,
-   "t_strong": 0.801,
-   "t_casual_at_l2": 0.876
+   "t_strong": 0.85,
+   "t_casual_at_l2": 0.95
   }
  },
  "presets_measured": {
@@ -156,6 +156,43 @@
     "tpr": 0.755,
     "fpr": 0.036
    }
+  }
+ },
+ "rule_calibration": {
+  "script": "ml/calibrate_rule.py",
+  "report": "ml/out/calib_rule_f6.txt",
+  "l1_recall": {
+   "strict": 0.97,
+   "balanced": 0.957,
+   "relaxed": 0.957
+  },
+  "l2_recall_phone_feed": {
+   "strict": [
+    0.901,
+    0.921
+   ],
+   "balanced": [
+    0.851,
+    0.902
+   ],
+   "relaxed": [
+    0.711,
+    0.85
+   ]
+  },
+  "annoying_covered_phone_feed": {
+   "strict": [
+    0.111,
+    0.184
+   ],
+   "balanced": [
+    0.05,
+    0.105
+   ],
+   "relaxed": [
+    0.033,
+    0.064
+   ]
   }
  }
 }
