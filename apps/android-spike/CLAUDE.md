@@ -25,9 +25,9 @@ cd apps/android-spike && ./gradlew assembleSpikeDebug     # internal spike (debu
 ./gradlew assembleCollectorRelease                        # friends' report build (sign it, see below)
 ```
 Flavors (spec 8.4.4): `spike` (`app.filterspike`, dumps, no consent gate) and `play`
-(`app.imagefilter`, permanent Play id, consent gate; INTERNET is its only permission, for opt-in aggregated metrics
+(`app.enay`, permanent Play id, consent gate; INTERNET is its only permission, for opt-in aggregated metrics
 only, spec 6.2.8, `DailyMetrics.kt`; spike has it too), plus `collector`
-(`app.imagefilter.collector`, sideloaded APK for consenting friends, spec 6.2.7: image error reports
+(`app.enay.collector`, sideloaded APK for consenting friends, spec 6.2.7: image error reports
 saved on the phone and shared as a ZIP, still no INTERNET; its code lives only in `src/collector`, the
 others compile the no-op `src/noCollector/FlavorHooks.kt`; ingest with `ml/collector_ingest.py`). Release
 signing reads `keystore.properties` (gitignored); without it, sideload builds are signed with the debug key
@@ -57,7 +57,7 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
 - Cold start on the Redmi 13 (11 Dec 2026, `am start -W`): debug ~2.4 s, release ~1.5 s, release after
   `cmd package compile -m speed-profile` (what Play's baseline profile gives) ~0.8 s. Judge startup only on release.
 - Layout direction comes from `ui_language` (`NiTheme`), like `Ui.applyLanguageDirection` for Views.
-- Compose added `app.imagefilter.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core's own signature permission,
+- Compose added `app.enay.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core's own signature permission,
   not a user permission) to the merged manifest; no other permission changed. Debug APK 49 -> 63 MB, Play AAB ~20 MB
   (R8 still off).
 

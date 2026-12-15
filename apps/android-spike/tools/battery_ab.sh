@@ -11,7 +11,7 @@
 # SVC overrides the measured service (default: the Play build, which is what users get).
 set -euo pipefail
 ADB="${ADB:-C:/Users/user/AppData/Local/Android/Sdk/platform-tools/adb.exe}"
-SVC="${SVC:-app.imagefilter/app.filterspike.FilterService}"
+SVC="${SVC:-app.enay/app.filterspike.FilterService}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REMOTE=/data/local/tmp/battery_phone.sh
 

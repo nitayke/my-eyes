@@ -25,7 +25,7 @@ log "orig_svcs=$ORIG_SVCS"
 
 others() {   # the user's other accessibility services, without any build of ours (spike/play/collector)
     [ "$ORIG_SVCS" = "null" ] && return
-    echo "$ORIG_SVCS" | tr ':' '\n' | grep -v -E '^app\.(filterspike|imagefilter)' | grep -v '^$' | paste -sd: -
+    echo "$ORIG_SVCS" | tr ':' '\n' | grep -v -E '^app\.(filterspike|imagefilter|enay)' | grep -v '^$' | paste -sd: -
 }
 
 set_service() {   # on | off
