@@ -92,6 +92,7 @@ No.
 - "Appeals to children": No.
 
 ### 3.6 Data safety
+> ✅ **הוגש במסוף (15 בדצמבר 2026)** כמו בטבלה, עם Purpose = Analytics בלבד לכל ארבעת הסוגים (המדדים לא מפעילים שום תכונה). שאר הטפסים של App content מולאו באותו יום: מדיניות פרטיות, Sign-in details = אין, Ads = No, 18+, Government/Financial/Health = No, Advertising ID = No, דירוג תוכן (All other app types, הכול No: ESRB Everyone, PEGI 3).
 > 🆕 **15 בדצמבר 2026:** עודכן למדדים המצטברים בהסכמה (spec 6.2.8, [metrics.md](../metrics.md)). הגרסה הראשונה
 > שעולה ל-Play כבר כוללת אותם, ולכן "No data collected" כבר לא נכון.
 
@@ -105,7 +106,7 @@ No.
 
 | קטגוריה → סוג | למה | Purpose |
 |---|---|---|
-| App activity → **App interactions** | הקשות על "הצג את התמונה", לחיצות ארוכות, "כסה שוב", מספר כיסויים | Analytics, App functionality |
+| App activity → **App interactions** | הקשות על "הצג את התמונה", לחיצות ארוכות, "כסה שוב", מספר כיסויים | Analytics |
 | App activity → **Installed apps** (שמרני) | עד 6 האפליקציות המובילות של היום, מתוך רשימה סגורה של כ-30 (metrics.md סעיף 4), מגלות באילו מהן השתמשו הכי הרבה באותו יום. סימון שמרני: עדיף לסמן מאשר להיתפס בהסתרה | Analytics |
 | App info and performance → **Diagnostics** | ניתוקים ועליות מחדש של השירות, סריקות שנזרקו | Analytics |
 | App info and performance → **Other app performance data** | זמני סריקה וזמני מודל (חציון ו-p90) | Analytics |
