@@ -96,6 +96,15 @@ the debounce (phone, 14 Dec 2026): `ScanRecord.latencyMs` runs from the motion, 
 capture/convert/infer of ~250 ms (220 ms debounce); scans while scrolling start at once (residual ~18 ms).
 Collector: "covered for nothing" on a real cover and the whole flow on a real phone are untested (10 Dec 2026).
 
+## Battery test
+`tools/battery_ab.sh start|status|pull|stop` (15 Dec 2026, not yet run on the phone): needs wireless adb (USB charges).
+It pushes `tools/battery_phone.sh`, which runs on the phone under `setsid nohup` (survives adb/WiFi loss): ABBA phases
+(service on/off/off/on, scripted swipes in TikTok/YouTube/Facebook), sampling `current_now` + `charge_counter` every 5 s
+(far finer than the % level, so 15 min phases suffice), then screen off and idle sampling overnight. It measures the Play
+build by default (`SVC=`), removes every build of ours from the accessibility list in both arms, aborts below 40%, and
+restores the list, auto-brightness and media volume. `pull` runs `tools/battery_report.py`. Static content still scans:
+content events are rate-limited to one scan per `CONTENT_MIN_GAP_MS` (800 ms) with no "screen unchanged" check.
+
 ## Hard-won facts (don't rediscover these)
 - **Tap to reveal (14 Dec 2026, `Overlay.RevealButton`):** covers stay one non-touchable window; each reveal button is its
   own small touchable `TYPE_ACCESSIBILITY_OVERLAY` window, shown only when the screen is still (moving many small windows
