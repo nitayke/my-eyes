@@ -63,9 +63,10 @@ cd apps/android-spike && JAVA_HOME="/c/Users/user/.jdks/jdk-17.0.21.1+2" ./gradl
 (ראו "בדיקה בטלפון" בסוף).
 
 ## 4. מדיניות פרטיות בכתובת ציבורית
-- [ ] למלא את הסוגריים המרובעים ב-[privacy-policy.md](privacy-policy.md) (שם, מייל, תאריך).
-- [ ] `python docs/play/make_privacy_html.py` בונה מה-markdown את `privacy-policy.html`, עמוד מוכן לפרסום.
-- [ ] לפרסם בכתובת ציבורית ויציבה. הכי פשוט: Google Sites (חינם, מדביקים את הטקסט), או ריפו
+> **פורסם (15 בדצמבר 2026):** `https://nitayke.github.io/enay-app/privacy.html` (ריפו ציבורי `nitayke/enay-app`, GitHub Pages). `PRIVACY_POLICY_URL` מולא.
+- [x] למלא את הסוגריים המרובעים ב-[privacy-policy.md](privacy-policy.md) (שם, מייל, תאריך).
+- [x] `python docs/play/make_privacy_html.py` בונה מה-markdown את `privacy-policy.html`, עמוד מוכן לפרסום.
+- [x] לפרסם בכתובת ציבורית ויציבה. הכי פשוט: Google Sites (חינם, מדביקים את הטקסט), או ריפו
       ציבורי קטן עם GitHub Pages. הריפו הזה פרטי, ולכן קישור אליו לא יעבוד.
 - [ ] להדביק את הכתובת ב-Play Console, וב-`PRIVACY_POLICY_URL` ב-`HomeActivity.kt` (ואז בנייה מחדש).
 

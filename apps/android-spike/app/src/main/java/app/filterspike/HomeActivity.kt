@@ -167,6 +167,6 @@ class HomeActivity : AppCompatActivity() {
 
     companion object {
         /** Public URL of docs/play/privacy-policy (set once it is hosted). Empty hides the link. */
-        const val PRIVACY_POLICY_URL = ""
+        const val PRIVACY_POLICY_URL = "https://nitayke.github.io/enay-app/privacy.html"
     }
 }

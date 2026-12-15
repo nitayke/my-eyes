@@ -64,7 +64,7 @@
 ## 3. App content (הצהרות)
 
 ### 3.1 Privacy policy
-כתובת ציבורית של [privacy-policy.md](privacy-policy.md) אחרי שמעלים אותה.
+`https://nitayke.github.io/enay-app/privacy.html` (פורסם 15 בדצמבר 2026 בריפו הציבורי `nitayke/enay-app`, GitHub Pages). לעדכון: `make_privacy_html.py`, להעתיק את ה-HTML ל-`index.html` ול-`privacy.html` שם, ולדחוף.
 
 ### 3.2 App access
 "All functionality is available without special access" אין התחברות. כדאי בכל זאת להוסיף הוראות
