@@ -87,13 +87,10 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   **Never generate images with Gemini for data** (training or test sets). Generating app design art (illustrations,
   3D-style elements) with Gemini is allowed (user, 13 Dec 2026); keep such files out of `ml/data`.
 - Never print Kaggle tokens (`~/.kaggle/access_token*`).
-- **Phone apps the assistant may open for testing** (read and scroll only: never type, send, react, call or change
-  anything there, and never copy chat content into the repo or docs):
-  - the user's own YouTube feed incl. Shorts (user, 5 Dec 2026);
-  - TikTok For You feed and search, whenever needed (user, 10 Dec 2026; for training data prefer searched content,
-    the For You feed is unrepresentative);
-  - WhatsApp and Facebook: chat list, chats and the feed, whenever needed (user, 5 Dec 2026).
-  Other personal apps: off limits; prefer public pages.
+- **Phone apps the assistant may open for testing (user, 15 Dec 2026): any app, whenever needed, except WhatsApp
+  chats with unread messages** (opening one marks it read; read chats and the chat list are fine). Read and scroll only:
+  never type, send, react, call, buy or change anything there, and never copy chat content into the repo or docs.
+  For training data from TikTok prefer searched content (the For You feed is unrepresentative).
 - **The phone stays in portrait, always (user, 11 Dec 2026).** Never rotate it or switch it to landscape (no
   `user_rotation`/`cmd window user-rotation` changes, no landscape test runs). If it is found in landscape, put it back:
   `settings put system accelerometer_rotation 0` and `settings put system user_rotation 0`.
