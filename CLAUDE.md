@@ -14,7 +14,8 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   Business model, pricing and payments: spec 1.4. Use cases (per app, training + display): spec 4.5.
   Open decisions: spec chapter 8.
 - **Working name only:** "My Eyes" is NOT the final name (spec 8.1). Keep identifiers neutral;
-  don't bake the name into packages, bundle ids or UI strings.
+  don't bake the name into packages, bundle ids or UI strings. Exception (user, 15 Dec 2026): the Play package
+  is `app.enay` (permanent after the first upload) and the beta app name is "עיניי (בטא)".
 - **NudeNet (AGPL) is out of every build** since 7 Dec 2026 (v7 alone: 98.1% nude recall; NudeNet added one image,
   `ml/RESULTS.md`). It stays only as a PC benchmark (`ml/nudenet_compare.py`). Never ship it again.
 - **More instructions live next to the code** and load when you work there:
@@ -87,13 +88,10 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   **Never generate images with Gemini for data** (training or test sets). Generating app design art (illustrations,
   3D-style elements) with Gemini is allowed (user, 13 Dec 2026); keep such files out of `ml/data`.
 - Never print Kaggle tokens (`~/.kaggle/access_token*`).
-- **Phone apps the assistant may open for testing** (read and scroll only: never type, send, react, call or change
-  anything there, and never copy chat content into the repo or docs):
-  - the user's own YouTube feed incl. Shorts (user, 5 Dec 2026);
-  - TikTok For You feed and search, whenever needed (user, 10 Dec 2026; for training data prefer searched content,
-    the For You feed is unrepresentative);
-  - WhatsApp and Facebook: chat list, chats and the feed, whenever needed (user, 5 Dec 2026).
-  Other personal apps: off limits; prefer public pages.
+- **Phone apps the assistant may open for testing (user, 15 Dec 2026): any app, whenever needed, except WhatsApp
+  chats with unread messages** (opening one marks it read; read chats and the chat list are fine). Read and scroll only:
+  never type, send, react, call, buy or change anything there, and never copy chat content into the repo or docs.
+  For training data from TikTok prefer searched content (the For You feed is unrepresentative).
 - **The phone stays in portrait, always (user, 11 Dec 2026).** Never rotate it or switch it to landscape (no
   `user_rotation`/`cmd window user-rotation` changes, no landscape test runs). If it is found in landscape, put it back:
   `settings put system accelerometer_rotation 0` and `settings put system user_rotation 0`.

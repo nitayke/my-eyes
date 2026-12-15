@@ -1,8 +1,8 @@
-# מדיניות פרטיות – מסנן תמונות (בטא)
+# מדיניות פרטיות – עיניי (בטא)
 
 > טיוטה לפרסום. צריך להעלות אותה לכתובת ציבורית (ראו [checklist.md](checklist.md)), למלא את
 > הפרטים בסוגריים המרובעים, ולהדביק את הכתובת ב-Play Console ובקבוע `PRIVACY_POLICY_URL`
-> ב-`HomeActivity.kt`. השם "מסנן תמונות" הוא שם עבודה (spec 8.1). כשמשנים שם, מעדכנים גם כאן.
+> ב-`HomeActivity.kt`. השם "עיניי" נבחר לבטא (15 בדצמבר 2026, spec 8.1). כשמשנים שם, מעדכנים גם כאן.
 
 **עדכון אחרון:** 15 בדצמבר 2026 · **מפתח:** נתאי קסנר · **יצירת קשר:** enay.app@gmail.com
 
@@ -90,7 +90,7 @@
 
 ---
 
-# Privacy Policy – Image Filter (beta)
+# Privacy Policy – Enay (beta)
 
 **Last updated:** 15 December 2026 · **Developer:** נתאי קסנר · **Contact:** enay.app@gmail.com
 

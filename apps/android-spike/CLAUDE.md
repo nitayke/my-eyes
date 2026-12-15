@@ -25,9 +25,9 @@ cd apps/android-spike && ./gradlew assembleSpikeDebug     # internal spike (debu
 ./gradlew assembleCollectorRelease                        # friends' report build (sign it, see below)
 ```
 Flavors (spec 8.4.4): `spike` (`app.filterspike`, dumps, no consent gate) and `play`
-(`app.imagefilter`, permanent Play id, consent gate; INTERNET is its only permission, for opt-in aggregated metrics
+(`app.enay`, permanent Play id, consent gate; INTERNET is its only permission, for opt-in aggregated metrics
 only, spec 6.2.8, `DailyMetrics.kt`; spike has it too), plus `collector`
-(`app.imagefilter.collector`, sideloaded APK for consenting friends, spec 6.2.7: image error reports
+(`app.enay.collector`, sideloaded APK for consenting friends, spec 6.2.7: image error reports
 saved on the phone and shared as a ZIP, still no INTERNET; its code lives only in `src/collector`, the
 others compile the no-op `src/noCollector/FlavorHooks.kt`; ingest with `ml/collector_ingest.py`). Release
 signing reads `keystore.properties` (gitignored); without it, sideload builds are signed with the debug key
@@ -57,7 +57,7 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
 - Cold start on the Redmi 13 (11 Dec 2026, `am start -W`): debug ~2.4 s, release ~1.5 s, release after
   `cmd package compile -m speed-profile` (what Play's baseline profile gives) ~0.8 s. Judge startup only on release.
 - Layout direction comes from `ui_language` (`NiTheme`), like `Ui.applyLanguageDirection` for Views.
-- Compose added `app.imagefilter.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core's own signature permission,
+- Compose added `app.enay.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core's own signature permission,
   not a user permission) to the merged manifest; no other permission changed. Debug APK 49 -> 63 MB, Play AAB ~20 MB
   (R8 still off).
 
@@ -95,6 +95,15 @@ content events no longer raise the veil; SMART mode not re-tested); battery (unm
 the debounce (phone, 14 Dec 2026): `ScanRecord.latencyMs` runs from the motion, so touch scans show latency minus
 capture/convert/infer of ~250 ms (220 ms debounce); scans while scrolling start at once (residual ~18 ms).
 Collector: "covered for nothing" on a real cover and the whole flow on a real phone are untested (10 Dec 2026).
+
+## Battery test
+`tools/battery_ab.sh start|status|pull|stop` (15 Dec 2026, not yet run on the phone): needs wireless adb (USB charges).
+It pushes `tools/battery_phone.sh`, which runs on the phone under `setsid nohup` (survives adb/WiFi loss): ABBA phases
+(service on/off/off/on, scripted swipes in TikTok/YouTube/Facebook), sampling `current_now` + `charge_counter` every 5 s
+(far finer than the % level, so 15 min phases suffice), then screen off and idle sampling overnight. It measures the Play
+build by default (`SVC=`), removes every build of ours from the accessibility list in both arms, aborts below 40%, and
+restores the list, auto-brightness and media volume. `pull` runs `tools/battery_report.py`. Static content still scans:
+content events are rate-limited to one scan per `CONTENT_MIN_GAP_MS` (800 ms) with no "screen unchanged" check.
 
 ## Hard-won facts (don't rediscover these)
 - **Protected screens (`SecureGate`, 15 Dec 2026, phone):** `takeScreenshotOfWindow` fails with

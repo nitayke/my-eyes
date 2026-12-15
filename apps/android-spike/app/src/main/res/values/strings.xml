@@ -8,8 +8,8 @@
          Hebrew stays right-to-left even on a phone set to English. -->
     <string name="ui_language" translatable="false">iw</string>
 
-    <string name="app_name">מסנן תמונות (בטא)</string>
-    <string name="service_label">מסנן תמונות</string>
+    <string name="app_name">עיניי (בטא)</string>
+    <string name="service_label">עיניי</string>
     <!-- Shown by Android on the service's page in Settings > Accessibility. -->
     <string name="service_description">מכסה תמונות לא צנועות על המסך, לפי רמת הסינון שבחרת. השירות מצלם את האפליקציה הפתוחה, ומודל שרץ על הטלפון בודק את התמונות שבה. שום צילום מסך או תמונה לא נשמרים ולא יוצאים מהטלפון. נתונים סטטיסטיים (מספרים בלבד) נשלחים רק אם הסכמת לכך באפליקציה. אפשר לכבות את השירות כאן בכל רגע.</string>
 

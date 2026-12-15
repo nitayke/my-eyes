@@ -30,7 +30,7 @@ cd apps/android-spike && ./gradlew assembleSpikeDebug
 ### שני flavors (3 בדצמבר 2026, spec 8.4.4)
 | | `spike` | `play` |
 |---|---|---|
-| package | `app.filterspike` | `app.imagefilter` (קבוע ב-Play) |
+| package | `app.filterspike` | `app.enay` (קבוע ב-Play) |
 | מסך גילוי + הסכמה | לא נדרש | חובה לפני שהשירות עושה משהו |
 | dump / metrics.csv / פאנל ניסויים | כן | לא |
 | ABI ב-release | ARM בלבד | ARM בלבד |

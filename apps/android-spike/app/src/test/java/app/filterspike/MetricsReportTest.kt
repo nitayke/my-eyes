@@ -101,7 +101,7 @@ class MetricsReportTest {
             val c = DayCounts(20442)
             repeat(rnd.nextInt(60)) {
                 // Like DailyMetrics: every event counts once in the total and once in one app (unknown -> other).
-                val pkg = listOf(null, "", "com.android.launcher", "app.imagefilter", "com.instagram.android",
+                val pkg = listOf(null, "", "com.android.launcher", "app.enay", "com.instagram.android",
                     "com.zhiliaoapp.musically", "com.facebook.katana", "com.google.android.youtube", "com.goldtouch.ynet",
                     "kikar.hashabat", "com.whatsapp", "com.android.chrome", "org.telegram.messenger")[rnd.nextInt(13)]
                 val i = ReportApps.of(pkg)

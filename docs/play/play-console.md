@@ -7,8 +7,8 @@
 - אותו ניסוח על שירות הנגישות בכל מקום: מסך הגילוי באפליקציה (`disclosure_body` ב-
   `apps/android-spike/app/src/main/res/values/strings.xml`), דף החנות, מדיניות הפרטיות וטופס ההצהרה.
 - בלי שום תוכן או תמונה מינית בדף החנות ובצילומי המסך. מנסחים כ"סינון ושמירת עיניים".
-- "מסנן תמונות" הוא שם עבודה (spec 8.1). שם האפליקציה ב-Play אפשר לשנות בכל עדכון, את ה-package
-  (`app.imagefilter`) לא.
+- השם בבטא: "עיניי (בטא)" (המשתמש, 15 בדצמבר 2026; spec 8.1). שם האפליקציה ב-Play אפשר לשנות בכל עדכון, את ה-package
+  (`app.enay`) לא.
 
 ---
 
@@ -16,27 +16,27 @@
 
 | שדה | ערך |
 |---|---|
-| App name | מסנן תמונות (בטא) |
+| App name | עיניי (בטא) |
 | Default language | Hebrew – iw-IL |
 | App or game | App |
 | Free or paid | Free (הבטא חינמית. **שימו לב:** אפליקציה שסומנה Free לא יכולה להפוך ל-Paid, אבל מנוי בתוך האפליקציה מותר. זה המודל של spec 1.4, אז Free נכון) |
 | Category | Tools (או Productivity) |
 | Contact email | enay.app@gmail.com |
-| Package | `app.imagefilter` (נקבע בהעלאה הראשונה, לתמיד) |
+| Package | `app.enay` (נקבע בהעלאה הראשונה, לתמיד) |
 
 ## 2. דף החנות
 
-**שם (עד 30 תווים):** מסנן תמונות (בטא)
+**שם (עד 30 תווים):** עיניי (בטא)
 
 **תיאור קצר (עד 80 תווים):**
 > מכסה תמונות לא צנועות על המסך. הכול רץ על הטלפון, ושום תמונה לא יוצאת ממנו.
 
 **תיאור מלא:**
-> מסנן תמונות עוזר לשמור על העיניים בלי לוותר על הטלפון. האפליקציה בודקת את התמונות שמופיעות
+> עיניי עוזרת לשמור על העיניים בלי לוותר על הטלפון. האפליקציה בודקת את התמונות שמופיעות
 > על המסך, ומכסה את מה שבחרתם לא לראות. אינסטגרם, כרום ווואטסאפ ממשיכים לעבוד כרגיל, ורק
 > התמונה הבעייתית מכוסה.
 >
-> ✓ הכול על הטלפון: מודל בינה מלאכותית שרץ על המכשיר עצמו. בלי VPN, בלי תעודת הצפנה ובלי שרת.
+> ✓ הכול על הטלפון: מודל בינה מלאכותית שרץ על המכשיר עצמו. בלי VPN, בלי תעודת הצפנה ובלי שרת שהגלישה עוברת דרכו.
 > ✓ פרטיות מלאה: שום צילום מסך, תמונה או טקסט מהמסך לא נשמרים ולא יוצאים מהטלפון. רק אם
 > תסכימו (כבוי כברירת מחדל), נשלחים פעם ביום מספרים מצטברים בלי שום מזהה (כמה כיסויים, כמה
 > הקשות, זמני סריקה) כדי לשפר את הדיוק. בהגדרות רואים בדיוק מה נשלח.
@@ -64,14 +64,14 @@
 ## 3. App content (הצהרות)
 
 ### 3.1 Privacy policy
-כתובת ציבורית של [privacy-policy.md](privacy-policy.md) אחרי שמעלים אותה.
+`https://nitayke.github.io/enay-app/privacy.html` (פורסם 15 בדצמבר 2026 בריפו הציבורי `nitayke/enay-app`, GitHub Pages). לעדכון: `make_privacy_html.py`, להעתיק את ה-HTML ל-`index.html` ול-`privacy.html` שם, ולדחוף.
 
 ### 3.2 App access
 "All functionality is available without special access" אין התחברות. כדאי בכל זאת להוסיף הוראות
 לבודק (Other instructions), באנגלית:
 > No account or login. Open the app, tap "הפעלת הסינון" (Enable filtering), read the disclosure
-> and tap "אני מסכים/ה" (I agree). Android opens Settings > Accessibility: enable "מסנן תמונות"
-> (Image Filter). Then open any app with photos, e.g. a public Wikipedia article about swimwear in
+> and tap "אני מסכים/ה" (I agree). Android opens Settings > Accessibility: enable "עיניי"
+> (Enay). Then open any app with photos, e.g. a public Wikipedia article about swimwear in
 > Chrome, and scroll: photos that match the chosen level are covered with a matte box. Level 2 is
 > the default. The service can be turned off at any time in Settings > Accessibility.
 > Optional statistics: the disclosure has a separate switch (off by default) for aggregated daily counts.
@@ -165,11 +165,14 @@ in the app.
 
 **Video link:** [קישור YouTube לא רשום, ראו סעיף 4]
 
+> נבדק במסמכי Google (15 בדצמבר 2026): ההצהרה נדרשת לכל אפליקציה שמכוונת ל-API 31 ומעלה עם AccessibilityService, ולא לפי מסלול. "Permission requests are evaluated during the release process" (answer/9859455). אין במסמכים פטור מפורש לבדיקה פנימית ואין זמני ביקורת להצהרה. לכן מניחים שגם הבדיקה הפנימית מחכה לאישור ההצהרה.
+
 ## 4. תסריט לסרטון ההדגמה (30–90 שניות)
 מקליטים את מסך הטלפון (מקליט המסך המובנה), מעלים ל-YouTube כ-**Unlisted**, ומדביקים את הקישור
 בטופס. בלי תוכן מיני, גם לא מתחת לכיסוי. לא מצלמים פיד אישי.
 1. פתיחת האפליקציה ממגירת האפליקציות. מסך הבית: "הסינון כבוי".
 2. לחיצה על "הפעלת הסינון". **גוללים לאט על כל מסך הגילוי** (הבודקים מחפשים אותו).
+2א. **קודם "לא עכשיו":** מראים שהשירות נשאר כבוי ושאין כיסויים. Google דורשת שהסרטון יראה גם את הזרימה בלי הסכמה (answer/10964491, 15 בדצמבר 2026). אחר כך שוב "הפעלת הסינון".
 3. "אני מסכים/ה". אנדרואיד פותח את הגדרות הנגישות. הפעלת השירות ואישור.
 4. חזרה לאפליקציה: "הסינון פעיל". מראים את רמות הסינון.
 5. כרום → ערך ויקיפדיה ציבורי על בגדי ים. גלילה: התמונות מתכסות במלבן מט.

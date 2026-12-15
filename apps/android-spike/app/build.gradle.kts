@@ -33,7 +33,7 @@ android {
 
     defaultConfig {
         // Permanent: the Play listing is bound to it. Neutral on purpose (spec 8.1).
-        applicationId = "app.imagefilter"
+        applicationId = "app.enay"
         minSdk = 30          // takeScreenshot() requires API 30 (Android 11)
         targetSdk = 36       // Play: new apps and updates must target API 36 from 31 Aug 2026
         // Every upload to Play needs a higher versionCode. Bump both by hand per release.
@@ -75,7 +75,7 @@ android {
         // the user shares a ZIP through Android's share sheet (user, 10 Dec 2026).
         create("collector") {
             dimension = "dist"
-            applicationId = "app.imagefilter.collector"
+            applicationId = "app.enay.collector"
             versionNameSuffix = "-collector"
             buildConfigField("boolean", "DEBUG_TOOLS", "false")
             buildConfigField("boolean", "REQUIRE_CONSENT", "true")
