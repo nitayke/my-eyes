@@ -73,6 +73,19 @@ if not teacher:
 print("teacher:", teacher[0], flush=True)
 
 rows = json.load(open(labels, encoding="utf-8"))
+if __OI34__:
+    seen = {r["path"] for r in rows}
+    oi_files = sorted(glob.glob("/kaggle/input/**/soft_labels_oi[34]_p*.json", recursive=True))
+    if len(oi_files) < 6:
+        raise SystemExit(f"expected 6 oi3/oi4 label files, found {len(oi_files)}: {oi_files}")
+    added = 0
+    for p in oi_files:
+        for r in json.load(open(p, encoding="utf-8")):
+            if r["path"] not in seen:
+                seen.add(r["path"])
+                rows.append(r)
+                added += 1
+    print(f"oi3/oi4 added {added} rows from {len(oi_files)} files (total {len(rows)})", flush=True)
 keep = [r for r in rows if os.path.exists(r["path"])]
 print(f"label rows {len(rows)}, image present {len(keep)}, dropped {len(rows) - len(keep)}", flush=True)
 if len(keep) < 0.9 * len(rows):
@@ -88,6 +101,12 @@ print(f"setup took {time.time() - T0:.0f} s", flush=True)
 # v7's schedule (14 x 60k, bs 96, lr 3e-3, soft weight 1, no EMA) + this variant's changes.
 args = ["--arch", "__ARCH__", "--epochs", "14", "--bs", "96", "--workers", "4", "--lr", "3e-3",
         "--max-per-epoch", "60000", "--soft-weight", "1.0", "--ema", "0", *__EXTRA__]
+if __INIT_SLUG__:
+    init_pts = [p for p in glob.glob("/kaggle/input/**/best.pt", recursive=True) if __INIT_SLUG__ in p]
+    if not init_pts:
+        raise SystemExit(f"no best.pt from {__INIT_SLUG__} in the inputs")
+    print("init:", init_pts[0], flush=True)
+    args += ["--init", init_pts[0]]
 if __ONLINE__:
     args += ["--teacher", teacher[0]]
 print("train args:", args, flush=True)
@@ -149,21 +168,47 @@ VARIANTS = [
     ("f7", "mv4m", "modesty-mv4m-30ep-bblr-online-256", True,
      ["--backbone-lr-mult", "0.1", "--size", "256", "--epochs", "30"],
      "30 epochs, conv-medium at 256 px, backbone LR x0.1, consistent online teacher ft7 (f4 at 256, 30 ep)"),
+    # 15 Dec 2026: 3 h GPU quota left. Warm-start f6 (30 ep) for 12 more epochs (~2 h) with the 45k oi3/oi4 rows
+    # (28k dressed women, 9.2k men, 8.1k swim/fitness) at 1/3 LR, same clean online teacher.
+    ("f8", "mv4s", "modesty-mv4s-f6-oi34-12ep", True,
+     ["--backbone-lr-mult", "0.1", "--online-crops-only", "--epochs", "12", "--lr", "1e-3"],
+     "f6 warm-start + 45k oi3/oi4 rows, 12 epochs at lr 1e-3, online teacher on crops only"),
 ]
+
+EXTRA_SOURCES = {
+    "f8": {
+        "oi34": True,
+        "init_slug": "modesty-mv4s-30ep-bblr-onlinecrop",
+        "dataset_sources": ["nitayke/modesty-oi34-labels"],
+        "kernel_sources": [
+            "nitayke/modesty-oi-fetch3",
+            "nitayke/modesty-oi-fetch4",
+            "nitayke/modesty-mv4s-30ep-bblr-onlinecrop",
+        ],
+    },
+}
 
 
 def main():
     src = base64.b64encode(zlib.compress(open(SRC, "rb").read(), 9)).decode()
     for name, arch, slug, online, extra, what in VARIANTS:
+        cfg = EXTRA_SOURCES.get(name, {})
         d = os.path.join(HERE, name)
         os.makedirs(d, exist_ok=True)
         run = (RUN.replace("__NAME__", name.upper()).replace("__ARCH__", arch).replace("__WHAT__", what)
-               .replace("__ONLINE__", repr(online)).replace("__EXTRA__", repr(extra)).replace("__SRC__", src))
+               .replace("__ONLINE__", repr(online)).replace("__EXTRA__", repr(extra)).replace("__SRC__", src)
+               .replace("__OI34__", repr(bool(cfg.get("oi34"))))
+               .replace("__INIT_SLUG__", repr(cfg.get("init_slug", ""))))
         compile(run, "run.py", "exec")
         with open(os.path.join(d, "run.py"), "w", encoding="utf-8", newline="\n") as f:
             f.write(run)
+        meta = dict(id=f"nitayke/{slug}", title=slug, **META)
+        if cfg.get("dataset_sources"):
+            meta["dataset_sources"] = META["dataset_sources"] + cfg["dataset_sources"]
+        if cfg.get("kernel_sources"):
+            meta["kernel_sources"] = META["kernel_sources"] + cfg["kernel_sources"]
         with open(os.path.join(d, "kernel-metadata.json"), "w", encoding="utf-8", newline="\n") as f:
-            json.dump(dict(id=f"nitayke/{slug}", title=slug, **META), f, indent=2)
+            json.dump(meta, f, indent=2)
         print("wrote", d, slug)
 
 
