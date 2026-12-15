@@ -79,11 +79,15 @@ def child_gate(rows, x, thr=0.3):
     return [rows[i] for i in keep], x[keep]
 
 
-def fit(rows, x):
-    """Per target: logistic head on trusted labels plus positive-only weak labels."""
+def fit(rows, x, boost=None):
+    """Per target: logistic head on trusted labels plus positive-only weak labels.
+    boost: optional path -> factor (dataset.boost_map()); trusted rows listed there are repeated round(factor) times."""
     heads = {}
     for t in TARGETS:
         idx = [i for i, r in enumerate(rows) if r[t] is not None]
+        if boost:
+            idx += [i for i in idx if rows[i]["trusted"] and rows[i]["path"] in boost
+                    for _ in range(int(round(boost[rows[i]["path"]])) - 1)]
         y = np.array([rows[i][t] for i in idx], dtype=float)
         mu, sd = x.mean(0), x.std(0) + 1e-6
         w, b = logreg_fast((x[idx] - mu) / sd, y, l2=5.0)

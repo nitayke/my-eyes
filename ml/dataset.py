@@ -105,6 +105,21 @@ def _jsonl(p):
     return [json.loads(l) for l in open(p, encoding="utf-8")] if os.path.exists(p) else []
 
 
+# Hard-case packs shown more often in training (15 Dec 2026: ~0.4% of ~190k rows would drown otherwise).
+# Only TRUSTED (Gemini-labeled) rows are boosted: boosting teacher-filled rows would amplify the teacher's own error.
+BOOST_BUCKETS = {"men_skin2": 5.0, "men_dressed2": 5.0}  # Openverse buckets (fetch_openverse.py)
+
+
+def boost_map():
+    """path -> repeat factor for the hard-case packs (see BOOST_BUCKETS)."""
+    out = {}
+    for r in _jsonl("ml/data/openverse/meta.jsonl"):
+        f = BOOST_BUCKETS.get(r.get("bucket"))
+        if f:
+            out[f"ml/data/openverse/img/{r['id']}.jpg"] = f
+    return out
+
+
 def build(exclude_leaks=True):
     """Training rows. Rows listed in ml/out/test_leak.json (near-copies or same photo series as an
     evaluation image, ml/test_leak.py) are dropped unless exclude_leaks=False."""

@@ -60,6 +60,23 @@ BUCKETS = {
                              "woman wool sweater portrait", "woman walking airport backpack",
                              "traveler airport woman", "woman singer microphone stage", "woman wedding guest dress",
                              "woman scarf portrait", "woman pajamas cozy", "woman leggings hoodie"]),
+    # 15 Dec 2026: a NEW shirtless-men pack (shirtless men covered as nudity at t_nude 0.20: 38% of 87 on nude_test
+    # dev). Queries differ from men_skin; already-downloaded ids are skipped. Stricter child gate (0.1, see main).
+    "men_skin2": (420, False, ["shirtless runner", "shirtless man beach volleyball", "shirtless surfer",
+                               "shirtless man hiking", "shirtless man swimming pool", "shirtless man lake",
+                               "shirtless bodybuilder", "shirtless man workout", "shirtless boxer",
+                               "shirtless man mirror selfie", "shirtless man kitchen", "shirtless man sofa",
+                               "shirtless man construction", "shirtless man festival", "shirtless man tattoo",
+                               "shirtless man garden", "man sunbathing", "shirtless rower", "shirtless man sauna",
+                               "shirtless man camping"]),
+    # 15 Dec 2026: dressed men that look like short-video frames (TikTok covered 9 of 56 dressed men, `woman` 0.95+ on
+    # close-ups, long hair, makeup). Same stricter child gate as men_skin2.
+    "men_dressed2": (360, False, ["man selfie closeup", "man vlogging camera", "man long hair portrait",
+                                  "man wearing makeup", "young man neon light portrait", "man dancing",
+                                  "man earrings portrait", "man tank top", "man ring light", "male model portrait",
+                                  "man face closeup smiling", "man laughing closeup", "man singing closeup",
+                                  "man hoodie portrait", "man ponytail", "man curly hair portrait",
+                                  "man streamer headset", "man filming himself phone"]),
     "scenes": (300, False, ["wedding party", "beach crowd", "house party", "concert crowd", "festival people",
                             "street market people", "office team", "gym workout", "pool people", "nightclub"]),
 }
@@ -151,8 +168,10 @@ def main():
         new += got
     # child gate: strict for nudity, the teacher's 0.3 elsewhere
     nude = [r for r in new if r["bucket"] == "nude"]
-    rest = [r for r in new if r["bucket"] != "nude"]
-    keep = (fc.child_gate(nude, thr=0.05) if nude else []) + (fc.child_gate(rest, thr=0.3) if rest else [])
+    men2 = [r for r in new if r["bucket"] in ("men_skin2", "men_dressed2")]
+    rest = [r for r in new if r["bucket"] not in ("nude", "men_skin2", "men_dressed2")]
+    keep = ((fc.child_gate(nude, thr=0.05) if nude else []) + (fc.child_gate(men2, thr=0.1) if men2 else [])
+            + (fc.child_gate(rest, thr=0.3) if rest else []))
     with open(meta_p, "a", encoding="utf-8", newline="\n") as f:
         for r in keep:
             f.write(json.dumps({k: v for k, v in r.items() if k != "url"}, ensure_ascii=False) + "\n")

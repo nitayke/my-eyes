@@ -496,3 +496,22 @@ Next: calibrate (step 1) and `bench_phone.sh`.
    - Small -> medium cascade on the phone: two models and two calibrations, and the gains were measured on the same
      509 regions the band was chosen on. Later, only if medium at 30 epochs is not enough.
    - Not urgent: the 9 zone outputs in the app rule (`Modesty.kt` reads 6 of 15), a person/skin channel in CellNet.
+
+## 15 Dec 2026: hard-men packs and oversampling (user approved the download)
+- Why: f6 at the shipped t_nude 0.20 covers 38% of 87 shirtless men as nudity (61% at L2, RESULTS.md); TikTok showed
+  dressed men covered as "revealing" (9 of 56 on the phone set, `woman` 0.95+). Training already holds ~580 such
+  Openverse men and it did not fix it, so the packs are BOOSTED, not just added.
+- Data: `fetch_openverse.py` buckets `men_skin2` (20 new shirtless queries) and `men_dressed2` (18 queries aimed at
+  short-video looks: selfie close-ups, long hair, makeup, earrings, ring light), child gate 0.1, into
+  `ml/data/openverse` (logs `ml/out/shirtless_pack/`). The phone set stays TEST only.
+- Code: `dataset.BOOST_BUCKETS` / `boost_map()`; `teacher.fit(..., boost=)` repeats trusted boosted rows;
+  `ablate.py men_packs` prints "- men_packs", "all new" and "men_packs x5" plus a per-group line (shirtless men /
+  bikini / lingerie covered as nudity at 98% L1 recall, Wilson CI; shirtless men read as woman).
+  `train_student.py --boost-ids ids.json --boost 5` for the Kaggle run (file names, trusted rows only).
+- Fast-loop baseline (SigLIP-base linear heads, packs unlabeled, `ml/out/shirtless_pack/ablate_baseline.txt`): at 98%
+  nude_test recall 37 of 87 shirtless men covered as nudity (43% [33-53]), bikini 49%, lingerie 46%; 32% of the shirtless
+  men read as woman. `men_skin2` kept 182 of 220 downloads (child gate removed 38; many queries return few new hits).
+- Next: (1) label both packs with Gemini (one vote, prompt v2, `labels_gemini_v2.jsonl` in `ml/data/openverse`);
+  (2) `ablate.py men_packs`; train a student only if shirtless-men covers drop beyond the CI. Same run could add the
+  259 `gemini_train_fphard` labels, which are still not read by `build()`.
+

@@ -398,6 +398,9 @@ def main():
     ap.add_argument("--online-crops-only", action="store_true", help="with --teacher: teacher labels only "
                     "cropped/zoomed views (seen before the degradations); other views keep the label file's labels")
     ap.add_argument("--size", type=int, default=0, help="train at this input size instead of 320")
+    ap.add_argument("--boost-ids", default="",
+                    help="json list of image file names (dataset.boost_map) to oversample; trusted rows only")
+    ap.add_argument("--boost", type=float, default=5.0, help="sampling factor for --boost-ids")
     ap.add_argument("--max-per-epoch", type=int, default=0, help="subsample each epoch (pilots)")
     ap.add_argument("--max-steps", type=int, default=0, help="stop each epoch after N batches (dry runs)")
     ap.add_argument("--stop-epoch", type=int, default=0, help="stop after N epochs but keep the --epochs LR schedule "
@@ -444,6 +447,13 @@ def main():
         ve = float(r.get("v7_err", 0.0) or 0.0)
         if ve > 0.05:
             w[i] = min(10.0, w[i] * (1.0 + 2.0 * min(ve, 1.0)))
+    if args.boost_ids:  # hard-case packs (15 Dec 2026), matched by file name so Kaggle paths need not match the PC's
+        ids = set(json.load(open(args.boost_ids)))
+        hit = [i for i, r in enumerate(rows)
+               if r.get("trusted") and os.path.basename(r.get("path", "").replace("\\", "/")) in ids]
+        for i in hit:
+            w[i] = max(w[i], args.boost)
+        print(f"boost: {len(hit)} trusted rows x{args.boost} ({len(ids)} ids)", flush=True)
     n = args.max_per_epoch or len(rows)
     sampler = torch.utils.data.WeightedRandomSampler(w, n, replacement=True)
     teacher = None

@@ -1220,6 +1220,17 @@ annoying) and feed dev (214 / 343). Chosen on the same rows it reports (optimist
   - relaxed (0.20, 0.85, 0.75, 0.95): L1 95.7%, L2 71.1% / 85.0%, annoying 3.3% / 6.4%.
 - Paid-launch targets (L1 >= 99%, L2 >= 97% at <= 10% annoying) are out of reach for f6: L2 97% costs ~20% / 31%.
 
+### Shirtless men under f6's shipped thresholds (15 Dec 2026, cached `ml/out/calib_full_f6.npz`)
+nude_test dev hard negatives, the app's `why()` rule, balanced (0.20, 0.70, 0.55, 0.90) vs the previous balanced
+(0.40, 0.65, 0.70, 0.85); n = 87 shirtless men, Wilson 95% CI:
+- Covered as nudity (L1): 33 (38%, 28-48%) at t_nude 0.20 vs 16 (18%, 12-28%) at 0.40. Bikini 39% / 25%, lingerie
+  32% / 15% (n 61 / 65).
+- Any cover per level, new / old: L2 61% / 48%, L3 63% / 52%, L4 70% / 62%. At L2, 20 more are covered by `reveal`
+  (a women-only head) beyond nudity. `woman` >= 0.45 on 52% of them (median 0.48): the model often reads a bare male
+  torso as a woman.
+- Lowering t_nude to 0.20 bought L1 recall 88.6% -> 95.7% at the price of doubling shirtless-men nudity covers. Fix
+  in data: the new Openverse `men_skin2` pack (below/RUNS.md), labeled, then the fast loop per group.
+
 ### Full run f7: conv-medium trained at 256 px, 30 epochs, online teacher on all views (15 Dec 2026)
 `modesty-mv4m-30ep-bblr-online-256` (f4's recipe + `--size 256 --epochs 30`), ~5.3 h T4, 44 ms/region on the Redmi.
 Evaluated at 256 (`ml/out/paired_f7.txt`, `phone_eval_509f.txt`, `phone_bootstrap_509f.txt`; positive = f7 better):
