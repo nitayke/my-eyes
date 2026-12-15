@@ -418,18 +418,33 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
         var fadeAlpha = 1f
         private val d = context.resources.displayMetrics.density
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.cover) }
-        private val blurPaint = Paint(Paint.FILTER_BITMAP_FLAG)
-        // Light glass chip: neutral on any blurred colour (the theme-coloured disc looked heavy).
-        private val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, 0, 0, 0) }
-        private val blurMark = context.getDrawable(R.drawable.ic_eye_off)!!.mutate().apply {
-            setTint(Color.argb(235, 255, 255, 255))
+        /** Draws the blur muted: 60% saturation, 88% brightness. */
+        private val blurPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            val m = android.graphics.ColorMatrix().apply { setSaturation(0.6f) }
+            m.postConcat(android.graphics.ColorMatrix().apply { setScale(0.88f, 0.88f, 0.88f, 1f) })
+            colorFilter = android.graphics.ColorMatrixColorFilter(m)
+        }
+        /** Fine monochrome grain (a tiled noise bitmap, fixed seed), like frosted glass. */
+        private val grain = Paint().apply {
+            val n = 96
+            val px = IntArray(n * n)
+            val rnd = java.util.Random(7)
+            for (i in px.indices) {
+                val v = if (rnd.nextBoolean()) 255 else 0
+                px[i] = Color.argb(rnd.nextInt(16), v, v, v)
+            }
+            val bmp = android.graphics.Bitmap.createBitmap(px, n, n, android.graphics.Bitmap.Config.ARGB_8888)
+            shader = android.graphics.BitmapShader(bmp, android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT)
         }
         private val clip = android.graphics.Path()
-        private val caption = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(240, 255, 255, 255); textSize = 12 * d; textAlign = Paint.Align.CENTER
+        /** Soft card shadow under covers that do not fill the screen width. */
+        private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = context.getColor(R.color.cover)
+            setShadowLayer(10 * d, 0f, 2 * d, Color.argb(70, 0, 0, 0))
         }
-        private val mark = context.getDrawable(R.drawable.ic_eye_off)!!.mutate().apply {
-            setTint(context.getColor(R.color.cover_mark))
+        private val scrim = Paint()
+        private val hairline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 1 * d; color = Color.argb(45, 255, 255, 255)
         }
         private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(90, 86, 80); textSize = 11 * d
@@ -446,41 +461,48 @@ class Overlay(private val context: Context, private val onTouchDown: () -> Unit)
             // Content scrolled down by (contentY - anchorY) since capture: everything moved up.
             canvas.translate(0f, anchorY - contentY)
             for (b in debugBoxes) canvas.drawRect(RectF(b), outline)
-            val r = 12 * d
+            val sw = resources.displayMetrics.widthPixels
             for (c in rects) {
                 val rf = RectF(c.rect)
                 if (leadPx > 0) rf.top -= leadPx else rf.bottom -= leadPx
                 val layer = if (c === fading) canvas.saveLayerAlpha(rf, (fadeAlpha * 255).toInt()) else -1
+                // Edge to edge covers (a full-screen video) get square corners: a rounded card
+                // inset from nothing looked like a glitch. Smaller covers are soft cards.
+                val full = c.rect.width() >= sw - 2 * d
+                val r = if (full) 0f else 14 * d
+                if (!full) canvas.drawRoundRect(rf, r, r, shadow)
                 val blur = c.blur
                 if (blur != null) {
                     // Opaque fill first (blurred pixels are opaque too; this only guards the edges).
                     canvas.drawRoundRect(rf, r, r, fill)
                     clip.reset(); clip.addRoundRect(rf, r, r, android.graphics.Path.Direction.CW)
                     canvas.save(); canvas.clipPath(clip)
+                    // Frosted glass: the blur muted (less colour, a little darker), a faint sheen at
+                    // the top, a calm darkening towards the bottom, and fine grain over it all.
                     canvas.drawBitmap(blur, null, rf, blurPaint)
+                    scrim.shader = android.graphics.LinearGradient(0f, rf.top, 0f, rf.bottom,
+                        intArrayOf(Color.argb(26, 255, 255, 255), Color.argb(0, 255, 255, 255), Color.argb(70, 0, 0, 0)),
+                        floatArrayOf(0f, 0.35f, 1f), android.graphics.Shader.TileMode.CLAMP)
+                    canvas.drawRect(rf, scrim)
+                    canvas.drawRect(rf, grain)
                     canvas.restore()
+                    if (!full) canvas.drawRoundRect(rf, r, r, hairline)
                 } else {
+                    // Plain cover: the same glass finish over the theme colour, so it is not a flat block.
                     canvas.drawRoundRect(rf, r, r, fill)
+                    clip.reset(); clip.addRoundRect(rf, r, r, android.graphics.Path.Direction.CW)
+                    canvas.save(); canvas.clipPath(clip)
+                    scrim.shader = android.graphics.LinearGradient(0f, rf.top, 0f, rf.bottom,
+                        intArrayOf(Color.argb(22, 255, 255, 255), Color.argb(0, 255, 255, 255), Color.argb(40, 0, 0, 0)),
+                        floatArrayOf(0f, 0.4f, 1f), android.graphics.Shader.TileMode.CLAMP)
+                    canvas.drawRect(rf, scrim)
+                    canvas.drawRect(rf, grain)
+                    canvas.restore()
+                    if (!full) canvas.drawRoundRect(rf, r, r, hairline)
                 }
-                val minSide = minOf(c.rect.width(), c.rect.height())
-                val s = (if (minSide >= 120 * d) 24 * d else 18 * d).toInt()
-                if (minSide >= 40 * d) {
-                    val cx = c.rect.centerX(); val cy = c.rect.centerY()
-                    // A soft disc behind the mark keeps it readable on any blurred colour.
-                    val m = if (blur != null) blurMark else mark
-                    if (blur != null) canvas.drawCircle(cx.toFloat(), cy.toFloat(), s * 0.85f, disc)
-                    m.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
-                    m.draw(canvas)
-                    // What the model saw, in a small pill under the mark (big covers only).
-                    if (c.why.isNotEmpty() && minSide >= 110 * d && c.rect.width() >= 140 * d) {
-                        val tw = caption.measureText(c.why)
-                        val ty = cy + s * 0.85f + 20 * d
-                        val pad = 9 * d
-                        val pill = RectF(cx - tw / 2 - pad, ty - 15 * d, cx + tw / 2 + pad, ty + 6 * d)
-                        canvas.drawRoundRect(pill, pill.height() / 2, pill.height() / 2, disc)
-                        canvas.drawText(c.why, cx.toFloat(), ty, caption)
-                    }
-                }
+                // No mark and no caption on the cover (user, 15 Dec 2026: the eye in the middle and the
+                // written reason looked amateurish). The glass itself says "hidden"; the reveal button
+                // sits in the corner, and the reason stays in the skip notice.
                 if (showLabels) {
                     var y = c.rect.top + 16 * d
                     for (line in c.reason.lines()) {

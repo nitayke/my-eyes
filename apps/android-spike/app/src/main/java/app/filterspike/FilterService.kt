@@ -671,12 +671,12 @@ class FilterService : AccessibilityService() {
                 val area = regions.sumOf { it.width().toLong() * it.height() }
                 regionsDense = regions.size >= 2 || area * 4 > local.width().toLong() * local.height()
             }
-            // Short-video player (Shorts, Reels, TikTok): the whole content area is one photo.
-            // It is classified as one region (+ the 4 corner tiles below) and covered whole:
-            // splitting a video frame into pieces left visible strips between covers (user,
-            // phone, 5 Dec 2026).
+            // Short-video player (Shorts, Reels, TikTok). Since 10 Dec 2026 (user) its regions are
+            // classified and covered like any other screen: the same rect for the classifier and
+            // the cover, no longer the whole content area (that also hid the app's buttons and
+            // caption). Still used for auto-skip and to keep page memory out of video frames.
             val fullScreenVideo = !local.isEmpty && isShortVideoScreen(regions, local)
-            val classifyAreas = if (fullScreenVideo) listOf(Rect(local)) else regions.ifEmpty { tiles }
+            val classifyAreas = regions.ifEmpty { tiles }
             // Debug (spike flavor only): `adb shell touch <files dir>/dump_next` saves this scan's
             // model inputs. Never compiled into behavior of the play flavor.
             val dumpFlag = java.io.File(getExternalFilesDir(null), "dump_next")
@@ -751,7 +751,7 @@ class FilterService : AccessibilityService() {
                 val usedPages = HashSet<Rect>()
                 var memoryHits = 0
                 for (r in classifyAreas.sortedByDescending { it.width() * it.height() }) {
-                    if (!fullScreenVideo && isAvatarSized(r)) { skippedSmall++; continue }
+                    if (isAvatarSized(r)) { skippedSmall++; continue }
                     val remembered = photoMemory.get(currentPkg, bmp, raw, r, pageRect(r))
                     if (remembered != null) {
                         memoryHits++
@@ -832,11 +832,7 @@ class FilterService : AccessibilityService() {
             Stats.addCovered(this, newlyCovered)
             val t2 = SystemClock.uptimeMillis()
             val screenRegions = regions.map { Rect(it).apply { offset(off.left, off.top) } }
-            val allRects = modCovers
-            // Full-screen video: any finding covers the whole frame, once.
-            val plainRects = if (fullScreenVideo && allRects.isNotEmpty())
-                listOf(allRects.maxBy { it.score }.copy(rect = Rect(local).apply { offset(off.left, off.top) }))
-            else allRects
+            val plainRects = modCovers
             // Covers show a heavy blur of what they hide (user, 4 Dec 2026), from this same frame.
             // The whole content area is blurred too: it becomes the next scroll curtain.
             val blurCovers = prefs.blurCovers
@@ -1271,7 +1267,7 @@ class FilterService : AccessibilityService() {
         const val VIDEO_SPAN_FRAC = 0.6
 
         /** Auto-skip: covers must hide this share of the content area. */
-        const val SKIP_COVER_FRAC = 0.7f
+        const val SKIP_COVER_FRAC = 0.5f   // 0.7 while video covers filled the whole content area (until 10 Dec 2026)
         const val SKIP_MIN_GAP_MS = 1500L
         const val SKIP_MAX_STREAK = 8
         const val SKIP_TREE_BUDGET_MS = 300L
