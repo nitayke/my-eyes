@@ -126,6 +126,23 @@ class DayCounts(val day: Long) {
     val latency = MsHistogram()
     val infer = MsHistogram()
 
+    /**
+     * Keeps the invariant the report relies on: for covers, reveals, long-press reveals and re-covers, the per-app
+     * counts sum to the day's total. A count no app can claim (e.g. per-app data stored by an older build with
+     * another app list) goes to "other"; a total smaller than its per-app sum is raised to it. Idempotent.
+     */
+    fun reconcile() {
+        fun fix(total: Int, a: IntArray): Int {
+            val sum = a.sum()
+            if (total > sum) a[ReportApps.OTHER] += total - sum
+            return maxOf(total, sum)
+        }
+        covers = fix(covers, appCovers)
+        reveals = fix(reveals, appReveals)
+        revealsHold = fix(revealsHold, appRevealsHold)
+        recovers = fix(recovers, appRecovers)
+    }
+
     /** A compact local text form (SharedPreferences); never sent. */
     fun serialize(): String = buildString {
         append("day=").append(day).append('\n')
@@ -157,8 +174,11 @@ class DayCounts(val day: Long) {
             c.reconnects = i("reconnects")
             for ((k, a) in c.arrays()) {
                 val vs = m[k]?.split(',')?.map { it.toInt() } ?: continue
+                // Another size = stored by a build with another app list (or histogram): dropped here, and the
+                // per-app part comes back as "other" through reconcile(), so the totals still add up.
                 if (vs.size == a.size) vs.forEachIndexed { j, v -> a[j] = v }
             }
+            c.reconcile()
             c
         }.getOrNull()
     }
@@ -207,9 +227,11 @@ object MetricsReport {
 
     /**
      * The report body, one field per line so the "what was sent" screen shows the exact bytes that were sent.
-     * Every value is a number, a boolean, null, a cleaned version string or the date.
+     * Every value is a number, a boolean, null, a cleaned version string or the date. Calls [DayCounts.reconcile]
+     * first, so the per-app counts in `apps` always sum to the top-level totals.
      */
     fun toJson(e: ReportEnvelope, c: DayCounts): String {
+        c.reconcile()
         val v: List<Pair<String, String>> = listOf(
             "schema" to SCHEMA.toString(),
             "day" to str(e.day),

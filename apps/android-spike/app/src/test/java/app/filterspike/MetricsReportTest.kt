@@ -84,6 +84,52 @@ class MetricsReportTest {
         assertEquals(emptyList<Int>(), MetricsReport.topApps(DayCounts(20442)))
     }
 
+    private fun appsSum(json: String, field: String): Int =
+        Regex("\"$field\": (\\d+)").findAll(json.substringAfter("\"apps\"")).sumOf { it.groupValues[1].toInt() }
+
+    private fun total(json: String, field: String): Int =
+        Regex("^  \"$field\": (\\d+)", RegexOption.MULTILINE).find(json)!!.groupValues[1].toInt()
+
+    private fun assertAppsAddUp(json: String) {
+        for (f in MetricsReport.APP_FIELDS) assertEquals("$f in apps vs total\n$json", total(json, f), appsSum(json, f))
+    }
+
+    /** sum(apps[*].x) == x for covers, reveals, reveals_hold and recovers, whatever was counted where. */
+    @Test fun perAppCountsAlwaysAddUpToTotals() {
+        val rnd = java.util.Random(7)
+        repeat(200) {
+            val c = DayCounts(20442)
+            repeat(rnd.nextInt(60)) {
+                // Like DailyMetrics: every event counts once in the total and once in one app (unknown -> other).
+                val pkg = listOf(null, "", "com.android.launcher", "app.imagefilter", "com.instagram.android",
+                    "com.zhiliaoapp.musically", "com.facebook.katana", "com.google.android.youtube", "com.goldtouch.ynet",
+                    "kikar.hashabat", "com.whatsapp", "com.android.chrome", "org.telegram.messenger")[rnd.nextInt(13)]
+                val i = ReportApps.of(pkg)
+                when (rnd.nextInt(5)) {
+                    0, 1 -> { val n = rnd.nextInt(4); c.covers += n; c.appCovers[i] += n; c.appScans[i]++ }
+                    2 -> { c.reveals++; c.appReveals[i]++ }
+                    3 -> { c.revealsHold++; c.appRevealsHold[i]++ }
+                    else -> { c.recovers++; c.appRecovers[i]++ }
+                }
+            }
+            assertAppsAddUp(MetricsReport.toJson(envelope(), c))
+        }
+    }
+
+    /** Counts stored by the build with six fixed apps (7 per-app slots) still add up: the per-app part is "other". */
+    @Test fun oldStoredFormatStillAddsUp() {
+        val old = "day=20442\ncovers=17\nreveals=2\nappCovers=0,5,8,1,0,0,3\nappReveals=0,0,0,2,0,0,0\n"
+        val c = DayCounts.parse(old)!!
+        val json = MetricsReport.toJson(envelope(), c)
+        assertAppsAddUp(json)
+        assertTrue(json, json.contains("\"other\": {\"covers\": 17, \"reveals\": 2,"))
+        // New counts after the upgrade go to their apps; the old part stays in "other".
+        c.covers += 8; c.appCovers[ReportApps.indexOfKey("tiktok")] += 8; c.appScans[ReportApps.indexOfKey("tiktok")]++
+        val after = MetricsReport.toJson(envelope(), c)
+        assertAppsAddUp(after)
+        assertTrue(after, after.contains("\"tiktok\": {\"covers\": 8,"))
+    }
+
     /** The allowlist lives in the code, the server schema and docs/metrics.md: they must match. */
     @Test fun allowlistMatchesServerAndDocs() {
         val keys = ReportApps.LIST.map { it.key }
