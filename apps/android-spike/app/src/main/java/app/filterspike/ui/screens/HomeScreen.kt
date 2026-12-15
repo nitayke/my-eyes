@@ -103,6 +103,8 @@ data class HomeUiState(
     val blockMen: Boolean,
     val blurCovers: Boolean,
     val autoSkip: Boolean,
+    /** Some protected-screen answers are remembered: offer "ask again". */
+    val hasSecureAnswers: Boolean,
     val veilMode: Int,
     val sensitivity: Int,
     val versionName: String,
@@ -117,6 +119,7 @@ class HomeActions(
     val onBlockMen: (Boolean) -> Unit,
     val onBlurCovers: (Boolean) -> Unit,
     val onAutoSkip: (Boolean) -> Unit,
+    val onSecureReset: () -> Unit,
     val onVeilMode: (Int) -> Unit,
     val onSensitivity: (Int) -> Unit,
     val onPrivacyPolicy: () -> Unit,
@@ -565,6 +568,13 @@ private fun SettingsPage(state: HomeUiState, actions: HomeActions, onBack: () ->
                     NiDivider(startIndent = 56.dp)
                     NiToggleRow(R.drawable.ic_skip, stringResource(R.string.home_auto_skip),
                         stringResource(R.string.home_auto_skip_sub), state.autoSkip, actions.onAutoSkip)
+                }
+                if (state.hasSecureAnswers) {
+                    NiTextButton(
+                        stringResource(R.string.home_secure_reset),
+                        actions.onSecureReset,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
                 }
             }
             Group(stringResource(R.string.home_veil_title)) {

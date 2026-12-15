@@ -57,6 +57,7 @@ class HomeActivity : AppCompatActivity() {
             onBlockMen = { prefs.blockMen = it; refresh() },
             onBlurCovers = { prefs.blurCovers = it; refresh() },
             onAutoSkip = { prefs.autoSkip = it; refresh() },
+            onSecureReset = { prefs.clearSecureAnswers(); refresh() },
             onVeilMode = { prefs.veilMode = VeilMode.entries[it]; refresh() },
             onSensitivity = { prefs.sensitivity = Sensitivity.entries[it]; refresh() },
             onPrivacyPolicy = {
@@ -152,6 +153,7 @@ class HomeActivity : AppCompatActivity() {
             blockMen = prefs.blockMen,
             blurCovers = prefs.blurCovers,
             autoSkip = prefs.autoSkip,
+            hasSecureAnswers = prefs.hasSecureAnswers,
             veilMode = prefs.veilMode.ordinal,
             sensitivity = prefs.sensitivity.ordinal,
             versionName = BuildConfig.VERSION_NAME,
