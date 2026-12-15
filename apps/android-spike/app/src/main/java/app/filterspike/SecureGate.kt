@@ -56,11 +56,12 @@ class SecureGate(context: Context) {
     }
     private val backBtn = MaterialButton(ctx).apply { text = ctx.getString(R.string.secure_back) }
 
+    private lateinit var card: LinearLayout
     private val root = FrameLayout(ctx).apply {
         setBackgroundColor(Color.BLACK)
         layoutDirection = View.LAYOUT_DIRECTION_LOCALE
         val p = (20 * d).toInt()
-        val card = LinearLayout(ctx).apply {
+        card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(p, p, p, p)
             background = GradientDrawable().apply {
@@ -99,6 +100,20 @@ class SecureGate(context: Context) {
     var key: String? = null
         private set
     val isShown get() = attached
+    /** The question is on screen (not only the black cover of [cover]). */
+    var asking = false
+        private set
+
+    /**
+     * Black cover only, no question: a screen that may be protected just opened and its first
+     * capture has not answered yet. Either [show] (refused) or [hide] (captured fine) follows.
+     */
+    fun cover(key: String) {
+        this.key = key
+        asking = false
+        card.visibility = View.GONE
+        attach()
+    }
 
     /**
      * Covers the screen and asks. [kindName] is the human name of the kind ("a WhatsApp profile
@@ -111,6 +126,12 @@ class SecureGate(context: Context) {
         dontAsk.isChecked = false
         showBtn.setOnClickListener { onAnswer(true, dontAsk.isChecked) }
         backBtn.setOnClickListener { onAnswer(false, dontAsk.isChecked) }
+        asking = true
+        card.visibility = View.VISIBLE
+        attach()
+    }
+
+    private fun attach() {
         if (!attached) {
             runCatching { wm.addView(root, params) }.onSuccess { attached = true }
         }
@@ -118,6 +139,7 @@ class SecureGate(context: Context) {
 
     fun hide() {
         key = null
+        asking = false
         if (!attached) return
         runCatching { wm.removeView(root) }
         attached = false
