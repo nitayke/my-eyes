@@ -7,7 +7,7 @@
 - אותו ניסוח על שירות הנגישות בכל מקום: מסך הגילוי באפליקציה (`disclosure_body` ב-
   `apps/android-spike/app/src/main/res/values/strings.xml`), דף החנות, מדיניות הפרטיות וטופס ההצהרה.
 - בלי שום תוכן או תמונה מינית בדף החנות ובצילומי המסך. מנסחים כ"סינון ושמירת עיניים".
-- "מסנן תמונות" הוא שם עבודה (spec 8.1). שם האפליקציה ב-Play אפשר לשנות בכל עדכון, את ה-package
+- השם בבטא: "עיניי (בטא)" (המשתמש, 15 בדצמבר 2026; spec 8.1). שם האפליקציה ב-Play אפשר לשנות בכל עדכון, את ה-package
   (`app.imagefilter`) לא.
 
 ---
@@ -16,7 +16,7 @@
 
 | שדה | ערך |
 |---|---|
-| App name | מסנן תמונות (בטא) |
+| App name | עיניי (בטא) |
 | Default language | Hebrew – iw-IL |
 | App or game | App |
 | Free or paid | Free (הבטא חינמית. **שימו לב:** אפליקציה שסומנה Free לא יכולה להפוך ל-Paid, אבל מנוי בתוך האפליקציה מותר. זה המודל של spec 1.4, אז Free נכון) |
@@ -26,13 +26,13 @@
 
 ## 2. דף החנות
 
-**שם (עד 30 תווים):** מסנן תמונות (בטא)
+**שם (עד 30 תווים):** עיניי (בטא)
 
 **תיאור קצר (עד 80 תווים):**
 > מכסה תמונות לא צנועות על המסך. הכול רץ על הטלפון, ושום תמונה לא יוצאת ממנו.
 
 **תיאור מלא:**
-> מסנן תמונות עוזר לשמור על העיניים בלי לוותר על הטלפון. האפליקציה בודקת את התמונות שמופיעות
+> עיניי עוזרת לשמור על העיניים בלי לוותר על הטלפון. האפליקציה בודקת את התמונות שמופיעות
 > על המסך, ומכסה את מה שבחרתם לא לראות. אינסטגרם, כרום ווואטסאפ ממשיכים לעבוד כרגיל, ורק
 > התמונה הבעייתית מכוסה.
 >
@@ -70,8 +70,8 @@
 "All functionality is available without special access" אין התחברות. כדאי בכל זאת להוסיף הוראות
 לבודק (Other instructions), באנגלית:
 > No account or login. Open the app, tap "הפעלת הסינון" (Enable filtering), read the disclosure
-> and tap "אני מסכים/ה" (I agree). Android opens Settings > Accessibility: enable "מסנן תמונות"
-> (Image Filter). Then open any app with photos, e.g. a public Wikipedia article about swimwear in
+> and tap "אני מסכים/ה" (I agree). Android opens Settings > Accessibility: enable "עיניי"
+> (Enay). Then open any app with photos, e.g. a public Wikipedia article about swimwear in
 > Chrome, and scroll: photos that match the chosen level are covered with a matte box. Level 2 is
 > the default. The service can be turned off at any time in Settings > Accessibility.
 > Optional statistics: the disclosure has a separate switch (off by default) for aggregated daily counts.
