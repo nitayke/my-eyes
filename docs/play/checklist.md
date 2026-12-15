@@ -72,8 +72,8 @@ cd apps/android-spike && JAVA_HOME="/c/Users/user/.jdks/jdk-17.0.21.1+2" ./gradl
 
 ## 5. יצירת האפליקציה ב-Console והטפסים
 לפי [play-console.md](play-console.md):
-- [ ] Create app (שם, עברית, App, **Free**).
-- [ ] App content: Privacy policy, App access (עם ההוראות לבודק), Ads = No, Content rating,
+- [x] Create app (שם, עברית, App, **Free**).
+- [x] App content: Privacy policy, App access (עם ההוראות לבודק), Ads = No, Content rating,
       Target audience = **18+ בלבד**, Data safety = **לפי המדדים בהסכמה** ([play-console.md](play-console.md) סעיף 3.6), Government/Financial/Health = No.
 - [ ] **Sensitive permissions → Accessibility API:** טקסט ההצהרה + קישור לסרטון.
 - [ ] Store listing: תיאור קצר ומלא, אייקון 512×512, Feature graphic 1024×500, לפחות 2 צילומי מסך.
@@ -85,6 +85,7 @@ cd apps/android-spike && JAVA_HOME="/c/Users/user/.jdks/jdk-17.0.21.1+2" ./gradl
 - [ ] להעלות ל-YouTube כ-**Unlisted** ולהדביק בטופס.
 
 ## 7. Closed testing
+> **בדיקה פנימית חיה (15 בדצמבר 2026):** גרסה 1 ב-internal testing, בלי ביקורת. קישור: `https://play.google.com/apps/internaltest/4699857685414197823`. בדיקה סגורה תדרוש את הצהרת הנגישות, צילומי מסך והסרטון.
 - [ ] Testing → Closed testing → Create track. רשימת בודקים: רשימת מיילים או Google Group
       (קבוצה נוחה יותר: מוסיפים אנשים בלי לגעת ב-Console).
 - [ ] לוודא שבאפליקציה נמצא מודל הבטא שנבחר (f4 או f7, עם ספים מכוילים; ב-logcat: `nudity output: true`).
