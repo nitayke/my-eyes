@@ -24,6 +24,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sign
 
 /**
@@ -111,6 +112,19 @@ class FilterService : AccessibilityService() {
 
     private val scanRunnable = Runnable { startScan() }
 
+    // Smart debounce (16 Dec 2026): a touch or a new window scans as soon as the screenshot interval allows, then
+    // once more when the app's events go quiet (the screen settled), instead of one scan after a fixed wait.
+    /** When the last screenshot was requested: Android refuses another within [CAPTURE_GAP_MS]. */
+    private var lastCaptureAt = 0L
+    /** First and latest event of the current burst (touch, window, content while settling). */
+    private var burstStartAt = 0L
+    private var lastActivityAt = 0L
+    private var settleReason = ""
+    private val settleRunnable = Runnable { onSettled() }
+    /** The last applied scan's coarse pixel sample: an identical capture needs no new scan work. */
+    private class FrameSig(val pkg: String, val gen: Int, val anchorY: Float, val w: Int, val h: Int, val px: IntArray)
+    @Volatile private var lastSig: FrameSig? = null
+
     /** False until the user has accepted the prominent disclosure (spec 8.4.2): no capture before. */
     private var started = false
     private var screenOffRegistered = false
@@ -118,7 +132,7 @@ class FilterService : AccessibilityService() {
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != Intent.ACTION_SCREEN_OFF) return
-            main.removeCallbacks(scanRunnable)
+            main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable)
             generation++
             if (::overlay.isInitialized) {
                 overlay.clearRects()
@@ -161,7 +175,7 @@ class FilterService : AccessibilityService() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (!started) return
-        main.removeCallbacks(scanRunnable)
+        main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable)
         generation++
         scroll.settle()
         appFrames.clear()
@@ -180,7 +194,7 @@ class FilterService : AccessibilityService() {
     private fun ensureStarted(): Boolean {
         if (prefs.isBetaExpired()) {
             if (started) {
-                main.removeCallbacks(scanRunnable)
+                main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable)
                 if (::overlay.isInitialized) {
                     overlay.clearRects()
                     overlay.hideVeil(immediate = true)
@@ -210,7 +224,7 @@ class FilterService : AccessibilityService() {
     /** A report screen opened (main thread): drop the covers and stop scanning until [resumeAfterReport]. */
     fun pauseForReport() {
         if (!started) return
-        main.removeCallbacks(scanRunnable)
+        main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable)
         generation++
         overlay.clearRects()
         overlay.hideVeil(immediate = true)
@@ -287,7 +301,7 @@ class FilterService : AccessibilityService() {
             runCatching { unregisterReceiver(screenOffReceiver) }
             screenOffRegistered = false
         }
-        main.removeCallbacks(scanRunnable)
+        main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable)
         generation++
         overlay.detach()
         secureGate.hide()
@@ -364,6 +378,8 @@ class FilterService : AccessibilityService() {
             }
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> onScrolled(e)
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
+                // While a touch or window change settles, content events mean the screen is still drawing.
+                if (main.hasCallbacks(settleRunnable)) noteActivity()
                 // Content changing without motion (carousels, lazy-loaded images). Rate-limited.
                 val now = SystemClock.uptimeMillis()
                 if (now - lastMotionAt > CONTENT_QUIET_MS && now - lastContentScanAt > CONTENT_MIN_GAP_MS) {
@@ -401,7 +417,7 @@ class FilterService : AccessibilityService() {
         val wasExcluded = excluded
         excluded = isExcluded(pkg)
         if (excluded) {
-            main.removeCallbacks(scanRunnable)
+            main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable)
             generation++
             overlay.detach()
         } else if (wasExcluded) {
@@ -425,7 +441,7 @@ class FilterService : AccessibilityService() {
         // System trigger: rects never follow moving content, they just go.
         overlay.clearRects()
         if (shouldVeil()) overlay.showVeil()
-        scheduleScan(debounceMs, kind)
+        if (kind == "scroll") scheduleScan(debounceMs, kind) else scanNowAndSettle(kind)
     }
 
     /**
@@ -444,6 +460,7 @@ class FilterService : AccessibilityService() {
      */
     private fun onScrolled(e: AccessibilityEvent) {
         if (excluded || !overlay.isAttached) return
+        main.removeCallbacks(settleRunnable)   // a scroll has its own scans while moving and when it stops
         if (!canTrack()) return onMotion("scroll", SCROLL_DEBOUNCE_MS)
         val kind = scroll.onScroll(e)
         Log.d(TAG, "scroll $kind pkg=$currentPkg cls=${e.className} d=${e.scrollDeltaX},${e.scrollDeltaY} " +
@@ -501,7 +518,39 @@ class FilterService : AccessibilityService() {
         syncPrefs()
         lastMotionAt = SystemClock.uptimeMillis()
         lastMotionKind = "touch"
-        scheduleScan(TOUCH_DEBOUNCE_MS, "touch")
+        scanNowAndSettle("touch")
+    }
+
+    /** Milliseconds until Android accepts another screenshot (0 = now). */
+    private fun captureWait(): Long = max(0L, lastCaptureAt + CAPTURE_GAP_MS - SystemClock.uptimeMillis())
+
+    /**
+     * A scan right away (or when the screenshot interval ends: earlier it would only be refused), so a photo that
+     * appears is covered as soon as possible; and a settle scan once events go quiet, for what was still drawing.
+     */
+    private fun scanNowAndSettle(reason: String) {
+        // A finger down usually starts a scroll: wait a moment, so its scroll scan takes the capture instead.
+        scheduleScan(max(captureWait(), if (reason == "touch") TOUCH_QUICK_MS else 0L), reason)
+        if (!main.hasCallbacks(settleRunnable)) settleReason = reason
+        noteActivity()
+    }
+
+    /** Pushes the settle scan back while the screen keeps changing, up to [SETTLE_MAX_MS] after the burst began. */
+    private fun noteActivity() {
+        val now = SystemClock.uptimeMillis()
+        if (!main.hasCallbacks(settleRunnable)) burstStartAt = now
+        lastActivityAt = now
+        main.removeCallbacks(settleRunnable)
+        main.postDelayed(settleRunnable, min(SETTLE_QUIET_MS, max(0L, burstStartAt + SETTLE_MAX_MS - now)))
+    }
+
+    private fun onSettled() {
+        // A scan that started after the last event already saw the settled screen.
+        if (lastScanStartAt > lastActivityAt + SETTLE_QUIET_MS / 2 && !main.hasCallbacks(scanRunnable)) {
+            Log.d(TAG, "settle: covered by a later scan")
+            return
+        }
+        scheduleScan(captureWait(), settleReason)
     }
 
     /** The soft keyboard is on screen: it is its own window in [getWindows] (needs the interactive-windows flag). */
@@ -703,6 +752,23 @@ class FilterService : AccessibilityService() {
         val content = contentRect(display)
         worker.execute {
             val t0 = SystemClock.uptimeMillis()
+            // Same pixels as the last applied scan, nothing cleared or moved since (same generation, same scroll):
+            // its covers are still right, so skip regions, cell map and classifier (most touch / settle / content
+            // scans on a static screen).
+            val sig = frameSig(bmp, content, windowBounds, gen, anchorY)
+            val prev = lastSig
+            if (sig != null && prev != null && !veilAtCapture && prev.pkg == sig.pkg && prev.gen == sig.gen &&
+                prev.anchorY == sig.anchorY && prev.w == sig.w && prev.h == sig.h && prev.px.contentEquals(sig.px)
+            ) {
+                bmp.recycle()
+                main.post {
+                    scanInFlight = false
+                    Metrics.unchanged++
+                    Log.d(TAG, "scan: screen unchanged ($reason), ${SystemClock.uptimeMillis() - t0}ms")
+                    if (scanPending) { scanPending = false; scheduleScan(captureWait(), "pending") }
+                }
+                return@execute
+            }
             val dense = mediaDense
             // Only the SMART veil reads it; skip the tree IPC otherwise (scans now run while scrolling).
             if (prefs.veilMode == VeilMode.SMART) refreshMediaDense(display)
@@ -964,6 +1030,7 @@ class FilterService : AccessibilityService() {
                     } else {
                         overlay.setRects(rects, anchorY)
                     }
+                    lastSig = sig
                     maybeSkip(rects, content, fullScreenVideo)
                     overlay.setDebugBoxes(regions.map { Rect(it).apply { offset(off.left, off.top) } })
                     overlay.hideVeil()
@@ -989,9 +1056,23 @@ class FilterService : AccessibilityService() {
                     DailyMetrics.onScan(this, currentPkg, shownAt - motionAt, t2 - t1, newRegions)
                     DailyMetrics.send(this)
                 }
-                if (scanPending) { scanPending = false; scheduleScan(0, "pending") }
+                if (scanPending) { scanPending = false; scheduleScan(captureWait(), "pending") }
             }
         }
+    }
+
+    /**
+     * A coarse sample of the content area (24 x 48 pixels, ~1 ms): two captures with equal samples show the same
+     * screen. Null when the content area is empty. Read before the bitmap is recycled.
+     */
+    private fun frameSig(bmp: Bitmap, content: Rect, windowBounds: Rect?, gen: Int, anchorY: Float): FrameSig? {
+        val off = windowBounds ?: Rect(0, 0, 0, 0)
+        val r = Rect(content).apply { offset(-off.left, -off.top) }
+        if (!r.intersect(0, 0, bmp.width, bmp.height) || r.width() < SIG_W || r.height() < SIG_H) return null
+        val px = IntArray(SIG_W * SIG_H)
+        for (j in 0 until SIG_H) for (i in 0 until SIG_W)
+            px[j * SIG_W + i] = bmp.getPixel(r.left + (2 * i + 1) * r.width() / (2 * SIG_W), r.top + (2 * j + 1) * r.height() / (2 * SIG_H))
+        return FrameSig(currentPkg, gen, anchorY, bmp.width, bmp.height, px)
     }
 
     /** Splits the content area into 2 tiles overlapping by ~16% (spec 3.3.3). */
@@ -1207,11 +1288,13 @@ class FilterService : AccessibilityService() {
     }
 
     private fun captureDisplay(done: (Bitmap?, String?) -> Unit) {
+        lastCaptureAt = SystemClock.uptimeMillis()
         takeScreenshot(Display.DEFAULT_DISPLAY, captureWorker, screenshotCallback(done))
     }
 
     private fun captureWindow(windowId: Int, done: (Bitmap?, String?) -> Unit) {
         if (Build.VERSION.SDK_INT < 34) return done(null, "API < 34")
+        lastCaptureAt = SystemClock.uptimeMillis()
         takeScreenshotOfWindow(windowId, captureWorker, screenshotCallback(done))
     }
 
@@ -1379,6 +1462,17 @@ class FilterService : AccessibilityService() {
         @Volatile var instance: FilterService? = null
 
         const val SCROLL_DEBOUNCE_MS = 140L
+        /** Android's minimum interval between accessibility screenshots (ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT). */
+        const val CAPTURE_GAP_MS = 340L
+        /** No touch/window/content event for this long = the screen settled: the settle scan runs. */
+        const val SETTLE_QUIET_MS = 100L
+        /** A burst that never goes quiet (a playing video sends content events) still gets its settle scan. */
+        const val SETTLE_MAX_MS = 600L
+        /** Touch scans wait this long: a scroll's first accessibility event (throttled to 100 ms, ~130 ms after finger
+         *  down on the phone, 16 Dec 2026) replaces them; 80 ms took the capture from 13 of 15 scrolls. */
+        const val TOUCH_QUICK_MS = 160L
+        private const val SIG_W = 24
+        private const val SIG_H = 48
         const val TOUCH_DEBOUNCE_MS = 220L
         /** Rescans while scrolling: at most this often (window screenshots are throttled at ~333ms). */
         const val SCROLL_SCAN_GAP_MS = 350L
