@@ -114,7 +114,7 @@
     <string name="guide_battery_s2_title">בוחרים \"ללא הגבלה\"</string>
     <string name="guide_battery_s2_sub">או \"ללא הגבלות\", לפי הטלפון.</string>
     <string name="guide_battery_s3_title">בשיאומי, רדמי ופוקו: גם \"הפעלה אוטומטית\"</string>
-    <string name="guide_battery_s3_sub">מדליקים את המתג הזה, באותו מסך. בטלפונים אחרים פשוט מדלגים על השלב.</string>
+    <string name="guide_battery_s3_sub">זה מסך נפרד, \"הפעלה אוטומטית ברקע\": כשהסוללה כבר מסודרת, הכפתור למטה פותח אותו. מוצאים בו את האפליקציה ומדליקים את המתג לידה. בלי זה, ניקוי מסך האפליקציות האחרונות מכבה את הסינון. בטלפונים אחרים פשוט מדלגים על השלב.</string>
     <string name="guide_back_title">חוזרים לכאן</string>
     <string name="guide_battery_back_sub">לוחצים \"חזרה\" עד שמגיעים לכאן. וזהו, סיימתם.</string>
     <string name="guide_battery_why_title">ומה עם הסוללה?</string>

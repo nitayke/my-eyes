@@ -165,7 +165,7 @@ class HomeActivity : AppCompatActivity() {
             level = prefs.modestyLevel,
             coveredToday = Stats.coveredToday(this),
             streak = Stats.streak(this),
-            batteryRestricted = !Ui.isIgnoringBatteryOptimizations(this),
+            batteryRestricted = Ui.backgroundRestricted(this),
             batteryStepLater = prefs.batteryStepLater,
             showWithdraw = BuildConfig.REQUIRE_CONSENT && prefs.consented,
             showPrivacyPolicy = PRIVACY_POLICY_URL.isNotEmpty(),

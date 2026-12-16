@@ -41,8 +41,16 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   collector's home card is hosted in Compose through `AndroidView` (`FlavorHooks.onHomeCreate`).
 - Setup (16 Dec 2026): three steps on Home (consent, accessibility, battery). `GuideActivity`/`GuideScreen` shows a gentle
   "what to tap and why" page before the accessibility and battery settings; the accessibility guide opens only after the
-  disclosure's agree. Step 3 shows while the service runs and `isIgnoringBatteryOptimizations` is false, until "later"
-  (`Prefs.batteryStepLater`). Not yet checked on HyperOS whether "No restrictions" flips that check.
+  disclosure's agree. Step 3 shows while the service runs and `Ui.backgroundRestricted` is true, until "later"
+  (`Prefs.batteryStepLater`). HyperOS battery "No restrictions" does flip `isIgnoringBatteryOptimizations` (17 Dec 2026).
+- **Xiaomi Autostart (phone, 17 Dec 2026):** clearing Recents (swiping our card = `SwipeUpClean`, "clear all" =
+  `OneKeyClean` in `dumpsys activity exit-info`) kills our process even with battery unrestricted and even with
+  `excludeFromRecents` (tried, reverted). Android then lists the service under "Crashed services" and, with MIUI op
+  10008 (Autostart) off, never restarts it (100 s, no restart attempt logged); with it on, `ActivityManager` restarts
+  the crashed service in ~50 s. So step 3 also shows while `Ui.autostartAllowed` is false (hidden
+  `AppOpsManager.checkOpNoThrow(10008, ...)`, Xiaomi only), and once battery is fine the guide's button opens
+  `com.miui.securitycenter/com.miui.permcenter.autostart.AutoStartManagementActivity` (HyperOS app info has no Autostart
+  switch). Tests: `cmd appops set <pkg> 10008 allow|ignore` works; the Autostart list UI may not reflect an adb change.
 - HyperOS enable path (Redmi 13, 16 Dec 2026, collector build): Accessibility opens on the "General" tab; our service is
   under "אפליקציות שהורדת" (bottom row), then its page has two switches: "שימוש באפליקציה" (the right one) and
   "קיצור הדרך" (not needed). Turning it on shows a full-screen red "סכנה" warning: a "אני מודע לסיכונים" circle must be
