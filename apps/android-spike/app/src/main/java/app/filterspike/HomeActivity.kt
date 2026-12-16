@@ -179,8 +179,8 @@ class HomeActivity : AppCompatActivity() {
     }
 
     /**
-     * Every launchable app except ours and the fixed bank/government list (always unfiltered, spec 3.2.4), with its
-     * icon, sorted by name. Needs the LAUNCHER `<queries>` entry in the manifest (no permission).
+     * Every launchable app except ours, with its icon, sorted by name. Apps on the fixed bank/government list (always
+     * unfiltered, spec 3.2.4) come marked locked. Needs the LAUNCHER `<queries>` entry in the manifest (no permission).
      */
     private suspend fun loadApps(): List<InstalledApp> = withContext(Dispatchers.Default) {
         val pm = packageManager
@@ -190,12 +190,13 @@ class HomeActivity : AppCompatActivity() {
         pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .map { it.activityInfo.applicationInfo }
             .distinctBy { it.packageName }
-            .filter { it.packageName != packageName && !FilterService.isExcludedPackage(it.packageName) }
+            .filter { it.packageName != packageName }
             .map { ai ->
                 InstalledApp(
                     pkg = ai.packageName,
                     label = pm.getApplicationLabel(ai).toString(),
                     icon = runCatching { pm.getApplicationIcon(ai).toBitmap(iconPx, iconPx).asImageBitmap() }.getOrNull(),
+                    locked = FilterService.isExcludedPackage(ai.packageName),
                 )
             }
             .sortedWith { a, b -> collator.compare(a.label, b.label) }

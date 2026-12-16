@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,12 +34,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -56,13 +60,16 @@ import app.filterspike.ui.theme.NiDimens
 import app.filterspike.ui.theme.NiType
 import app.filterspike.ui.theme.noOrphan
 
-/** One launchable app on the phone, for the "apps without filtering" page. */
-class InstalledApp(val pkg: String, val label: String, val icon: ImageBitmap?)
+/**
+ * One launchable app on the phone, for the "apps without filtering" page. [locked]: on the fixed bank / HMO /
+ * government list (spec 3.2.4), always unfiltered; shown with a switch that cannot be turned off.
+ */
+class InstalledApp(val pkg: String, val label: String, val icon: ImageBitmap?, val locked: Boolean = false)
 
 /**
  * "Apps without filtering" (spec 3.2.4.1): every launchable app with a switch, on = not filtered. Unfiltered apps are
  * listed first; the split is taken when the list loads (and on reset), so a row does not jump away under the finger
- * when its switch flips. Banks, HMOs and government apps are always unfiltered and are not listed (spec 3.2.4).
+ * when its switch flips. Banks, HMOs and government apps (spec 3.2.4) are listed among them with a locked switch.
  */
 @Composable
 internal fun ExcludedAppsPage(state: HomeUiState, actions: HomeActions, onBack: () -> Unit) {
@@ -75,7 +82,7 @@ internal fun ExcludedAppsPage(state: HomeUiState, actions: HomeActions, onBack: 
 
     val all = apps
     val shown = all?.filter { query.isBlank() || it.label.contains(query.trim(), ignoreCase = true) }
-    val (top, rest) = shown?.partition { it.pkg in topGroup } ?: (emptyList<InstalledApp>() to emptyList())
+    val (top, rest) = shown?.partition { it.locked || it.pkg in topGroup } ?: (emptyList<InstalledApp>() to emptyList())
 
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(),
@@ -93,7 +100,7 @@ internal fun ExcludedAppsPage(state: HomeUiState, actions: HomeActions, onBack: 
         } else {
             if (top.isNotEmpty()) {
                 item { GroupTitle(stringResource(R.string.excluded_group_off, top.size)) }
-                items(top, key = { "t:" + it.pkg }) { AppRow(it, it.pkg in state.excludedApps, actions.onAppExcluded) }
+                items(top, key = { "t:" + it.pkg }) { AppRow(it, it.locked || it.pkg in state.excludedApps, actions.onAppExcluded) }
             }
             if (rest.isNotEmpty()) {
                 item { GroupTitle(stringResource(R.string.excluded_group_on)) }
@@ -157,11 +164,13 @@ private fun AppRow(app: InstalledApp, excluded: Boolean, onChange: (String, Bool
             Modifier
                 .fillMaxWidth()
                 .tactileClick(
+                    enabled = !app.locked,
                     role = Role.Switch,
                     haptic = if (excluded) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn,
                 ) { onChange(app.pkg, !excluded) }
                 .semantics(mergeDescendants = true) {
                     toggleableState = if (excluded) ToggleableState.On else ToggleableState.Off
+                    if (app.locked) disabled()
                 }
                 .padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -174,9 +183,21 @@ private fun AppRow(app: InstalledApp, excluded: Boolean, onChange: (String, Bool
                 Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(NiColors.BgSurfaceMuted))
             }
             Spacer(Modifier.width(16.dp))
-            Text(app.label, style = NiType.BodyStrong, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text(app.label, style = NiType.BodyStrong)
+                if (app.locked) Text(stringResource(R.string.excluded_locked_sub), style = NiType.Caption)
+            }
             Spacer(Modifier.width(12.dp))
-            NiToggle(excluded)
+            if (app.locked) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lock),
+                    contentDescription = null,
+                    tint = NiColors.TextTertiary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            NiToggle(excluded, Modifier.alpha(if (app.locked) 0.45f else 1f))
         }
         NiDivider(startIndent = 56.dp)
     }
