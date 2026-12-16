@@ -369,8 +369,18 @@ class Screen:
                 y += 20
 
     def chat(self, y0, y1):
-        if MIX == "doodle" and self.rng.random() < 0.85:
-            self.doodle2()
+        if MIX in ("doodle", "hard") and self.rng.random() < 0.85:
+            if MIX == "hard" and not self.dark and self.rng.random() < 0.5:
+                # Telegram-style light green/pastel gradient + faint doodles
+                c0 = (self.rng.randint(155, 205), self.rng.randint(195, 230), self.rng.randint(120, 175))
+                c1 = (self.rng.randint(125, 180), self.rng.randint(175, 215), self.rng.randint(135, 195))
+                a = np.linspace(0, 1, H)[:, None, None]
+                g = np.broadcast_to(np.array(c0)[None, None] * (1 - a) + np.array(c1)[None, None] * a, (H, W, 3)).astype(np.uint8)
+                self.im.paste(Image.fromarray(np.ascontiguousarray(g)))
+                self.bg = tuple(int(v) for v in g[H // 2, 0])
+                self.wallpaper()
+            else:
+                self.doodle2()
         elif self.rng.random() < 0.6:
             self.wallpaper() if self.rng.random() < 0.7 else self.doodles()
         group = MIX == "doodle" and self.rng.random() < 0.6  # sender avatars by their bubbles
@@ -422,8 +432,10 @@ class Screen:
                 for _ in range(lines):
                     yy += self.text(x0 + 24, yy, bw - 48, 38, tc)
                 y += hh + 12
-            if self.rng.random() < 0.2:
-                y += self.reactions(x0, y, self.rng.randint(1, 3)) + 6
+            if self.rng.random() < (0.65 if MIX == "hard" else 0.2):
+                y += self.reactions(x0, y, self.rng.randint(3, 6) if MIX == "hard" else self.rng.randint(1, 3)) + 6
+                if MIX == "hard" and self.rng.random() < 0.5:
+                    y += self.reactions(x0, y, self.rng.randint(2, 4)) + 6
             y += self.rng.randint(8, 30)
         self.d.rounded_rectangle((20, y1 - 130, W - 140, y1 - 30), 50, fill=self.card)
         self.text(70, y1 - 105, 500, 36, self.fg2)
@@ -621,10 +633,26 @@ class Screen:
             if div:
                 self.d.line([(x, y - 1), (W, y - 1)], fill=self.card, width=2)
 
+    def watermark_bg(self):
+        """Diagonal repeating faint logo/text watermark on light/tinted background (like N12)."""
+        rng = self.rng
+        base = self.bg
+        sign = 1 if self.dark else -1
+        col = tuple(min(255, max(0, v + sign * rng.randint(10, 26))) for v in base)
+        tok = rng.choice(["N12", "NEWS", "LIVE", "APP", "TV", "24/7"])
+        fnt = font("latin", rng.randint(42, 68), bold=True)
+        step_x, step_y = rng.randint(180, 260), rng.randint(140, 220)
+        for yy in range(0, H, step_y):
+            off = (yy // step_y % 2) * (step_x // 2)
+            for xx in range(-step_x, W + step_x, step_x):
+                self.d.text((xx + off, yy), tok, fill=col, font=fnt)
+
     def news(self, y0, y1):
         """News / shop cards (hard negative next to photos): headers, coloured banners, chips and big bold
         headlines that touch the photo, and graphic banners with no photo."""
         rng = self.rng
+        if MIX == "hard" and rng.random() < 0.55:
+            self.watermark_bg()
         y = y0 + rng.randint(0, 30)
         while y < y1:
             m = rng.choice([0, 0, 24, 40])
@@ -946,14 +974,18 @@ class Screen:
             y = self.paragraph(30, y, W - 60, rng.randint(0, 2), 34, self.fg2) + 20
 
     def popup(self):
-        """A sheet or dialog over the content: photos under it are not visible."""
+        """A sheet or dialog over the content: photos under it are not visible. In --mix hard, dims the
+        background screen (like AliExpress coupon modals) so dimmed UI bars are not mistaken for dark photos."""
         if self.rng.random() < 0.5:
             t = self.rng.randint(H // 3, H * 2 // 3)
             box = (0, t, W, H)
         else:
             t = self.rng.randint(400, 1200)
             box = (60, t, W - 60, t + self.rng.randint(500, 900))
-        self.d.rectangle((0, 0, W, H), fill=None)
+        if MIX == "hard" or self.rng.random() < 0.5:
+            dim = self.rng.uniform(0.30, 0.55)
+            arr = (np.asarray(self.im, dtype=np.float32) * dim).clip(0, 255).astype(np.uint8)
+            self.im.paste(Image.fromarray(arr))
         self.d.rounded_rectangle(box, 36, fill=self.card)
         self.paragraph(box[0] + 50, box[1] + 60, box[2] - box[0] - 100, 4, 38)
         self.d.rounded_rectangle((box[0] + 50, box[3] - 160, box[2] - 50, box[3] - 60), 50, fill=self.accent)
@@ -965,19 +997,22 @@ class Screen:
         weights = HARD_WEIGHTS if HARD else [3, 3, 2, 2, 1.5, 1.5, 0, 0]
         if MIX == "doodle":  # chats over line-art wallpapers dominate; the rest keeps the mix
             weights = [1, 8, 1, 0.5, 0.5, 0.5, 2, 1]
+        if MIX == "hard":  # chats (wallpaper+emojis), news (watermarks+banners), grids (dimmed popups)
+            weights = [1.5, 5, 3, 0.5, 0.5, 1, 1.5, 5]
         if MIX == "shapes":  # new kinds dominate; the old ones stay so the mix is not all collages
             kinds = kinds + ["profile", "collage", "banner", "shop_white", "shapes_row"]
             weights = [1, 2.5, 1, 1, 0.5, 0.5, 0.5, 1] + [3, 3, 2.5, 2.5, 3]
         kind = self.rng.choices(kinds, weights)[0]
         getattr(self, {"text": "text_page"}.get(kind, kind))(top, bot)
         # bars drawn over the content again (content scrolls under them)
-        self.d.rectangle((0, 0, W, top), fill=self.bg)
-        self.text(40, top // 2 - 18, 140, 34, n=1, script="latin")
+        top_fill = self.rng.choice([(195, 20, 20), (20, 90, 200), (220, 90, 15), self.bg]) if MIX == "hard" and self.rng.random() < 0.4 else self.bg
+        self.d.rectangle((0, 0, W, top), fill=top_fill)
+        self.text(40, top // 2 - 18, 140, 34, (255, 255, 255) if top_fill != self.bg else None, n=1, script="latin")
         self.icons(W - 260, top // 2 - 16, 4, 32, 26)
         if bot < H:
             self.d.rectangle((0, bot, W, H), fill=self.card)
             self.icons(90, (bot + H) // 2 - 30, 4, 60, 190)
-        if self.rng.random() < 0.12:
+        if self.rng.random() < (0.35 if MIX == "hard" else 0.12):
             self.popup()
         self.covers += [(0, 0, W, top), (0, bot, W, H)]
         return kind
@@ -1009,7 +1044,7 @@ def main():
     ap.add_argument("--preview", type=int, default=12)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--classic", action="store_true", help="old layout mix without chat_list / news")
-    ap.add_argument("--mix", default="classic", choices=["classic", "shapes", "doodle"])
+    ap.add_argument("--mix", default="classic", choices=["classic", "shapes", "doodle", "hard"])
     ap.add_argument("--part", default="train", choices=["train", "test"])
     ap.add_argument("--down", type=int, default=8, choices=[4, 8])
     a = ap.parse_args()
