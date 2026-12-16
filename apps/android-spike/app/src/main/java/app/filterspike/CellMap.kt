@@ -25,6 +25,8 @@ class CellMap(context: Context, threads: Int = 4) : AutoCloseable {
 
     /** Cell threshold on max(photo, avatar) probability: assets/cellmap.json, or (spike only) files/cellmap_thr. */
     val threshold: Float
+    private val sample: Int
+    private val stride: Int
     private val logitThr: Float
     private val interpreter: Interpreter
     private var shape = IntArray(0)
@@ -38,16 +40,20 @@ class CellMap(context: Context, threads: Int = 4) : AutoCloseable {
         val model = FileInputStream(fd.fileDescriptor).channel
             .map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength)
         interpreter = Interpreter(model, Interpreter.Options().apply { numThreads = threads; useXNNPACK = true })
-        val shipped = runCatching {
-            JSONObject(context.assets.open(SIDECAR).bufferedReader().use { it.readText() }).getDouble("thr").toFloat()
-        }.getOrElse { DEFAULT_THR }
+        val sidecar = runCatching {
+            JSONObject(context.assets.open(SIDECAR).bufferedReader().use { it.readText() })
+        }.getOrNull()
+        val shipped = sidecar?.optDouble("thr", DEFAULT_THR.toDouble())?.toFloat() ?: DEFAULT_THR
+        val down = sidecar?.optInt("down", PhotoRegions.SAMPLE) ?: PhotoRegions.SAMPLE
+        sample = if (down == 4 || down == 8) down else PhotoRegions.SAMPLE
+        stride = (PhotoRegions.SAMPLE * PhotoRegions.CELL) / sample
         // Spike only: `adb shell "echo 0.1 > <files>/cellmap_thr"` and restart the service to try another threshold.
         val override = if (!BuildConfig.DEBUG_TOOLS) null else runCatching {
             File(context.getExternalFilesDir(null), "cellmap_thr").readText().trim().toFloat()
         }.getOrNull()
         threshold = (override ?: shipped).coerceIn(0.001f, 0.999f)
         logitThr = ln(threshold / (1 - threshold))
-        Log.i("FilterSpike", "cellmap loaded, threshold $threshold${if (override != null) " (override)" else ""}")
+        Log.i("FilterSpike", "cellmap loaded, down=$sample stride=$stride threshold=$threshold${if (override != null) " (override)" else ""}")
     }
 
     /**
@@ -56,26 +62,26 @@ class CellMap(context: Context, threads: Int = 4) : AutoCloseable {
      */
     fun mask(bmp: Bitmap, content: Rect): BooleanArray? {
         val t0 = System.nanoTime()
-        val sw = content.width() / SAMPLE; val sh = content.height() / SAMPLE
-        val gw = sw / CELL; val gh = sh / CELL
+        val sw = content.width() / sample; val sh = content.height() / sample
+        val gw = sw / stride; val gh = sh / stride
         if (gw == 0 || gh == 0) return null
-        val pw = (sw + CELL - 1) / CELL * CELL; val ph = (sh + CELL - 1) / CELL * CELL
+        val pw = (sw + stride - 1) / stride * stride; val ph = (sh + stride - 1) / stride * stride
         if (!shape.contentEquals(intArrayOf(ph, pw))) {
             interpreter.resizeInput(0, intArrayOf(1, ph, pw, 3))
             interpreter.allocateTensors()
             shape = intArrayOf(ph, pw)
             input = ByteBuffer.allocateDirect(4 * ph * pw * 3).order(ByteOrder.nativeOrder())
             floats = FloatArray(ph * pw * 3)
-            out = Array(1) { Array(ph / CELL) { Array(pw / CELL) { FloatArray(2) } } }
+            out = Array(1) { Array(ph / stride) { Array(pw / stride) { FloatArray(2) } } }
         }
         val raw = PhotoRegions.readPixels(bmp)   // 0xAABBGGRR: R is the low byte
         val bw = bmp.width
         floats.fill(0f)
         for (y in 0 until sh) {
-            val row = (content.top + y * SAMPLE) * bw + content.left
+            val row = (content.top + y * sample) * bw + content.left
             var k = y * pw * 3
             for (x in 0 until sw) {
-                val p = raw[row + x * SAMPLE]
+                val p = raw[row + x * sample]
                 floats[k] = (p and 0xFF) * INV255
                 floats[k + 1] = ((p shr 8) and 0xFF) * INV255
                 floats[k + 2] = ((p shr 16) and 0xFF) * INV255
@@ -102,8 +108,6 @@ class CellMap(context: Context, threads: Int = 4) : AutoCloseable {
         const val SIDECAR = "cellmap.json"
         /** Region-level sweep on dev (ml/RESULTS.md "where the extra area comes from"): no person photo missed. */
         private const val DEFAULT_THR = 0.2f
-        private const val SAMPLE = PhotoRegions.SAMPLE
-        private const val CELL = PhotoRegions.CELL
         private const val INV255 = 1f / 255f
     }
 }

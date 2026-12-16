@@ -1,5 +1,6 @@
 {
- "model": "cellmap_ph2b (ml/out/cellmap_ph2b/best.pt)",
- "thr": 0.15,
- "note": "14 Dec 2026: ph2b trained on 327 phone screens; 0 missed photos on phonetest at thr 0.15"
+ "model": "cellmap_ph2b_d4 (ml/out/cellmap_ph2b_d4/best.pt)",
+ "down": 4,
+ "thr": 0.2,
+ "note": "16 Dec 2026: DOWN=4 (1/4-res), 0/265 missed on phonetest, 13.7% extra area, 5.33 regions/screen"
 }

@@ -25,13 +25,18 @@ def onnx_step(out, ckpt=None):
     from cellmap import CellNet, macs
     os.makedirs(out, exist_ok=True)
     nets = {}
+    shape = SHAPE
     if ckpt:
-        ck = torch.load(ckpt)
-        net = CellNet(tuple(ck.get("widths", (16, 32, 40)))); net.load_state_dict(ck["model"]); nets["cellmap"] = net
+        ck = torch.load(ckpt, map_location="cpu")
+        down = ck.get("down", 8)
+        shape = (1, 3, SHAPE[2] * (8 // down), SHAPE[3] * (8 // down))
+        net = CellNet(tuple(ck.get("widths", (16, 32, 40))), down=down)
+        net.load_state_dict(ck["model"])
+        nets["cellmap"] = net
     else:
         for name, w in VARIANTS.items():
             nets[name] = CellNet(w)
-    x = torch.rand(*SHAPE)
+    x = torch.rand(*shape)
     for name, net in nets.items():
         net.eval()
         with torch.no_grad():
@@ -40,7 +45,7 @@ def onnx_step(out, ckpt=None):
         torch.onnx.export(net, x, f"{out}/{name}.onnx", input_names=["screen"], output_names=["cells"],
                           opset_version=17, dynamo=False)
         print(f"{name}: params {sum(p.numel() for p in net.parameters())}, "
-              f"MACs {macs(net, SHAPE[2], SHAPE[3]) / 1e6:.1f}M, output {tuple(y.shape)}", flush=True)
+              f"MACs {macs(net, shape[2], shape[3]) / 1e6:.1f}M, output {tuple(y.shape)}", flush=True)
 
 
 def tflite_step(out):
