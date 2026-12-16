@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import app.filterspike.ui.screens.DisclosureScreen
+import app.filterspike.ui.screens.GuideKind
 import app.filterspike.ui.theme.NiTheme
 
 /**
@@ -32,7 +33,8 @@ class DisclosureActivity : AppCompatActivity() {
                         DailyMetrics.setConsent(this, metrics)
                         // The service may already be on (switched on in Settings first): start it now.
                         FilterService.instance?.onConsentChanged()
-                        Ui.openAccessibilitySettings(this)
+                        // Next: the guide to the accessibility switch (it opens the settings itself).
+                        GuideActivity.open(this@DisclosureActivity, GuideKind.Accessibility)
                         finish()
                     },
                     onDecline = {

@@ -39,6 +39,10 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   `ui/theme/` tokens only. Design rules: `docs/design/design-system.md`; phased plan: `docs/design/compose-refactor-plan.md`.
   The accessibility overlays, `MainActivity` (spike panel) and the collector's `ReportActivity` stay plain Views; the
   collector's home card is hosted in Compose through `AndroidView` (`FlavorHooks.onHomeCreate`).
+- Setup (16 Dec 2026): three steps on Home (consent, accessibility, battery). `GuideActivity`/`GuideScreen` shows a gentle
+  "what to tap and why" page before the accessibility and battery settings; the accessibility guide opens only after the
+  disclosure's agree. Step 3 shows while the service runs and `isIgnoringBatteryOptimizations` is false, until "later"
+  (`Prefs.batteryStepLater`). Not yet checked on HyperOS whether "No restrictions" flips that check.
 - Home is three pages in one activity (`HomeScreen`: Main / Settings / Info; system back returns to Main). Every
   setting and action of the old single page is still there, only moved (design-system.md section 6, branch `ui-luxury`).
 - The hero lens PNGs are opaque RGB: anything drawn *behind* them is invisible. The glow is drawn on top with

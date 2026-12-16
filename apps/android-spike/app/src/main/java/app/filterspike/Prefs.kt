@@ -68,6 +68,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("welcomeSeen", false)
         set(v) = sp.edit().putBoolean("welcomeSeen", v).apply()
 
+    /** The user chose "later" on setup step 3 (battery); the folded battery card on home still reminds. */
+    var batteryStepLater: Boolean
+        get() = sp.getBoolean("batteryStepLater", false)
+        set(v) = sp.edit().putBoolean("batteryStepLater", v).apply()
+
     /** Cover sensitivity (spec 3.3.9.1). BALANCED = the model's default thresholds. */
     var sensitivity: Sensitivity
         get() = sp.getString("sensitivity", null)?.let { runCatching { Sensitivity.valueOf(it) }.getOrNull() }

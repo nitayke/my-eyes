@@ -106,6 +106,13 @@ fun WelcomeScreen(onDone: () -> Unit) {
                     subRes = R.string.welcome_point_control_sub,
                 )
             }
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = stringResource(R.string.welcome_setup_note).noOrphan(),
+                style = NiType.Caption.balanced(),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
 
         Box(

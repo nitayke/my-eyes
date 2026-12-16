@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import app.filterspike.ui.screens.FilterStatus
+import app.filterspike.ui.screens.GuideKind
 import app.filterspike.ui.screens.HomeActions
 import app.filterspike.ui.screens.HomeScreen
 import app.filterspike.ui.screens.HomeUiState
@@ -52,7 +53,8 @@ class HomeActivity : AppCompatActivity() {
         val actions = HomeActions(
             onMainAction = ::mainAction,
             onTurnOff = { Ui.openAccessibilitySettings(this) },
-            onBatterySettings = { Ui.openBatterySettings(this) },
+            onBatterySettings = { GuideActivity.open(this, GuideKind.Battery) },
+            onBatteryLater = { prefs.batteryStepLater = true; refresh() },
             onLevel = { prefs.modestyLevel = it; refresh() },
             onBlockMen = { prefs.blockMen = it; refresh() },
             onBlurCovers = { prefs.blurCovers = it; refresh() },
@@ -139,7 +141,8 @@ class HomeActivity : AppCompatActivity() {
                 @Suppress("DEPRECATION")
                 overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
             }
-            FilterStatus.ServiceOff, FilterStatus.ServiceKilled -> Ui.openAccessibilitySettings(this)
+            FilterStatus.ServiceOff -> GuideActivity.open(this, GuideKind.Accessibility)
+            FilterStatus.ServiceKilled -> Ui.openAccessibilitySettings(this)
             FilterStatus.Running, FilterStatus.BetaExpired -> {}
         }
     }
@@ -152,6 +155,7 @@ class HomeActivity : AppCompatActivity() {
             coveredToday = Stats.coveredToday(this),
             streak = Stats.streak(this),
             batteryRestricted = !Ui.isIgnoringBatteryOptimizations(this),
+            batteryStepLater = prefs.batteryStepLater,
             showWithdraw = BuildConfig.REQUIRE_CONSENT && prefs.consented,
             showPrivacyPolicy = PRIVACY_POLICY_URL.isNotEmpty(),
             showSpikePanel = BuildConfig.DEBUG_TOOLS,
