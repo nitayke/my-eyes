@@ -1,6 +1,6 @@
 {
- "model": "full_f6",
- "ckpt": "ml/out/full_f6/out/best.pt",
+ "model": "full_f10",
+ "ckpt": "ml/out/full_f10/out/best.pt",
  "eval_part": "dev",
  "nude_cal": "nude_test(dev)",
  "recall": {
@@ -14,29 +14,30 @@
  "thresholds": {
   "t_woman": 0.45,
   "t_casual": 0.7,
-  "t_reveal": 0.55,
+  "t_reveal": 0.5,
   "t_manpart": 0.55,
-  "t_nude": 0.2,
-  "t_strong": 0.7,
-  "t_casual_at_l2": 0.9,
+  "t_nude": 0.1,
+  "t_strong": 0.45,
+  "t_casual_at_l2": 0.8,
   "t_nude_sure": 0.9
  },
- "note": "15 Dec 2026 (user approved): t_nude/t_strong/t_reveal/t_casual_at_l2 of all three presets set by ml/calibrate_rule.py on the app's combined cover rule (phone 509 + nudeall dev + feed dev, ml/out/calib_rule_f6.txt). The 14 Dec relaxed setting (t_nude 0.40) caught only 88.6% of nude photos. Relaxed inherits balanced t_nude. t_woman/t_casual/t_manpart unchanged; presets_measured below is the older per-head calibration.",
+ "note": "16 Dec 2026: exported f10 (mv4s 30 ep, 100% ft8 + ext_explicit_train, Modal L4). t_nude/t_strong/t_reveal/t_casual_at_l2 of all three presets set by ml/calibrate_rule.py on the app's combined cover rule (ml/out/calib_rule_f10.txt). Balanced keeps 95.7% L1 recall at t_nude 0.10 (26.2% nudity hard-neg vs f6's ~37%), strict reaches 96.7% at 0.05 with 12.2% feed annoying (vs f6's 18.4%). Relaxed inherits balanced t_nude.",
  "presets": {
   "strict": {
    "t_woman": 0.144,
    "t_casual": 0.531,
-   "t_reveal": 0.4,
+   "t_reveal": 0.35,
    "t_manpart": 0.131,
-   "t_nude": 0.1,
+   "t_nude": 0.05,
    "t_strong": 0.45,
-   "t_casual_at_l2": 0.7
+   "t_casual_at_l2": 0.8
   },
   "relaxed": {
    "t_woman": 0.808,
    "t_casual": 0.876,
    "t_reveal": 0.75,
    "t_manpart": 0.839,
+   "t_nude": 0.1,
    "t_strong": 0.85,
    "t_casual_at_l2": 0.95
   }
@@ -160,38 +161,38 @@
  },
  "rule_calibration": {
   "script": "ml/calibrate_rule.py",
-  "report": "ml/out/calib_rule_f6.txt",
+  "report": "ml/out/calib_rule_f10.txt",
   "l1_recall": {
-   "strict": 0.97,
+   "strict": 0.967,
    "balanced": 0.957,
    "relaxed": 0.957
   },
   "l2_recall_phone_feed": {
    "strict": [
-    0.901,
-    0.921
+    0.909,
+    0.935
    ],
    "balanced": [
     0.851,
-    0.902
+    0.916
    ],
    "relaxed": [
-    0.711,
-    0.85
+    0.727,
+    0.836
    ]
   },
   "annoying_covered_phone_feed": {
    "strict": [
-    0.111,
-    0.184
+    0.116,
+    0.122
    ],
    "balanced": [
-    0.05,
-    0.105
+    0.072,
+    0.099
    ],
    "relaxed": [
-    0.033,
-    0.064
+    0.039,
+    0.035
    ]
   }
  }
