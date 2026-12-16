@@ -165,6 +165,14 @@ content events are rate-limited to one scan per `CONTENT_MIN_GAP_MS` (800 ms) wi
   UI thread that moves covers while scrolling; `done` is posted back to main. Phone A/B, YouTube home feed, 25 slow
   scrolls each (`tools/build/speedfix_1412/`, one run per build, with the two other 14 Dec fixes): scroll-scan
   latency median 277 -> 247 ms (p90 495 -> 445), our process's janky frames 12.5% -> 10.7% (p90 frame 23 -> 16 ms).
+- **Smart debounce (branch `smart-debounce`, 16 Dec 2026).** A window change scans at once and a touch after
+  `TOUCH_QUICK_MS` (160 ms), each no earlier than Android's ~333 ms screenshot interval allows (`captureWait()`), then a
+  settle scan once touch/window/content events are quiet for 100 ms (max 600 ms). A capture whose 24x48 pixel sample,
+  generation and scroll anchor equal the last applied scan's skips all scan work (`screen unchanged`, 4-13 ms).
+  Phone, YouTube tab switches + slow scrolls (`tools/build/smart_debounce_1612/`, one run each): first cover after a
+  window change ~145-160 ms vs ~240; static screen touches 6 of 6 skipped as unchanged; scans while scrolling 122 -> 98
+  (median latency 221 -> 233 ms, within one-run noise). 80 ms for touch was too short: the scroll's first
+  accessibility event comes ~130 ms after finger down, so the touch scan took the capture from 13 of 15 scrolls.
 - Accessibility-tree walks are IPC (over 1 s in Chrome): never on the scan path (`treeWorker`, 40ms budget).
 - **litert-gpu-api 1.0.1 has no targetSdk in its manifest**, so the merger adds `READ_PHONE_STATE` and storage
   permissions; the main manifest strips them. Check `merged_manifest/playRelease` after any dependency
