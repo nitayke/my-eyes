@@ -256,12 +256,12 @@ def train_student_gpu(
             tf.extractall(root)
     print(f"unpacked train_bin shards ({time.time() - t0:.0f}s)", flush=True)
 
-    # 2. Unpack phone_synth, zone_labels, ft8_packs into root
-    for sub in ("phone_synth", "zone_labels", "ft8_packs"):
+    # 2. Unpack phone_synth, zone_labels, ft8_packs, explicit_train into root
+    for sub in ("phone_synth", "zone_labels", "ft8_packs", "explicit_train"):
         for s in sorted(glob.glob(f"/data/packs/{sub}/*.shard")):
             with tarfile.open(s) as tf:
                 tf.extractall(root)
-    print(f"unpacked synth/zone/ft8 shards ({time.time() - t0:.0f}s)", flush=True)
+    print(f"unpacked synth/zone/ft8/explicit shards ({time.time() - t0:.0f}s)", flush=True)
 
     # 3. Unpack oi_fetch + oi_fetch2 tars into /kaggle/tmp
     for sub in ("oi_fetch", "oi_fetch2"):
@@ -293,6 +293,16 @@ def train_student_gpu(
                     added += 1
             print(f"ft8_packs merged: +{added} new, {updated} updated", flush=True)
         boost_ids = [os.path.basename(p) for p in ex.get("boost", {}).keys()]
+
+    if os.path.exists("/data/packs/explicit_train/explicit_extra.json"):
+        ex_rows = json.load(open("/data/packs/explicit_train/explicit_extra.json", encoding="utf-8"))
+        added_ex = 0
+        for r in ex_rows:
+            if r["path"] not in by_path:
+                rows.append(r)
+                by_path[r["path"]] = r
+                added_ex += 1
+        print(f"explicit_train merged: +{added_ex} trusted rows", flush=True)
 
     os.chdir(root)
     keep = [r for r in rows if os.path.exists(r["path"])]
