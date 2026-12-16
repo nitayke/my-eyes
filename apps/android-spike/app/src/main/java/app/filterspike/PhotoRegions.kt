@@ -53,6 +53,21 @@ object PhotoRegions {
     private const val DARK_LEVELS = 7       // >= 7 distinct luma levels (2-level steps) among the 16 samples
 
     /**
+     * Clean-up of the photo-cell map's mask (model mode only; the colour rules keep their own path). Experimental
+     * knobs: the PC bench sets them through tools/regions_jvm (env PR_TUNE); the app uses the defaults.
+     * [minNeighbours]: a mask cell needs >= this many mask cells among its 8 neighbours (0 = off): stray cells and
+     * 1-cell bridges (wallpaper doodles, a text line) otherwise glue photos and UI into one big component.
+     * [tighten]: each final piece shrinks to the bounding box of the mask cells inside it (+ [tightenPad] px), then
+     * grows back over non-flat photo edges as usual, never past the piece.
+     * [minFill] (% of the piece's cells that are mask cells; 0 = off): a piece below it is dropped unless it holds a
+     * solid [solidCells] x [solidCells] block of mask cells (a real photo always has a dense core).
+     */
+    data class ModelTune(val minNeighbours: Int = 0, val tighten: Boolean = false, val tightenPad: Int = 0,
+                         val minFill: Int = 0, val solidCells: Int = 3)
+
+    @Volatile internal var tune = ModelTune()
+
+    /**
      * Photo regions inside [content] (bitmap coordinates), in bitmap coordinates.
      * [cellMask] (optional, gw x gh row-major on this content's cell grid): photo cells from the photo-cell map model
      * (ml/cellmap.py); it replaces the colour rules (isPhotoCell, isDarkCell, softCells). Boxes, growing and splitting
@@ -102,6 +117,20 @@ object PhotoRegions {
         // found = textured photo cells (incl. dark ones) + soft colour cells. Soft cells make regions but never count
         // for splitting (the integral image below uses mask): a smooth photo has "flat" lines everywhere.
         val modelOnly = cellMask != null && !union
+        val tn = tune
+        if (modelOnly && tn.minNeighbours > 0) {
+            val keep = BooleanArray(gw * gh)
+            for (y in 0 until gh) for (x in 0 until gw) {
+                val i = y * gw + x
+                if (!mask[i]) continue
+                var nb = 0
+                for (ny in max(0, y - 1)..min(gh - 1, y + 1)) for (nx in max(0, x - 1)..min(gw - 1, x + 1)) {
+                    if ((ny != y || nx != x) && mask[ny * gw + nx]) nb++
+                }
+                keep[i] = nb >= tn.minNeighbours
+            }
+            keep.copyInto(mask)
+        }
         val found = if (modelOnly) mask.copyOf() else softCells(mask, mean, crange, gw, gh)
         for (i in found.indices) found[i] = found[i] || mask[i]
 
@@ -184,9 +213,63 @@ object PhotoRegions {
             )
             val g = Grid(raw, bw, content, max(r.width(), r.height()) + 2 * GROW_SMOOTH, cum, cumF, gw, gh)
             grow(g, r)
-            split(g, r.left, r.top, r.right, r.bottom, 0, out)
+            if (!modelOnly || (!tn.tighten && tn.minFill <= 0)) {
+                split(g, r.left, r.top, r.right, r.bottom, 0, out)
+                continue
+            }
+            val pieces = ArrayList<Rect>()
+            split(g, r.left, r.top, r.right, r.bottom, 0, pieces)
+            for (q in pieces) {
+                val t = if (tn.tighten) tightened(g, mask, q, tn.tightenPad) ?: continue else q
+                if (tn.minFill > 0 && sparse(g, mask, t, tn.minFill, tn.solidCells)) continue
+                out += t
+            }
         }
         return out
+    }
+
+    /** Cell index range [c0, c1) x [r0, r1) of the cells whose centre lies inside the rect (as photoCells). */
+    private fun cellRange(g: Grid, q: Rect): IntArray {
+        val px = SAMPLE * CELL
+        val ox = g.content.left + px / 2; val oy = g.content.top + px / 2
+        return intArrayOf(ceilDiv(q.left - ox, px).coerceIn(0, g.gw), ceilDiv(q.top - oy, px).coerceIn(0, g.gh),
+            ceilDiv(q.right - ox, px).coerceIn(0, g.gw), ceilDiv(q.bottom - oy, px).coerceIn(0, g.gh))
+    }
+
+    /**
+     * The piece shrunk to the bounding box of its mask cells (+ pad px), then grown back over non-flat lines (photo
+     * edges whose cells the map left out) without leaving the piece. Null when the piece holds no mask cell.
+     */
+    private fun tightened(g: Grid, mask: BooleanArray, q: Rect, pad: Int): Rect? {
+        val (c0, r0, c1, r1) = cellRange(g, q)
+        var x0 = Int.MAX_VALUE; var y0 = Int.MAX_VALUE; var x1 = -1; var y1 = -1
+        for (y in r0 until r1) for (x in c0 until c1) if (mask[y * g.gw + x]) {
+            x0 = min(x0, x); y0 = min(y0, y); x1 = max(x1, x); y1 = max(y1, y)
+        }
+        if (x1 < 0) return null
+        val px = SAMPLE * CELL
+        val t = Rect(max(q.left, g.content.left + x0 * px - pad), max(q.top, g.content.top + y0 * px - pad),
+            min(q.right, if (x1 + 1 == g.gw) g.content.right else g.content.left + (x1 + 1) * px + pad),
+            min(q.bottom, if (y1 + 1 == g.gh) g.content.bottom else g.content.top + (y1 + 1) * px + pad))
+        if (t.left == q.left && t.top == q.top && t.right == q.right && t.bottom == q.bottom) return q
+        grow(g, t)
+        t.left = max(t.left, q.left); t.top = max(t.top, q.top); t.right = min(t.right, q.right); t.bottom = min(t.bottom, q.bottom)
+        return t
+    }
+
+    /** Fewer than minFill % of the piece's cells are mask cells and no solid k x k block of them exists. */
+    private fun sparse(g: Grid, mask: BooleanArray, q: Rect, minFill: Int, k: Int): Boolean {
+        val (c0, r0, c1, r1) = cellRange(g, q)
+        val n = (c1 - c0) * (r1 - r0)
+        if (n <= 0) return true
+        val on = photoCells(g, q.left, q.top, q.right, q.bottom)
+        if (on * 100 >= minFill * n) return false
+        val w = g.gw + 1
+        for (y in r0..r1 - k) for (x in c0..c1 - k) {
+            val s = g.cum[(y + k) * w + x + k] - g.cum[y * w + x + k] - g.cum[(y + k) * w + x] + g.cum[y * w + x]
+            if (s == k * k) return false
+        }
+        return true
     }
 
     /**

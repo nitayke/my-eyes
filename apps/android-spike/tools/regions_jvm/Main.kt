@@ -18,7 +18,22 @@ private fun readRgb(f: File): Bitmap {
     return Bitmap(w, h, px)
 }
 
+/** PR_TUNE="minNeighbours=2,tighten=1,tightenPad=0,minFill=35,solidCells=3": PhotoRegions.ModelTune for PC benches. */
+private fun applyTune() {
+    val env = System.getenv("PR_TUNE")?.takeIf { it.isNotBlank() } ?: return
+    val kv = env.split(",").associate { it.substringBefore("=").trim() to it.substringAfter("=").trim() }
+    val d = PhotoRegions.ModelTune()
+    PhotoRegions.tune = PhotoRegions.ModelTune(
+        minNeighbours = kv["minNeighbours"]?.toInt() ?: d.minNeighbours,
+        tighten = kv["tighten"]?.let { it == "1" || it == "true" } ?: d.tighten,
+        tightenPad = kv["tightenPad"]?.toInt() ?: d.tightenPad,
+        minFill = kv["minFill"]?.toInt() ?: d.minFill,
+        solidCells = kv["solidCells"]?.toInt() ?: d.solidCells)
+    System.err.println("PhotoRegions tune: ${PhotoRegions.tune}")
+}
+
 fun main(args: Array<String>) {
+    applyTune()
     if (args.isEmpty() || args[0] == "--serve") {
         // One request per stdin line: "<file.rgb> <left> <top> <right> <bottom>" (the content rect), optionally
         // prefixed "MASK <file.mask> " (one byte per content cell, row-major, nonzero = photo cell; see cellMask), or
