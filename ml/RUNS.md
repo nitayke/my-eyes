@@ -515,3 +515,27 @@ Next: calibrate (step 1) and `bench_phone.sh`.
   (2) `ablate.py men_packs`; train a student only if shirtless-men covers drop beyond the CI. Same run could add the
   259 `gemini_train_fphard` labels, which are still not read by `build()`.
 
+## 16 Dec 2026: students f9 / f10 from teacher ft8 (ready to push when the GPU quota resets)
+- Why: ft8 is the new best teacher (RESULTS.md "Teacher ft8"); f6 (beta model) learned from ft7.
+- Code fix first: with `--online-crops-only` (f6's recipe) the online teacher labels only cropped/zoomed views (~58%); the
+  other ~42% train on `modesty-ft-label7`'s precomputed **ft7** labels. Swapping in ft8 there would mix two teachers.
+  New `train_student.py --online-clean-all`: the teacher labels EVERY view, always on the clean image (after flip /
+  crop / zoom, before fake screen/UI, downscale, JPEG, blur, jitter). Uncropped views keep all trusted hard labels;
+  cropped/zoomed keep only hard negatives (as before). With ft7 this equals f6 (its precomputed labels are ft7 on the
+  same clean image), so f9 vs f6 changes only the teacher.
+- New `train_student.py --boost-map {path: factor}`; `make.py` takes variant names (`make.py f9 f10`) so the older
+  kernel dirs, which record what actually ran, are not regenerated; the online teacher slug is set per variant.
+- **f9** `modesty-mv4s-30ep-ft8-clean` (`ml/kaggle_student_cd/f9`): f6 + teacher ft8 (`--online-clean-all`).
+  **f10** `modesty-mv4s-30ep-ft8-clean-packs`: f9 + ft8's extra trusted rows (`modesty-ft8-packs`, `ft8_extra.json`:
+  men_skin2 / men_dressed2 / fp_hard) with ft8's boost (x3 / x2). f10 vs f9 = the packs.
+- Estimate: ~5.5-6 h T4 each (f6 4.7 h with the teacher on ~58% of views; the teacher costs ~30% of batch time on all
+  views). Both fit together in the 2 GPU sessions (~12 h of the ~30 h weekly quota). If only one: f9.
+- Checked on CPU only (cloud session, 16 Dec; fake /kaggle tree with random images, a tiny random SigLIP and an
+  unpretrained mv4s): both generated kernels run end to end (pack merge +30 rows, 1 missing image dropped, zone drops,
+  boost map 10/10 matched, teacher ft8 picked, checkpoints written); a unit check over 600 views confirms the teacher
+  sees exactly the clean photo on uncropped views and the crop on cropped ones, and crops-only mode is unchanged.
+  No accuracy was measured (no real data in that session).
+- Push: `cd ml/kaggle_student_cd/f9 && kaggle kernels push -p .` (and `f10`); check `train args:` and the first epoch
+  line within ~20 min (logs are empty while RUNNING: ask for the web UI Logs tab). The f10 log must show
+  `ft8 packs: ... +N rows` and `boost map: N of N paths found`. Evaluate as f6: `paired_bootstrap.py` vs f6 on feed dev,
+  `SET=nudeall`, phone 509 (`phone_eval.py`, `phone_bootstrap.py`), plus shirtless men under `calibrate_rule.py`.

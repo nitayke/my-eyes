@@ -134,6 +134,8 @@ def augment(im, rng, is_layout=False, info=None):
         if info is not None:
             info["cropped"] = True
             info["clean"] = im  # the crop before the label-preserving degradations (teacher view, crops-only mode)
+    if info is not None and "clean" not in info:
+        info["clean"] = im  # uncropped: the (flipped) photo before the degradations (teacher view, clean-all mode)
     if not is_layout:
         u = rng.random()
         if u < 0.25:
@@ -174,12 +176,17 @@ def to_tensor(im):
 
 
 class DS(torch.utils.data.Dataset):
-    def __init__(self, rows, train, zoom_p=0.15, emb=None, online=False, online_crops=False):
+    def __init__(self, rows, train, zoom_p=0.15, emb=None, online=False, online_crops=False, online_clean=False):
         self.rows, self.train, self.zoom_p, self.emb, self.online = rows, train, zoom_p, emb, online
         # online_crops: the teacher labels only views whose CONTENT changed (tile crop, deep zoom), and sees the
         # crop before fake screen/UI, downscale, JPEG, blur and jitter: ft7 misses ~2x the positives on those
         # degraded views (ml/teacher_aug_check.py). Other views keep the precomputed clean-image labels.
         self.online_crops = online_crops
+        # online_clean: like online_crops, but the teacher labels EVERY view (cropped or not) on its clean image
+        # (the photo after flip/crop/zoom, before fake screen/UI, downscale, JPEG, blur and jitter). Needed when
+        # the online teacher is not the one that wrote the label file (ft8 over modesty-ft-label7's ft7 labels):
+        # in crops-only mode ~40% of the views would still train on the old teacher's precomputed labels.
+        self.online_clean = online_clean
         self.emb_dim = emb.shape[1] if emb is not None else 0
 
     def __len__(self):
@@ -213,6 +220,15 @@ class DS(torch.utils.data.Dataset):
             from torchvision.transforms import ColorJitter
             im = ColorJitter(0.3, 0.3, 0.3, 0.03)(im)
         x = to_tensor(letterbox(im))
+        if self.online and self.online_clean and self.train:
+            orig_hard = torch.tensor([1.0 if r.get(t) is not None else 0.0 for t in TARGETS])
+            if zoomed or info.get("cropped"):
+                keep = (orig_hard == 1.0) & (y == 0.0)  # a crop can cut a positive away; negatives stay
+            else:
+                keep = orig_hard == 1.0                 # same content as the labeled image: trusted labels stay
+            hard = torch.where(keep, torch.ones_like(hard), torch.zeros_like(hard))
+            xt = (to_tensor(info["clean"].resize((224, 224), Image.BICUBIC)) - 0.5) / 0.5
+            return x, y, hard, xt, torch.tensor(1.0)
         if self.online and self.online_crops:
             if not (zoomed or info.get("cropped")):  # content unchanged: precomputed labels, no teacher
                 return x, y, hard, torch.zeros(3, 224, 224), torch.tensor(0.0)
@@ -397,10 +413,15 @@ def main():
                     "(consistent distillation); the label file's soft_* values then only steer the sampler")
     ap.add_argument("--online-crops-only", action="store_true", help="with --teacher: teacher labels only "
                     "cropped/zoomed views (seen before the degradations); other views keep the label file's labels")
+    ap.add_argument("--online-clean-all", action="store_true", help="with --teacher: teacher labels every view "
+                    "on its clean image (after flip/crop/zoom, before the degradations); use when the teacher differs "
+                    "from the one behind the label file")
     ap.add_argument("--size", type=int, default=0, help="train at this input size instead of 320")
     ap.add_argument("--boost-ids", default="",
                     help="json list of image file names (dataset.boost_map) to oversample; trusted rows only")
     ap.add_argument("--boost", type=float, default=5.0, help="sampling factor for --boost-ids")
+    ap.add_argument("--boost-map", default="", help="json {path: factor}: oversample these rows (e.g. ft8_extra.json "
+                    "boost, matched on the row path)")
     ap.add_argument("--max-per-epoch", type=int, default=0, help="subsample each epoch (pilots)")
     ap.add_argument("--max-steps", type=int, default=0, help="stop each epoch after N batches (dry runs)")
     ap.add_argument("--stop-epoch", type=int, default=0, help="stop after N epochs but keep the --epochs LR schedule "
@@ -454,9 +475,24 @@ def main():
         for i in hit:
             w[i] = max(w[i], args.boost)
         print(f"boost: {len(hit)} trusted rows x{args.boost} ({len(ids)} ids)", flush=True)
+    if args.boost_map:
+        bm = json.load(open(args.boost_map, encoding="utf-8"))
+        hit = 0
+        for i, r in enumerate(rows):
+            f = bm.get(r.get("path"))
+            if f is not None:
+                w[i] = max(w[i], float(f))
+                hit += 1
+        print(f"boost map: {hit} of {len(bm)} paths found in the rows", flush=True)
+        if bm and hit == 0:
+            raise SystemExit("--boost-map matched no row: path format mismatch?")
     n = args.max_per_epoch or len(rows)
     sampler = torch.utils.data.WeightedRandomSampler(w, n, replacement=True)
     teacher = None
+    if args.online_crops_only and args.online_clean_all:
+        raise SystemExit("--online-crops-only and --online-clean-all are exclusive")
+    if (args.online_crops_only or args.online_clean_all) and not args.teacher:
+        raise SystemExit("--online-crops-only / --online-clean-all need --teacher")
     if args.teacher:
         if emb is not None:
             raise SystemExit("--teacher and --feat-emb together are not supported")
@@ -465,7 +501,7 @@ def main():
             p_.requires_grad_(False)
         print("online teacher:", args.teacher, flush=True)
     dl = torch.utils.data.DataLoader(DS(rows, True, zoom_p=args.zoom_p, emb=emb, online=teacher is not None,
-                                        online_crops=args.online_crops_only),
+                                        online_crops=args.online_crops_only, online_clean=args.online_clean_all),
                                      batch_size=args.bs, sampler=sampler,
                                      num_workers=args.workers, persistent_workers=True, drop_last=True)
     feat_dim = int(emb.shape[1]) if emb is not None else 0

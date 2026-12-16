@@ -1,6 +1,6 @@
 """Write the Kaggle kernels for students C and D (consistent online teacher, ml/RUNS.md 12 Dec 2026).
 
-    ml/.venv/Scripts/python ml/kaggle_student_cd/make.py
+    ml/.venv/Scripts/python ml/kaggle_student_cd/make.py [f9 f10 ...]   (names: only those dirs; default all)
     cd ml/kaggle_student_cd/c && kaggle kernels push -p .      (and the same in d/)
 
 C = MobileNetV4 conv-small (mv4s), D = MobileNetV4 conv-medium (mv4m), both with v7's head, v7's data
@@ -10,6 +10,7 @@ augmented view. train_student.py is embedded, so the kernels run this exact code
 import base64
 import json
 import os
+import sys
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -67,9 +68,9 @@ if zl:
     print("zone dataset:", zd, flush=True)
     code_dir = zd
 
-teacher = [p for p in glob.glob("/kaggle/input/**/ft_last.pt", recursive=True) if "modesty-teacher-ft7" in p]
+teacher = [p for p in glob.glob("/kaggle/input/**/ft_last.pt", recursive=True) if __TEACHER_SLUG__ in p]
 if not teacher:
-    raise SystemExit("no ft_last.pt from modesty-teacher-ft7 in the inputs")
+    raise SystemExit(f"no ft_last.pt from {__TEACHER_SLUG__} in the inputs")
 print("teacher:", teacher[0], flush=True)
 
 rows = json.load(open(labels, encoding="utf-8"))
@@ -86,6 +87,27 @@ if __OI34__:
                 rows.append(r)
                 added += 1
     print(f"oi3/oi4 added {added} rows from {len(oi_files)} files (total {len(rows)})", flush=True)
+boost_map = {}
+if __FT8_PACKS__:
+    # Teacher ft8's extra trusted rows (Openverse men_skin2/men_dressed2, fp_hard; dataset modesty-ft8-packs) and
+    # its sampling boost, read the same way as ml/kaggle_ft/run.py. Images unpack into the image root.
+    efs = sorted(glob.glob("/kaggle/input/**/ft8_extra.json", recursive=True))
+    if not efs:
+        raise SystemExit("no ft8_extra.json (dataset modesty-ft8-packs) in the inputs")
+    seen = {r["path"] for r in rows}
+    for ef in efs:
+        for t in glob.glob(os.path.join(os.path.dirname(ef), "*.shard")):
+            with tarfile.open(t) as tf:
+                tf.extractall(root)
+        ex = json.load(open(ef, encoding="utf-8"))
+        added = [r for r in ex.get("extra_rows", []) if r["path"] not in seen]
+        for r in added:
+            seen.add(r["path"])
+        rows += added
+        boost_map.update(ex.get("boost", {}))
+        print(f"ft8 packs: {ef}: +{len(added)} rows, boost entries {len(ex.get('boost', {}))}", flush=True)
+    if added:
+        print("ft8 packs sample row keys:", sorted(added[0]), flush=True)
 keep = [r for r in rows if os.path.exists(r["path"])]
 print(f"label rows {len(rows)}, image present {len(keep)}, dropped {len(rows) - len(keep)}", flush=True)
 if len(keep) < 0.9 * len(rows):
@@ -94,6 +116,11 @@ if zl:
     drop = set(json.load(open(zl[0]))["drop"])   # once, never inside the comprehension (cost 9-12 GPU hours before)
     keep = [r for r in keep if r["path"] not in drop]
     print("zone dataset rows kept", len(keep), flush=True)
+if boost_map:
+    have = {r["path"] for r in keep}
+    boost_map = {k: v for k, v in boost_map.items() if k in have}
+    print("boosted rows present:", len(boost_map), flush=True)
+    json.dump(boost_map, open("/kaggle/working/boost_map.json", "w"))
 labels = "/kaggle/working/labels_present.json"
 json.dump(keep, open(labels, "w"))
 print(f"setup took {time.time() - T0:.0f} s", flush=True)
@@ -109,6 +136,8 @@ if __INIT_SLUG__:
     args += ["--init", init_pts[0]]
 if __ONLINE__:
     args += ["--teacher", teacher[0]]
+if boost_map:
+    args += ["--boost-map", "/kaggle/working/boost_map.json"]
 print("train args:", args, flush=True)
 subprocess.run([sys.executable, "/kaggle/working/train_student.py", *args, "--labels", labels,
                 "--test-json", os.path.join(base, "test_public.json"), "--out", "/kaggle/working/out"],
@@ -122,8 +151,7 @@ META = {
     "enable_gpu": True, "enable_internet": True, "machine_shape": "NvidiaTeslaT4",
     "dataset_sources": ["nitayke/modesty-train-bin", "nitayke/modesty-phone-synth", "nitayke/modesty-zone-labels"],
     "competition_sources": [],
-    "kernel_sources": ["nitayke/modesty-ft-label7", "nitayke/modesty-oi-fetch", "nitayke/modesty-oi-fetch2",
-                       "nitayke/modesty-teacher-ft7"],
+    "kernel_sources": ["nitayke/modesty-ft-label7", "nitayke/modesty-oi-fetch", "nitayke/modesty-oi-fetch2"],
 }
 
 # (dir, arch, kernel slug, online teacher?, extra train args, description)
@@ -173,9 +201,25 @@ VARIANTS = [
     ("f8", "mv4s", "modesty-mv4s-f6-oi34-12ep", True,
      ["--backbone-lr-mult", "0.1", "--online-crops-only", "--epochs", "12", "--lr", "1e-3"],
      "f6 warm-start + 45k oi3/oi4 rows, 12 epochs at lr 1e-3, online teacher on crops only"),
+    # 16 Dec 2026: ft8 is the new best teacher (RESULTS.md "Teacher ft8"). f9 = f6 with ft8 as the online teacher.
+    # In crops-only mode ~40% of the views keep modesty-ft-label7's precomputed ft7 labels, so f9 runs the teacher
+    # on every view, always on the clean image (--online-clean-all). For ft7 that equals f6 (its precomputed labels
+    # are ft7 on the same clean image), so vs f6 the one change is the teacher. ~5.5-6 h T4 (estimate).
+    ("f9", "mv4s", "modesty-mv4s-30ep-ft8-clean", True,
+     ["--backbone-lr-mult", "0.1", "--online-clean-all", "--epochs", "30"],
+     "30 epochs, conv-small, backbone LR x0.1, online teacher ft8 on the clean view of every sample"),
+    # f10 = f9 + ft8's extra trusted rows (2,639 Openverse rows incl. men_skin2/men_dressed2 x3, fp_hard x2), so
+    # the student also sees the shirtless/dressed-men images that halved ft8's shirtless-men nudity covers.
+    ("f10", "mv4s", "modesty-mv4s-30ep-ft8-clean-packs", True,
+     ["--backbone-lr-mult", "0.1", "--online-clean-all", "--epochs", "30"],
+     "f9 + ft8's extra trusted rows (men packs, fp_hard) with ft8's sampling boost"),
 ]
 
+# Online teacher per variant (kernel slug of its ft_last.pt); every other variant uses ft7.
+TEACHER = {"f9": "modesty-teacher-ft8", "f10": "modesty-teacher-ft8"}
+
 EXTRA_SOURCES = {
+    "f10": {"ft8_packs": True, "dataset_sources": ["nitayke/modesty-ft8-packs"]},
     "f8": {
         "oi34": True,
         "init_slug": "modesty-mv4s-30ep-bblr-onlinecrop",
@@ -191,22 +235,31 @@ EXTRA_SOURCES = {
 
 def main():
     src = base64.b64encode(zlib.compress(open(SRC, "rb").read(), 9)).decode()
+    only = set(sys.argv[1:])   # e.g. "make.py f9 f10": rewrite only these (older dirs record what actually ran)
+    unknown = only - {v[0] for v in VARIANTS}
+    if unknown:
+        raise SystemExit(f"unknown variants: {sorted(unknown)}")
     for name, arch, slug, online, extra, what in VARIANTS:
+        if only and name not in only:
+            continue
         cfg = EXTRA_SOURCES.get(name, {})
         d = os.path.join(HERE, name)
         os.makedirs(d, exist_ok=True)
         run = (RUN.replace("__NAME__", name.upper()).replace("__ARCH__", arch).replace("__WHAT__", what)
                .replace("__ONLINE__", repr(online)).replace("__EXTRA__", repr(extra)).replace("__SRC__", src)
                .replace("__OI34__", repr(bool(cfg.get("oi34"))))
-               .replace("__INIT_SLUG__", repr(cfg.get("init_slug", ""))))
+               .replace("__INIT_SLUG__", repr(cfg.get("init_slug", "")))
+               .replace("__FT8_PACKS__", repr(bool(cfg.get("ft8_packs"))))
+               .replace("__TEACHER_SLUG__", repr(TEACHER.get(name, "modesty-teacher-ft7"))))
         compile(run, "run.py", "exec")
         with open(os.path.join(d, "run.py"), "w", encoding="utf-8", newline="\n") as f:
             f.write(run)
         meta = dict(id=f"nitayke/{slug}", title=slug, **META)
+        meta["kernel_sources"] = META["kernel_sources"] + ["nitayke/" + TEACHER.get(name, "modesty-teacher-ft7")]
         if cfg.get("dataset_sources"):
             meta["dataset_sources"] = META["dataset_sources"] + cfg["dataset_sources"]
         if cfg.get("kernel_sources"):
-            meta["kernel_sources"] = META["kernel_sources"] + cfg["kernel_sources"]
+            meta["kernel_sources"] = meta["kernel_sources"] + cfg["kernel_sources"]
         with open(os.path.join(d, "kernel-metadata.json"), "w", encoding="utf-8", newline="\n") as f:
             json.dump(meta, f, indent=2)
         print("wrote", d, slug)

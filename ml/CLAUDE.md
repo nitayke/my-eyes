@@ -138,6 +138,9 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   still present in the generated `ml/kaggle_v8_resume/*/run.py` (regenerate before reuse).
 - **`kaggle kernels logs` returns an empty log while a kernel is RUNNING** (CLI 2.x, 12 Dec 2026): watch the status
   only and ask the user to read the Logs tab in the web UI for the first epoch line; the full log comes with `output`.
+- **Online teacher modes:** `--online-crops-only` (f5/f6) labels only cropped/zoomed views; the rest keep the label
+  file's soft labels, i.e. modesty-ft-label7 = **ft7**. With any other teacher (ft8+) use `--online-clean-all`, which
+  labels every view on its clean image (16 Dec 2026), or the run silently mixes two teachers.
 - Online teacher (ft7 on the student's augmented view, `train_student.py --teacher`, 12 Dec): ~30% of batch time on
   the T4, ~670 s per 60k epoch (precomputed labels: 565 s), no OOM at bs 96 with conv-medium.
 - **Kernel chains:** a cancelled kernel is "not a valid kernel source"; pass big intermediate files (labels, embeddings,
