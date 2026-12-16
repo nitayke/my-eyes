@@ -63,7 +63,8 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
 
 ## Goals and where the current state lives
 - **User priorities:** recall first (a missed revealing/nude photo is unacceptable; extra covers are OK;
-  confusing level 2 with 3 is OK). A nude photo must never be visible (cover before classify). A grid of
+  confusing level 2 with 3 is OK). Cover only after classification (user, 16 Dec 2026: do not blindly
+  cover content before knowing it is immodest). A grid of
   9 thumbnails must be classified in < 1 s on the Redmi 13 (the user's phone, Android 14, HyperOS).
 - **Paid-launch targets:** spec 2.3.4 (L1 nudity recall >= 99% with <= 10% false covers; L2 recall >= 97% with
   <= 10% annoying covers). Main open problem: false covers at ~98% recall.
