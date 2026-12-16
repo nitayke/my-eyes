@@ -309,7 +309,7 @@ export const Screen: React.FC<{
       </div>
       {/* app bar */}
       <div style={{ position: "absolute", top: FEED.statusH, left: 0, right: 0, height: FEED.barH, background: "#fff", borderBottom: "1px solid #dfe2e8", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 34px", direction: "rtl" }}>
-        <div style={{ fontSize: 46, fontWeight: 800, color: "#1c2230" }}>הפיד</div>
+        <div style={{ fontSize: 46, fontWeight: 700, color: "#1c2230" }}>הפיד</div>
         {guard ? (
           <div
             style={{

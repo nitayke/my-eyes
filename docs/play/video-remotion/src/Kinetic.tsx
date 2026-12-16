@@ -44,7 +44,7 @@ export const Kinetic: React.FC<{
             justifyContent: "center",
             gap: `0 ${size * 0.26}px`,
             fontSize: size,
-            fontWeight: 800,
+            fontWeight: 700,
             lineHeight: 1.18,
             letterSpacing: -0.5,
           }}

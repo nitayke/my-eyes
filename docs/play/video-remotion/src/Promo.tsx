@@ -63,7 +63,7 @@ const Rewind: React.FC = () => {
         <svg width="230" height="150" viewBox="0 0 46 30" style={{ filter: "drop-shadow(0 0 24px rgba(111,182,255,.9))" }}>
           <path d="M22 2 L2 15 L22 28Z M44 2 L24 15 L44 28Z" fill="#eaf3ff" />
         </svg>
-        <div style={{ fontFamily, fontSize: 44, fontWeight: 800, color: "#eaf3ff", letterSpacing: 2, direction: "rtl" }}>אחורה</div>
+        <div style={{ fontFamily, fontSize: 44, fontWeight: 700, color: "#eaf3ff", letterSpacing: 2, direction: "rtl" }}>אחורה</div>
       </div>
       <div style={{ position: "absolute", inset: 0, background: "#dbe9ff", opacity: flash }} />
     </div>
@@ -193,7 +193,7 @@ const Features: React.FC = () => {
                 <ChipIcon kind={i} />
               </div>
               <div>
-                <div style={{ fontSize: 56, fontWeight: 800, color: "#fff", lineHeight: 1.15 }}>{title}</div>
+                <div style={{ fontSize: 56, fontWeight: 700, color: "#fff", lineHeight: 1.15 }}>{title}</div>
                 <div style={{ fontSize: 36, fontWeight: 500, color: C.mist, marginTop: 8 }}>{sub}</div>
               </div>
             </div>
@@ -227,7 +227,7 @@ const EndCard: React.FC = () => {
         {title.map((ch, i) => {
           const s = sp(f, e + 18 + i * 4, 13, 0.8, 150);
           return (
-            <span key={i} style={{ display: "inline-block", fontSize: 200, fontWeight: 900, color: "#fff", lineHeight: 1.05, opacity: Math.min(1, s * 1.4), translate: `0px ${(1 - s) * 90}px`, filter: `blur(${(1 - Math.min(1, s)) * 16}px)`, textShadow: "0 10px 50px rgba(61,139,255,.45)" }}>
+            <span key={i} style={{ display: "inline-block", fontSize: 200, fontWeight: 700, color: "#fff", lineHeight: 1.05, opacity: Math.min(1, s * 1.4), translate: `0px ${(1 - s) * 90}px`, filter: `blur(${(1 - Math.min(1, s)) * 16}px)`, textShadow: "0 10px 50px rgba(61,139,255,.45)" }}>
               {ch}
             </span>
           );
@@ -243,7 +243,7 @@ const EndCard: React.FC = () => {
           padding: "32px 64px",
           borderRadius: 70,
           fontSize: 48,
-          fontWeight: 800,
+          fontWeight: 700,
           color: "#fff",
           background: `linear-gradient(90deg, #2f7bff, #49b0ff)`,
           boxShadow: "0 16px 60px rgba(60,140,255,.5), inset 0 1px 0 rgba(255,255,255,.4)",
@@ -260,23 +260,24 @@ const EndCard: React.FC = () => {
 
 // ---------------- sound ----------------
 const SFX: [number, string, number][] = [
+  [4, "stardust-swish", 0.3],
   [T.phoneIn - 4, "whoosh-fast", 0.55],
   [T.flicks[0][0], "swoosh-quick", 0.3],
   [T.flicks[1][0], "swoosh-quick", 0.25],
   [T.flicks[2][0], "swoosh-quick", 0.3],
-  [T.adHit, "bass-hit-short", 0.7],
+  [T.adHit, "bass-hit-short", 0.55],
   [T.rewind[0] - 2, "warp-slide", 0.65],
   [T.swap, "transition-snap", 0.45],
-  [T.scan1[0], "light-sweep-magic", 0.4],
-  [T.scan1[1], "chime-crystal", 0.55],
+  [T.scan1[0], "light-sweep-magic", 0.3],
+  [T.scan1[1], "chime-crystal", 0.28],
   [T.scan2[0], "stardust-swish", 0.25],
   [T.scan2[1], "sparkle-touch", 0.35],
   [T.pushBack, "swoosh-slow", 0.35],
-  [T.chips[0], "ui-popup-dry", 0.55],
-  [T.chips[1], "ui-popup-dry", 0.55],
-  [T.chips[2], "ui-popup-dry", 0.55],
-  [T.end - 4, "impact-deep-whoosh", 0.5],
-  [T.end + 82, "shimmer-sparkle-sweep", 0.35],
+  [T.chips[0], "ui-popup-dry", 0.3],
+  [T.chips[1], "ui-popup-dry", 0.3],
+  [T.chips[2], "ui-popup-dry", 0.3],
+  [T.end - 4, "impact-deep-whoosh", 0.35],
+  [T.end + 82, "shimmer-sparkle-sweep", 0.25],
 ];
 
 export const Promo: React.FC = () => {

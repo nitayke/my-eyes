@@ -1,9 +1,9 @@
-import { loadFont } from "@remotion/google-fonts/Heebo";
+import { loadFont } from "@remotion/google-fonts/IBMPlexSansHebrew";
 import { spring, interpolate } from "remotion";
 import { FPS } from "./timeline";
 
 export const { fontFamily } = loadFont("normal", {
-  weights: ["400", "500", "700", "800", "900"],
+  weights: ["400", "500", "600", "700"],
   subsets: ["hebrew", "latin"],
 });
 

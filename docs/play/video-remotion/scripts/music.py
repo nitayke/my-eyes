@@ -68,9 +68,9 @@ def hat(start, vol, pan):
 
 # act 1: calm, slightly hazy  (Am - F - C)
 for i, ch in enumerate([[57, 60, 64], [53, 57, 60], [48, 55, 64]]):
-    pad(0.2 + i * 2.2, 2.1, ch, 0.03, 0.6)
-for i, m in enumerate([76, 72, 69, 72, 76, 79, 76, 72, 69, 72]):
-    pluck(1.6 + i * 0.5, m, 0.035, (-0.4, 0.4)[i % 2])
+    pad(0.0 + i * 2.2, 2.3, ch, 0.05, 0.6)
+for i, m in enumerate([76, 72, 69, 72, 76, 79, 76, 72, 69, 72, 76]):
+    pluck(0.3 + i * 0.6, m, 0.055, (-0.4, 0.4)[i % 2])
 
 # the ad: sub drop + uneasy cluster drone that swells until the rewind
 n = int(3.4 * SR)
