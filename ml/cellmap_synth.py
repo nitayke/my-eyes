@@ -1011,10 +1011,12 @@ def main():
     ap.add_argument("--classic", action="store_true", help="old layout mix without chat_list / news")
     ap.add_argument("--mix", default="classic", choices=["classic", "shapes", "doodle"])
     ap.add_argument("--part", default="train", choices=["train", "test"])
+    ap.add_argument("--down", type=int, default=8, choices=[4, 8])
     a = ap.parse_args()
-    global HARD, MIX
+    global HARD, MIX, DOWN
     HARD = not a.classic
     MIX = a.mix
+    DOWN = a.down
     use_part(a.part)
     print(f"pool {len(POOL)} photos, {len(CUTS)} cut-outs ({a.part})", flush=True)
     os.makedirs(a.out, exist_ok=True)

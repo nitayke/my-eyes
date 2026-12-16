@@ -37,8 +37,9 @@ def model_masks(model_dir, thr, rows):
         if os.path.exists(f):
             out[row[0]] = np.load(f); continue
         if model is None:
-            ck = torch.load(f"{model_dir}/best.pt")
-            model = cm.CellNet(tuple(ck.get("widths", (16, 32, 40)))); model.load_state_dict(ck["model"]); model.eval()
+            ck = torch.load(f"{model_dir}/best.pt", map_location="cpu")
+            cm.set_down(ck.get("down", 8))
+            model = cm.CellNet(tuple(ck.get("widths", (16, 32, 40))), down=cm.DOWN); model.load_state_dict(ck["model"]); model.eval()
         full = np.asarray(Image.open(row[0]).convert("RGB"))
         m = cm.model_cell_mask(model, full, cm.content_of(full.shape[1], full.shape[0]), thr)
         np.save(f, m); out[row[0]] = m

@@ -1572,3 +1572,11 @@ moves t_nude. TPR / FPR on feed_test dev (t_nude on nude_test dev, hard negative
 - **Phone dev (251 screens, 582 photos):** missed 9 -> 9 (0 added), `iou>=0.7` 0.608 -> 0.613, merged 4.5% (26) -> 4.0% (23), extra area **20.8% -> 18.2%** (-2.6 pts; Telegram 29.5 -> 24.5%, AliExpress 41.7 -> 38.3%, web 25.0 -> 22.3%), regions/screen **8.37 -> 6.61** (-21%).
 - **Phone test (`phonetest`, 76 screens, 265 photos incl. unseen Temu):** missed **0 -> 0**, extra area **22.2% -> 20.3%** (-1.9 pts), regions/screen **9.3 -> 6.92** (-26%), split 10.2% -> 9.4%, `iou>=0.7` 0.555 -> 0.551.
 - Also tested on dev (not yet wired into `CellMap.kt`): post-split `pmax >= 0.40` drops dev further to 6.31 regions/screen and 17.6% extra with 0 added misses; aspect-ratio filtering (`> 5.0`) rejected (drops almost as many clipped real photos as junk: 56 real vs 58 junk).
+
+## Cell map at 1/4 resolution (`DOWN=4`, `STRIDE=8`, `cellmap_ph2b_d4`, 16 Dec 2026)
+- Added `--down 4` to `ml/cellmap.py` and `ml/cellmap_synth.py`: samples every 4th screen pixel instead of every 8th, adding one lightweight stride-2 `Conv2d(3, 12, 3, 2, 1)` stem so the output stays on the exact same 32x32 screen-px cell grid (13,170 params, 46.7M MACs/screen vs 34.5M at `DOWN=8`, ~4-5 ms est. CPU).
+- Trained `ml/out/cellmap_ph2b_d4` (20 ep, `n=4000`, `lr=2e-3`, `body+head` initialized from `v2`, 2,000 `DOWN=4` synth screens + 652 real screens incl. `cells_phone3` chats): best ep 17 dev AUC 0.9560, `fp@97` 0.4448.
+- **Phone dev (251 screens, 582 photos, with new `PhotoRegions` cleanup):** `@0.15`: `iou>=0.7` **0.639** (ph2b 0.613), merged **2.2% (13)** (ph2b 4.0% / 23), extra area **15.4%** (ph2b 18.2%; Telegram 24.5 -> 17.7%, web 22.3 -> 19.4%, WhatsApp 10.3 -> 7.3%), regions/screen **6.12** (ph2b 6.61), missed 14 (ph2b 9).
+- **Phone test (`phonetest`, 76 screens, 265 photos incl. unseen Temu):**
+  - `d4 @0.15`: **0 / 265 missed**, extra area **16.0%** (ph2b 20.3%), regions/screen **5.75** (ph2b 6.92; pre-cleanup 9.30).
+  - `d4 @0.20`: **0 / 265 missed**, `iou>=0.7` **0.570** (ph2b 0.551), extra area **13.7%** (ph2b 20.3%, Telegram 25.7 -> 13.0%, web 23.4 -> 15.8%), regions/screen **5.33** (ph2b 6.92).

@@ -53,6 +53,12 @@ DEV_APPS = {"instagram", "tubi", "ebay", "whatsapp", "google_news", "ynet"}
 DOWN = 8          # screen px per input px (nearest sampling, as PhotoRegions.SAMPLE)
 STRIDE = 4        # input px per output cell  -> 32 screen px cells
 CELL = DOWN * STRIDE
+
+
+def set_down(d):
+    global DOWN, STRIDE
+    DOWN = d
+    STRIDE = CELL // d
 PHONE_BARS = (104, 68)  # Redmi 13 status / nav bar heights (1080 x 2460 screens)
 
 
@@ -312,12 +318,18 @@ class Res(nn.Module):
 
 
 class CellNet(nn.Module):
-    """Stride 4 on the 1/8 screen; dilated blocks give context of ~1000 screen px (a doodle wallpaper or a
-    reaction row is judged with its surroundings, not cell by cell). ReLU6 only (GPU delegate friendly)."""
+    """Stride 4 on 1/8 screen (or stride 8 on 1/4 screen): always one logit per 32x32 screen-px cell.
+    Dilated blocks give context of ~1000 screen px. ReLU6 only (GPU delegate friendly)."""
 
-    def __init__(self, w=(16, 32, 40)):
+    def __init__(self, w=(16, 32, 40), down=8):
         super().__init__()
-        self.stem = nn.Sequential(nn.Conv2d(3, w[0], 3, 2, 1, bias=False), nn.BatchNorm2d(w[0]), nn.ReLU6(True))
+        self.down = down
+        if down == 4:
+            self.stem = nn.Sequential(
+                nn.Conv2d(3, 12, 3, 2, 1, bias=False), nn.BatchNorm2d(12), nn.ReLU6(True),
+                _dw(12, w[0], 2))
+        else:
+            self.stem = nn.Sequential(nn.Conv2d(3, w[0], 3, 2, 1, bias=False), nn.BatchNorm2d(w[0]), nn.ReLU6(True))
         self.body = nn.Sequential(
             _dw(w[0], w[1], 2), Res(w[1], 1), _dw(w[1], w[2]),
             Res(w[2], 2), Res(w[2], 4), Res(w[2], 8), Res(w[2], 1))
@@ -329,8 +341,12 @@ class CellNet(nn.Module):
 
 # ---------------------------------------------------------------- train / eval
 
-def macs(model, h=308, w=136):
-    """Multiply-accumulates for one phone screen (1080 x 2460 sampled every 8th px)."""
+def macs(model, h=None, w=None):
+    """Multiply-accumulates for one phone screen (1080 x 2460 sampled every DOWN px)."""
+    if h is None:
+        h = (2460 // DOWN + STRIDE - 1) // STRIDE * STRIDE
+    if w is None:
+        w = (1080 // DOWN + STRIDE - 1) // STRIDE * STRIDE
     total = [0]
 
     def hook(m, i, o):
@@ -526,15 +542,23 @@ def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 
     trows, tdata = load_split("train")
     drows, ddata = load_split("dev")
     synth = load_synth(synth_glob) if synth_glob else None
-    ds = TrainSet([(d[0], d[1]) for d in tdata], n=n_per_epoch, seed=seed, synth=synth,
+    crop = (192 * (8 // DOWN), 128 * (8 // DOWN))
+    ds = TrainSet([(d[0], d[1]) for d in tdata], crop=crop, n=n_per_epoch, seed=seed, synth=synth,
                   dark_p=0.5 if synth_glob else 0.0)
     dl = torch.utils.data.DataLoader(ds, batch_size=16, shuffle=True, num_workers=0)
-    model = CellNet(widths)
+    model = CellNet(widths, down=DOWN)
     if init:  # fine-tune from a checkpoint (e.g. v2, whose training screens are lost): its widths win
-        ck0 = torch.load(init)
-        model = CellNet(tuple(ck0.get("widths", widths)))
-        model.load_state_dict(ck0["model"])
-        print(f"init from {init} (ep {ck0.get('ep')}), lr {lr}", flush=True)
+        ck0 = torch.load(init, map_location="cpu")
+        widths = tuple(ck0.get("widths", widths))
+        model = CellNet(widths, down=DOWN)
+        if ck0.get("down", 8) == DOWN:
+            model.load_state_dict(ck0["model"])
+        else:
+            sd = {k: v for k, v in ck0["model"].items() if not k.startswith("stem.")}
+            model.load_state_dict(sd, strict=False)
+            print(f"init body+head from {init} (down {ck0.get('down', 8)} -> {DOWN}, ep {ck0.get('ep')}), lr {lr}", flush=True)
+        if ck0.get("down", 8) == DOWN:
+            print(f"init from {init} (ep {ck0.get('ep')}), lr {lr}", flush=True)
     print("params", sum(p.numel() for p in model.parameters()), "MACs/screen %.1fM" % (macs(model) / 1e6), flush=True)
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     steps = epochs * len(dl)
@@ -559,15 +583,16 @@ def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 
         log.append({"ep": ep, "loss": tot / len(dl), "auc": auc, "fp97": m["fp_rate"], "thr97": thr})
         if score > best:
             best = score
-            torch.save({"model": model.state_dict(), "ep": ep, "thr97": thr, "widths": list(widths)}, f"{out}/best.pt")
-    torch.save({"model": model.state_dict(), "ep": epochs - 1, "thr97": thr, "widths": list(widths)},
+            torch.save({"model": model.state_dict(), "ep": ep, "thr97": thr, "widths": list(widths), "down": DOWN}, f"{out}/best.pt")
+    torch.save({"model": model.state_dict(), "ep": epochs - 1, "thr97": thr, "widths": list(widths), "down": DOWN},
                f"{out}/last.pt")
     json.dump(log, open(f"{out}/log.json", "w", newline="\n"), indent=1)
 
 
 def evaluate(out, part, draw):
-    ck = torch.load(f"{out}/best.pt")
-    model = CellNet(tuple(ck.get("widths", (16, 32, 40)))); model.load_state_dict(ck["model"]); model.eval()
+    ck = torch.load(f"{out}/best.pt", map_location="cpu")
+    set_down(ck.get("down", 8))
+    model = CellNet(tuple(ck.get("widths", (16, 32, 40))), down=DOWN); model.load_state_dict(ck["model"]); model.eval()
     # thresholds come from dev only
     drows, ddata = load_split("dev")
     darrs = cell_eval_arrays(drows, ddata, model_scorer(model))
@@ -893,12 +918,14 @@ def main():
     ap.add_argument("--init", default=None, help="train: start from this checkpoint (fine-tune)")
     ap.add_argument("--lr", type=float, default=3e-3, help="train: peak learning rate (fine-tune: ~3e-4)")
     ap.add_argument("--no-apps", action="store_true", help="train: drop the rebuilt app_bench/cells screens")
+    ap.add_argument("--down", type=int, default=8, choices=[4, 8], help="train: screen px per input px (4 or 8)")
     ap.add_argument("--part", default="dev", choices=["dev", "test", "mvtest", "phonetest", "watest"])
     ap.add_argument("--draw", action="store_true")
     ap.add_argument("--thr", default="dev95,dev97,nomiss", help="regions: dev thresholds to compare; "
                     "kinds: plain numbers, e.g. 0.1,0.2")
     ap.add_argument("--models", default=None, help="kinds: comma-separated run dirs or .pt files (default: out)")
     a = ap.parse_args()
+    set_down(a.down)
     EXTRA_TRAIN.extend(d for d in a.extra.split(",") if d)
     if a.no_apps:
         NO_APPS.append(True)
