@@ -23,6 +23,7 @@ object PhotoRegions {
     private const val MIN_CELLS_W = 4   // smaller than 4x4 cells (128px): icons, avatars, UI strips
     private const val MIN_CELLS_H = 4
     private const val MIN_CELL_COUNT = 10  // rejects tiny 64px profile avatars dilated to 4x4 cells
+    private const val MODEL_MIN_CELL_COUNT = 16  // cell-map model marks whole photos; < 16 cells is almost always UI junk (16 Dec 2026)
     private const val MERGE_GAP = 1
     // Splitting merged regions at gutters (one region = one photo; grids glue photos together).
     private const val SPLIT_TOL = 30        // a gutter line: every sample within 30 levels per channel (12 missed
@@ -137,20 +138,23 @@ object PhotoRegions {
                 if (x + 1 < gw && dil[i + 1] && !seen[i + 1]) { seen[i + 1] = true; stack[sp++] = i + 1 }
                 if (x > 0 && dil[i - 1] && !seen[i - 1]) { seen[i - 1] = true; stack[sp++] = i - 1 }
             }
-            if (x1 - x0 + 1 >= MIN_CELLS_W && y1 - y0 + 1 >= MIN_CELLS_H && n >= MIN_CELL_COUNT) {
+            val minCells = if (modelOnly) MODEL_MIN_CELL_COUNT else MIN_CELL_COUNT
+            if (x1 - x0 + 1 >= MIN_CELLS_W && y1 - y0 + 1 >= MIN_CELLS_H && n >= minCells) {
                 boxes += intArrayOf(x0, y0, x1 + 1, y1 + 1)
             }
         }
 
-        // Merge boxes that overlap or nearly touch.
+        // Merge boxes that overlap or nearly touch. The cell-map model marks whole photos directly,
+        // so only overlapping boxes merge (MERGE_GAP=1 glued adjacent cards/junk 32 px apart).
+        val gap = if (modelOnly) 0 else MERGE_GAP
         var merged = true
         while (merged) {
             merged = false
             val out = ArrayList<IntArray>()
             for (b in boxes) {
                 val o = out.firstOrNull {
-                    b[0] <= it[2] + MERGE_GAP && it[0] <= b[2] + MERGE_GAP &&
-                        b[1] <= it[3] + MERGE_GAP && it[1] <= b[3] + MERGE_GAP
+                    b[0] <= it[2] + gap && it[0] <= b[2] + gap &&
+                        b[1] <= it[3] + gap && it[1] <= b[3] + gap
                 }
                 if (o != null) {
                     o[0] = min(o[0], b[0]); o[1] = min(o[1], b[1]); o[2] = max(o[2], b[2]); o[3] = max(o[3], b[3])
@@ -184,7 +188,16 @@ object PhotoRegions {
             )
             val g = Grid(raw, bw, content, max(r.width(), r.height()) + 2 * GROW_SMOOTH, cum, cumF, gw, gh)
             grow(g, r)
+            val before = out.size
             split(g, r.left, r.top, r.right, r.bottom, 0, out)
+            if (modelOnly) {
+                var w = before
+                for (i in before until out.size) {
+                    val p = out[i]
+                    if (photoCells(g, p.left, p.top, p.right, p.bottom) >= MODEL_MIN_CELL_COUNT) out[w++] = p
+                }
+                while (out.size > w) out.removeAt(out.size - 1)
+            }
         }
         return out
     }
