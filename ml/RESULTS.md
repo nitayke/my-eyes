@@ -1292,6 +1292,25 @@ Paired bootstrap (`ml/out/paired_f9.txt`, `phone_eval_509h.txt`, `phone_bootstra
   and `nudeall` regression). **f6 stays the beta model.** Fix before the next `ft8` student: either run `ft8` online on
   100% of clean views (`--online-clean`, ~+15 min on L4) or relabel `soft_labels_big.json` once with `ft8` (~15 min on L4).
 
+### Full run f10 on Modal L4: conv-small 30 ep, 100% ft8 (`soft_labels_ft8.json` + online ft8) + `ext_explicit_train` (16 Dec 2026)
+`ml/modal_train.py` (`f10_mv4s_ft8_clean_30ep`, NVIDIA L4): 246 s/epoch, 7,585 s (**2.11 h**, ~\$2.05; relabeling 205,974
+rows with `ft8` took 7.5 min, ~\$0.12). Data: `soft_labels_ft8.json` (100% `ft8`, incl. `ft8_packs`) + 833 trusted
+`ext_explicit_train` rows (0 test overlap), `--teacher ft8 --online-crops-only`, `boost=1.0`. Final loss 1.432 (f6 1.676).
+Paired bootstrap (`ml/out/paired_f10.txt`, `phone_eval_509i.txt`, `phone_bootstrap_509i.txt`, `f10_men_check.txt`; positive = f10 better):
+- **Nudity (`nudeall` dev, 262 pos): massive breakthrough — beats EVERY previous student including `f4` (medium)!**
+  - vs f6: **L1 +0.040 [+0.024, +0.057]\*** (fpr95 -15.6%, fpr98 -19.0%), **L2 +0.056 [+0.030, +0.082]\*** (fpr95 -15.2%\*, fpr98 -11.4%\*), L3 +0.059\*, L4 +0.063\*.
+  - vs f4 (medium, 3x slower): **L1 +0.024 [+0.008, +0.040]\***, **L2 +0.081 [+0.055, +0.107]\*** (fpr95 -9.7%\*).
+  - vs v7: **L1 +0.058 [+0.036, +0.079]\*** (fpr95 -31.6%\*), **L2 +0.097 [+0.069, +0.128]\***.
+- **`nude_test` dev hard negatives (`f10_men_check.txt`):** L1 AUC **0.9453** (f6 0.9122).
+  - @95% L1 recall (thr 0.150): **shirtless_men 16/87 (18%)** vs f6 29/87 (33%); **bikini 15/61 (25%)** vs 33%; **lingerie 10/65 (15%)** vs 28%; `explicit_dev` recall **94.8%** (f6 92.9%).
+  - @98% L1 recall (thr 0.026): **shirtless_men 35/87 (40%)** vs f6 65/87 (75%); **bikini 29/61 (48%)** vs 72%; **lingerie 28/65 (43%)** vs 69%.
+  - Shirtless men read as woman (`>=0.45`): **40.2%** vs f6 51.7%; `reveal>=0.55`: **33.3%** vs 43.7%.
+- **Feed dev:** vs f6 L2 +0.004, L3 +0.004, L4 +0.008 (all n.s.; L1 -0.010 n.s., 37 pos); vs v7 L4 +0.015\*.
+- **Phone 509:** L2 AUC 0.947 vs f6 0.957 (-0.010 [-0.021, +0.001], n.s.); annoying covers @90/95/100% **9.4% / 22% / 55%**
+  vs f6 10.5% / 15% / 30% (ann90 -0.011 n.s., ann95 +0.075 n.s.); **L4 recall 89.1% (237/266)** at 15% no-woman (best of all students);
+  non-nude over nude thr **1%** (f6 2%).
+- **Verdict:** Confirms the `f9` diagnosis 100% (making `ft8` consistent across 100% of views gave a huge +0.040\* L1 jump and halved shirtless-men/lingerie false covers at 95% recall). Strong new beta candidate over `f6` (needs recalibration via `calibrate_rule.py` before export). Next: `conv-medium` 30 ep with the same clean `ft8` recipe on Modal L4 (~3 h, ~\$3).
+
 ### Cascade small -> medium on the phone set, simulated (14 Dec 2026, `ml/out/phone_scores_509e.npz`)
 f6 (small, 22 ms) scores every region; regions at or above a low cutoff go to f4 (medium @320, 70 ms), whose score
 decides. Cutoff = f6's lowest L2-positive score **on this same set** (optimistic: no positive is lost by construction).
