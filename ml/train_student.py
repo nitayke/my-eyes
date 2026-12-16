@@ -487,7 +487,7 @@ def main():
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
     bce = nn.BCEWithLogitsLoss(reduction="none")
     T = max(1.0, float(args.distill_temp))
-    best, log = -1, []
+    best, best_raw, best_ema, log = -1, -1, -1, []
 
     def clean_sd(model):
         return {k: v.cpu() for k, v in model.state_dict().items() if not k.startswith("feat_proj.")}
@@ -558,11 +558,13 @@ def main():
             if args.max_steps and nb >= args.max_steps:
                 break
         res, _ = evaluate(net, dev)
-        score = np.nanmean([res["t_casual"], res["t_reveal"], res.get("t_nude", np.nan)])
+        score_raw = float(np.nanmean([res["t_casual"], res["t_reveal"], res.get("t_nude", np.nan)]))
+        score = score_raw
         pick_net, pick_res, pick_tag = net, res, "raw"
+        score_ema = None
         if ema_net is not None:
             res_ema, _ = evaluate(ema_net, dev)
-            score_ema = np.nanmean([res_ema["t_casual"], res_ema["t_reveal"], res_ema.get("t_nude", np.nan)])
+            score_ema = float(np.nanmean([res_ema["t_casual"], res_ema["t_reveal"], res_ema.get("t_nude", np.nan)]))
             if score_ema >= score:
                 pick_net, pick_res, score, pick_tag = ema_net, res_ema, score_ema, "ema"
         res_test, _ = evaluate(pick_net, test)
@@ -570,6 +572,9 @@ def main():
                     sec=int(time.time() - t0),
                     **{k: round(v, 3) for k, v in pick_res.items()},
                     **{"test_" + k: round(v, 3) for k, v in res_test.items()})
+        if ema_net is not None:
+            line["raw_score"] = round(score_raw, 4)
+            line["ema_score"] = round(score_ema, 4)
         if crops:
             line["crops_reveal"] = round(auc(evaluate_one(pick_net, crops), np.array([c["t_reveal"] for c in crops], float)), 3)
         print(json.dumps(line), flush=True)
@@ -578,6 +583,15 @@ def main():
         if score > best:
             best = score
             torch.save(clean_sd(pick_net), os.path.join(args.out, "best.pt"))
+        if ema_net is not None:
+            torch.save(clean_sd(net), os.path.join(args.out, "last_raw.pt"))
+            torch.save(clean_sd(ema_net), os.path.join(args.out, "last_ema.pt"))
+            if score_raw > best_raw:
+                best_raw = score_raw
+                torch.save(clean_sd(net), os.path.join(args.out, "best_raw.pt"))
+            if score_ema > best_ema:
+                best_ema = score_ema
+                torch.save(clean_sd(ema_net), os.path.join(args.out, "best_ema.pt"))
         if args.stop_epoch and ep + 1 >= args.stop_epoch:
             break
     json.dump(dict(args=vars(args), log=log), open(os.path.join(args.out, "log.json"), "w"), indent=1)
