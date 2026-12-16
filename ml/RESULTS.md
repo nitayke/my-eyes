@@ -1599,3 +1599,9 @@ moves t_nude. TPR / FPR on feed_test dev (t_nude on nude_test dev, hard negative
 - **Phone test (`phonetest`, 76 screens, 265 photos incl. unseen Temu):**
   - `d4 @0.15`: **0 / 265 missed**, extra area **16.0%** (ph2b 20.3%), regions/screen **5.75** (ph2b 6.92; pre-cleanup 9.30).
   - `d4 @0.20`: **0 / 265 missed**, `iou>=0.7` **0.570** (ph2b 0.551), extra area **13.7%** (ph2b 20.3%, Telegram 25.7 -> 13.0%, web 23.4 -> 15.8%), regions/screen **5.33** (ph2b 6.92).
+
+## Cell map `cellmap_ph3_d4`: `DOWN=4` + `--mix hard` + `--hardneg 1.0` (17 Dec 2026)
+- Fine-tuned from `cellmap_ph2b_d4` (15 ep, `lr=8e-4`, `--hardneg 1.0`) on 4,000 `DOWN=4` synth screens (2,000 classic + 2,000 `--mix hard`: Telegram green doodles, double emoji rows, N12 watermarks, colored headers, dimmed modal popups) + 652 real screens.
+- **Phone dev (`last.pt` @0.15, 251 screens, 582 photos):** `iou>=0.7` **0.660** (ph2b_d4 0.639, +2.1 pts), extra area **14.7%** (15.4%; AliExpress **36.8 -> 31.9%**, Telegram **17.7 -> 15.6%**), regions/screen **5.76** (6.12; AliExpress 17.5 -> 14.9, Telegram 5.27 -> 4.73), missed 15 (14).
+- **Phone test (`phonetest`, 76 screens, 265 photos):** `@0.15`: **2 missed** (TikTok, YouTube), extra 15.5%, 5.65 reg/s; `@0.20`: **2 missed**, `iou>=0.7` 0.574, extra 13.5%, 5.25 reg/s.
+- **Verdict:** `--mix hard` clearly cleaned up AliExpress, Telegram and box fit (`iou>=0.7`), but `--hardneg 1.0` cost 2 misses on `phonetest` vs `cellmap_ph2b_d4`'s 0/265. Keep `cellmap_ph2b_d4` shipped; next try `widths=(24, 48, 64)` at `DOWN=4` with `--mix hard` and `hardneg=0`.
