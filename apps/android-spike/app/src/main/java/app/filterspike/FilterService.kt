@@ -1350,7 +1350,8 @@ class FilterService : AccessibilityService() {
         res
     }.getOrNull()
 
-    private fun isExcluded(pkg: String): Boolean = isExcludedPackage(pkg)
+    /** The fixed bank/government list (spec 3.2.4) or the user's own list of unfiltered apps (spec 3.2.4.1). */
+    private fun isExcluded(pkg: String): Boolean = isExcludedPackage(pkg) || pkg in prefs.excludedApps
 
     companion object {
         internal fun isWhatsAppPackage(pkg: String): Boolean =

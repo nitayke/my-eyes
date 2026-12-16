@@ -14,11 +14,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+import java.text.Collator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.viewinterop.AndroidView
 import app.filterspike.ui.screens.FilterStatus
 import app.filterspike.ui.screens.HomeActions
 import app.filterspike.ui.screens.HomeScreen
 import app.filterspike.ui.screens.HomeUiState
+import app.filterspike.ui.screens.InstalledApp
 import app.filterspike.ui.theme.NiTheme
 
 /**
@@ -73,6 +79,9 @@ class HomeActivity : AppCompatActivity() {
             onMetrics = { DailyMetrics.setConsent(this, it); refresh() },
             metricsLastSent = { DailyMetrics.lastSent(this) },
             metricsPreview = { DailyMetrics.previewToday(this) },
+            loadApps = ::loadApps,
+            onAppExcluded = { pkg, exclude -> prefs.setAppExcluded(pkg, exclude); refresh() },
+            onExcludedReset = { prefs.resetExcludedApps(); refresh() },
         )
 
         setContent {
@@ -164,7 +173,32 @@ class HomeActivity : AppCompatActivity() {
             versionName = BuildConfig.VERSION_NAME,
             showMetrics = DailyMetrics.available,
             metricsOn = DailyMetrics.consented(this),
+            excludedApps = prefs.excludedApps,
+            excludedEdited = prefs.excludedAppsEdited,
         )
+    }
+
+    /**
+     * Every launchable app except ours and the fixed bank/government list (always unfiltered, spec 3.2.4), with its
+     * icon, sorted by name. Needs the LAUNCHER `<queries>` entry in the manifest (no permission).
+     */
+    private suspend fun loadApps(): List<InstalledApp> = withContext(Dispatchers.Default) {
+        val pm = packageManager
+        val iconPx = (40 * resources.displayMetrics.density).toInt()
+        val collator = Collator.getInstance()
+        @Suppress("DEPRECATION")
+        pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .map { it.activityInfo.applicationInfo }
+            .distinctBy { it.packageName }
+            .filter { it.packageName != packageName && !FilterService.isExcludedPackage(it.packageName) }
+            .map { ai ->
+                InstalledApp(
+                    pkg = ai.packageName,
+                    label = pm.getApplicationLabel(ai).toString(),
+                    icon = runCatching { pm.getApplicationIcon(ai).toBitmap(iconPx, iconPx).asImageBitmap() }.getOrNull(),
+                )
+            }
+            .sortedWith { a, b -> collator.compare(a.label, b.label) }
     }
 
     companion object {

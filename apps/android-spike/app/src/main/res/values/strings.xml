@@ -132,6 +132,17 @@
     <string name="secure_kind_unknown">מסך מוגן</string>
     <string name="home_secure_reset">לשאול שוב על מסכים מוגנים</string>
 
+    <!-- Settings: apps without filtering (spec 3.2.4.1) -->
+    <string name="excluded_title">אפליקציות בלי סינון</string>
+    <string name="excluded_row_sub">כמו שעון, לוח שנה וניווט. אפשר להוסיף ולהוריד</string>
+    <string name="excluded_intro">באפליקציות שמסומנות כאן הסינון כבוי לגמרי. בנקים, קופות חולים ואפליקציות ממשלה תמיד בלי סינון, ולכן הן לא מופיעות ברשימה.</string>
+    <string name="excluded_search">חיפוש אפליקציה</string>
+    <string name="excluded_loading">טוען את האפליקציות…</string>
+    <string name="excluded_group_off">בלי סינון (%1$d)</string>
+    <string name="excluded_group_on">מסוננות</string>
+    <string name="excluded_no_match">לא נמצאה אפליקציה בשם הזה</string>
+    <string name="excluded_reset">חזרה לרשימה המקורית</string>
+
     <!-- Home: veil -->
     <string name="home_sensitivity_title">רגישות הכיסוי</string>
     <string name="home_sensitivity_relaxed">מקלה</string>

@@ -103,6 +103,22 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("touchTrigger", true)
         set(v) = sp.edit().putBoolean("touchTrigger", v).apply()
 
+    private val excludedAdded: Set<String> get() = sp.getStringSet("exclAdded", null)?.toSet() ?: emptySet()
+    private val excludedRemoved: Set<String> get() = sp.getStringSet("exclRemoved", null)?.toSet() ?: emptySet()
+
+    /** Apps the user does not filter ([ExcludedApps]); the fixed bank/government list is not part of it. */
+    val excludedApps: Set<String> get() = ExcludedApps.effective(excludedAdded, excludedRemoved)
+
+    /** The user changed the default list (offer "back to the default list"). */
+    val excludedAppsEdited: Boolean get() = excludedAdded.isNotEmpty() || excludedRemoved.isNotEmpty()
+
+    fun setAppExcluded(pkg: String, exclude: Boolean) {
+        val (added, removed) = ExcludedApps.withChange(excludedAdded, excludedRemoved, pkg, exclude)
+        sp.edit().putStringSet("exclAdded", added).putStringSet("exclRemoved", removed).apply()
+    }
+
+    fun resetExcludedApps() = sp.edit().remove("exclAdded").remove("exclRemoved").apply()
+
     /**
      * Remembered answers to the protected-screen question ([SecureGate]), per kind of screen:
      * true = show it without asking, false = go back without asking, null = ask.

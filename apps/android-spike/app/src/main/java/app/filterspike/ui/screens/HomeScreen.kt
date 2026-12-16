@@ -111,6 +111,9 @@ data class HomeUiState(
     /** The opt-in metrics switch and its page exist in this build (play, spike; not the collector). */
     val showMetrics: Boolean = false,
     val metricsOn: Boolean = false,
+    /** Apps the user does not filter (spec 3.2.4.1), and whether that list differs from the default. */
+    val excludedApps: Set<String> = emptySet(),
+    val excludedEdited: Boolean = false,
 )
 
 /** What the home screen can ask for. HomeActivity wires each one to the same calls as before. */
@@ -133,10 +136,14 @@ class HomeActions(
     val metricsLastSent: () -> Pair<String, String>? = { null },
     /** Today's report so far, as it would be sent tomorrow. */
     val metricsPreview: () -> String = { "" },
+    /** Launchable apps for the "apps without filtering" page, sorted by name (slow: runs off the main thread). */
+    val loadApps: suspend () -> List<InstalledApp> = { emptyList() },
+    val onAppExcluded: (String, Boolean) -> Unit = { _, _ -> },
+    val onExcludedReset: () -> Unit = {},
 )
 
 /** The home screen's pages: the calm main page, the two pages its rows open, and "what was sent" under Settings. */
-private enum class HomePage { Main, Settings, Info, Metrics }
+private enum class HomePage { Main, Settings, Info, Metrics, ExcludedApps }
 
 private val levelTitles = listOf(R.string.level_1_title, R.string.level_2_title,
     R.string.level_3_title, R.string.level_4_title)
@@ -168,7 +175,7 @@ fun HomeScreen(
 ) {
     var page by rememberSaveable { mutableStateOf(HomePage.Main) }
     BackHandler(enabled = page != HomePage.Main) {
-        page = if (page == HomePage.Metrics) HomePage.Settings else HomePage.Main
+        page = if (page == HomePage.Metrics || page == HomePage.ExcludedApps) HomePage.Settings else HomePage.Main
     }
 
     // First open: the lens starts paused and lights up a moment later; afterwards it follows the status.
@@ -202,9 +209,14 @@ fun HomeScreen(
                 playEntrance = playEntrance, scroll = mainScroll, flavorSlot = flavorSlot,
                 onOpen = { page = it },
             )
-            HomePage.Settings -> SettingsPage(state, actions, onOpenMetrics = { page = HomePage.Metrics }) {
+            HomePage.Settings -> SettingsPage(
+                state, actions,
+                onOpenMetrics = { page = HomePage.Metrics },
+                onOpenExcluded = { page = HomePage.ExcludedApps },
+            ) {
                 page = HomePage.Main
             }
+            HomePage.ExcludedApps -> ExcludedAppsPage(state, actions) { page = HomePage.Settings }
             HomePage.Metrics -> MetricsPage(state, actions) { page = HomePage.Settings }
             HomePage.Info -> InfoPage(state, actions) { page = HomePage.Main }
         }
@@ -532,7 +544,13 @@ private fun NavCard(level: Int, onOpen: (HomePage) -> Unit, modifier: Modifier =
 // Settings page
 
 @Composable
-private fun SettingsPage(state: HomeUiState, actions: HomeActions, onOpenMetrics: () -> Unit, onBack: () -> Unit) {
+private fun SettingsPage(
+    state: HomeUiState,
+    actions: HomeActions,
+    onOpenMetrics: () -> Unit,
+    onOpenExcluded: () -> Unit,
+    onBack: () -> Unit,
+) {
     PageColumn(rememberScrollState()) {
         NiPageHeader(stringResource(R.string.nav_settings_title), onBack)
         Spacer(Modifier.height(28.dp))
@@ -581,6 +599,9 @@ private fun SettingsPage(state: HomeUiState, actions: HomeActions, onOpenMetrics
                     NiDivider(startIndent = 56.dp)
                     NiToggleRow(R.drawable.ic_skip, stringResource(R.string.home_auto_skip),
                         stringResource(R.string.home_auto_skip_sub), state.autoSkip, actions.onAutoSkip)
+                    NiDivider(startIndent = 56.dp)
+                    NiNavRow(R.drawable.ic_eye_off, stringResource(R.string.excluded_title),
+                        stringResource(R.string.excluded_row_sub), onOpenExcluded)
                 }
                 if (state.hasSecureAnswers) {
                     NiTextButton(
