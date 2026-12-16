@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import java.text.Collator
@@ -80,6 +81,7 @@ class HomeActivity : AppCompatActivity() {
             metricsLastSent = { DailyMetrics.lastSent(this) },
             metricsPreview = { DailyMetrics.previewToday(this) },
             loadApps = ::loadApps,
+            loadIcon = ::loadIcon,
             onAppExcluded = { pkg, exclude -> prefs.setAppExcluded(pkg, exclude); refresh() },
             onExcludedReset = { prefs.resetExcludedApps(); refresh() },
         )
@@ -186,7 +188,6 @@ class HomeActivity : AppCompatActivity() {
      */
     private suspend fun loadApps(): List<InstalledApp> = withContext(Dispatchers.Default) {
         val pm = packageManager
-        val iconPx = (40 * resources.displayMetrics.density).toInt()
         val collator = Collator.getInstance()
         @Suppress("DEPRECATION")
         fun query(category: String) = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(category), 0)
@@ -198,7 +199,7 @@ class HomeActivity : AppCompatActivity() {
         val homeTitle = getString(R.string.excluded_home_label)
         (homes + query(Intent.CATEGORY_LAUNCHER))
             .distinctBy { it.packageName }
-            .filter { it.packageName != packageName }
+            .filter { !isOurApp(it.packageName) }
             .map { ai ->
                 val name = pm.getApplicationLabel(ai).toString()
                 InstalledApp(
@@ -209,11 +210,21 @@ class HomeActivity : AppCompatActivity() {
                         homePkgs.size == 1 -> homeTitle
                         else -> "$homeTitle \u00B7 $name"
                     },
-                    icon = runCatching { pm.getApplicationIcon(ai).toBitmap(iconPx, iconPx).asImageBitmap() }.getOrNull(),
                     locked = FilterService.isExcludedPackage(ai.packageName),
                 )
             }
             .sortedWith { a, b -> collator.compare(a.label, b.label) }
+    }
+
+    /** Any flavor of this app (spike, play, collector): never listed, whichever one is open. */
+    private fun isOurApp(pkg: String) = pkg == packageName || pkg == "app.filterspike" || pkg.startsWith("app.enay")
+
+    private val iconCache = java.util.concurrent.ConcurrentHashMap<String, ImageBitmap>()
+
+    private suspend fun loadIcon(pkg: String): ImageBitmap? = iconCache[pkg] ?: withContext(Dispatchers.Default) {
+        val px = (40 * resources.displayMetrics.density).toInt()
+        runCatching { packageManager.getApplicationIcon(pkg).toBitmap(px, px).asImageBitmap() }.getOrNull()
+            ?.also { iconCache[pkg] = it }
     }
 
     companion object {

@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -64,7 +65,7 @@ import app.filterspike.ui.theme.noOrphan
  * One launchable app on the phone, for the "apps without filtering" page. [locked]: on the fixed bank / HMO /
  * government list (spec 3.2.4), always unfiltered; shown with a switch that cannot be turned off.
  */
-class InstalledApp(val pkg: String, val label: String, val icon: ImageBitmap?, val locked: Boolean = false)
+class InstalledApp(val pkg: String, val label: String, val locked: Boolean = false)
 
 /**
  * "Apps without filtering" (spec 3.2.4.1): every launchable app with a switch, on = not filtered. Unfiltered apps are
@@ -100,11 +101,11 @@ internal fun ExcludedAppsPage(state: HomeUiState, actions: HomeActions, onBack: 
         } else {
             if (top.isNotEmpty()) {
                 item { GroupTitle(stringResource(R.string.excluded_group_off, top.size)) }
-                items(top, key = { "t:" + it.pkg }) { AppRow(it, it.locked || it.pkg in state.excludedApps, actions.onAppExcluded) }
+                items(top, key = { "t:" + it.pkg }) { AppRow(it, it.locked || it.pkg in state.excludedApps, actions.loadIcon, actions.onAppExcluded) }
             }
             if (rest.isNotEmpty()) {
                 item { GroupTitle(stringResource(R.string.excluded_group_on)) }
-                items(rest, key = { "r:" + it.pkg }) { AppRow(it, it.pkg in state.excludedApps, actions.onAppExcluded) }
+                items(rest, key = { "r:" + it.pkg }) { AppRow(it, it.pkg in state.excludedApps, actions.loadIcon, actions.onAppExcluded) }
             }
             if (shown.isNullOrEmpty()) {
                 item { Text(stringResource(R.string.excluded_no_match), style = NiType.Caption, modifier = Modifier.padding(top = 24.dp)) }
@@ -158,7 +159,14 @@ private fun SearchField(value: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun AppRow(app: InstalledApp, excluded: Boolean, onChange: (String, Boolean) -> Unit) {
+private fun AppRow(
+    app: InstalledApp,
+    excluded: Boolean,
+    loadIcon: suspend (String) -> ImageBitmap?,
+    onChange: (String, Boolean) -> Unit,
+) {
+    // Icons load only for rows on screen (drawing ~130 adaptive icons up front took seconds on the Redmi 13).
+    val icon by produceState<ImageBitmap?>(null, app.pkg) { value = loadIcon(app.pkg) }
     Column {
         Row(
             Modifier
@@ -176,9 +184,9 @@ private fun AppRow(app: InstalledApp, excluded: Boolean, onChange: (String, Bool
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Start,
         ) {
-            val icon = app.icon
-            if (icon != null) {
-                Image(icon, contentDescription = null, modifier = Modifier.size(40.dp))
+            val bmp = icon
+            if (bmp != null) {
+                Image(bmp, contentDescription = null, modifier = Modifier.size(40.dp))
             } else {
                 Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(NiColors.BgSurfaceMuted))
             }
@@ -197,7 +205,7 @@ private fun AppRow(app: InstalledApp, excluded: Boolean, onChange: (String, Bool
                 )
                 Spacer(Modifier.width(8.dp))
             }
-            NiToggle(excluded, Modifier.alpha(if (app.locked) 0.45f else 1f))
+            NiToggle(excluded, Modifier.alpha(if (app.locked) 0.6f else 1f))
         }
         NiDivider(startIndent = 56.dp)
     }

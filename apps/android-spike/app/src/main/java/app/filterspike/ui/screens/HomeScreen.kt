@@ -138,6 +138,8 @@ class HomeActions(
     val metricsPreview: () -> String = { "" },
     /** Launchable apps for the "apps without filtering" page, sorted by name (slow: runs off the main thread). */
     val loadApps: suspend () -> List<InstalledApp> = { emptyList() },
+    /** An app's icon for that page (cached; slow the first time, runs off the main thread). */
+    val loadIcon: suspend (String) -> androidx.compose.ui.graphics.ImageBitmap? = { null },
     val onAppExcluded: (String, Boolean) -> Unit = { _, _ -> },
     val onExcludedReset: () -> Unit = {},
 )
