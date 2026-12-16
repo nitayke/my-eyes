@@ -1277,6 +1277,21 @@ with 2,639 newly merged trusted Openverse rows, 628 boosted: `men_skin2` + `men_
   on nudity AUC, feed L2 fp@95, and phone L2 annoying covers @95%. Next (when GPU quota resets): distill the next student
   (`conv-small` 30 ep and/or `conv-medium` 30 ep) from `ft8` instead of `ft7`.
 
+### Full run f9 on Modal L4: conv-small 30 ep with ft8 online on crops + ft7 precomputed on uncropped (16 Dec 2026)
+`ml/modal_train.py` (`f9_mv4s_ft8_30ep`, NVIDIA L4): **249 s/epoch** (2.27x faster than Kaggle T4's 580 s), total
+7,610 s (**2.11 h**, ~\$2.10 of the \$30/month free Starter credit). Data: `soft_labels_big.json` (ft7) + `ft8_packs`
+(2,639 rows, 628 boosted x3), `--teacher ft8 --online-crops-only`.
+Paired bootstrap (`ml/out/paired_f9.txt`, `phone_eval_509h.txt`, `phone_bootstrap_509h.txt`, `f9_men_check.txt`; positive = f9 better):
+- vs f6: feed dev L2 +0.001 n.s. (L4 +0.007 n.s.); **nudeall L1 -0.019 [-0.035, -0.002]\***, **nudeall L2 -0.050\***;
+  **phone 509 L2 AUC 0.942 vs 0.957 (-0.015 [-0.028, -0.004]\*)**, annoying covers @90/95/100% 14%/20%/48% vs f6 11%/15%/30%.
+  Notably, phone whole-region recall matched f6 (88% = 22/25) while **cut-off recall dropped 84% -> 72% (69/96)**.
+- `nude_test` dev hard negatives: L1 AUC 0.907 vs f6 0.912; @95% L1 recall shirtless_men 47% vs f6 33%, @98% L1 recall
+  shirtless_men 55% vs f6 75% (bikini 56% vs 72%, lingerie 35% vs 69%).
+- **Root cause & lesson:** `--online-crops-only` mixed **two different teachers** (`ft7` precomputed on ~42% uncropped
+  views, `ft8` online on ~58% cropped views), creating inconsistent whole-vs-crop targets (explaining the cut-off drop
+  and `nudeall` regression). **f6 stays the beta model.** Fix before the next `ft8` student: either run `ft8` online on
+  100% of clean views (`--online-clean`, ~+15 min on L4) or relabel `soft_labels_big.json` once with `ft8` (~15 min on L4).
+
 ### Cascade small -> medium on the phone set, simulated (14 Dec 2026, `ml/out/phone_scores_509e.npz`)
 f6 (small, 22 ms) scores every region; regions at or above a low cutoff go to f4 (medium @320, 70 ms), whose score
 decides. Cutoff = f6's lowest L2-positive score **on this same set** (optimistic: no positive is lost by construction).

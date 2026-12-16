@@ -486,6 +486,7 @@ Next: calibrate (step 1) and `bench_phone.sh`.
    - medium at 30 epochs with f6's recipe (`--online-crops-only`); f4/f7 never had it. Compares to f6 by backbone only.
      ~6-7 h T4.
    - the 45k oi3/oi4 rows: **tested in f8 (15-16 Dec 2026, `modesty-mv4s-f6-oi34-12ep`, 1.92 h T4):** warm-start from `f6/best.pt`, +45,431 rows (248,766 total), 12 ep at lr 1e-3, `--online-crops-only`. Result (RESULTS.md "Full run f8"): **no gain over f6** (feed dev L2 +0.004 n.s., nudeall L1 +0.001 n.s., phone AUC 0.953 vs 0.957 n.s. / ann95 16% vs 15%, nudeall L2 -0.011\* worse). **f6 stays the beta model.** More generic OI soft-labeled rows do not lift `mv4s`.
+   - **f9 on Modal L4 (16 Dec 2026, `ml/modal_train.py`, 2.11 h, ~\$2.10):** `mv4s` 30 ep, `ft8` online on crops + `ft7` precomputed on uncropped + `ft8_packs` x3. **Lost to f6** on phone L2 (-0.015\*, cut-off recall 72% vs 84%) and `nudeall` L1 (-0.019\*), because `--online-crops-only` mixed `ft7` (uncropped) with `ft8` (cropped). **f6 stays beta.** Fix before distilling from `ft8` again: make `ft8` label 100% of views cleanly (relabel `soft_labels_big.json` with `ft8` on L4 in ~15 min, or `--online-clean`).
    - EMA (`make.py` passes `--ema 0`; v8 had EMA among many changes, so it was never tested alone).
 3. Rejected from the review, with reasons:
    - Gate nudity on `woman` or raise `th.nude` at level 2+ to spare shirtless men: misses male genital nudity, which
