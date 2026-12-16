@@ -21,7 +21,7 @@
   "t_casual_at_l2": 0.8,
   "t_nude_sure": 0.9
  },
- "note": "16 Dec 2026: exported f10 (mv4s 30 ep, 100% ft8 + ext_explicit_train, Modal L4). t_nude/t_strong/t_reveal/t_casual_at_l2 of all three presets set by ml/calibrate_rule.py on the app's combined cover rule (ml/out/calib_rule_f10.txt). Balanced keeps 95.7% L1 recall at t_nude 0.10 (26.2% nudity hard-neg vs f6's ~37%), strict reaches 96.7% at 0.05 with 12.2% feed annoying (vs f6's 18.4%). Relaxed inherits balanced t_nude.",
+ "note": "16 Dec 2026: exported f10 (mv4s 30 ep, 100% ft8 + ext_explicit_train, Modal L4). t_nude/t_strong/t_reveal/t_casual_at_l2 of all three presets set by ml/calibrate_rule.py on the app's combined cover rule (ml/out/calib_rule_f10.txt). Per user decision (16 Dec 2026, spec 3.3.9.1) relaxed also relaxes t_nude (0.20, Option B: 93.3% L1 recall, 15.6% hard-neg, 3.9% phone / 3.2% feed annoying).",
  "presets": {
   "strict": {
    "t_woman": 0.144,
@@ -35,10 +35,10 @@
   "relaxed": {
    "t_woman": 0.808,
    "t_casual": 0.876,
-   "t_reveal": 0.75,
+   "t_reveal": 0.85,
    "t_manpart": 0.839,
-   "t_nude": 0.1,
-   "t_strong": 0.85,
+   "t_nude": 0.2,
+   "t_strong": 0.9,
    "t_casual_at_l2": 0.95
   }
  },
@@ -165,7 +165,7 @@
   "l1_recall": {
    "strict": 0.967,
    "balanced": 0.957,
-   "relaxed": 0.957
+   "relaxed": 0.933
   },
   "l2_recall_phone_feed": {
    "strict": [
@@ -177,8 +177,8 @@
     0.916
    ],
    "relaxed": [
-    0.727,
-    0.836
+    0.669,
+    0.818
    ]
   },
   "annoying_covered_phone_feed": {
@@ -192,7 +192,7 @@
    ],
    "relaxed": [
     0.039,
-    0.035
+    0.032
    ]
   }
  }

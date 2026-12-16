@@ -12,7 +12,7 @@ never runs a new model with an old model's thresholds. Run it after export_tflit
     ml/.venv/Scripts/python ml/calibrate.py <ckpt> <arch> --presets
 Sensitivity presets (the app's settings, spec 3.3.9.1): keeps the sidecar's "thresholds" (the balanced default)
 and writes "presets" = {strict, relaxed}, each calibrated on dev at PRESET_RECALL and clamped to the default
-(strict never looser, relaxed never stricter); relaxed never touches t_nude (a missed nude photo is never OK).
+(strict never looser, relaxed never stricter); since 16 Dec 2026 relaxed also relaxes t_nude (spec 3.3.9.1).
 """
 import sys
 import os
@@ -43,10 +43,10 @@ ap.add_argument("--presets", action="store_true",
 args = ap.parse_args()
 # Sensitivity presets: recall targets on dev. Strict = more recall for every output (the full recall-first targets,
 # e.g. t_nude 0.98 = 72% hard-negative false covers, t_woman 0.99 = 61%, were unusable on f6)
-# relaxed = fewer annoying covers. t_nude is never relaxed.
+# relaxed = fewer annoying covers (since 16 Dec 2026 also relaxes t_nude per user decision, spec 3.3.9.1).
 PRESET_RECALL = dict(
     strict=dict(t_nude=0.95, t_woman=0.97, t_strong=0.92, t_reveal=0.92, t_casual=0.90, t_manpart=0.92),
-    relaxed=dict(t_woman=0.80, t_strong=0.75, t_reveal=0.70, t_casual=0.70, t_manpart=0.75),
+    relaxed=dict(t_nude=0.93, t_woman=0.80, t_strong=0.75, t_reveal=0.70, t_casual=0.70, t_manpart=0.75),
 )
 # Recall per output by severity (guide section 7). t_reveal relies on t_strong for the severe level-2 cases;
 # a model without a usable t_strong keeps t_reveal at 95% (98% cost student v3 72% false covers on dev).

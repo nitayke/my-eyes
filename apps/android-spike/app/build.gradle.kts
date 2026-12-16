@@ -37,8 +37,8 @@ android {
         minSdk = 30          // takeScreenshot() requires API 30 (Android 11)
         targetSdk = 36       // Play: new apps and updates must target API 36 from 31 Aug 2026
         // Every upload to Play needs a higher versionCode. Bump both by hand per release.
-        versionCode = 1
-        versionName = "0.5.0-beta1"
+        versionCode = 2
+        versionName = "0.5.0-beta2"
     }
 
     flavorDimensions += "dist"

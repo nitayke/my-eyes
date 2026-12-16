@@ -31,8 +31,8 @@ data class ModestyThresholds(
 
         /**
          * The sidecar's thresholds for every [Sensitivity]. BALANCED is "thresholds"; the others are "presets"
-         * (ml/calibrate.py --presets), clamped here too: STRICT never looser than BALANCED, RELAXED never stricter,
-         * and RELAXED keeps BALANCED's nudity thresholds (a missed nude photo is never OK, spec 3.3.9.1).
+         * (ml/calibrate.py --presets), clamped here too: STRICT never looser than BALANCED, RELAXED never stricter
+         * (since 16 Dec 2026 RELAXED also relaxes t_nude per spec 3.3.9.1; nudeSure stays at BALANCED).
          * A sidecar without presets gives BALANCED for all three.
          */
         fun load(context: Context): Map<Sensitivity, ModestyThresholds> {
@@ -58,7 +58,7 @@ data class ModestyThresholds(
                 ModestyThresholds(
                     reveal = maxOf(r.reveal, base.reveal), casualAtL2 = maxOf(r.casualAtL2, base.casualAtL2),
                     casual = maxOf(r.casual, base.casual), woman = maxOf(r.woman, base.woman),
-                    man = maxOf(r.man, base.man), nude = base.nude, strong = maxOf(r.strong, base.strong),
+                    man = maxOf(r.man, base.man), nude = maxOf(r.nude, base.nude), strong = maxOf(r.strong, base.strong),
                     nudeSure = base.nudeSure,
                 )
             }
