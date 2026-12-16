@@ -107,7 +107,7 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
 - No veil by default (user, 5 Dec 2026): covers ride along with scroll deltas (`ScrollTracker`) and the
   screen is rescanned while scrolling slowly; new photos are covered after classification. Untracked
   motion (window change, no scroll distance, API < 34) still drops the covers (spec 3.3.10).
-- A photo that was not classified stays covered once a scan has seen it (spec 4.5.1).
+- A photo that was not classified (past `MAX_CLASSIFY` or time budget) is left uncovered (user, 16 Dec 2026: never cover unknown content blindly).
 - No on-device online learning; thresholds change only through reviewed batches (spec 3.3.9).
 - Self-control (1.0) never fights the user; hermetic lock-down is 2.0 only (spec 1.2.3).
 

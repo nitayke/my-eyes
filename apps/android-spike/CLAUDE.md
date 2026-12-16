@@ -9,7 +9,7 @@ File roles, converter setup and install steps: `apps/android-spike/README.md`.
 
 ## Pipeline (as of 7 Dec 2026)
 - Our classifier (`Modesty.kt`, FP16 weights) on every photo region: up to `MAX_CLASSIFY`=12 inferences within
-  800 ms; leftovers are covered unclassified; `ScoreCache` reuses scores of photos seen before a short scroll; no
+  800 ms; leftovers are skipped uncovered (user, 16 Dec 2026); `ScoreCache` reuses scores of photos seen before a short scroll; no
   corner sub-tiles since 6 Dec (they added false covers).
 - MobileNetV3 at 320 px letterbox, whole region classified and covered, no detector (model details: `ml/CLAUDE.md`).
 - App cover thresholds live next to the model (`assets/modesty_320.json`, read by `ModestyThresholds.kt`,

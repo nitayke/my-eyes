@@ -858,10 +858,9 @@ class FilterService : AccessibilityService() {
                     half.recycle()
                 }
             }
-            // Exposure classifier on every photo region, largest first. A region that is never
-            // classified must not stay visible (cover before classify, spec 4.5.1): past
-            // [MAX_CLASSIFY] regions or [CLASSIFY_BUDGET_MS], the rest are covered unclassified.
-            // (The old cap of 4 left 5 of 9 grid thumbnails visible and unchecked.)
+            // Exposure classifier on every photo region, largest first. Past [MAX_CLASSIFY] regions
+            // or [CLASSIFY_BUDGET_MS], the rest are left uncovered (user, 16 Dec 2026: never cover
+            // content blindly without a classification score).
             val level = prefs.modestyLevel
             // A model without a nudity output (v1) cannot do level 1 on its own: level 1 then
             // falls back to the "revealing" output (recall first: also covers swimwear).
@@ -967,7 +966,7 @@ class FilterService : AccessibilityService() {
                     "${SystemClock.uptimeMillis() - classifyStart}ms (thumb %.1f, draw %.1f, pixels %.1f, fill %.1f, run %.1f ms)".format(
                         java.util.Locale.US, thumbNs / 1e6, mod.stageNs[0] / 1e6, mod.stageNs[1] / 1e6, mod.stageNs[2] / 1e6, mod.stageNs[3] / 1e6))
                 if (unclassified.isNotEmpty()) Log.d(TAG, "unclassified: ${unclassified.size} of " +
-                    "${unclassified.size + modScores.size} regions covered without a score")
+                    "${unclassified.size + modScores.size} regions skipped without a score")
             }
             // Level 4: cover adjacent cut-off slices of the same photo/video when a neighboring region
             // already detected a woman (fixes 12/17 remaining L4 phone misses with zero extra inference).
@@ -984,10 +983,6 @@ class FilterService : AccessibilityService() {
                 CoverRect(Rect(r).apply { offset(off.left, off.top) },
                     "modesty w%.2f c%.2f r%.2f m%.2f n%.2f s%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong),
                     why = getString(whyRes), score = score, sure = s.nude >= th.nudeSure)
-            } + unclassified.map {
-                // Not classified yet: it may hide anything, so no reveal until a scan scores it.
-                CoverRect(Rect(it).apply { offset(off.left, off.top) }, "unclassified", why = getString(R.string.why_unclassified),
-                    revealable = false)
             }
             if (modScores.isNotEmpty()) Log.d(TAG, "modesty: " + modScores.joinToString { (r, s) ->
                 "[${r.left},${r.top} ${r.width()}x${r.height()}] w%.2f c%.2f r%.2f m%.2f n%.2f".format(
@@ -995,7 +990,7 @@ class FilterService : AccessibilityService() {
             Stats.markActive(this)
             Stats.addCovered(this, newlyCovered)
             DailyMetrics.markActive(this)
-            DailyMetrics.onCovers(this, currentPkg, newlyCovered, unclassified.size)
+            DailyMetrics.onCovers(this, currentPkg, newlyCovered, 0)
             val t2 = SystemClock.uptimeMillis()
             val screenRegions = regions.map { Rect(it).apply { offset(off.left, off.top) } }
             val plainRects = modCovers
@@ -1015,7 +1010,7 @@ class FilterService : AccessibilityService() {
                 val coverBoxes = plainRects.map { Rect(it.rect).apply { offset(-off.left, -off.top) } }
                 fun covered(r: Rect) = coverBoxes.any { it.contains(r.centerX(), r.centerY()) }
                 val known = modScores.map { (r, s) -> FrameRegion(Rect(r), s, covered(r)) } +
-                    unclassified.map { FrameRegion(Rect(it), null, true) }
+                    unclassified.map { FrameRegion(Rect(it), null, false) }
                 val rest = regions.filter { r -> known.none { Rect.intersects(it.rect, r) } }
                     .map { FrameRegion(Rect(it), null, covered(it)) }
                 FlavorHooks.onFrame(this, bmp, Rect(off), currentPkg, known + rest, level, blockMen, th.nude)
@@ -1511,7 +1506,7 @@ class FilterService : AccessibilityService() {
         /** Regions at most this size on both sides (dp) are avatars / icons: not classified, not covered. 92 dp = 253 px on the Redmi 13. */
         const val AVATAR_MAX_DP = 92
         const val MAX_CLASSIFY = 12
-        /** Stop classifying after this long; the remaining regions are covered unclassified. */
+        /** Stop classifying after this long; the remaining regions are skipped unclassified. */
         const val CLASSIFY_BUDGET_MS = 800L
         const val WINDOW_DEBOUNCE_MS = 150L
         const val CONTENT_DEBOUNCE_MS = 250L
