@@ -1311,6 +1311,23 @@ Paired bootstrap (`ml/out/paired_f10.txt`, `phone_eval_509i.txt`, `phone_bootstr
   non-nude over nude thr **1%** (f6 2%).
 - **Verdict:** Confirms the `f9` diagnosis 100% (making `ft8` consistent across 100% of views gave a huge +0.040\* L1 jump and halved shirtless-men/lingerie false covers at 95% recall). Strong new beta candidate over `f6` (needs recalibration via `calibrate_rule.py` before export). Next: `conv-medium` 30 ep with the same clean `ft8` recipe on Modal L4 (~3 h, ~\$3).
 
+### Full run f11 on Modal L4: conv-medium 30 ep, 100% ft8 + `ext_explicit_train` + EMA 0.998 (17 Dec 2026)
+`ml/modal_train.py` (`f11_mv4m_ft8_clean_30ep_ema`, NVIDIA L4): ~255 s/epoch, 7,901 s (**2.19 h**, ~\$2.15). Exact `f10` recipe (`soft_labels_ft8.json` + online `ft8` on crops + 833 `ext_explicit_train`, `boost=1.0`, `lr=3e-3`, `backbone_lr_mult=0.1`) with `--arch mv4m --ema 0.998`. `train_student.py` saved separate `best_raw.pt` (ep 28, score 0.9741) and `best_ema.pt` (ep 26, score 0.9744; final loss 1.389 vs `f10` 1.432), isolating backbone (`raw` vs `f10`) and EMA (`ema` vs `raw`) in one run.
+Paired bootstrap (`ml/out/paired_f11.txt`, `phone_eval_509j.txt`, `phone_bootstrap_509j_vs_{f10,raw}.txt`, `f11_men_check.txt`):
+- **Backbone effect alone (`f11_raw` vs `f10`):**
+  - **Phone 509:** L2 AUC **0.965 vs 0.947 (+0.017 [+0.008, +0.028]\*)**; annoying covers @90/95% **6.9% / 13.0%** vs 9.4% / 22.4%; L4 recall **91.0%** (242/266) at 15% no-woman.
+  - **Feed dev:** L2 **+0.010 [+0.003, +0.019]\*** (`fpr95` -15.9%\*), L3 **+0.009 [+0.001, +0.017]\***, L1 +0.008 n.s.
+  - **Nudity (`nudeall` dev, 262 pos):** L1 +0.008 [-0.002, +0.020] n.s. (`nude_test` AUC 0.9536 vs 0.9453; shirtless_men @95% L1 15% vs 18%).
+- **EMA effect alone (`f11_ema` vs `f11_raw`, same run):**
+  - **Phone 509:** L2 AUC **0.968 vs 0.965 (+0.003 [-0.001, +0.007])**; annoying @90/95% **6.1% / 10.5%** vs 6.9% / 13.0%; non-nude over nude thr **1%** vs 2%; L3 no-woman **2%** vs 4%.
+  - **Nudity (`nudeall` dev):** L1 +0.002 n.s. (`nude_test` AUC **0.9575** vs 0.9536), **L2 +0.011\*, L3 +0.010\*, L4 +0.011\*** (all significant); shirtless_men @95% L1 **9% (8/87)** vs 15%, @98% **33%** vs 43%; lingerie @98% **37%** vs 45%.
+  - **Feed dev:** tie (±0.001 n.s.). **Verdict on EMA:** consistent win with zero regressions; keep `--ema 0.998` on by default.
+- **`f11_ema` overall (new best student ever, beats both `f10` and `f4`):**
+  - vs `f10`: **Phone 509 L2 +0.020 [+0.011, +0.031]\***, **ann95 -11.9% [-17.9%, -0.6%]\*** (10.5% vs 22.4%); **Feed L2 +0.009\***; **Nudeall L1 +0.011 [+0.001, +0.021]\***.
+  - vs `f4` (previous best `mv4m`): **Nudeall L1 +0.034\*, L2 +0.061\*, L3 +0.065\*, L4 +0.073\***; Phone L2 AUC 0.968 vs 0.962 (ann90/95 6.1%/10.5% vs 9.4%/11.6%); Feed L2/L3/L4 tie.
+  - **`nude_test` dev hard negatives (`f11_men_check.txt`):** L1 AUC **0.9575** (`ft8` teacher 0.9655); @95% L1 recall (thr 0.196): **shirtless_men 8/87 (9%)**, bikini 14/61 (23%), lingerie 9/65 (14%), `explicit_dev` recall **96.1%**; @98% L1 recall (thr 0.047): **shirtless_men 29/87 (33%)**, bikini 25/61 (41%), lingerie 24/65 (37%), `explicit_dev` recall **96.8%**.
+  - Trade-off: `mv4m` @320 is 70 ms/region on Redmi 13 GPU (513 ms for a 3x3 grid) vs 22 ms for `f10` (`mv4s`). Candidate for shipping (after `calibrate_rule.py` + `bench_phone.sh`) or evaluating `@256` (44 ms) / `f10` -> `f11_ema` cascade.
+
 ### Cascade small -> medium on the phone set, simulated (14 Dec 2026, `ml/out/phone_scores_509e.npz`)
 f6 (small, 22 ms) scores every region; regions at or above a low cutoff go to f4 (medium @320, 70 ms), whose score
 decides. Cutoff = f6's lowest L2-positive score **on this same set** (optimistic: no positive is lost by construction).
