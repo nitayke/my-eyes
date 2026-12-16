@@ -179,22 +179,36 @@ class HomeActivity : AppCompatActivity() {
     }
 
     /**
-     * Every launchable app except ours, with its icon, sorted by name. Apps on the fixed bank/government list (always
-     * unfiltered, spec 3.2.4) come marked locked. Needs the LAUNCHER `<queries>` entry in the manifest (no permission).
+     * Every app in the app drawer except ours, plus the home screen app(s) (e.g. `com.miui.home`, which has no drawer
+     * icon; filtered by default, user 16 Dec 2026, since Google Discover lives there on some phones), with icons,
+     * sorted by name. Apps on the fixed bank/government list (always unfiltered, spec 3.2.4) come marked locked. Needs
+     * the LAUNCHER and HOME `<queries>` entries in the manifest (no permission).
      */
     private suspend fun loadApps(): List<InstalledApp> = withContext(Dispatchers.Default) {
         val pm = packageManager
         val iconPx = (40 * resources.displayMetrics.density).toInt()
         val collator = Collator.getInstance()
         @Suppress("DEPRECATION")
-        pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        fun query(category: String) = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(category), 0)
             .map { it.activityInfo.applicationInfo }
+        // Settings' FallbackHome also answers HOME: keep only real home screens.
+        val homes = query(Intent.CATEGORY_HOME).filter { !FilterService.isExcludedPackage(it.packageName) }
+            .distinctBy { it.packageName }
+        val homePkgs = homes.map { it.packageName }.toSet()
+        val homeTitle = getString(R.string.excluded_home_label)
+        (homes + query(Intent.CATEGORY_LAUNCHER))
             .distinctBy { it.packageName }
             .filter { it.packageName != packageName }
             .map { ai ->
+                val name = pm.getApplicationLabel(ai).toString()
                 InstalledApp(
                     pkg = ai.packageName,
-                    label = pm.getApplicationLabel(ai).toString(),
+                    // One home screen: just "Home screen"; several (an extra launcher installed): name each.
+                    label = when {
+                        ai.packageName !in homePkgs -> name
+                        homePkgs.size == 1 -> homeTitle
+                        else -> "$homeTitle \u00B7 $name"
+                    },
                     icon = runCatching { pm.getApplicationIcon(ai).toBitmap(iconPx, iconPx).asImageBitmap() }.getOrNull(),
                     locked = FilterService.isExcludedPackage(ai.packageName),
                 )

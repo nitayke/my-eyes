@@ -136,6 +136,7 @@
     <string name="excluded_title">אפליקציות בלי סינון</string>
     <string name="excluded_row_sub">כמו שעון, לוח שנה וניווט. אפשר להוסיף ולהוריד</string>
     <string name="excluded_intro">באפליקציות שמסומנות כאן הסינון כבוי לגמרי. בנקים, קופות חולים ואפליקציות ממשלה תמיד בלי סינון, כדי שאף שכבה לא תסתיר בהן לחצנים.</string>
+    <string name="excluded_home_label">מסך הבית</string>
     <string name="excluded_locked_sub">תמיד בלי סינון, מטעמי אבטחה</string>
     <string name="excluded_search">חיפוש אפליקציה</string>
     <string name="excluded_loading">טוען את האפליקציות…</string>
