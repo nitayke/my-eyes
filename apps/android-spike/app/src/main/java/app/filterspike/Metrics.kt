@@ -40,6 +40,8 @@ object Metrics {
     @Volatile var discarded = 0
     /** Touches that scheduled no scan because the keyboard was up. */
     @Volatile var touchSkipped = 0
+    /** Captures identical to the last applied scan (no scan work done). */
+    @Volatile var unchanged = 0
     @Volatile var lastError: String? = null
 
     fun init(context: Context) {
@@ -71,7 +73,7 @@ object Metrics {
 
     @Synchronized
     fun reset() {
-        records.clear(); throttled = 0; discarded = 0; touchSkipped = 0; lastError = null
+        records.clear(); throttled = 0; discarded = 0; touchSkipped = 0; unchanged = 0; lastError = null
     }
 
     @Synchronized

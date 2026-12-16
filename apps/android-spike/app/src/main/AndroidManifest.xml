@@ -48,6 +48,11 @@
             android:name=".DisclosureActivity"
             android:exported="false" />
 
+        <!-- Setup guide: what to tap in accessibility / battery settings, and why. -->
+        <activity
+            android:name=".GuideActivity"
+            android:exported="false" />
+
         <!-- Spike measurement panel; reachable only from HomeActivity in the spike flavor. -->
         <activity
             android:name=".MainActivity"

@@ -34,3 +34,6 @@ ml/data/
 ml/out/
 # Add generated per-run kernel folders
 ml/kaggle_v8_resume/modesty-v8-r*/
+
+# promo video renders
+docs/play/video/out/

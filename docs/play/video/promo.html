@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>promo</title>
+<!-- 27 s vertical promo (1080x1920). Every animation is one Web Animation spanning the whole
+     timeline, so render.py can seek any frame deterministically (setTime). Open with ?play to watch. -->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    background: radial-gradient(120% 80% at 50% 0%, #13213a 0%, #070a12 55%, #04060b 100%);
+    color: #fff; position: relative;
+  }
+  .abs { position: absolute; }
+
+  /* captions */
+  .cap {
+    position: absolute; left: 60px; right: 60px; top: 110px; text-align: center;
+    font-size: 66px; font-weight: 700; line-height: 1.2; opacity: 0;
+    text-shadow: 0 4px 24px rgba(0,0,0,.6);
+  }
+  .cap small { display: block; font-size: 44px; font-weight: 400; color: #a9c4ff; margin-top: 14px; }
+  .cap .hl { color: #6fb6ff; }
+  .cap .bad { color: #ff7aa8; }
+
+  #intro { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 92px; font-weight: 700; text-align: center; line-height: 1.25; }
+
+  /* phone */
+  #phone { position: absolute; left: 110px; top: 360px; width: 860px; height: 1500px;
+    border-radius: 74px; background: #0b0d12; border: 3px solid #2d3d5c;
+    box-shadow: 0 30px 120px rgba(40,110,255,.18), 0 0 0 10px #10141d; }
+  .screen { position: absolute; inset: 16px; border-radius: 58px; overflow: hidden; background: #eef0f4; }
+  .appbar { position: absolute; top: 0; left: 0; right: 0; height: 150px; background: #fff; z-index: 5;
+    display: flex; align-items: flex-end; justify-content: space-between; padding: 0 40px 24px;
+    border-bottom: 1px solid #dfe2e8; }
+  .appbar .name { font-size: 50px; font-weight: 700; color: #1c2230; }
+  .appbar .icons { font-size: 40px; display: flex; gap: 26px; color: #1c2230; }
+  .guard { position: absolute; top: 34px; left: 50%; transform: translateX(-50%); z-index: 6;
+    background: #0d1626; color: #cfe3ff; font-size: 30px; padding: 8px 24px; border-radius: 40px;
+    border: 2px solid #2f6bd8; display: flex; align-items: center; gap: 12px; }
+  .guard i { width: 14px; height: 14px; border-radius: 50%; background: #4aa3ff; display: inline-block;
+    box-shadow: 0 0 12px #4aa3ff; }
+  .feed { position: absolute; top: 150px; left: 0; right: 0; }
+
+  .post { background: #fff; margin-bottom: 18px; }
+  .ph { display: flex; align-items: center; gap: 20px; padding: 26px 32px 14px; }
+  .av { width: 80px; height: 80px; border-radius: 50%; display: flex; align-items: center;
+    justify-content: center; font-size: 36px; font-weight: 700; color: #fff; flex: none; }
+  .who { font-size: 34px; font-weight: 700; color: #1c2230; }
+  .when { font-size: 26px; color: #7a8292; }
+  .txt { font-size: 34px; color: #1c2230; padding: 6px 32px 22px; }
+  .img { position: relative; height: 560px; overflow: hidden; display: flex; align-items: center;
+    justify-content: center; font-size: 230px; }
+  .acts { display: flex; justify-content: space-around; padding: 22px 0 26px; font-size: 30px; color: #5d6575;
+    border-top: 1px solid #eceef2; margin: 0 24px; }
+
+  .sponsored { color: #7a8292; font-size: 26px; }
+  .adbtn { margin: 0 32px 0; padding: 22px; text-align: center; background: #e8ecf3; border-radius: 16px;
+    font-size: 32px; font-weight: 700; color: #1c2230; }
+  .adimg { background: radial-gradient(circle at 30% 20%, #ff8fc0 0%, #e0479a 40%, #6a2bd9 100%); }
+  .adimg .tag { position: absolute; bottom: 30px; right: 30px; background: rgba(0,0,0,.35); color: #fff;
+    font-size: 34px; font-weight: 700; padding: 12px 26px; border-radius: 40px; }
+  .heart { position: absolute; font-size: 70px; }
+
+  .mount { background: linear-gradient(#7ec2ff, #cfe8ff 60%, #e9f4ff); }
+  .mount::before, .mount::after { content: ""; position: absolute; bottom: 0; }
+  .mount::before { left: -40px; width: 620px; height: 380px; background: #4a6b8a;
+    clip-path: polygon(0 100%, 50% 0, 100% 100%); }
+  .mount::after { right: -60px; width: 700px; height: 300px; background: #34506b;
+    clip-path: polygon(0 100%, 55% 0, 100% 100%); }
+  .beach { background: linear-gradient(#5fc4ff 0%, #a9e3ff 55%, #f4d9a0 56%, #f0cc85 100%); }
+
+  /* the app's cover */
+  .cover { position: absolute; inset: 0; background: #0c1220; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 18px; opacity: 0; }
+  .cover .scan { position: absolute; left: 0; right: 0; height: 160px; top: -160px;
+    background: linear-gradient(transparent, rgba(80,160,255,.35), transparent); }
+  .cover img { width: 220px; height: 220px; object-fit: contain; opacity: 0; }
+  .cover span { font-size: 36px; color: #b9d3ff; opacity: 0; }
+
+  #rewind { position: absolute; inset: 16px; border-radius: 58px; opacity: 0; z-index: 20;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.07) 0 4px, transparent 4px 12px), rgba(5,8,15,.82);
+    display: flex; align-items: center; justify-content: center; font-size: 200px; }
+
+  .chips { position: absolute; left: 90px; right: 90px; top: 700px; display: flex; flex-direction: column; gap: 40px; }
+  .chip { background: rgba(14,22,38,.94); border: 2px solid #2f5fb8; border-radius: 40px; padding: 38px 44px;
+    font-size: 50px; font-weight: 700; display: flex; align-items: center; gap: 30px; opacity: 0;
+    box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .chip b { font-size: 70px; }
+  .chip small { display: block; font-size: 34px; font-weight: 400; color: #a9c4ff; margin-top: 6px; }
+
+  #end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; text-align: center; opacity: 0; }
+  #end img { width: 460px; height: 460px; }
+  #glow { position: absolute; inset: 40px; border-radius: 50%; opacity: 0;
+    background: radial-gradient(closest-side, rgba(61,139,255,.55), transparent); }
+  #end h1 { font-size: 160px; margin-top: 10px; }
+  #end h2 { font-size: 64px; font-weight: 400; color: #cfe0ff; margin-top: 6px; }
+  #end p { font-size: 40px; color: #8fa6cc; margin-top: 40px; }
+  #end .cta { margin-top: 70px; font-size: 46px; font-weight: 700; padding: 30px 56px; border-radius: 60px;
+    background: linear-gradient(90deg, #2f7bff, #49b0ff); box-shadow: 0 10px 50px rgba(60,140,255,.45); }
+</style>
+</head>
+<body>
+
+<div id="intro">גוללים רגע<br>בפיד…</div>
+
+<div class="cap" id="c1">רק רציתי לראות<br>מה חדש אצל החברים</div>
+<div class="cap" id="c2"><span class="bad">ופתאום…</span> 😳</div>
+<div class="cap" id="c3">לא ביקשת. לא רצית.<br><span class="bad">זה פשוט קופץ.</span></div>
+<div class="cap" id="c4">עכשיו, אותו פיד<br><span class="hl">עם עיניי</span> 👁️</div>
+<div class="cap" id="c5">עיניי מזהה ומכסה<br><span class="hl">עוד לפני שראית</span></div>
+<div class="cap" id="c6">וכל השאר נשאר רגיל<br><small>מסתיר רק את מה שאתם בוחרים</small></div>
+
+<div id="phone">
+  <div class="screen" id="sA">
+    <div class="appbar"><div class="name">הפיד</div><div class="icons"><span>🔍</span><span>💬</span></div></div>
+    <div class="feed" id="feedA">
+      <div class="post">
+        <div class="ph"><div class="av" style="background:#e5739a">ד</div><div><div class="who">דנה כהן</div><div class="when">לפני שעה</div></div></div>
+        <div class="txt">יום הולדת 90 שמח לסבתא שלנו! ❤️</div>
+        <div class="img" style="background:linear-gradient(135deg,#ffd38a,#ff9f7a)">🎂</div>
+        <div class="acts"><span>👍 אהבתי</span><span>💬 תגובה</span><span>↗ שיתוף</span></div>
+      </div>
+      <div class="post">
+        <div class="ph"><div class="av" style="background:#f0a030">מ</div><div><div class="who">מתכונים בקלות</div><div class="when">לפני 3 שעות</div></div></div>
+        <div class="txt">שקשוקה מושלמת ב־15 דקות 🍅</div>
+        <div class="img" style="background:linear-gradient(135deg,#fff1d6,#ffc98a)">🍳</div>
+        <div class="acts"><span>👍 אהבתי</span><span>💬 תגובה</span><span>↗ שיתוף</span></div>
+      </div>
+      <div class="post">
+        <div class="ph"><div class="av" style="background:#3b8f6b">י</div><div><div class="who">יוסי לוי</div><div class="when">אתמול</div></div></div>
+        <div class="txt">סוף סוף חופש בצפון 🏞️</div>
+        <div class="img mount"></div>
+        <div class="acts"><span>👍 אהבתי</span><span>💬 תגובה</span><span>↗ שיתוף</span></div>
+      </div>
+      <div class="post ad">
+        <div class="ph"><div class="av" style="background:#c2338a">💋</div><div><div class="who">AI Girlfriend</div><div class="sponsored">ממומן</div></div></div>
+        <div class="txt">היא כבר מחכה לך… רוצה לדבר איתה? 💬</div>
+        <div class="img adimg">
+          <svg viewBox="0 0 400 400" width="560" height="560" style="position:absolute;bottom:-20px">
+            <path d="M120 170 C110 60 290 60 280 170 L300 330 L100 330 Z" fill="#3a1650"/>
+            <ellipse cx="200" cy="165" rx="62" ry="76" fill="#f4c3b2"/>
+            <path d="M138 150 C140 90 260 90 262 150 C240 115 170 112 138 150Z" fill="#3a1650"/>
+            <rect x="180" y="225" width="40" height="45" fill="#efb6a4"/>
+            <path d="M60 400 C70 300 130 270 200 268 C270 270 330 300 340 400 Z" fill="#f4c3b2"/>
+            <path d="M118 330 L100 400 L150 400 Z M282 330 L300 400 L250 400Z" fill="#3a1650"/>
+          </svg>
+          <span class="heart" style="top:60px;right:80px">💗</span>
+          <span class="heart" style="top:150px;left:70px;font-size:54px">💕</span>
+          <span class="heart" style="top:40px;left:200px;font-size:44px">✨</span>
+          <div class="tag">זמינה 24/7 רק בשבילך 💋</div>
+        </div>
+        <div style="height:22px"></div>
+        <div class="adbtn">שלח לה הודעה</div>
+        <div class="acts"><span>👍 אהבתי</span><span>💬 תגובה</span><span>↗ שיתוף</span></div>
+      </div>
+      <div class="post beachpost">
+        <div class="ph"><div class="av" style="background:#2c7fd0">ח</div><div><div class="who">חופים בישראל</div><div class="when">לפני 5 שעות</div></div></div>
+        <div class="txt">קיץ בחוף ☀️</div>
+        <div class="img beach">
+          <svg viewBox="0 0 400 300" width="560" height="420" style="position:absolute;bottom:20px">
+            <circle cx="330" cy="50" r="34" fill="#ffe27a"/>
+            <circle cx="150" cy="140" r="22" fill="#e9b394"/><rect x="132" y="162" width="36" height="80" rx="16" fill="#e9b394"/>
+            <rect x="132" y="180" width="36" height="16" fill="#e8467c"/><rect x="132" y="214" width="36" height="16" fill="#e8467c"/>
+            <circle cx="240" cy="150" r="20" fill="#d9a07f"/><rect x="224" y="170" width="32" height="72" rx="14" fill="#d9a07f"/>
+          </svg>
+        </div>
+        <div class="acts"><span>👍 אהבתי</span><span>💬 תגובה</span><span>↗ שיתוף</span></div>
+      </div>
+      <div class="post">
+        <div class="ph"><div class="av" style="background:#8a5a3c">ר</div><div><div class="who">רוני אברהם</div><div class="when">לפני 6 שעות</div></div></div>
+        <div class="txt">קפה של בוקר, ואפשר להתחיל ☕</div>
+        <div class="img" style="background:linear-gradient(135deg,#efe1cf,#c9a27e)">☕</div>
+        <div class="acts"><span>👍 אהבתי</span><span>💬 תגובה</span><span>↗ שיתוף</span></div>
+      </div>
+    </div>
+  </div>
+  <div id="rewind">⏪</div>
+</div>
+
+<div class="chips">
+  <div class="chip" id="k1"><b>📱</b><div>עובד בכל אפליקציה<small>פייסבוק, אינסטגרם, טיקטוק, כרום…</small></div></div>
+  <div class="chip" id="k2"><b>🔒</b><div>פרטי לגמרי<small>שום תמונה לא יוצאת מהטלפון</small></div></div>
+  <div class="chip" id="k3"><b>⚙️</b><div>אתם בוחרים את הרמה<small>מעירום ועד לבוש חושפני</small></div></div>
+</div>
+
+<div id="end">
+  <div style="position:relative"><div id="glow"></div><img src="icon_alpha.png" id="endicon"></div>
+  <h1>עיניי</h1>
+  <h2>גולשים בראש שקט.</h2>
+  <p>סינון תמונות חכם · ישירות על הטלפון</p>
+  <div class="cta">בטא חינמית · רוצים לנסות? תגידו לי 🙂</div>
+</div>
+
+<script>
+const T = 27;                       // total seconds
+const EASE = "cubic-bezier(.4,0,.2,1)";
+const $ = s => document.querySelector(s);
+
+// One animation per element+property over the whole timeline. pts: [[sec, value, easing?], ...]
+function tl(el, prop, pts, ease = EASE) {
+  const kf = pts.map(([t, v, e]) => ({ offset: t / T, [prop]: v, easing: e || ease }));
+  if (kf[0].offset > 0) kf.unshift({ offset: 0, [prop]: pts[0][1] });
+  if (kf[kf.length - 1].offset < 1) kf.push({ offset: 1, [prop]: pts[pts.length - 1][1] });
+  el.animate(kf, { duration: T * 1000, fill: "both" });
+}
+// fade a caption in at a and out at b
+function cap(el, a, b) {
+  tl(el, "opacity", [[a, 0], [a + .35, 1], [b - .3, 1], [b, 0]]);
+  tl(el, "transform", [[a, "translateY(30px)"], [a + .45, "translateY(0)"], [b - .3, "translateY(0)"], [b, "translateY(-20px)"]]);
+}
+
+function build() {
+  // screen B = same feed, protected
+  const sA = $("#sA"), sB = sA.cloneNode(true);
+  sB.id = "sB"; sB.querySelector(".feed").id = "feedB";
+  sA.after(sB);
+  const guard = document.createElement("div");
+  guard.className = "guard"; guard.innerHTML = "<i></i>מוגן";
+  sB.appendChild(guard);
+  const covers = [];
+  for (const sel of [".ad .img", ".beachpost .img"]) {
+    const c = document.createElement("div");
+    c.className = "cover";
+    c.innerHTML = '<div class="scan"></div><img src="icon_alpha.png"><span>התמונה הוסתרה</span>';
+    sB.querySelector(sel).appendChild(c); covers.push(c);
+  }
+
+  // scroll targets (px), measured from layout
+  const feedA = $("#feedA"), feedB = $("#feedB");
+  const ad = feedA.querySelector(".ad"), beach = feedA.querySelector(".beachpost");
+  const adY = ad.offsetTop - 40;                  // ad header near the top of the screen
+  const beachY = beach.offsetTop + 260;           // beach image + next post in view
+
+  // --- intro 0-2.4
+  tl($("#intro"), "opacity", [[0, 0], [.4, 1], [1.8, 1], [2.3, 0]]);
+  tl($("#intro"), "transform", [[0, "scale(.92)"], [2.3, "scale(1.04)"]], "linear");
+  tl($("#phone"), "transform", [[1.6, "translateY(1700px)"], [2.6, "translateY(0)", "cubic-bezier(.2,.8,.2,1)"], [18.6, "translateY(0)"], [19.2, "translateY(0) scale(.94)"]]);
+
+  // --- act 1: plain feed, the ad pops up
+  cap($("#c1"), 2.5, 6.6);
+  tl(feedA, "transform", [[2.6, "translateY(0)"], [4.2, "translateY(-900px)"], [4.9, "translateY(-1100px)"],
+                          [6.6, `translateY(-${adY}px)`, "cubic-bezier(.3,.9,.3,1)"]]);
+  cap($("#c2"), 6.7, 8.4);
+  cap($("#c3"), 8.5, 10.4);
+  const adImgA = ad.querySelector(".img");
+  tl(adImgA, "transform", [[6.6, "scale(1)"], [7.0, "scale(1.04)"], [7.4, "scale(1)"], [7.8, "scale(1.03)"], [8.2, "scale(1)"]]);
+
+  // --- rewind 10.4-11.3
+  tl($("#rewind"), "opacity", [[10.3, 0], [10.5, 1], [11.0, 1], [11.3, 0]]);
+  tl(feedA, "filter", [[10.3, "blur(0px)"], [10.6, "blur(6px)"]]);
+  tl(sB, "opacity", [[10.9, 0], [11.0, 1]]);
+
+  // --- act 2: same feed with the app
+  cap($("#c4"), 11.2, 13.1);
+  tl(feedB, "transform", [[11.0, `translateY(-${adY - 950}px)`], [13.0, `translateY(-${adY}px)`, "cubic-bezier(.3,.8,.3,1)"],
+                          [15.6, `translateY(-${adY}px)`], [17.6, `translateY(-${beachY}px)`, "cubic-bezier(.3,.8,.3,1)"]]);
+  // ad cover: on as soon as it enters, scan sweep, then icon + text
+  for (const [c, on, done] of [[covers[0], 11.0, 12.6], [covers[1], 11.0, 16.4]]) {
+    tl(c, "opacity", [[on, 1]]);
+    tl(c.querySelector(".scan"), "transform", [[done - 1.2, "translateY(0)"], [done, "translateY(740px)", "linear"]]);
+    tl(c.querySelector("img"), "opacity", [[done, 0], [done + .4, 1]]);
+    tl(c.querySelector("img"), "transform", [[done, "scale(.6)"], [done + .5, "scale(1)", "cubic-bezier(.3,1.6,.5,1)"]]);
+    tl(c.querySelector("span"), "opacity", [[done + .2, 0], [done + .6, 1]]);
+  }
+  tl(guard, "boxShadow", [[12.6, "0 0 0px #4aa3ff"], [12.9, "0 0 40px #4aa3ff"], [13.6, "0 0 0px #4aa3ff"]]);
+  cap($("#c5"), 13.2, 15.6);
+  cap($("#c6"), 15.7, 18.6);
+
+  // --- features 18.8-22.6
+  tl($("#phone"), "opacity", [[18.6, 1], [19.2, .25], [22.4, .25], [22.9, 0]]);
+  [["#k1", 19.0], ["#k2", 19.7], ["#k3", 20.4]].forEach(([s, a]) => {
+    tl($(s), "opacity", [[a, 0], [a + .35, 1], [22.4, 1], [22.8, 0]]);
+    tl($(s), "transform", [[a, "translateX(-80px)"], [a + .5, "translateX(0)", "cubic-bezier(.2,.9,.3,1.2)"]]);
+  });
+
+  // --- end card 22.8-27
+  tl($("#end"), "opacity", [[22.8, 0], [23.3, 1]]);
+  tl($("#endicon"), "transform", [[22.8, "scale(.7)"], [23.6, "scale(1)", "cubic-bezier(.2,.9,.3,1.3)"], [27, "scale(1.05)", "linear"]]);
+  tl($("#glow"), "opacity", [[23.4, 0], [24.4, 1], [25.6, .6], [27, 1]]);
+}
+
+window.setTime = s => document.getAnimations().forEach(a => { a.pause(); a.currentTime = s * 1000; });
+window.ready = (async () => {
+  await document.fonts.ready;
+  await Promise.all([...document.images].map(i => i.decode().catch(() => {})));
+  build();
+  await Promise.all([...document.images].map(i => i.decode().catch(() => {})));
+  if (!location.search.includes("play")) setTime(0);
+  return true;
+})();
+</script>
+</body>
+</html>

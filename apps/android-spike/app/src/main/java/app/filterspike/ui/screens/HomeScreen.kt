@@ -91,12 +91,18 @@ import kotlinx.coroutines.delay
 enum class FilterStatus { NoConsent, ServiceOff, ServiceKilled, Running, BetaExpired }
 
 /** Everything the home screen shows. Built by HomeActivity from Prefs, Stats and the service. */
+/** Setup step 3: the filter runs, but the phone may still stop it to save battery. */
+private val HomeUiState.batteryStepPending: Boolean
+    get() = status == FilterStatus.Running && batteryRestricted && !batteryStepLater
+
 data class HomeUiState(
     val status: FilterStatus,
     val level: Int,
     val coveredToday: Int,
     val streak: Int,
     val batteryRestricted: Boolean,
+    /** The user put off setup step 3 (battery); then only the folded battery card reminds. */
+    val batteryStepLater: Boolean = false,
     val showWithdraw: Boolean,
     val showPrivacyPolicy: Boolean,
     val showSpikePanel: Boolean,
@@ -120,7 +126,9 @@ data class HomeUiState(
 class HomeActions(
     val onMainAction: () -> Unit,
     val onTurnOff: () -> Unit,
+    /** Opens the battery guide (setup step 3), which then opens the system page. */
     val onBatterySettings: () -> Unit,
+    val onBatteryLater: () -> Unit = {},
     val onLevel: (Int) -> Unit,
     val onBlockMen: (Boolean) -> Unit,
     val onBlurCovers: (Boolean) -> Unit,
@@ -278,7 +286,7 @@ private fun MainPage(
             // The battery note matters once the service runs (and when the system stopped it).
             val batteryMatters = running || state.status == FilterStatus.ServiceKilled
             AnimatedVisibility(
-                visible = state.batteryRestricted && batteryMatters,
+                visible = state.batteryRestricted && batteryMatters && !state.batteryStepPending,
                 enter = fadeIn(NiMotion.default()) + expandVertically(NiMotion.default()),
                 exit = fadeOut(NiMotion.default()) + shrinkVertically(NiMotion.default()),
             ) {
@@ -355,7 +363,23 @@ private fun StatusBlock(
             )
             Spacer(Modifier.height(12.dp))
             when (status) {
-                FilterStatus.Running -> {
+                FilterStatus.Running -> if (state.batteryStepPending) {
+                    Text(
+                        stringResource(R.string.setup_battery_intro).noOrphan(),
+                        style = NiType.Body.balanced(),
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(28.dp))
+                    SetupSteps(current = 3)
+                    Spacer(Modifier.height(24.dp))
+                    NiPrimaryButton(
+                        text = stringResource(R.string.action_battery_step),
+                        onClick = actions.onBatterySettings,
+                        strongHaptic = true,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    NiTextButton(stringResource(R.string.action_later), onClick = actions.onBatteryLater)
+                } else {
                     LevelChip(
                         stringResource(R.string.status_level, state.level, stringResource(levelTitle(state.level))),
                         onClick = onOpenSettings,
@@ -382,7 +406,7 @@ private fun StatusBlock(
 
             if (status == FilterStatus.NoConsent || status == FilterStatus.ServiceOff) {
                 Spacer(Modifier.height(28.dp))
-                SetupSteps(current = if (status == FilterStatus.NoConsent) 1 else 2, serviceLabel = serviceLabel)
+                SetupSteps(current = if (status == FilterStatus.NoConsent) 1 else 2)
             }
 
             if (status != FilterStatus.Running && status != FilterStatus.BetaExpired) {
@@ -427,17 +451,15 @@ private fun LevelChip(text: String, onClick: () -> Unit) {
     }
 }
 
-/** The two setup steps. Done steps get the techelet check, the current one a raised disc, later ones an outline. */
+/** The three setup steps. Done steps get the techelet check, the current one a raised disc, later ones an outline. */
 @Composable
-private fun SetupSteps(current: Int, serviceLabel: String) {
+private fun SetupSteps(current: Int) {
     NiCard(Modifier.fillMaxWidth()) {
         StepRow(1, current, stringResource(R.string.step_consent_title), stringResource(R.string.step_consent_sub))
         Spacer(Modifier.height(20.dp))
-        StepRow(
-            2, current, stringResource(R.string.step_enable_title),
-            if (current >= 2) stringResource(R.string.enable_steps, serviceLabel)
-            else stringResource(R.string.step_enable_sub),
-        )
+        StepRow(2, current, stringResource(R.string.step_enable_title), stringResource(R.string.step_enable_sub))
+        Spacer(Modifier.height(20.dp))
+        StepRow(3, current, stringResource(R.string.step_battery_title), stringResource(R.string.step_battery_sub))
     }
 }
 

@@ -1,6 +1,6 @@
 {
-  "id": "nitayke/modesty-teacher-ft7",
-  "title": "modesty-teacher-ft7",
+  "id": "nitayke/modesty-teacher-ft8",
+  "title": "modesty-teacher-ft8",
   "code_file": "run.py",
   "language": "python",
   "kernel_type": "script",
@@ -11,7 +11,8 @@
   "dataset_sources": [
     "nitayke/modesty-train-bin",
     "nitayke/modesty-phone-synth",
-    "nitayke/modesty-zone-labels"
+    "nitayke/modesty-zone-labels",
+    "nitayke/modesty-ft8-packs"
   ],
   "competition_sources": [],
   "kernel_sources": []

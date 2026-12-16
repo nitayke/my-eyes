@@ -17,7 +17,7 @@
          wording in docs/play/privacy-policy.md and docs/play/play-console.md. -->
     <string name="disclosure_chip">לפני ההפעלה</string>
     <string name="disclosure_title">איך האפליקציה משתמשת בשירות הנגישות</string>
-    <string name="disclosure_intro">האפליקציה משתמשת ב-API של שירותי הנגישות של אנדרואיד (AccessibilityService). זו הדרך היחידה שבה היא יכולה לראות מה מוצג על המסך ולכסות תמונות בזמן אמת, בכל אפליקציה.</string>
+    <string name="disclosure_intro">כדי לכסות תמונות בכל אפליקציה, האפליקציה צריכה לראות את מה שמוצג על המסך, כמו שאתם רואים אותו. באנדרואיד זה אפשרי רק דרך שירות נגישות (AccessibilityService API), ולכן נבקש להדליק אותו. הנה בדיוק מה השירות עושה, ומה הוא לא עושה:</string>
     <string name="disclosure_collect_title">מה השירות אוסף</string>
     <string name="disclosure_collect_body">• צילומי מסך של האפליקציה הפתוחה, בכל פעם שהמסך משתנה (גלילה, מעבר בין מסכים).\n• רשימת החלונות שעל המסך ושם החבילה של האפליקציה הפתוחה, כדי לצלם רק אותה ולדעת מתי לא להציג כיסוי.\n• מבנה החלון (איפה יש תמונות וסרטונים), כדי לדעת מתי המסך עמוס בתמונות.</string>
     <string name="disclosure_use_title">מה הוא עושה עם זה</string>
@@ -35,14 +35,15 @@
     <string name="disclosure_metrics_toggle_sub">מספרים בלבד, פעם ביום. אפשר לשנות בהגדרות.</string>
 
     <!-- First launch: calm welcome screen before the home screen. -->
-    <string name="welcome_title">מסנן תמונות חכם, ישירות על המכשיר</string>
-    <string name="welcome_body">מכסה תמונות לא צנועות בזמן אמת בכל אפליקציה, לפי רמת הסינון שבחרת.</string>
-    <string name="welcome_point_local_title">100% על הטלפון</string>
-    <string name="welcome_point_local_sub">הבדיקה רצה מקומית במכשיר, ושום תמונה לא יוצאת ממנו.</string>
-    <string name="welcome_point_privacy_title">אפס שמירה ושליחה של תמונות</string>
-    <string name="welcome_point_privacy_sub">אף תמונה או צילום מסך לא נשמרים ולא יוצאים החוצה.</string>
-    <string name="welcome_point_control_title">שליטה מלאה בכל רגע</string>
-    <string name="welcome_point_control_sub">בוחרים רמת סינון, ואפשר לכבות או לשנות בלחיצה.</string>
+    <string name="welcome_title">שומרים על העיניים, בכל אפליקציה</string>
+    <string name="welcome_body">תמונות לא צנועות מתכסות על המסך עוד לפני שרואים אותן, לפי הרמה שתבחרו. הכול קורה בתוך הטלפון שלכם.</string>
+    <string name="welcome_point_local_title">הכול בתוך הטלפון</string>
+    <string name="welcome_point_local_sub">הבדיקה נעשית במכשיר עצמו, בלי אינטרנט ובלי שרתים.</string>
+    <string name="welcome_point_privacy_title">שום תמונה לא נשמרת ולא נשלחת</string>
+    <string name="welcome_point_privacy_sub">גם לא צילומי מסך. מה שעל המסך שלכם נשאר רק אצלכם.</string>
+    <string name="welcome_point_control_title">אתם מחליטים</string>
+    <string name="welcome_point_control_sub">בוחרים רמת סינון, ואפשר לשנות או לכבות בכל רגע.</string>
+    <string name="welcome_setup_note">ההגדרה לוקחת כשתי דקות, ונלווה אתכם בכל צעד.</string>
     <string name="welcome_start">בואו נתחיל</string>
 
     <!-- Home: today, counted on the phone only -->
@@ -50,11 +51,17 @@
     <string name="stats_streak">ימים ברצף</string>
 
     <!-- Home: setup steps while the filter is off -->
-    <string name="setup_intro">שני צעדים קצרים, ותמונות לא צנועות יתכסו בכל אפליקציה.</string>
-    <string name="step_consent_title">לקרוא מה השירות רואה</string>
-    <string name="step_consent_sub">ולאשר. שום תמונה לא יוצאת מהטלפון.</string>
-    <string name="step_enable_title">להדליק בהגדרות הנגישות</string>
-    <string name="step_enable_sub">נפתח לך ישר את המסך הנכון.</string>
+    <string name="setup_intro">שלושה צעדים פשוטים, ואנחנו נראה לכם בדיוק מה ללחוץ בכל אחד מהם.</string>
+    <string name="step_consent_title">לקרוא ולאשר</string>
+    <string name="step_consent_sub">מה האפליקציה רואה, ולמה. שום תמונה לא יוצאת מהטלפון.</string>
+    <string name="step_enable_title">להדליק את המסנן</string>
+    <string name="step_enable_sub">מתג אחד בהגדרות הנגישות. נראה לכם בדיוק איפה הוא.</string>
+    <string name="step_battery_title">לתת למסנן לעבוד ברקע</string>
+    <string name="step_battery_sub">כדי שהטלפון לא יכבה אותו באמצע היום.</string>
+    <!-- Home, when the filter already runs but the phone may still stop it (setup step 3). -->
+    <string name="setup_battery_intro">הסינון כבר עובד. נשאר עוד צעד קטן, כדי שהטלפון לא יכבה אותו בשקט.</string>
+    <string name="action_battery_step">לצעד האחרון</string>
+    <string name="action_later">אחר כך</string>
     <string name="status_level">רמה %1$d · %2$s</string>
     <string name="off_anytime">אפשר לכבות בכל רגע</string>
 
@@ -68,19 +75,49 @@
     <string name="status_beta_expired_body">תקופת הניסיון של הגרסה הזו הסתיימה (15 בינואר 2027). להמשך שימוש, התקינו את הגרסה העדכנית.</string>
     <string name="status_no_consent_title">הסינון כבוי</string>
     <string name="action_enable">הפעלת הסינון</string>
-    <string name="status_service_off_title">עוד צעד אחד</string>
-    <string name="enable_steps">בהגדרות הנגישות בחרו ב\"%1$s\" (לפעמים תחת \"אפליקציות שהורדו\"), הפעילו את המתג ואשרו.</string>
-    <string name="action_open_settings">פתיחת הגדרות הנגישות</string>
+    <string name="status_service_off_title">כמעט סיימנו</string>
+    <string name="action_open_settings">הראו לי איך</string>
     <string name="status_on_title">הסינון פעיל</string>
     <string name="action_turn_off">כיבוי בהגדרות הנגישות</string>
     <string name="status_service_killed_title">השירות נעצר ברקע</string>
-    <string name="status_service_killed">המערכת כיבתה את השירות כדי לחסוך סוללה. כבו והדליקו מחדש את \"%1$s\" בהגדרות הנגישות, והגדירו סוללה ללא הגבלה למטה.</string>
+    <string name="status_service_killed">הטלפון עצר את המסנן כדי לחסוך סוללה. זה קורה, ואפשר לתקן: מכבים ומדליקים שוב את \"%1$s\" בהגדרות הנגישות, ואז פותחים את כרטיס הסוללה למטה, כדי שזה לא יחזור.</string>
     <string name="action_restart_service">הפעלה מחדש בהגדרות הנגישות</string>
 
     <!-- Home: battery optimization -->
-    <string name="battery_title">מניעת כיבוי באמצע היום</string>
-    <string name="battery_body">הטלפון מגביל כרגע את האפליקציה ברקע ועלול לכבות את הסינון. במסך שייפתח בחרו \"סוללה\" ← \"ללא הגבלה\" (במכשירי Xiaomi/Redmi מומלץ להפעיל גם \"הפעלה אוטומטית\").</string>
-    <string name="battery_action">פתיחת הגדרות סוללה</string>
+    <string name="battery_title">שהסינון לא ייכבה באמצע היום</string>
+    <string name="battery_body">הטלפון עדיין עלול לעצור את המסנן כדי לחסוך סוללה, בלי שתשימו לב. דקה אחת, ונראה לכם בדיוק מה ללחוץ.</string>
+    <string name="battery_action">הראו לי איך</string>
+
+    <!-- Setup guides (GuideActivity): shown right before a system settings screen opens, so the user
+         knows exactly what to tap there and why. %1$s is service_label. -->
+    <string name="guide_step_of">צעד %1$d מתוך %2$d</string>
+    <string name="guide_a11y_title">מדליקים את המסנן</string>
+    <string name="guide_a11y_intro">בעוד רגע ייפתח מסך ההגדרות של הטלפון. הוא נראה קצת טכני, אבל זה לוקח פחות מדקה. הנה בדיוק מה לעשות שם:</string>
+    <string name="guide_a11y_s1_title">לוחצים על \"%1$s\"</string>
+    <string name="guide_a11y_s1_sub">אם המסך נפתח ישר עם מתג, מדלגים לשלב הבא. אם רואים רשימה ולא מוצאים, גוללים למטה או מחפשים תחת \"אפליקציות שהורדו\" או \"שירותים מותקנים\".</string>
+    <string name="guide_a11y_s2_title">מדליקים את המתג</string>
+    <string name="guide_a11y_s2_sub">המתג שליד \"%1$s\", בראש המסך.</string>
+    <string name="guide_a11y_s3_title">מאשרים את ההודעה של אנדרואיד</string>
+    <string name="guide_a11y_s3_sub">תופיע הודעה שנשמעת מפחידה, משהו כמו \"לאפשר שליטה מלאה במכשיר?\". זה תקין ומצופה: לוחצים \"אישור\" או \"הרשאה\". אם הכפתור עוד אפור, מחכים כמה שניות עד שאפשר ללחוץ.</string>
+    <string name="guide_back_title">חוזרים לכאן</string>
+    <string name="guide_a11y_back_sub">בלחיצה על \"חזרה\". נמשיך יחד משם.</string>
+    <string name="guide_a11y_why_title">למה ההודעה נשמעת מפחידה?</string>
+    <string name="guide_a11y_why_body">אנדרואיד מציג את אותה הודעה לכל אפליקציית נגישות, גם לאפליקציות שמקריאות את המסך לעיוורים. זה נוסח קבוע של המערכת, לא משהו שכתבנו.\n• האפליקציה צריכה לראות את המסך רק כדי לדעת איפה יש תמונה לכסות.\n• הבדיקה נעשית בתוך הטלפון, וצילום המסך נמחק מיד. שום דבר לא נשמר ולא נשלח.\n• היא לא קוראת את מה שאתם מקלידים, ולא לוחצת על שום דבר בשמכם (חוץ מדילוג אוטומטי על סרטון שכוסה, ורק אם תבחרו בו).\n• אפשר לכבות בכל רגע, באותו מתג.</string>
+    <string name="guide_a11y_open">פתיחת הגדרות הנגישות</string>
+
+    <string name="guide_battery_title">שהסינון לא ייכבה באמצע היום</string>
+    <string name="guide_battery_intro">כדי לחסוך סוללה, הטלפון נוטה לעצור אפליקציות שעובדות ברקע, ולפעמים גם את המסנן. זה קורה בשקט, בלי שתשימו לב. ההגדרה הזו רק אומרת לטלפון: \"את זו לא עוצרים\". הנה מה לעשות:</string>
+    <string name="guide_battery_s1_title">לוחצים על \"סוללה\"</string>
+    <string name="guide_battery_s1_sub">במסך פרטי האפליקציה שייפתח. בחלק מהטלפונים זה נקרא \"חיסכון בסוללה\" או \"שימוש בסוללה של האפליקציה\".</string>
+    <string name="guide_battery_s2_title">בוחרים \"ללא הגבלה\"</string>
+    <string name="guide_battery_s2_sub">או \"ללא הגבלות\", לפי הטלפון.</string>
+    <string name="guide_battery_s3_title">בשיאומי, רדמי ופוקו: גם \"הפעלה אוטומטית\"</string>
+    <string name="guide_battery_s3_sub">מדליקים את המתג הזה, באותו מסך. בטלפונים אחרים פשוט מדלגים על השלב.</string>
+    <string name="guide_battery_back_sub">בלחיצה על \"חזרה\". וזהו, סיימתם.</string>
+    <string name="guide_battery_why_title">ומה עם הסוללה?</string>
+    <string name="guide_battery_why_body">המסנן עובד רק כשמשהו משתנה על המסך, וכשהמסך כבוי הוא נח. ההגדרה הזו לא גורמת לו לעבוד יותר, היא רק מונעת מהטלפון לעצור אותו.</string>
+    <string name="guide_battery_open">פתיחת הגדרות הסוללה</string>
+    <string name="guide_not_now">לא עכשיו</string>
 
     <!-- Home: level -->
     <string name="home_level_title">רמת סינון</string>

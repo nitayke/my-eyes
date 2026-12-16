@@ -1246,6 +1246,19 @@ Evaluated at 256 (`ml/out/paired_f7.txt`, `phone_eval_509f.txt`, `phone_bootstra
 - Note: the app thresholds in `modesty_320.json` changed on main since 14 Dec (sensitivity presets), so the "app thr"
   recall lines differ from earlier sections; the equal-recall columns are unaffected.
 
+### Full run f8: f6 warm-start + 45k oi3/oi4 rows, 12 epochs (15-16 Dec 2026)
+`modesty-mv4s-f6-oi34-12ep` (`--init` from `f6/out/best.pt`, +45,431 `oi3/oi4` teacher-labeled rows -> 248,766 total,
+12 epochs x 60k, lr 1e-3, `--backbone-lr-mult 0.1`, `--online-crops-only`), 1.92 h T4.
+Paired bootstrap (`ml/out/paired_f8.txt`, `phone_eval_509g.txt`, `phone_bootstrap_509g.txt`; positive = f8 better):
+- vs f6 (small, 30 ep): feed dev L2 +0.004 [-0.000, +0.009] (L3/L4 +0.004, all n.s.); nudeall L1 +0.001 [-0.006, +0.007]
+  (tie); **nudeall L2 -0.011 [-0.021, -0.002]\*** (L3 -0.013\*, L4 -0.014\*); phone 509 L2 AUC 0.953 vs 0.957
+  (-0.004 [-0.011, +0.002] n.s.), annoying covers at 90/95/100% recall 10%/16%/50% vs f6 11%/15%/30% (ann95 +0.011 n.s.).
+- vs f4 (medium @320, 14 ep): feed dev L2 -0.010\*, nudeall L1 -0.016\*.
+- vs v7: nudeall L1 +0.018\*, nudeall L2 +0.030\*, phone ann95 16% vs 23% (-0.072\*).
+- **Verdict: no gain over f6; f6 stays the beta model.** Adding 45k more generic Open Images soft-labeled rows
+  (mostly dressed women) nudged feed dev slightly (+0.004 n.s.) at the cost of significantly weaker separation on
+  hard negatives (`nudeall` L2/L3/L4) and no gain on the phone set. More generic OI rows are not the lever for `mv4s`.
+
 ### Cascade small -> medium on the phone set, simulated (14 Dec 2026, `ml/out/phone_scores_509e.npz`)
 f6 (small, 22 ms) scores every region; regions at or above a low cutoff go to f4 (medium @320, 70 ms), whose score
 decides. Cutoff = f6's lowest L2-positive score **on this same set** (optimistic: no positive is lost by construction).
