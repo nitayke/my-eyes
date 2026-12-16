@@ -174,9 +174,26 @@ def main():
             for k, v in z["labels"].get(r["path"], {}).items():
                 r[k] = v  # guide v4 labels (2 Claude votes agreed, or Gemini v2 attributes) win
         print("zone labels merged:", len(z["labels"]), "dropped", len(drop), flush=True)
+    boost = {}
+    for ef in sorted(glob.glob("/kaggle/input/**/ft8_extra.json", recursive=True)):
+        import tarfile
+        ed = os.path.dirname(ef)
+        for t in glob.glob(os.path.join(ed, "*.shard")):
+            with tarfile.open(t) as tf:
+                tf.extractall(root)
+        ex = json.load(open(ef, encoding="utf-8"))
+        have = {r["path"] for r in rows}
+        added = [r for r in ex.get("extra_rows", []) if r["path"] not in have and os.path.exists(r["path"])]
+        rows += added
+        boost.update(ex.get("boost", {}))
+        print("ft8_extra merged:", len(added), "rows, boosted:", len(boost), flush=True)
     rows = [r for r in rows if any(r.get(t) is not None for t in TARGETS)]
     nop = np.array([r.get("src") in NOPEOPLE for r in rows])
     w = np.where(nop, 0.10 / max(nop.sum(), 1), 0.90 / max((~nop).sum(), 1))
+    if boost:
+        bf = np.array([float(boost.get(r["path"], 1.0)) for r in rows])
+        w = w * bf
+        print("boost applied to", int((bf > 1.0).sum()), "rows (max factor", float(bf.max()), ")", flush=True)
     print("hard-labeled rows", len(rows), "no-person", int(nop.sum()), "test", len(test), flush=True)
     Y = np.array([[np.nan if r.get(t) is None else r[t] for t in TARGETS] for r in rows], float)
     pos = np.nansum(Y, 0)
