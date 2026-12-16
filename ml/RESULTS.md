@@ -1566,3 +1566,9 @@ moves t_nude. TPR / FPR on feed_test dev (t_nude on nude_test dev, hard negative
 - The full recall-first targets for strict were unusable: t_nude @98% = 0.05 (72% hard-neg false covers), t_woman @99%
   = 0.08 (61%), t_strong @98% = 0.15 (34%). Per-head numbers only: the app covers when any rule passes, so the combined
   false-cover rate per level is higher (not measured here; RUNS.md step 1).
+
+## PhotoRegions: model-mode cleanup (`MERGE_GAP=0`, `MODEL_MIN_CELL_COUNT=16`, 16 Dec 2026)
+- `ml/regions_phone_bench.py` (`ph2b @0.15`, `SPLIT_TOL=30`), `PhotoRegions.kt` in `modelOnly` mode: drop `MERGE_GAP=1` (0 px gap) and require >= 16 photo cells both on components and on post-`split` pieces (colour rules unchanged).
+- **Phone dev (251 screens, 582 photos):** missed 9 -> 9 (0 added), `iou>=0.7` 0.608 -> 0.613, merged 4.5% (26) -> 4.0% (23), extra area **20.8% -> 18.2%** (-2.6 pts; Telegram 29.5 -> 24.5%, AliExpress 41.7 -> 38.3%, web 25.0 -> 22.3%), regions/screen **8.37 -> 6.61** (-21%).
+- **Phone test (`phonetest`, 76 screens, 265 photos incl. unseen Temu):** missed **0 -> 0**, extra area **22.2% -> 20.3%** (-1.9 pts), regions/screen **9.3 -> 6.92** (-26%), split 10.2% -> 9.4%, `iou>=0.7` 0.555 -> 0.551.
+- Also tested on dev (not yet wired into `CellMap.kt`): post-split `pmax >= 0.40` drops dev further to 6.31 regions/screen and 17.6% extra with 0 added misses; aspect-ratio filtering (`> 5.0`) rejected (drops almost as many clipped real photos as junk: 56 real vs 58 junk).
