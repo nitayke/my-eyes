@@ -1259,6 +1259,24 @@ Paired bootstrap (`ml/out/paired_f8.txt`, `phone_eval_509g.txt`, `phone_bootstra
   (mostly dressed women) nudged feed dev slightly (+0.004 n.s.) at the cost of significantly weaker separation on
   hard negatives (`nudeall` L2/L3/L4) and no gain on the phone set. More generic OI rows are not the lever for `mv4s`.
 
+### Teacher ft8: ft7 + Openverse hard-men packs (`men_skin2`, `men_dressed2` x3) + `fp_hard` (x2) (16 Dec 2026)
+`nitayke/modesty-teacher-ft8` (`ml/kaggle_ft`, 5 epochs x 44,618 samples, 44 min T4; new dataset `nitayke/modesty-ft8-packs`
+with 2,639 newly merged trusted Openverse rows, 628 boosted: `men_skin2` + `men_dressed2` x3, `fp_hard` x2).
+- **Nudity (`nude_test` dev, 108 pos / 213 hard negatives, `ft_scores_e5.json`):**
+  - Whole AUC **0.9655** (ft7 0.9566, ft3 0.9613); tiles AUC **0.9665** (ft7 0.9584, ft3 0.9656).
+  - Hard negatives covered as nudity at 98% L1 recall (whole): **shirtless_men 13/87 (15%)** vs ft7 25/87 (29%) / ft3 30/87 (34%);
+    **bikini 14/61 (23%)** vs ft7 21/61 (34%) / ft3 13/61 (21%); lingerie 20/65 (31%) vs ft7 22/65 (34%).
+    Tiles @98%: shirtless_men 17/87 (20%) vs ft7 30/87 (34%).
+- **Feed dev L2 (whole):** AUC 0.9831 (ft7 0.9832), **fp@95 4.8%** (ft7 7.1%, ft3 12.2%), fp@98 23.6% (ft7 25.9%).
+- **Phone 509 (`ml/out/phone_eval_ft8.txt`, `phone_bootstrap_ft8.txt`):**
+  - L2 AUC **0.973** vs ft7 0.970 (+0.003 [-0.007, +0.014]); annoying covers at 90/95/100% recall **4% / 4.4% / 59%**
+    vs ft7 3% / 7.8% / 65% (ann95 -0.033 [-0.239, +0.025]).
+  - At app thresholds: L2 recall 93% vs 90% (annoying 4% both), L3 recall 86% vs 82% (no-woman 2%), L4 recall 94.4% vs 92.1%,
+    non-nude over nude threshold **0%** (ft7 1%).
+- **Verdict: `ft8` is the new best teacher.** Cuts shirtless-men nudity false covers in half while beating both `ft7` and `ft3`
+  on nudity AUC, feed L2 fp@95, and phone L2 annoying covers @95%. Next (when GPU quota resets): distill the next student
+  (`conv-small` 30 ep and/or `conv-medium` 30 ep) from `ft8` instead of `ft7`.
+
 ### Cascade small -> medium on the phone set, simulated (14 Dec 2026, `ml/out/phone_scores_509e.npz`)
 f6 (small, 22 ms) scores every region; regions at or above a low cutoff go to f4 (medium @320, 70 ms), whose score
 decides. Cutoff = f6's lowest L2-positive score **on this same set** (optimistic: no positive is lost by construction).

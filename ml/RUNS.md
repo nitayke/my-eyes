@@ -20,6 +20,7 @@ Details and tables: `ml/RESULTS.md`. Update this file in the same change that do
 | ft3 | 4 Dec | ft2 data + zone labels (Gemini v2 attrs, 1,805 Claude 2-vote images incl. 600 cut/phone-layout crops) | ft2 recipe, 15 outputs (`OUTPUTS=zones`) | 25 min | L2 0.983 (=ft2), nude dev 0.988; nude in layouts 0.923 (ft2 0.823) | Phone annoying @100% L2 recall 27% (ft2 54%). Current teacher. |
 | ft4 | 4 Dec | ft3 data + 732 ext_web4 phone-layout crops (Claude 2-vote) | ft3 recipe | 25 min | L2 dev = ft3; nude clean 0.964, layouts 0.909 | No gain; bikini false covers at high recall worse. Run-to-run variance unknown: measure it (2 seeds) before trusting teacher deltas this small. |
 | ft5 | 5 Dec | ft3 data + zones_claude4 (sheer/swimwear) + ext_commons2 (341) | ft3 recipe | 25 min | phone L2 0.968; nude clean 0.972, layouts 0.911 | No gain over ft3. |
+| ft8 | 16 Dec | ft7 data + `modesty-ft8-packs` (2,639 Openverse rows incl. 371 `men_skin2`/`men_dressed2` x3 + 259 `fp_hard` x2) | ft7 recipe + sampling boost (`ml/kaggle_ft`), 5 x 44.6k | 44 min | feed L2 0.983 (fp@95 4.8% vs ft7 7.1%); nude_test dev 0.966 (ft7 0.957, ft3 0.961); shirtless men @98% L1 15% (ft7 29%) | **New best teacher.** Phone 509 L2 AUC 0.973, annoying @95% 4.4% (ft7 7.8%), nude FP 0%. Next students distill from ft8. |
 
 ## Students (MobileNetV3 at 320 letterbox, `ml/train_student.py` via `ml/kaggle_kernel`, Kaggle T4)
 
