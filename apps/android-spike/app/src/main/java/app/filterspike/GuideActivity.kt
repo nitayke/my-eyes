@@ -35,7 +35,10 @@ class GuideActivity : AppCompatActivity() {
                     serviceLabel = stringResource(R.string.service_label),
                     onOpen = {
                         when (kind) {
-                            GuideKind.Accessibility -> Ui.openAccessibilitySettings(this)
+                            GuideKind.Accessibility -> {
+                                Prefs(this).a11yGuideOpenedAt = System.currentTimeMillis()
+                                Ui.openAccessibilitySettings(this)
+                            }
                             GuideKind.Battery -> Ui.openBatterySettings(this)
                         }
                         finish()

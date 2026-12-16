@@ -148,8 +148,31 @@ class FilterService : AccessibilityService() {
         // HyperOS sometimes ignores setServiceInfo during initial bind; retry shortly after.
         main.postDelayed({ if (instance === this) reapplyServiceInfo() }, 500L)
         ensureStarted()
+        returnToSetup()
         DailyMetrics.onServiceConnected(this)
         DailyMetrics.send(this)
+    }
+
+    /**
+     * Setup step 2 done: if the in-app guide sent the user to Settings a few minutes ago, bring the home
+     * screen (step 3) back, so nobody hunts for "back" through three Settings pages. A bound accessibility
+     * service may start activities from the background. Enabling from Settings on its own does nothing.
+     */
+    private fun returnToSetup() {
+        val openedAt = prefs.a11yGuideOpenedAt
+        if (openedAt == 0L) return
+        prefs.a11yGuideOpenedAt = 0L
+        if (!prefs.consented || System.currentTimeMillis() - openedAt > SETUP_RETURN_WINDOW_MS) return
+        // Let the system's confirm dialog close first.
+        main.postDelayed({
+            runCatching {
+                startActivity(
+                    Intent(this, HomeActivity::class.java).addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+                )
+            }
+        }, 600L)
     }
 
     /**
@@ -1437,6 +1460,8 @@ class FilterService : AccessibilityService() {
     private fun isExcluded(pkg: String): Boolean = isExcludedPackage(pkg) || pkg in prefs.excludedApps
 
     companion object {
+        /** How long after the guide opened Settings an enable still brings the setup screen back. */
+        private const val SETUP_RETURN_WINDOW_MS = 10 * 60_000L
         internal fun isWhatsAppPackage(pkg: String): Boolean =
             pkg == "com.whatsapp" || pkg == "com.whatsapp.w4b"
 

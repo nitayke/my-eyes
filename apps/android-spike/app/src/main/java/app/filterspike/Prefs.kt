@@ -73,6 +73,14 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("batteryStepLater", false)
         set(v) = sp.edit().putBoolean("batteryStepLater", v).apply()
 
+    /**
+     * When the accessibility guide last sent the user to Settings (epoch ms, 0 = not pending). The service,
+     * once switched on, brings the home screen back if this is recent (HyperOS needs 3 "back" presses).
+     */
+    var a11yGuideOpenedAt: Long
+        get() = sp.getLong("a11yGuideOpenedAt", 0L)
+        set(v) = sp.edit().putLong("a11yGuideOpenedAt", v).apply()
+
     /** Cover sensitivity (spec 3.3.9.1). BALANCED = the model's default thresholds. */
     var sensitivity: Sensitivity
         get() = sp.getString("sensitivity", null)?.let { runCatching { Sensitivity.valueOf(it) }.getOrNull() }

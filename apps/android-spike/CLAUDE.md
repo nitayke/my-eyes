@@ -43,6 +43,12 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   "what to tap and why" page before the accessibility and battery settings; the accessibility guide opens only after the
   disclosure's agree. Step 3 shows while the service runs and `isIgnoringBatteryOptimizations` is false, until "later"
   (`Prefs.batteryStepLater`). Not yet checked on HyperOS whether "No restrictions" flips that check.
+- HyperOS enable path (Redmi 13, 16 Dec 2026, collector build): Accessibility opens on the "General" tab; our service is
+  under "אפליקציות שהורדת" (bottom row), then its page has two switches: "שימוש באפליקציה" (the right one) and
+  "קיצור הדרך" (not needed). Turning it on shows a full-screen red "סכנה" warning: a "אני מודע לסיכונים" circle must be
+  ticked and "אישור" unlocks after a 10 s countdown; no second AOSP dialog follows. Back to the app = 3 "back" presses,
+  so `FilterService.returnToSetup()` brings Home back when the guide opened Settings < 10 min ago (`Prefs.a11yGuideOpenedAt`;
+  not yet seen on the phone, HyperOS may block background starts). The collector asks for notifications on return.
 - Home is three pages in one activity (`HomeScreen`: Main / Settings / Info; system back returns to Main). Every
   setting and action of the old single page is still there, only moved (design-system.md section 6, branch `ui-luxury`).
 - The hero lens PNGs are opaque RGB: anything drawn *behind* them is invisible. The glow is drawn on top with
