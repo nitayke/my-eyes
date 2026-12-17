@@ -14,23 +14,23 @@
  "thresholds": {
   "t_woman": 0.45,
   "t_casual": 0.7,
-  "t_reveal": 0.5,
+  "t_reveal": 0.65,
   "t_manpart": 0.55,
   "t_nude": 0.1,
-  "t_strong": 0.45,
-  "t_casual_at_l2": 0.8,
+  "t_strong": 0.4,
+  "t_casual_at_l2": 2.0,
   "t_nude_sure": 0.9
  },
- "note": "16 Dec 2026: exported f10 (mv4s 30 ep, 100% ft8 + ext_explicit_train, Modal L4). t_nude/t_strong/t_reveal/t_casual_at_l2 of all three presets set by ml/calibrate_rule.py on the app's combined cover rule (ml/out/calib_rule_f10.txt). Per user decision (16 Dec 2026, spec 3.3.9.1) relaxed also relaxes t_nude (0.20, Option B: 93.3% L1 recall, 15.6% hard-neg, 3.9% phone / 3.2% feed annoying).",
+ "note": "17 Dec 2026: recalibrated f10 (mv4s 30 ep, 100% ft8 + ext_explicit_train) via ml/calibrate_rule.py with t_casual_at_l2 disabled (2.0) and pure-L3 (short sleeves) penalized so Level 2 stops behaving like Level 3. balanced: st=0.40 rev=0.65 (strong 82.4%, feed L2 91.1%, ann 6.1%/9.0%, pureL3 44.4%/0.0%); strict: st=0.40 rev=0.40 (strong 89.7%, feed L2 93.5%, ann 10.5%/11.4%, pureL3 59.3%/11.1%); relaxed: st=0.80 rev=0.85 nude=0.20 (strong 67.6%, feed L2 82.2%, ann 3.0%/3.2%, pureL3 22.2%/0.0%).",
  "presets": {
   "strict": {
    "t_woman": 0.144,
    "t_casual": 0.531,
-   "t_reveal": 0.35,
+   "t_reveal": 0.4,
    "t_manpart": 0.131,
    "t_nude": 0.05,
-   "t_strong": 0.45,
-   "t_casual_at_l2": 0.8
+   "t_strong": 0.4,
+   "t_casual_at_l2": 2.0
   },
   "relaxed": {
    "t_woman": 0.808,
@@ -38,8 +38,8 @@
    "t_reveal": 0.85,
    "t_manpart": 0.839,
    "t_nude": 0.2,
-   "t_strong": 0.9,
-   "t_casual_at_l2": 0.95
+   "t_strong": 0.8,
+   "t_casual_at_l2": 2.0
   }
  },
  "presets_measured": {
@@ -169,30 +169,44 @@
   },
   "l2_recall_phone_feed": {
    "strict": [
-    0.909,
+    0.893,
     0.935
    ],
    "balanced": [
-    0.851,
-    0.916
+    0.802,
+    0.911
    ],
    "relaxed": [
     0.669,
-    0.818
+    0.822
    ]
   },
   "annoying_covered_phone_feed": {
    "strict": [
-    0.116,
-    0.122
+    0.105,
+    0.114
    ],
    "balanced": [
-    0.072,
-    0.099
+    0.061,
+    0.09
    ],
    "relaxed": [
-    0.039,
+    0.03,
     0.032
+   ]
+  },
+  "pure_l3_covered_phone_feed": {
+   "strict": [
+    0.593,
+    0.111
+   ],
+   "balanced": [
+    0.444,
+    0.0
+   ],
+   "relaxed": [
+    0.222,
+    0.0
    ]
   }
  }
