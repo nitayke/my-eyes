@@ -5,6 +5,7 @@
 
 ## מה יש כאן
 - `migrations/20261215000000_metrics_daily.sql`: הטבלה `metrics_daily`. רק הוספה, בלי מזהה, בלי IP ובלי שעה. כל שורה מקבלת מזהה אקראי (uuid) ואת התאריך שבו הגיעה. שורות נמחקות אחרי 12 חודשים (pg_cron).
+- `migrations/20261217020000_metrics_schema2.sql`: סכמה 2 (17 בדצמבר 2026), שלוש עמודות חדשות (`cpu_sec`, `screen_on_min`, `hot_scans`), ריקות בשורות של סכמה 1. **צריך להריץ אותה (`supabase db push`) ולפרוס מחדש את `metrics` לפני שגרסה עם סכמה 2 יוצאת**, אחרת השרת הישן פוסל את הדיווחים שלה.
 - `functions/metrics/`: פונקציית Edge שמקבלת דיווח, בודקת שהוא תואם בדיוק לרשימה (שדה מיותר, חסר או מסוג לא נכון פוסל את כל הדיווח), ושומרת רק את השדות. היא לא קוראת את כתובת ה-IP ולא את הכותרות, ולא כותבת את הדיווח ללוג.
 - `functions/metrics/schema_test.ts`: בדיקות לבודק השדות (`deno test supabase/functions/metrics/`). בלי deno: בדיקת היחידה `MetricsReportTest` באפליקציה כותבת דיווח לדוגמה ל-`apps/android-spike/app/build/metrics_report_sample.json`, ו-`schema.ts` נטען גם ב-node 22 עם `--experimental-strip-types` (כך נבדק ב-15 בדצמבר 2026 שהדיווח של האפליקציה עובר את הבודק של השרת).
 - `config.toml`: הפונקציה פתוחה בלי מפתח (`verify_jwt = false`). האפליקציה לא שולחת שום מפתח או חשבון.

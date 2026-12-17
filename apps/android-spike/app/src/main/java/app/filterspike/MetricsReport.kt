@@ -117,6 +117,11 @@ class DayCounts(val day: Long) {
     var throttled = 0
     var discarded = 0
     var reconnects = 0
+    /** Schema 2 (user, 17 Dec 2026), the battery proxies: CPU time of our process (all threads), screen-on time while
+     *  the filter ran, and scans made while the phone reported thermal throttling (moderate or worse). */
+    var cpuMs = 0
+    var screenOnMs = 0
+    var hotScans = 0
     /** Per app, indexed by [ReportApps.of] (the allowlist, then "other"). [appScans] only ranks apps; never sent. */
     val appCovers = IntArray(ReportApps.SIZE)
     val appReveals = IntArray(ReportApps.SIZE)
@@ -154,6 +159,7 @@ class DayCounts(val day: Long) {
         "scans" to scans, "newRegions" to newRegions, "covers" to covers, "coveredUnclassified" to coveredUnclassified,
         "reveals" to reveals, "revealsHold" to revealsHold, "recovers" to recovers, "throttled" to throttled,
         "discarded" to discarded, "reconnects" to reconnects,
+        "cpuMs" to cpuMs, "screenOnMs" to screenOnMs, "hotScans" to hotScans,
     )
 
     private fun arrays() = listOf(
@@ -172,6 +178,7 @@ class DayCounts(val day: Long) {
             c.coveredUnclassified = i("coveredUnclassified"); c.reveals = i("reveals"); c.revealsHold = i("revealsHold")
             c.recovers = i("recovers"); c.throttled = i("throttled"); c.discarded = i("discarded")
             c.reconnects = i("reconnects")
+            c.cpuMs = i("cpuMs"); c.screenOnMs = i("screenOnMs"); c.hotScans = i("hotScans")
             for ((k, a) in c.arrays()) {
                 val vs = m[k]?.split(',')?.map { it.toInt() } ?: continue
                 // Another size = stored by a build with another app list (or histogram): dropped here, and the
@@ -200,14 +207,15 @@ data class ReportEnvelope(
 )
 
 object MetricsReport {
-    const val SCHEMA = 1
+    const val SCHEMA = 2
 
-    /** The exact top-level fields of schema 1, in the order they are written (docs/metrics.md). */
+    /** The exact top-level fields of schema 2 (schema 1 plus the three battery proxies), in the order they are written (docs/metrics.md). */
     val FIELDS = listOf(
         "schema", "day", "app_version", "model_version", "android_sdk", "device_model", "level", "block_men",
         "days_since_install", "active_days_7", "service_enabled",
         "scans", "new_regions", "covers", "covered_unclassified", "reveals", "reveals_hold", "recovers",
-        "latency_p50", "latency_p90", "infer_p50", "infer_p90", "throttled", "discarded", "reconnects", "apps",
+        "latency_p50", "latency_p90", "infer_p50", "infer_p90", "throttled", "discarded", "reconnects",
+        "cpu_sec", "screen_on_min", "hot_scans", "apps",
     )
     val APP_FIELDS = listOf("covers", "reveals", "reveals_hold", "recovers")
 
@@ -258,6 +266,9 @@ object MetricsReport {
             "throttled" to c.throttled.toString(),
             "discarded" to c.discarded.toString(),
             "reconnects" to c.reconnects.toString(),
+            "cpu_sec" to (c.cpuMs / 1000).toString(),
+            "screen_on_min" to (c.screenOnMs / 60_000).coerceAtMost(24 * 60).toString(),
+            "hot_scans" to c.hotScans.toString(),
             "apps" to apps(c),
         )
         check(v.map { it.first } == FIELDS)

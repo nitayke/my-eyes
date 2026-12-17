@@ -3,6 +3,8 @@ package app.filterspike
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.PowerManager
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import java.net.HttpURLConnection
@@ -43,6 +45,12 @@ object DailyMetrics {
     val available: Boolean get() = BuildConfig.METRICS_ENABLED
 
     private var cur: DayCounts? = null
+    /** [Process.getElapsedCpuTime] at the last sample; 0 at process start, so the first sample takes it all. */
+    private var lastCpuMs = 0L
+    /** elapsedRealtime of the last screen-on sample while the filter runs, -1 when the screen is off or not filtering. */
+    private var screenOnAt = -1L
+    @Volatile private var thermal = PowerManager.THERMAL_STATUS_NONE
+    private var thermalListening = false
     private var dirty = false
     private var savedAt = 0L
     @Volatile private var lastAttemptAt = 0L
@@ -78,6 +86,7 @@ object DailyMetrics {
         val d = today()
         val now = cur ?: (DayCounts.parse(prefs(c).getString(CUR, null)) ?: DayCounts(d)).also { cur = it }
         if (now.day == d) return now
+        sampleClocks(now)   // CPU and screen time up to now belong to the day that just ended
         // A new day: keep the finished one as pending (the report sent today is about it), start fresh.
         val fresh = DayCounts(d)
         prefs(c).edit().putString(PENDING, now.serialize()).putString(CUR, fresh.serialize()).apply()
@@ -87,9 +96,48 @@ object DailyMetrics {
         return fresh
     }
 
+    /** Adds CPU and screen-on time since the last sample to [d]. Call with the lock held. */
+    private fun sampleClocks(d: DayCounts) {
+        val cpu = Process.getElapsedCpuTime()
+        if (cpu >= lastCpuMs) d.cpuMs = (d.cpuMs + (cpu - lastCpuMs)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        lastCpuMs = cpu
+        if (screenOnAt >= 0) {
+            val t = SystemClock.elapsedRealtime()
+            d.screenOnMs = (d.screenOnMs + (t - screenOnAt)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            screenOnAt = t
+        }
+    }
+
+    /** The filter started: listen to the thermal status and start the screen-on clock if the screen is on. */
+    @Synchronized
+    fun onFilterStarted(c: Context) {
+        val pm = c.getSystemService(PowerManager::class.java) ?: return
+        if (!thermalListening) {
+            runCatching {
+                thermal = pm.currentThermalStatus
+                pm.addThermalStatusListener(c.mainExecutor) { thermal = it }
+                thermalListening = true
+            }
+        }
+        onScreen(c, pm.isInteractive)
+    }
+
+    /** The filter stopped (consent withdrawn, service destroyed): the screen-on clock stops. */
+    fun onFilterStopped(c: Context) = onScreen(c, false)
+
+    /** Screen on/off while the filter runs: only that screen time is counted. */
+    @Synchronized
+    fun onScreen(c: Context, on: Boolean) {
+        sampleClocks(day(c))
+        screenOnAt = if (on) SystemClock.elapsedRealtime() else -1L
+        dirty = true
+    }
+
     private inline fun count(c: Context, f: (DayCounts) -> Unit) {
         synchronized(this) {
-            f(day(c))
+            val d = day(c)
+            sampleClocks(d)
+            f(d)
             dirty = true
             val t = SystemClock.uptimeMillis()
             if (t - savedAt >= SAVE_EVERY_MS) save(c, t)
@@ -106,10 +154,15 @@ object DailyMetrics {
     }
 
     /** Writes today's counts now (service shutting down, app going to the background). */
-    fun flush(c: Context) = save(c)
+    @Synchronized
+    fun flush(c: Context) {
+        sampleClocks(day(c)); dirty = true
+        save(c)
+    }
 
     fun onScan(c: Context, pkg: String?, latencyMs: Long, inferMs: Long, newRegions: Int) = count(c) {
         it.scans++; it.appScans[ReportApps.of(pkg)]++; it.newRegions += newRegions; it.latency.add(latencyMs); it.infer.add(inferMs)
+        if (thermal >= PowerManager.THERMAL_STATUS_MODERATE) it.hotScans++
     }
 
     fun onCovers(c: Context, pkg: String?, classified: Int, unclassified: Int) {
@@ -177,6 +230,7 @@ object DailyMetrics {
     /** The report about [day] as it stands now (the finished day, or today so far for the preview). */
     @Synchronized
     private fun reportFor(c: Context, day: Long): String {
+        sampleClocks(day(c))
         val counts = day(c).takeIf { it.day == day }
             ?: DayCounts.parse(prefs(c).getString(PENDING, null))?.takeIf { it.day == day }
             ?: DayCounts(day)   // no event that day: the report still says the app is installed (retention)

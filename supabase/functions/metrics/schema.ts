@@ -1,4 +1,5 @@
-// Schema 1 of the daily report (docs/metrics.md). Kept apart from index.ts so it can be tested with
+// Schemas 1 and 2 of the daily report (docs/metrics.md). Schema 2 (17 Dec 2026) adds three battery proxies;
+// schema 1 is still accepted from builds already out (versionCode 3 and older). Kept apart from index.ts so it can be tested with
 // `deno test supabase/functions/metrics/` without a database.
 
 // The closed allowlist of photo-heavy apps a report may name (docs/metrics.md section 4). Same keys, same order
@@ -16,8 +17,8 @@ export const APP_FIELDS = ["covers", "reveals", "reveals_hold", "recovers"] as c
 
 type Kind = "int" | "intOrNull" | "bool" | "day" | "version" | "device" | "apps";
 
-// Every top-level field the app may send, and nothing else.
-export const FIELDS: Record<string, Kind> = {
+// Every top-level field of schema 1, and nothing else.
+export const FIELDS_V1: Record<string, Kind> = {
   schema: "int",
   day: "day",
   app_version: "version",
@@ -46,8 +47,20 @@ export const FIELDS: Record<string, Kind> = {
   apps: "apps",
 };
 
+// Schema 2: schema 1 plus CPU seconds of the app process, screen-on minutes while filtering, scans under thermal
+// throttling. The order of keys does not matter to the check.
+export const FIELDS: Record<string, Kind> = {
+  ...FIELDS_V1,
+  cpu_sec: "int",
+  screen_on_min: "int",
+  hot_scans: "int",
+};
+
+const BY_SCHEMA: Record<number, Record<string, Kind>> = { 1: FIELDS_V1, 2: FIELDS };
+
 const RANGES: Record<string, [number, number]> = {
-  schema: [1, 1],
+  schema: [1, 2],
+  screen_on_min: [0, 1440],
   android_sdk: [21, 99],
   level: [0, 4],
   days_since_install: [0, 20000],
@@ -97,9 +110,11 @@ function validDay(v: unknown, now: Date): boolean {
  * report breaks the schema in any way.
  */
 export function validate(body: unknown, now: Date): Record<string, unknown> | null {
-  if (!isObject(body) || !sameKeys(body, Object.keys(FIELDS))) return null;
+  if (!isObject(body)) return null;
+  const fields = BY_SCHEMA[body.schema as number];
+  if (fields === undefined || !sameKeys(body, Object.keys(fields))) return null;
   const row: Record<string, unknown> = {};
-  for (const [name, kind] of Object.entries(FIELDS)) {
+  for (const [name, kind] of Object.entries(fields)) {
     const v = body[name];
     const [lo, hi] = RANGES[name] ?? [0, MAX_COUNT];
     const ok = (() => {

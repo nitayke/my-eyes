@@ -18,6 +18,7 @@ class MetricsReportTest {
     private fun busyDay(): DayCounts = DayCounts(20442).apply {
         scans = 900; newRegions = 400; covers = 30; coveredUnclassified = 2; reveals = 4; revealsHold = 1
         recovers = 1; throttled = 3; discarded = 12; reconnects = 1
+        cpuMs = 754_321; screenOnMs = 3 * 3_600_000 + 59_999; hotScans = 40
         appCovers[ReportApps.of("com.instagram.android")] = 20; appCovers[ReportApps.OTHER] = 10
         appReveals[ReportApps.of("com.instagram.android")] = 4
         appScans[ReportApps.of("com.instagram.android")] = 500; appScans[ReportApps.OTHER] = 400
@@ -145,6 +146,14 @@ class MetricsReportTest {
         val json = MetricsReport.toJson(envelope(model = "Pixel \"8\"\n{evil: 1}"), busyDay())
         assertTrue(json.contains("\"device_model\": \"Pixel _8___evil_ 1_\""))
         assertEquals(MetricsReport.FIELDS, topKeys(json))
+    }
+
+    @Test fun batteryProxiesInWholeUnits() {
+        val json = MetricsReport.toJson(envelope(), busyDay())
+        assertTrue(json.contains("\"cpu_sec\": 754,"))
+        assertTrue(json.contains("\"screen_on_min\": 180,"))
+        assertTrue(json.contains("\"hot_scans\": 40,"))
+        assertTrue(json.contains("\"schema\": 2,"))
     }
 
     @Test fun emptyDayHasNullPercentiles() {

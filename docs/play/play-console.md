@@ -39,7 +39,7 @@
 > ✓ הכול על הטלפון: מודל בינה מלאכותית שרץ על המכשיר עצמו. בלי VPN, בלי תעודת הצפנה ובלי שרת שהגלישה עוברת דרכו.
 > ✓ פרטיות מלאה: שום צילום מסך, תמונה או טקסט מהמסך לא נשמרים ולא יוצאים מהטלפון. רק אם
 > לא תכבו (דלוק כברירת מחדל, אפשר לכבות), נשלחים פעם ביום מספרים מצטברים בלי שום מזהה (כמה כיסויים, כמה
-> הקשות, זמני סריקה) כדי לשפר את הדיוק. בהגדרות רואים בדיוק מה נשלח.
+> הקשות, זמני סריקה, זמן מעבד וזמן מסך) כדי לשפר את הדיוק. בהגדרות רואים בדיוק מה נשלח.
 > ✓ ארבע רמות סינון: עירום בלבד; גם בגדי ים ולבוש חושפני; גם שרוול קצר ומעל הברך; או כל תמונה של
 > אישה. ובנוסף אפשרות לכסות גברים בלבוש חלקי.
 > ✓ בלי כיסויים בבנקים: באפליקציות בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.
@@ -109,7 +109,7 @@ No.
 | App activity → **App interactions** | הקשות על "הצג את התמונה", לחיצות ארוכות, "כסה שוב", מספר כיסויים | Analytics |
 | App activity → **Installed apps** (שמרני) | עד 6 האפליקציות המובילות של היום, מתוך רשימה סגורה של כ-30 (metrics.md סעיף 4), מגלות באילו מהן השתמשו הכי הרבה באותו יום. סימון שמרני: עדיף לסמן מאשר להיתפס בהסתרה | Analytics |
 | App info and performance → **Diagnostics** | ניתוקים ועליות מחדש של השירות, סריקות שנזרקו | Analytics |
-| App info and performance → **Other app performance data** | זמני סריקה וזמני מודל (חציון ו-p90) | Analytics |
+| App info and performance → **Other app performance data** | זמני סריקה וזמני מודל (חציון ו-p90); 🆕 סכמה 2: שניות מעבד של האפליקציה, דקות מסך דלוק בזמן הסינון, סריקות בזמן התחממות | Analytics |
 
 - **לא לסמן:** Device or other IDs (אין שום מזהה; דגם הטלפון וגרסת אנדרואיד אינם מזהים), Personal info,
   Location, Web browsing, Messages, Photos and videos, Files.
@@ -141,7 +141,8 @@ No (אין שימוש). אם Play שואל על `AD_ID`: האפליקציה לא
 > the right window and to show no overlay at all in banking, payment, health and government apps.
 > Screenshots are processed in memory and discarded immediately. Screenshots and screen content are never stored,
 > transmitted or shared. Unless the user turns it off (a separate switch, on by default), aggregated daily counts are
-> sent once a day: numbers of covers, taps that reveal or re-cover an image, scan times, app and Android version,
+> sent once a day: numbers of covers, taps that reveal or re-cover an image, scan times, CPU seconds used by the app, screen-on minutes while filtering,
+> scans made while the phone was thermally throttled, app and Android version,
 > phone model, filter level and days since install. Covers, reveals and re-covers are counted separately for up to six
 > apps per day: the day's top apps by covers, chosen only from a fixed allowlist of about 30 common photo-heavy apps
 > (social networks, browsers, news and shopping apps such as Instagram, YouTube, Chrome, ynet and AliExpress). So a

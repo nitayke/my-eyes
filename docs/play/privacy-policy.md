@@ -35,7 +35,7 @@
 
 ## מידע שנשמר על הטלפון
 ההגדרות שבחרת (רמת סינון, כיסוי בגלילה), ההסכמות שלך, ומונים של היום (כמה תמונות כוסו, כמה
-חשיפות, זמני סריקה, לפי האפליקציות שבהמשך). הם נמחקים כשמוחקים את נתוני האפליקציה או מסירים
+חשיפות, זמני סריקה, זמן מעבד, זמן מסך דלוק וסריקות בזמן התחממות, לפי האפליקציות שבהמשך). הם נמחקים כשמוחקים את נתוני האפליקציה או מסירים
 אותה.
 
 ## נתונים סטטיסטיים בהסכמה
@@ -53,6 +53,8 @@
   לחצת "כסה שוב".
 - ביצועים: חציון ו-90% של זמן הסריקה ושל זמן הבדיקה במודל, כמה סריקות נדחו או נזרקו, וכמה פעמים
   השירות עלה מחדש.
+- סוללה וחום: כמה שניות מעבד האפליקציה צרכה באותו יום, כמה דקות המסך היה דלוק בזמן שהסינון פעל, וכמה
+  סריקות היו בזמן שהטלפון דיווח שהוא חם ומאט את עצמו.
 - כיסויים, חשיפות, לחיצות ארוכות ו"כסה שוב" בנפרד לעד 6 אפליקציות: אלה שכוסו בהן הכי הרבה תמונות באותו
   יום, ורק מתוך רשימה קבועה של כ-30 אפליקציות נפוצות עם הרבה תמונות (רשתות חברתיות, דפדפנים, אתרי חדשות
   וקניות; למשל אינסטגרם, יוטיוב, כרום, ynet ועליאקספרס). **לכן הדיווח מגלה באילו מהאפליקציות האלה השתמשת
@@ -114,7 +116,7 @@ first, and the service does nothing until the user accepts it.
   videos; no overlay is shown in banking, payment, health-fund and government apps.
 
 **Stored on the device:** the user's settings, their consents, and today's counters (covers,
-reveals, scan times, per app as below).
+reveals, scan times, CPU time, screen-on time and scans while the phone was hot, per app as below).
 
 **Opt-in statistics.** Offered on the disclosure screen (on by default, can be turned off there) and as a switch in
 Settings that can be turned off at any time. Without consent nothing is sent and the app works the
@@ -123,7 +125,8 @@ Android versions and the phone's manufacturer and model; filter level, whether m
 whether the service is enabled; days since install and active days in the last 7; the day's
 counts of scans, newly checked images, covers, covers left unchecked, "show image" taps, long
 presses on sure nudity and "cover again" taps; median and 90th-percentile scan and inference times,
-throttled/discarded scans and service restarts; and covers, reveals, long presses and "cover
+throttled/discarded scans and service restarts; CPU seconds used by the app, screen-on minutes
+while filtering, and scans made while the phone reported thermal throttling; and covers, reveals, long presses and "cover
 again" separately for up to 6 apps: the ones with the most covers that day, chosen only from a
 fixed list of about 30 common photo-heavy apps (Instagram, Facebook, TikTok, YouTube, Chrome, WhatsApp, Telegram, Samsung Internet, Firefox, Edge, Opera, Brave, Pinterest, Snapchat, X (Twitter), Reddit, Threads, the Google app, Messenger, LinkedIn, Yad2, ynet, Walla, 12+ (N12), Kan, Haaretz and TheMarker, Kikar HaShabbat, Behadrei Haredim, Srugim, AliExpress, Temu, SHEIN and Amazon), **so a report
 shows which of these listed apps were used most that day**; all other apps, and listed apps outside

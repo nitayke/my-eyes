@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "day": "2026-12-20",
   "app_version": "0.5.0-beta1-spike",
   "model_version": "full_f6",
@@ -24,6 +24,9 @@
   "throttled": 3,
   "discarded": 12,
   "reconnects": 1,
+  "cpu_sec": 754,
+  "screen_on_min": 180,
+  "hot_scans": 40,
   "apps": {
     "instagram": {
       "covers": 20,

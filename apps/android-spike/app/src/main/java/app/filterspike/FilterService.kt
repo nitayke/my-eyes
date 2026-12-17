@@ -129,7 +129,9 @@ class FilterService : AccessibilityService() {
 
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_ON) { DailyMetrics.onScreen(this@FilterService, true); return }
             if (intent?.action != Intent.ACTION_SCREEN_OFF) return
+            DailyMetrics.onScreen(this@FilterService, false)
             main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable)
             generation++
             if (::overlay.isInitialized) {
@@ -227,9 +229,10 @@ class FilterService : AccessibilityService() {
         if (!prefs.consented) return false
         started = true
         if (!screenOffRegistered) {
-            registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+            registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) })
             screenOffRegistered = true
         }
+        DailyMetrics.onFilterStarted(this)
         Metrics.init(this)
         Stats.markActive(this)
         overlay = Overlay(this, pkgNow = { currentPkg }) { onTouch() }
@@ -317,6 +320,7 @@ class FilterService : AccessibilityService() {
     private fun stopFiltering() {
         if (!started) return
         started = false
+        DailyMetrics.onFilterStopped(this)
         FlavorHooks.onServiceStopped(this)
         if (screenOffRegistered) {
             runCatching { unregisterReceiver(screenOffReceiver) }
@@ -335,6 +339,7 @@ class FilterService : AccessibilityService() {
 
     override fun onDestroy() {
         instance = null
+        DailyMetrics.onFilterStopped(this)
         DailyMetrics.flush(this)
         if (started) FlavorHooks.onServiceStopped(this)
         if (screenOffRegistered) {
