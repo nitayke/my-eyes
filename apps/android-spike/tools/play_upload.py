@@ -1,0 +1,90 @@
+"""Upload the Play bundle to a testing track through the Google Play Developer API.
+
+Service account: play-upload@enay-play.iam.gserviceaccount.com (Cloud project enay-play, 17 Dec 2026).
+Play Console gives it only "View app information" + "Release apps to testing tracks" on app.enay.
+Its key lives OUTSIDE the repo at ~/.play/enay-play-upload.json; never print or commit it.
+
+Every run works inside a Play "edit", which changes nothing until it is committed:
+  python tools/play_upload.py --check             # read-only: list tracks and their releases
+  python tools/play_upload.py                     # dry run: upload the AAB, validate, discard
+  python tools/play_upload.py --commit            # upload and roll out to the track (publishes!)
+Options: --track internal (default), --aab PATH, --notes "Hebrew release notes".
+Needs google-auth + requests (installed in ml/.venv).
+"""
+import argparse
+import os
+import sys
+from pathlib import Path
+
+import requests
+from google.auth.transport.requests import Request
+from google.oauth2 import service_account
+
+PACKAGE = "app.enay"
+KEY = Path(os.environ.get("PLAY_KEY", Path.home() / ".play" / "enay-play-upload.json"))
+AAB = Path(__file__).resolve().parents[1] / "app/build/outputs/bundle/playRelease/app-play-release.aab"
+API = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{PACKAGE}"
+UPLOAD = f"https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/{PACKAGE}"
+
+
+def session() -> requests.Session:
+    creds = service_account.Credentials.from_service_account_file(
+        str(KEY), scopes=["https://www.googleapis.com/auth/androidpublisher"])
+    creds.refresh(Request())
+    s = requests.Session()
+    s.headers["Authorization"] = f"Bearer {creds.token}"
+    return s
+
+
+def ok(r: requests.Response) -> dict:
+    if r.status_code >= 300:
+        sys.exit(f"HTTP {r.status_code}: {r.text[:800]}")
+    return r.json() if r.content else {}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true", help="read-only: list tracks")
+    ap.add_argument("--commit", action="store_true", help="really publish to the track")
+    ap.add_argument("--track", default="internal")
+    ap.add_argument("--aab", type=Path, default=AAB)
+    ap.add_argument("--notes", default="", help="release notes (he-IL)")
+    a = ap.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")   # release names are Hebrew; the Windows console is not UTF-8
+
+    s = session()
+    edit = ok(s.post(f"{API}/edits"))["id"]
+    committed = False
+    try:
+        if a.check:
+            for t in ok(s.get(f"{API}/edits/{edit}/tracks")).get("tracks", []):
+                rel = [(r.get("name"), r.get("versionCodes"), r.get("status")) for r in t.get("releases", [])]
+                print(f"{t['track']}: {rel}")
+            return
+
+        size = a.aab.stat().st_size
+        print(f"uploading {a.aab.name} ({size / 1e6:.1f} MB) ...")
+        with open(a.aab, "rb") as f:
+            b = ok(s.post(f"{UPLOAD}/edits/{edit}/bundles", params={"uploadType": "media"},
+                          headers={"Content-Type": "application/octet-stream"}, data=f, timeout=600))
+        code = b["versionCode"]
+        print(f"uploaded versionCode {code}")
+        release = {"versionCodes": [str(code)], "status": "completed"}
+        if a.notes:
+            release["releaseNotes"] = [{"language": "he-IL", "text": a.notes}]
+        ok(s.put(f"{API}/edits/{edit}/tracks/{a.track}", json={"track": a.track, "releases": [release]}))
+        ok(s.post(f"{API}/edits/{edit}:validate"))
+        print(f"valid: versionCode {code} -> track '{a.track}'")
+        if a.commit:
+            ok(s.post(f"{API}/edits/{edit}:commit"))
+            committed = True
+            print("COMMITTED: the release is rolling out to testers")
+        else:
+            print("dry run: nothing published (add --commit to publish)")
+    finally:
+        if not committed:
+            s.delete(f"{API}/edits/{edit}")
+
+
+if __name__ == "__main__":
+    main()

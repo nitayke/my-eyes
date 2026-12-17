@@ -58,6 +58,9 @@ Play App Signing מחזיק את מפתח האפליקציה עצמו. אתה מ
 cd apps/android-spike && JAVA_HOME="/c/Users/user/.jdks/jdk-17.0.21.1+2" ./gradlew bundlePlayRelease
 ```
 הקובץ: `apps/android-spike/app/build/outputs/bundle/playRelease/app-play-release.aab`.
+העלאה מהמחשב (17 בדצמבר 2026): `ml/.venv/Scripts/python apps/android-spike/tools/play_upload.py` עושה ניסיון יבש,
+ועם `--commit` מפרסם למסלול הפנימי (`--check` רק קורא את המסלולים). חשבון השירות `play-upload@enay-play.iam.gserviceaccount.com`
+(פרויקט Cloud בשם enay-play) מורשה רק לצפייה ולשחרור למסלולי בדיקה של `app.enay`. המפתח נמצא מחוץ לריפו ב-`~/.play/enay-play-upload.json`.
 לפני כל העלאה: להעלות `versionCode` ב-`app/build.gradle.kts` (כל העלאה צריכה מספר גבוה יותר)
 ולעדכן `versionName`. **לפני ההעלאה הראשונה:** להתקין את גרסת ה-play על הטלפון ולעבור על כל הזרימה
 (ראו "בדיקה בטלפון" בסוף).

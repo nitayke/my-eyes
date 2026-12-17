@@ -202,6 +202,10 @@ content events are rate-limited to one scan per `CONTENT_MIN_GAP_MS` (800 ms) wi
   User-Agent (the default one names the Android build). A new report field = schema 2 (supabase/README.md).
   Per-app: the day's top 6 of the `ReportApps` allowlist (~30 photo-heavy apps, by covers then scans), the rest as "other";
   the allowlist must match `schema.ts` and docs/metrics.md section 4 (`MetricsReportTest.allowlistMatchesServerAndDocs`).
+- **Play uploads (17 Dec 2026):** `tools/play_upload.py` (Play Developer API, service account
+  `play-upload@enay-play.iam.gserviceaccount.com`, key at `~/.play/enay-play-upload.json`, outside the repo; never print it).
+  Default = dry run in a discarded edit; `--commit` publishes to the track (ask the user first); `--check` lists tracks.
+  The account may only release to testing tracks of `app.enay`, never production. versionCode 2 was already on internal.
 - LiteRT 1.0.1 x86_64 `.so` files are 4 KB aligned (Play rejects): release builds ship ARM ABIs only.
 - HyperOS ignores `ACTION_ACCESSIBILITY_DETAILS_SETTINGS` and opens the general accessibility list.
 - Hebrew string resources: real newlines collapse, use `\n`; Latin text inside RTL needs `BidiFormatter.unicodeWrap`.
