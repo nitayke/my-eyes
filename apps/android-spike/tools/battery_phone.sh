@@ -100,14 +100,34 @@ NAPPS=$(echo $APPS | wc -w)
 PER_APP=$((PHASE_MIN * 60 / NAPPS))
 
 ABORT=0
+# Our protected-screen question (SecureGate) is the only full-screen TOUCHABLE window of ours; it blocks the swipes.
+# TikTok's splash is FLAG_SECURE and raised it on 17 Dec 2026 (answer now remembered for TikTok). If it shows up
+# anyway: tick "don't ask again" and press "show anyway" (Redmi 13 positions), else go home and relaunch the app.
+gate_shown() {
+    [ "$(dumpsys window windows | grep -A3 "u0 $PKG}:" | grep -A1 '(fillxfill)' | grep 'fl=' | grep -vc NOT_TOUCHABLE)" -gt 0 ]
+}
+clear_gate() {   # pkg
+    gate_shown || return 0
+    log "protected-screen question shown in $1: answering"
+    input tap $((W * 915 / 1080)) $((H * 1358 / 2460)); sleep 0.5
+    input tap $((W * 587 / 1080)) $((H * 1523 / 2460)); sleep 2
+    gate_shown || return 0
+    log "question still shown: home + relaunch"
+    input keyevent 3; sleep 2
+    monkey -p "$1" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4
+}
+
 scroll_app() {   # pkg seconds
     monkey -p "$1" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
     sleep 4
+    clear_gate "$1"
     end=$(( $(date +%s) + $2 - 4 ))
     case "$1" in com.zhiliaoapp.musically) dur=200; gap=6 ;; *) dur=450; gap=3 ;; esac
+    k=0
     while [ "$(date +%s)" -lt "$end" ]; do
         input swipe $X $Y1 $X $Y2 $dur
         sleep $gap
+        k=$((k + 1)); [ $((k % 8)) -eq 0 ] && clear_gate "$1"   # same check in both arms
         if [ "$(level)" -lt "$MIN_LEVEL" ]; then log "abort: battery below $MIN_LEVEL%"; ABORT=1; return; fi
     done
 }
