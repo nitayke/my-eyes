@@ -128,6 +128,10 @@ First run (17 Dec 2026, spike build, `tools/build/battery_20261218_0345/`): sysf
 HyperOS, so the charge counter of `dumpsys battery` is used (~29.5 units per %). Scrolling: on 12.8 %/h, off 8.5 %/h,
 extra +4.3 %/h (+50%), consistent across ABBA. Screen off: our app used almost no CPU (screen-off cpu ticks tiny);
 the 1.7 %/h idle drain is the phone with wireless adb on, no off-baseline. Facebook janky frames 1.6% vs 0.7%; PSS ~140 MB.
+Watch run (18 Dec 2026, `battery_20261218_0503/`): a playing YouTube video with the service on drained ~3x (373 vs 128
+counter units/h, one on/off pair; phases 3-4 invalid, the 10 min video had ended since YouTube resumes, `&t=0` is ignored)
+and YouTube janky frames rose 0.1% -> 21%: ~1 full scan per second from content events (623 `content` scans in YouTube).
+Chrome reading cost ~nothing. Fix before distribution: skip content scans when the screen did not change.
 TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the script now answers it (`clear_gate`).
 
 ## Hard-won facts (don't rediscover these)
