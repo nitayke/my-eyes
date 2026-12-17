@@ -3,10 +3,12 @@
 # WiFi can go away. A/B battery test: the same scripted scrolling with our service on and off, ABBA order
 # (on, off, off, on) to cancel drift, then the screen goes off and an overnight idle drain is sampled.
 #   $1 service component (pkg/class)   $2 minutes per phase   $3 abort below this battery %   $4 idle hours after
+#   $5 scenario: scroll (TikTok/YouTube/Facebook feeds) | watch (a YouTube video playing, then reading a long
+#      Wikipedia article in Chrome with a slow swipe every 10 s)
 # Output: /data/local/tmp/bat/ (samples.csv, run.log, gfx_*.txt, mem_*.txt, batterystats_*.txt)
 # Restores everything it changes (accessibility list, auto-brightness, media volume) when it ends or aborts.
 
-SVC="$1"; PHASE_MIN="${2:-15}"; MIN_LEVEL="${3:-40}"; IDLE_HOURS="${4:-8}"
+SVC="$1"; PHASE_MIN="${2:-15}"; MIN_LEVEL="${3:-40}"; IDLE_HOURS="${4:-8}"; SCEN="${5:-scroll}"
 PKG="${SVC%%/*}"
 OUT=/data/local/tmp/bat
 rm -rf "$OUT"; mkdir -p "$OUT"; cd "$OUT" || exit 1
@@ -20,7 +22,7 @@ plugged() { dumpsys battery | grep -E '(AC|USB|Wireless) powered: true' >/dev/nu
 ORIG_SVCS=$(settings get secure enabled_accessibility_services)
 ORIG_BMODE=$(settings get system screen_brightness_mode)
 ORIG_VOL=$(cmd media_session volume --stream 3 --get 2>/dev/null | sed -n 's/.*volume is \([0-9]*\).*/\1/p')
-log "start svc=$SVC phase_min=$PHASE_MIN min_level=$MIN_LEVEL idle_h=$IDLE_HOURS orig_bmode=$ORIG_BMODE orig_vol=$ORIG_VOL"
+log "start scen=$SCEN svc=$SVC phase_min=$PHASE_MIN min_level=$MIN_LEVEL idle_h=$IDLE_HOURS orig_bmode=$ORIG_BMODE orig_vol=$ORIG_VOL"
 log "orig_svcs=$ORIG_SVCS"
 
 others() {   # the user's other accessibility services, without any build of ours (spike/play/collector)
@@ -91,7 +93,12 @@ SIZE=$(wm size | sed -n 's/.*Override size: //p'); [ -z "$SIZE" ] && SIZE=$(wm s
 W=${SIZE%x*}; H=${SIZE#*x}
 X=$((W / 2)); Y1=$((H * 72 / 100)); Y2=$((H * 32 / 100))
 APPS=""
-for p in com.zhiliaoapp.musically com.google.android.youtube com.facebook.katana; do
+if [ "$SCEN" = watch ]; then CANDS="com.google.android.youtube com.android.chrome"
+else CANDS="com.zhiliaoapp.musically com.google.android.youtube com.facebook.katana"; fi
+# watch: a modest animated film (the screen keeps changing), restarted at 0 every phase, and a long article with photos.
+VIDEO="https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=0"   # Big Buck Bunny (Blender Foundation), 10 min animation
+ARTICLE="https://he.wikipedia.org/wiki/%D7%99%D7%A8%D7%95%D7%A9%D7%9C%D7%99%D7%9D"
+for p in $CANDS; do
     pm path "$p" >/dev/null 2>&1 && APPS="$APPS $p"
 done
 log "screen=${W}x${H} apps=$APPS level=$L0"
@@ -117,15 +124,36 @@ clear_gate() {   # pkg
     monkey -p "$1" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4
 }
 
+open_app() {   # pkg
+    case "$SCEN/$1" in
+        watch/com.google.android.youtube) am start -a android.intent.action.VIEW -d "$VIDEO" -p "$1" >/dev/null 2>&1 ;;
+        watch/com.android.chrome) am start -a android.intent.action.VIEW -d "$ARTICLE" -p "$1" >/dev/null 2>&1 ;;
+        *) monkey -p "$1" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 ;;
+    esac
+}
+in_front() { dumpsys window | grep -m1 mCurrentFocus | grep -q "$1"; }
+
 scroll_app() {   # pkg seconds
-    monkey -p "$1" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-    sleep 4
+    sy1=$Y1; sy2=$Y2; swipe=1
+    case "$SCEN/$1" in
+        watch/com.google.android.youtube) am start -a android.intent.action.VIEW -d "$VIDEO" -p "$1" >/dev/null 2>&1; swipe=0 ;;
+        watch/com.android.chrome) am start -a android.intent.action.VIEW -d "$ARTICLE" -p "$1" >/dev/null 2>&1
+            sy1=$((H * 60 / 100)); sy2=$((H * 45 / 100)) ;;
+        *) monkey -p "$1" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 ;;
+    esac
+    sleep 6
     clear_gate "$1"
-    end=$(( $(date +%s) + $2 - 4 ))
-    case "$1" in com.zhiliaoapp.musically) dur=200; gap=6 ;; *) dur=450; gap=3 ;; esac
+    end=$(( $(date +%s) + $2 - 6 ))
+    case "$SCEN/$1" in
+        watch/*) dur=800; gap=10 ;;
+        */com.zhiliaoapp.musically) dur=200; gap=6 ;;
+        *) dur=450; gap=3 ;;
+    esac
     k=0
     while [ "$(date +%s)" -lt "$end" ]; do
-        input swipe $X $Y1 $X $Y2 $dur
+        # 18 Dec 2026: YouTube left for the home screen seconds into the first watch run; bring the app back.
+        if ! in_front "$1"; then log "$1 not in front: reopening"; open_app "$1"; sleep 6; fi
+        [ $swipe -eq 1 ] && input swipe $X $sy1 $X $sy2 $dur
         sleep $gap
         k=$((k + 1)); [ $((k % 8)) -eq 0 ] && clear_gate "$1"   # same check in both arms
         if [ "$(level)" -lt "$MIN_LEVEL" ]; then log "abort: battery below $MIN_LEVEL%"; ABORT=1; return; fi
