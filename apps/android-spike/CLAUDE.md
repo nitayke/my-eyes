@@ -7,11 +7,14 @@ One AccessibilityService: motion, then drop rects and maybe show a veil, then de
 photo regions, classifier, covers. Every stage is timed into `Metrics`.
 File roles, converter setup and install steps: `apps/android-spike/README.md`.
 
-## Pipeline (as of 7 Dec 2026)
-- Our classifier (`Modesty.kt`, FP16 weights) on every photo region: up to `MAX_CLASSIFY`=12 inferences within
+## Pipeline (as of 17 Dec 2026)
+- Our classifier (`Modesty.kt`, FP16 weights, dynamic `inputSize` read from TFLite tensor shape, LiteRT `1.4.2`) on every photo region: up to `MAX_CLASSIFY`=12 inferences within
   800 ms; leftovers are skipped uncovered (user, 16 Dec 2026); `ScoreCache` reuses scores of photos seen before a short scroll; no
   corner sub-tiles since 6 Dec (they added false covers).
-- MobileNetV3 at 320 px letterbox, whole region classified and covered, no detector (model details: `ml/CLAUDE.md`).
+- **Backend & latency findings on Redmi 13 (17 Dec 2026):**
+  - **`conv-medium` is ruled out as the primary on-device model** (even at 256 px): on GPU (46–56 ms/region, ~180 ms batch 4) it causes noticeable scroll jank; on CPU XNNPACK 4t + LiteRT `1.4.2` during real Facebook scrolling it takes 240–280 ms/region (Facebook occupies the 2 big cores). Ship `conv-small` (`mv4s`).
+  - **CPU + thread priority:** `Modesty.createBest()` uses CPU XNNPACK 4 threads (`useGpu = false`) to keep the GPU 100% free for smooth scrolling, and `FilterService` workers run at `THREAD_PRIORITY_LESS_FAVORABLE` (not `THREAD_PRIORITY_BACKGROUND`, which throttles inference to 250–400 ms/region on HyperOS).
+- **Level 2 / Level 3 rule (user, 17 Dec 2026):** `FilterService.why()` covers at Level 2 on `t_nude` OR (`s.woman >= 0.40` AND `s.strong >= th.strong`) — bare shoulders (`s.reveal`) moved to Level 3 alongside `s.casual`. The `s.woman >= 0.40` gate prevents empty beach/landscape false covers on `t_strong` while male nudity stays caught unconditionally by `t_nude`.
 - App cover thresholds live next to the model (`assets/modesty_320.json`, read by `ModestyThresholds.kt`,
   written by `ml/calibrate.py --write`), not in code. Thresholds are per severity (guide section 7).
 - Which model is installed on the phone and the latest phone timings: `ml/RUNS.md` / `ml/RESULTS.md`.

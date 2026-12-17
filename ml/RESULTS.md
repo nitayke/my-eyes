@@ -1328,6 +1328,27 @@ Paired bootstrap (`ml/out/paired_f11.txt`, `phone_eval_509j.txt`, `phone_bootstr
   - **`nude_test` dev hard negatives (`f11_men_check.txt`):** L1 AUC **0.9575** (`ft8` teacher 0.9655); @95% L1 recall (thr 0.196): **shirtless_men 8/87 (9%)**, bikini 14/61 (23%), lingerie 9/65 (14%), `explicit_dev` recall **96.1%**; @98% L1 recall (thr 0.047): **shirtless_men 29/87 (33%)**, bikini 25/61 (41%), lingerie 24/65 (37%), `explicit_dev` recall **96.8%**.
   - Trade-off: `mv4m` @320 is 70 ms/region on Redmi 13 GPU (513 ms for a 3x3 grid) vs 22 ms for `f10` (`mv4s`). Candidate for shipping (after `calibrate_rule.py` + `bench_phone.sh`) or evaluating `@256` (44 ms) / `f10` -> `f11_ema` cascade.
 
+### `f11_ema` @256, `f10 -> f11_ema` cascade, `t_strong` separation, and live Redmi 13 test (17 Dec 2026)
+- **`f11_ema` @256 (no retraining, `ml/out/f11_256_and_cascade.txt`):** Phone 509 L2 AUC **0.9678** (= @320 0.9676), ann@90/95/100 **5.8% / 9.4% / 36.3%** (beats @320 6.1%/10.5%/47.6%); `nude_test` AUC 0.9554 (@98% shirtless_men 28% vs 33%); feed dev L2 drops 0.9731 -> 0.9643.
+- **Cascade `f10@320 -> f11_ema@320` (gray band `[0.08, 0.85]`):** escalates 28.1% of regions (est. 50.7 ms CPU / 41.6 ms GPU); phone ann@90/95 **6.1% / 10.2%**; `nude_test` AUC 0.9556 (@95% shirtless_men 6%, @98% 32%).
+- **`t_strong` vs `shoulders_only` on phone 509 (68 strong, 53 shoulders-only, 361 annoying):**
+  - `f10`: `AUC_strong` 0.9246, @95% strong recall ann 17.7% / sh 85%, @98% ann 30.7%.
+  - `f11_ema @320`: `AUC_strong` **0.9480**, @90/95/98% ann **6.6% / 8.0% / 10.0%** (sh 68% / 77% / 81%).
+  - `f11_ema @256`: `AUC_strong` 0.9387, @90/95/98% ann 7.5% / 9.7% / 19.9% (sh 74% / 79% / 91%).
+  - `ft8` teacher: `AUC_strong` 0.9415, `AUC_strong_vs_sh` 0.8081, @90/95% ann 7.8% / 9.7%, sh 68% / 72%.
+- **Live Redmi 13 test of `f11_ema @256` (`40e91c7`, `e751313`, `7226543`, `497920b`):**
+  - **GPU (`useGpu = true`):** 46–56 ms/region (b4 ~180 ms), causes noticeable scroll jank on Redmi 13.
+  - **CPU XNNPACK 2t + `THREAD_PRIORITY_BACKGROUND`:** eliminates scroll jank completely, but `BACKGROUND` cgroup throttles inference to 250–400 ms/region (3 regions ~1.0–1.3 s).
+  - **CPU XNNPACK 4t + `THREAD_PRIORITY_LESS_FAVORABLE` + LiteRT `1.4.2`:** still **240–280 ms/region** during real Facebook scrolling (Facebook occupies the 2 big cores; 8.5M-param `mv4m` is too heavy for the little cores).
+  - **Verdict: `conv-medium` is ruled out as the primary on-device model for Redmi 13.** Ship `conv-small` (`mv4s`) on CPU XNNPACK 4t (`LESS_FAVORABLE`); keep `f11_ema` only as a benchmark / teacher assistant.
+
+### Teacher `ft9` on Modal L4: `ft8` + `t_strong` shoulders-only hard-negative weighting (17 Dec 2026)
+`ml/modal_train.py::train_teacher_gpu` (NVIDIA L4, 21.4 min, ~\$0.30, `/data/packs/ft9/ft_last.pt`): exact `ft8` data (44,618 hard-labeled rows, 1,588 `shoulders_only` rows where `t_reveal=1` & `t_strong=0`), with `strong_sh_neg_weight=5.0` on `t_strong` loss and `sh_sample_boost=1.5`.
+- **`nude_test` dev:** **0.968** (new record; `ft8` 0.966). Feed L2: 0.982 (`ft8` 0.983).
+- **Phone 509 `t_strong` vs `shoulders_only`:** `AUC_strong_vs_sh` jumped **0.8081 -> 0.8496 (+0.042)**; @90% strong recall shoulders-only covers dropped **68% -> 49%** (`AUC_strong` 0.9424 vs `ft8` 0.9415; at 95–98% recall, strong scores compress to 0.01–0.03 so ann@95 is 21.1% vs `ft8` 9.7%).
+- **Developer's 9 live FP reports (`ml/data/collector/dev_1648e67e/`, WhatsApp + Facebook):** `ft9` clears **8 of 9** to `t_strong <= 0.10` (including the bride-behind-green-glass `c7ea` where `f11_ema` scored 0.64 -> `0.10`, empty beach `bbbf` -> `0.06`, beach runner `616b` -> `0.03`).
+- Next: distilling **`f12`** (`mv4s` 30 ep + `--ema 0.998`, 100% `ft9` via `soft_labels_ft9.json`, running on Modal L4).
+
 ### Cascade small -> medium on the phone set, simulated (14 Dec 2026, `ml/out/phone_scores_509e.npz`)
 f6 (small, 22 ms) scores every region; regions at or above a low cutoff go to f4 (medium @320, 70 ms), whose score
 decides. Cutoff = f6's lowest L2-positive score **on this same set** (optimistic: no positive is lost by construction).
