@@ -57,8 +57,6 @@ class FilterService : AccessibilityService() {
     private var currentWindowCls = ""
     /** The kind of protected screen the user chose to see on this visit; asked again after it is left. */
     private var secureShownKind: String? = null
-    /** Kinds of screen that refused a capture before (RAM only): covered on arrival, before any capture fails. */
-    private val secureKinds = HashSet<String>(KNOWN_SECURE_SCREENS)
     /** Window captures that worked in a row since the last refused one (see [onCaptured]). */
     private var secureOkStreak = 0
     @Volatile private var modesty: Modesty? = null
@@ -373,8 +371,6 @@ class FilterService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 if (pkg != currentPkg) onAppChanged(pkg)
                 currentWindowCls = e.className?.toString() ?: ""
-                // A kind of screen that refused capture before: cover it now, not ~300 ms later
-                // when this scan's capture fails again.
                 // Display capture (API 30-33) gives a black frame, not an error, and our own question
                 // window is in that frame: leaving the protected screen is noticed here instead.
                 if (usesDisplayCapture()) {
@@ -382,21 +378,10 @@ class FilterService : AccessibilityService() {
                     if (secureShownKind != null && k != secureShownKind) secureShownKind = null
                     if (secureGate.isShown && k != secureGate.key) secureGate.hide()
                 }
-                // A kind that refused capture before: black cover now, the question only if this
-                // scan's capture is refused too (WhatsApp protects a contact's photo, not a group's,
-                // in the same screens: phone, 15 Dec 2026). Display capture would see the cover
-                // itself, so there the black frame check alone decides.
-                val k = secureKindKey()
-                if (!excluded && k in secureKinds && !usesDisplayCapture() && secureShownKind != k &&
-                    prefs.secureAnswer(k) != true && secureGate.key != k
-                ) {
-                    secureGate.cover(k)
-                    // No capture answered (failed otherwise, or no scan ran): never leave a bare
-                    // black screen, ask instead.
-                    main.postDelayed({
-                        if (secureGate.key == k && !secureGate.asking && currentPkg == k.substringBefore('/')) onSecureScreen()
-                    }, SECURE_COVER_MAX_MS)
-                }
+                // No black cover on arrival at a screen that refused capture before (removed 17 Dec
+                // 2026): WhatsApp protects a contact's photo but not a group's in the same screens, so
+                // every group/unprotected avatar flashed black for a moment (user). Cover only after
+                // this scan's capture is actually refused (user, 16 Dec 2026: never cover blindly).
                 onMotion("window", WINDOW_DEBOUNCE_MS)
             }
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> onScrolled(e)
@@ -746,10 +731,7 @@ class FilterService : AccessibilityService() {
             return
         }
         // A window capture worked: the screen is not protected (any more).
-        if (kind == "window" && secureGate.isShown && !secureGate.asking) {
-            // The black cover of a maybe-protected screen: it was not protected after all.
-            secureGate.hide()
-        } else if (kind == "window") {
+        if (kind == "window") {
             // One lucky capture is not enough: while the avatar popup turns into the photo viewer, a
             // capture of the chat list behind it worked and the answer was forgotten (phone, 15 Dec
             // 2026). Leave the protected kind only on another kind of screen or two good captures.
@@ -1239,8 +1221,7 @@ class FilterService : AccessibilityService() {
      */
     private fun onSecureScreen() {
         val kind = secureKindKey()
-        secureKinds += kind
-        if (secureShownKind == kind || (secureGate.key == kind && secureGate.asking)) return
+        if (secureShownKind == kind || secureGate.key == kind) return
         overlay.clearRects()
         overlay.hideVeil(immediate = true)
         val name = secureKindName(kind)
@@ -1529,11 +1510,6 @@ class FilterService : AccessibilityService() {
         const val NUDE_CAPTION_MIN = 0.5f
 
         /** Windows drawn over the current app by the system: their events are ignored. */
-        /**
-         * Screens known to be protected, as "package/window class": covered the moment they open, on
-         * every Android version, before a capture fails (or comes back black on API 30-33).
-         */
-        val KNOWN_SECURE_SCREENS = setOf("com.whatsapp/profile", "com.whatsapp.w4b/profile")
         /** WhatsApp screens that show a contact's profile photo (both protected, phone 15 Dec 2026). */
         val WA_PROFILE_SCREENS = setOf(
             "com.whatsapp.contact.ui.quickcontact.QuickContactActivity",
@@ -1563,7 +1539,6 @@ class FilterService : AccessibilityService() {
             return total > 0 && black >= total * BLACK_FRAC
         }
         private const val BLACK_STEP = 12
-        private const val SECURE_COVER_MAX_MS = 1500L
         private const val BLACK_FRAC = 0.99
 
         /** Apps whose every screen is protected (DRM video): one "don't ask again" per app. */
