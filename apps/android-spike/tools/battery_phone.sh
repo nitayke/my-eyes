@@ -13,7 +13,7 @@ rm -rf "$OUT"; mkdir -p "$OUT"; cd "$OUT" || exit 1
 B=/sys/class/power_supply/battery
 
 log() { echo "$(date +%s) $*" >> "$OUT/run.log"; }
-level() { cat $B/capacity 2>/dev/null || dumpsys battery | sed -n 's/^ *level: //p'; }
+level() { dumpsys battery | sed -n 's/^ *level: //p' | head -1; }
 plugged() { dumpsys battery | grep -E '(AC|USB|Wireless) powered: true' >/dev/null; }
 
 # ---- remember what we change -------------------------------------------------------------------------
@@ -72,7 +72,11 @@ echo "ts,phase,level,current_now,charge_counter,temp,voltage_now" > "$OUT/sample
     while :; do
         ph=$(cat "$OUT/phase")
         [ "$ph" = done ] && break
-        echo "$(date +%s),$ph,$(level),$(cat $B/current_now 2>/dev/null),$(cat $B/charge_counter 2>/dev/null),$(cat $B/temp 2>/dev/null),$(cat $B/voltage_now 2>/dev/null)" >> "$OUT/samples.csv"
+        # sysfs is permission-denied for the shell on HyperOS (Redmi 13, 17 Dec 2026): no current_now there.
+        # dumpsys battery gives level, charge counter (units vary by vendor), temperature and voltage.
+        db=$(dumpsys battery)
+        f() { echo "$db" | sed -n "s/^ *$1: //p" | head -1; }
+        echo "$(date +%s),$ph,$(f level),$(cat $B/current_now 2>/dev/null),$(f 'Charge counter'),$(f temperature),$(f voltage)" >> "$OUT/samples.csv"
         if [ "$ph" = idle ]; then sleep 300; else sleep 5; fi
     done
 ) &

@@ -10,9 +10,11 @@
 #
 # SVC overrides the measured service (default: the Play build, which is what users get).
 set -euo pipefail
+export MSYS_NO_PATHCONV=1   # Git Bash would rewrite /data/local/tmp into a Windows path
 ADB="${ADB:-C:/Users/user/AppData/Local/Android/Sdk/platform-tools/adb.exe}"
 SVC="${SVC:-app.enay/app.filterspike.FilterService}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
+command -v cygpath >/dev/null && HERE="$(cygpath -m "$HERE")"   # adb.exe needs C:/... paths
 REMOTE=/data/local/tmp/battery_phone.sh
 
 case "${1:-}" in

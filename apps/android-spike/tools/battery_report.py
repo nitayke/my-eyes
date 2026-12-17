@@ -41,6 +41,14 @@ def main(d: Path):
     capacity = float(m.group(1)) if m else 5000.0
     print(f"battery capacity: {capacity:.0f} mAh{'' if m else ' (assumed)'}")
 
+    # The charge counter's unit differs by vendor (HyperOS: ~30 units per % on a 5030 mAh battery), so calibrate
+    # counter units per battery % from the whole active run, and report rates as % per hour.
+    act = [r for r in rows if "-" in r["phase"] and r["cc"] is not None]
+    upp = None
+    if len(act) >= 2 and act[0]["level"] - act[-1]["level"] >= 3:
+        upp = (act[0]["cc"] - act[-1]["cc"]) / (act[0]["level"] - act[-1]["level"])
+        print(f"charge counter: {upp:.1f} units per battery %")
+
     phases = [p for p in dict.fromkeys(r["phase"] for r in rows) if "-" in p]
     res = {}
     print(f"\n{'phase':8} {'min':>5} {'mean mA':>8} {'cc mAh/h':>9} {'level':>9} {'max C':>6}")
@@ -65,9 +73,12 @@ def main(d: Path):
         off = [v[key] for p, v in res.items() if p.endswith("-off") and v[key] is not None]
         if on and off:
             extra = mean(on) - mean(off)
-            print(f"\nservice cost by {name}: on {mean(on):.0f} mA, off {mean(off):.0f} mA, extra {extra:+.0f} mA"
-                  f" = {extra / capacity * 100:+.1f}% battery per hour of scrolling"
-                  f" ({extra / mean(off) * 100:+.0f}% vs off)")
+            if key == "cc" and upp:
+                print(f"\nservice cost by {name}: on {mean(on) / upp:.1f} %/h, off {mean(off) / upp:.1f} %/h,"
+                      f" extra {extra / upp:+.1f}% battery per hour of scrolling ({extra / mean(off) * 100:+.0f}% vs off)")
+            else:
+                print(f"\nservice cost by {name}: on {mean(on):.0f}, off {mean(off):.0f}, extra {extra:+.0f} (mA if"
+                      f" mean current) = {extra / capacity * 100:+.1f}% battery per hour ({extra / mean(off) * 100:+.0f}% vs off)")
 
     idle = [r for r in rows if r["phase"] == "idle"]
     if len(idle) >= 2:
@@ -75,7 +86,7 @@ def main(d: Path):
         lv = idle[0]["level"] - idle[-1]["level"]
         cc = (idle[0]["cc"] - idle[-1]["cc"]) if idle[0]["cc"] is not None and idle[-1]["cc"] is not None else None
         print(f"\nidle, screen off, service on: {h:.1f} h, level {idle[0]['level']:.0f}->{idle[-1]['level']:.0f}%"
-              f" ({lv / h:.2f}%/h)" + (f", {cc / h:.0f} mAh/h" if cc is not None else ""))
+              f" ({lv / h:.2f}%/h)" + (f", by counter {cc / h / upp:.2f}%/h" if cc is not None and upp else ""))
 
     print("\njanky frames (feed apps, gfxinfo):")
     for f in sorted(d.glob("gfx_*.txt")):
