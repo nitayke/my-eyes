@@ -207,7 +207,12 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
         /** x / 255 for every byte: the same floats as the division, without dividing 300k times per region. */
         private val LUT = FloatArray(256) { it / 255f }
 
+        /**
+         * Runs on CPU XNNPACK with 2 threads (17 Dec 2026) instead of the shared mobile GPU: keeps the GPU
+         * 100% free for smooth scrolling / SurfaceFlinger while background-priority worker threads run on
+         * efficiency cores.
+         */
         fun createBest(context: Context): Modesty =
-            runCatching { Modesty(context, useGpu = true) }.getOrElse { Modesty(context, threads = 4) }
+            Modesty(context, threads = 2, useGpu = false)
     }
 }

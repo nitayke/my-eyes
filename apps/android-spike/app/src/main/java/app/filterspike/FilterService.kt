@@ -42,12 +42,19 @@ import kotlin.math.sign
  */
 class FilterService : AccessibilityService() {
 
+    private fun bgExecutor(name: String) = Executors.newSingleThreadExecutor { r ->
+        Thread({
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            r.run()
+        }, name).apply { isDaemon = true }
+    }
+
     private val main = Handler(Looper.getMainLooper())
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker = bgExecutor("filter-worker")
     /** Accessibility-tree reads are IPC to the app (slow in Chrome); kept off the scan path. */
-    private val treeWorker = Executors.newSingleThreadExecutor()
+    private val treeWorker = bgExecutor("filter-tree")
     /** Screenshot callbacks: the ~10 MB HardwareBuffer copy runs here, not on the UI thread that moves covers. */
-    private val captureWorker = Executors.newSingleThreadExecutor()
+    private val captureWorker = bgExecutor("filter-capture")
     @Volatile private var treeBusy = false
     private lateinit var prefs: Prefs
     private lateinit var overlay: Overlay
@@ -862,12 +869,14 @@ class FilterService : AccessibilityService() {
             // "revealing" unless the nudity score is clearly high (covering is unchanged).
             // User decision (17 Dec 2026): level 2 covers strongly revealing (swimwear/bikini, belly, cleavage,
             // upper thigh/shorts) + nudity; bare shoulders (`s.reveal`) move to level 3 alongside short sleeves.
+            // Require s.woman >= 0.40 for t_strong so empty beaches / landscapes cannot trigger level 2
+            // (male nudity is still caught unconditionally by s.nude).
             fun why(s: Modesty.Scores): Pair<Int, Float>? = when {
                 level >= 2 && s.nude >= th.nude && s.nude < NUDE_CAPTION_MIN && (s.strong >= th.strong || s.reveal >= th.reveal) ->
                     R.string.why_reveal to maxOf(s.strong, s.reveal)
                 level >= 1 && s.nude >= th.nude -> R.string.why_nude to s.nude
                 level >= 1 && nudeByReveal && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
-                level >= 2 && s.strong >= th.strong -> R.string.why_reveal to s.strong
+                level >= 2 && s.woman >= 0.40f && s.strong >= th.strong -> R.string.why_reveal to s.strong
                 level >= 3 && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
                 level >= 3 && s.casual >= th.casual -> R.string.why_casual to s.casual
                 level >= 4 && s.woman >= th.woman -> R.string.why_woman to s.woman
