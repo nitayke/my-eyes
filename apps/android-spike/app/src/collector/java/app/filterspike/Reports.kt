@@ -62,6 +62,9 @@ object ReportStore {
 
     fun count(c: Context): Int = dir(c).listFiles { f -> f.name.endsWith(".json") }?.size ?: 0
 
+    fun queuedJsonFiles(c: Context): List<File> =
+        dir(c).listFiles { f -> f.isFile && f.name.endsWith(".json") }?.sortedBy { it.name } ?: emptyList()
+
     /**
      * Saves one report. [box] is in [frame]'s (half-size) coordinates. The crop is written only when
      * [withImage]; otherwise the report keeps its metadata alone (suspected nudity, spec 6.2.7).

@@ -1,0 +1,5 @@
+# Copy to collector.properties (gitignored) after deploying supabase/functions/collector-upload.
+# Used ONLY by the `collector` flavor (never compiled into `play` or `spike`).
+# Empty URL or token: collector falls back to local ZIP export only.
+collectorUrl=https://YOUR-PROJECT-REF.supabase.co/functions/v1/collector-upload
+collectorToken=YOUR-COLLECTOR-TOKEN

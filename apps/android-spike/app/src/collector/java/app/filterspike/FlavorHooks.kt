@@ -34,7 +34,10 @@ object FlavorHooks {
     private const val NOTIFICATION_ID = 7
     private const val ASKED_NOTIFICATIONS = "askedNotifications"
 
-    fun onServiceStarted(service: FilterService) = postNotification(service)
+    fun onServiceStarted(service: FilterService) {
+        postNotification(service)
+        ReportUploader.enqueue(service)
+    }
 
     fun onServiceStopped(service: FilterService) {
         service.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
@@ -117,8 +120,14 @@ object FlavorHooks {
         card.addView(countView)
         val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         val send = MaterialButton(activity).apply {
-            setText(R.string.report_send)
-            setOnClickListener { share(activity) }
+            setText(if (ReportUploader.isConfigured) R.string.report_retry_upload else R.string.report_send)
+            setOnClickListener {
+                if (ReportUploader.isConfigured) {
+                    ReportUploader.enqueue(activity) { _, _ -> refreshCount(activity) }
+                } else {
+                    share(activity)
+                }
+            }
         }
         val delete = MaterialButton(activity, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
             setText(R.string.report_delete_all)
@@ -141,6 +150,7 @@ object FlavorHooks {
 
     fun onHomeResume(activity: Activity) {
         refreshCount(activity)
+        ReportUploader.enqueue(activity) { _, _ -> refreshCount(activity) }
         val prefs = Prefs(activity)
         if (!prefs.consented) return
         if (!canNotify(activity)) {
@@ -155,9 +165,15 @@ object FlavorHooks {
     }
 
     private fun refreshCount(c: Context) {
-        val n = ReportStore.count(c)
-        countView?.text = if (n == 0) c.getString(R.string.report_count_none)
-            else c.resources.getQuantityString(R.plurals.report_count, n, n)
+        val queued = ReportStore.count(c)
+        val uploaded = ReportUploader.uploadedCount(c)
+        countView?.text = when {
+            ReportUploader.isConfigured && queued == 0 && uploaded == 0 -> c.getString(R.string.report_count_none)
+            ReportUploader.isConfigured && queued == 0 -> c.getString(R.string.report_count_uploaded_only, uploaded)
+            ReportUploader.isConfigured -> c.getString(R.string.report_count_queued_and_uploaded, queued, uploaded)
+            queued == 0 -> c.getString(R.string.report_count_none)
+            else -> c.resources.getQuantityString(R.plurals.report_count, queued, queued)
+        }
     }
 
     private fun share(activity: Activity) {

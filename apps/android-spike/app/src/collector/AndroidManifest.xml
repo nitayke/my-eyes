@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Collector flavor only (spec 6.2.7). Still no INTERNET permission: reports leave the phone only as a ZIP the
-     user shares through Android's share sheet. POST_NOTIFICATIONS: the quiet report notification. -->
+<!-- Collector flavor only (spec 6.2.7, user 17 Dec 2026). INTERNET is used solely to upload reports the
+     consenting user explicitly saved (never suspected nudity; never compiled into play/spike).
+     POST_NOTIFICATIONS: the quiet report notification. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application>

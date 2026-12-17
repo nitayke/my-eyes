@@ -11,3 +11,4 @@ keystore.properties
 *.keystore
 tools/convert.log
 metrics.properties
+collector.properties

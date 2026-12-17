@@ -25,6 +25,15 @@ val metricsProps = Properties().apply {
 }
 fun metricsValue(key: String): String =
     (project.findProperty(key) as String?) ?: metricsProps.getProperty(key) ?: ""
+
+// Collector error-report upload endpoint & token (spec 6.2.7, user 17 Dec 2026). Used ONLY by the
+// `collector` flavor; never compiled into `play` or `spike`. Gitignored: collector.properties.
+val collectorProps = Properties().apply {
+    val f = rootProject.file("collector.properties")
+    if (f.exists()) f.inputStream().use(::load)
+}
+fun collectorValue(key: String): String =
+    (project.findProperty(key) as String?) ?: collectorProps.getProperty(key) ?: ""
 fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
@@ -71,8 +80,8 @@ android {
         }
         // Error reports with images, for a few consenting adult friends only (spec 6.2.7). Sideloaded APK,
         // never uploaded to Play. Its code lives only in src/collector; the other flavors compile the no-op
-        // FlavorHooks from src/noCollector. Still no INTERNET permission: reports leave the phone only when
-        // the user shares a ZIP through Android's share sheet (user, 10 Dec 2026).
+        // FlavorHooks from src/noCollector. Since 17 Dec 2026 (user): uploads explicitly saved reports to the
+        // developer's private Supabase bucket when collectorUrl/collectorToken are set (else ZIP-only fallback).
         create("collector") {
             dimension = "dist"
             applicationId = "app.enay.collector"
@@ -80,10 +89,11 @@ android {
             buildConfigField("boolean", "DEBUG_TOOLS", "false")
             buildConfigField("boolean", "REQUIRE_CONSENT", "true")
             buildConfigField("long", "BETA_EXPIRY_EPOCH_MS", "0L")
-            // No INTERNET here, so no metrics either: the switch and the screen are hidden.
             buildConfigField("boolean", "METRICS_ENABLED", "false")
             buildConfigField("String", "METRICS_URL", "\"\"")
             buildConfigField("String", "METRICS_KEY", "\"\"")
+            buildConfigField("String", "COLLECTOR_URL", quoted(collectorValue("collectorUrl")))
+            buildConfigField("String", "COLLECTOR_TOKEN", quoted(collectorValue("collectorToken")))
         }
     }
 

@@ -144,6 +144,7 @@ class ReportActivity : Activity() {
             ReportStore.save(this, f, if (missMode) "fn" else "fp", cat, box, scores,
                 covered = region?.covered ?: false, drawnByUser = region == null,
                 withImage = reason == null, noImageReason = reason)
+            ReportUploader.enqueue(this)
             Toast.makeText(this, if (reason == null) R.string.report_saved else R.string.report_saved_no_image,
                 Toast.LENGTH_SHORT).show()
             finish()

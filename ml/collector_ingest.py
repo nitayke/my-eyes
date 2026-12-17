@@ -1,15 +1,18 @@
-"""Ingest error-report ZIPs from the collector flavor (spec 6.2.7) into ml/data/collector/.
+"""Ingest error reports from the collector flavor (spec 6.2.7) into ml/data/collector/.
 
-Each friend's phone shares a ZIP (`reports-<install>-<stamp>.zip`) of `<id>.json` (+ `<id>.jpg` when the crop
-was allowed). This script unpacks it into ml/data/collector/<friend>/, skips reports it already has (by id),
-and keeps one index per friend (index.jsonl) plus a split per friend in ml/data/collector/splits.json:
-a friend's reports go to train OR test, never both (spec 6.2.5).
+Two sources are supported:
+1. Local ZIP shared from a friend's phone (`reports-<install>-<stamp>.zip`):
+       python ml/collector_ingest.py path/to/reports-ab12cd34-20261210-1830.zip --friend dani --split test
+2. Private Supabase Storage bucket `collector-reports` (user 17 Dec 2026):
+       python ml/collector_ingest.py --pull [--default-split train] [--keep-remote]
+   Reads SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY from the environment or `ml/out/supabase_collector.env`
+   (gitignored). Downloads `<install>/<id>.json` (+ `.jpg`), maps `<install>` -> friend via
+   `ml/data/collector/installs.json`, and deletes pulled objects from Supabase unless `--keep-remote` is set.
+   Optional: rename/assign an install id before pulling:
+       python ml/collector_ingest.py --map-install ab12cd34=dani --split test
 
-    python ml/collector_ingest.py path/to/reports-ab12cd34-20261210-1830.zip --friend dani --split test
-    python ml/collector_ingest.py --summary
-
-Rules (CLAUDE.md, spec 6.2.7): friends' crops never go to Gemini or any other outside service, and never to
-Kaggle without that friend's extra consent. ml/data is gitignored; nothing here enters git.
+Each friend's reports stay in one split (train OR test, never both; spec 6.2.5) recorded in
+`ml/data/collector/splits.json`. `ml/data/` is gitignored; nothing here enters git.
 """
 import argparse
 import collections
@@ -17,31 +20,67 @@ import json
 import os
 import pathlib
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 import zipfile
 
 # COLLECTOR_ROOT overrides the folder (tests).
 ROOT = pathlib.Path(os.environ.get("COLLECTOR_ROOT") or pathlib.Path(__file__).resolve().parent / "data" / "collector")
 SPLITS = ROOT / "splits.json"
+INSTALLS = ROOT / "installs.json"
+ENV_FILE = pathlib.Path(__file__).resolve().parent / "out" / "supabase_collector.env"
+BUCKET = "collector-reports"
+
+
+def _load_json(path: pathlib.Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def _save_json(path: pathlib.Path, data: dict) -> None:
+    ROOT.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
 
 def load_splits() -> dict:
-    return json.loads(SPLITS.read_text(encoding="utf-8")) if SPLITS.exists() else {}
+    return _load_json(SPLITS)
 
 
-def ingest(zip_path: pathlib.Path, friend: str, split: str | None) -> None:
-    splits = load_splits()
+def load_installs() -> dict:
+    return _load_json(INSTALLS)
+
+
+def _ensure_friend_split(splits: dict, friend: str, split: str | None) -> None:
     if friend not in splits:
         if split is None:
             sys.exit(f"new friend '{friend}': pass --split train or --split test (a friend's reports stay in one split)")
         splits[friend] = split
     elif split is not None and split != splits[friend]:
         sys.exit(f"'{friend}' is already in '{splits[friend]}'; a friend never moves between splits")
+
+
+def _load_have_ids(out: pathlib.Path) -> set[str]:
+    index = out / "index.jsonl"
+    if not index.exists():
+        return set()
+    return {json.loads(l)["id"] for l in index.read_text(encoding="utf-8").splitlines() if l.strip()}
+
+
+def _append_records(out: pathlib.Path, added: list[dict]) -> None:
+    if not added:
+        return
+    out.mkdir(parents=True, exist_ok=True)
+    with (out / "index.jsonl").open("a", encoding="utf-8", newline="\n") as f:
+        for rec in added:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+
+def ingest(zip_path: pathlib.Path, friend: str, split: str | None) -> None:
+    splits = load_splits()
+    _ensure_friend_split(splits, friend, split)
     out = ROOT / friend
     out.mkdir(parents=True, exist_ok=True)
-    index = out / "index.jsonl"
-    have = set()
-    if index.exists():
-        have = {json.loads(l)["id"] for l in index.read_text(encoding="utf-8").splitlines() if l.strip()}
+    have = _load_have_ids(out)
     added = []
     with zipfile.ZipFile(zip_path) as z:
         names = set(z.namelist())
@@ -61,13 +100,141 @@ def ingest(zip_path: pathlib.Path, friend: str, split: str | None) -> None:
             rec["friend"] = friend
             added.append(rec)
             have.add(rid)
-    with index.open("a", encoding="utf-8", newline="\n") as f:
-        for rec in added:
-            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    ROOT.mkdir(parents=True, exist_ok=True)
-    SPLITS.write_text(json.dumps(splits, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    _append_records(out, added)
+    _save_json(SPLITS, splits)
     print(f"{friend} ({splits[friend]}): {len(added)} new reports from {zip_path.name}")
     summary()
+
+
+def _load_supabase_creds() -> tuple[str, str]:
+    env = dict(os.environ)
+    if ENV_FILE.exists():
+        for raw in ENV_FILE.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            env.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+    url = env.get("SUPABASE_URL", "").rstrip("/")
+    key = env.get("SUPABASE_SERVICE_ROLE_KEY", "")
+    if not url or not key:
+        sys.exit(
+            f"Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY. Set them in env or in {ENV_FILE}."
+        )
+    return url, key
+
+
+class StorageClient:
+    """Minimal stdlib client for Supabase Storage REST API (service_role)."""
+
+    def __init__(self, base_url: str, service_key: str):
+        self.base = f"{base_url}/storage/v1/object"
+        self.headers = {
+            "Authorization": f"Bearer {service_key}",
+            "apikey": service_key,
+        }
+
+    def list_objects(self, prefix: str = "") -> list[dict]:
+        body = json.dumps({"prefix": prefix, "limit": 1000, "offset": 0}).encode("utf-8")
+        req = urllib.request.Request(
+            f"{self.base}/list/{BUCKET}",
+            data=body,
+            headers={**self.headers, "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    def download(self, obj_path: str) -> bytes:
+        quoted = urllib.parse.quote(obj_path, safe="/")
+        req = urllib.request.Request(f"{self.base}/{BUCKET}/{quoted}", headers=self.headers, method="GET")
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return resp.read()
+
+    def delete(self, paths: list[str]) -> None:
+        if not paths:
+            return
+        body = json.dumps({"prefixes": paths}).encode("utf-8")
+        req = urllib.request.Request(
+            f"{self.base}/{BUCKET}",
+            data=body,
+            headers={**self.headers, "Content-Type": "application/json"},
+            method="DELETE",
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            resp.read()
+
+
+def pull_from_supabase(default_split: str, keep_remote: bool, client: StorageClient | None = None) -> int:
+    if client is None:
+        url, key = _load_supabase_creds()
+        client = StorageClient(url, key)
+
+    splits = load_splits()
+    installs = load_installs()
+    top = client.list_objects("")
+    # In Supabase Storage list API, folder entries have id == None.
+    folders = sorted(e["name"] for e in top if e.get("id") is None and e.get("name"))
+    total_added = 0
+
+    for install in folders:
+        friend = installs.get(install)
+        if not friend:
+            friend = f"dev_{install}"
+            installs[install] = friend
+        _ensure_friend_split(splits, friend, None if friend in splits else default_split)
+
+        out = ROOT / friend
+        out.mkdir(parents=True, exist_ok=True)
+        have = _load_have_ids(out)
+
+        entries = client.list_objects(f"{install}/")
+        names = {e["name"] for e in entries if e.get("id") is not None and e.get("name")}
+        added = []
+        to_delete: list[str] = []
+
+        for name in sorted(names):
+            if not name.endswith(".json"):
+                continue
+            rid = name[:-5]
+            json_remote = f"{install}/{name}"
+            jpg_name = f"{rid}.jpg"
+            jpg_remote = f"{install}/{jpg_name}"
+            if rid in have:
+                to_delete.append(json_remote)
+                if jpg_name in names:
+                    to_delete.append(jpg_remote)
+                continue
+            rec = json.loads(client.download(json_remote).decode("utf-8"))
+            if rec.get("id") != rid:
+                continue
+            if rec.get("image") and jpg_name in names:
+                (out / jpg_name).write_bytes(client.download(jpg_remote))
+                rec["path"] = f"collector/{friend}/{jpg_name}"
+                to_delete.append(jpg_remote)
+            else:
+                rec["path"] = None
+            rec["friend"] = friend
+            added.append(rec)
+            have.add(rid)
+            to_delete.append(json_remote)
+
+        _append_records(out, added)
+        if not keep_remote and to_delete:
+            # Delete in chunks of 100.
+            for i in range(0, len(to_delete), 100):
+                client.delete(to_delete[i : i + 100])
+        total_added += len(added)
+        if added or to_delete:
+            action = "kept remote" if keep_remote else f"deleted {len(to_delete)} remote files"
+            print(f"{friend} ({splits[friend]}, install={install}): +{len(added)} new ({action})")
+
+    _save_json(INSTALLS, installs)
+    _save_json(SPLITS, splits)
+    if total_added == 0:
+        print("No new reports in Supabase.")
+    summary()
+    return total_added
 
 
 def summary() -> None:
@@ -85,17 +252,48 @@ def summary() -> None:
             print("  apps: " + ", ".join(f"{p} {n}" for p, n in apps))
 
 
+def _check_friend_name(name: str) -> None:
+    if not name or not name.isascii() or not name.replace("_", "").replace("-", "").isalnum():
+        sys.exit("--friend: a short ascii name (letters, digits, - or _)")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("zip", nargs="?", type=pathlib.Path)
     ap.add_argument("--friend", help="short ascii name for this friend's folder")
     ap.add_argument("--split", choices=["train", "test"], help="required the first time a friend is ingested")
     ap.add_argument("--summary", action="store_true")
+    ap.add_argument("--pull", action="store_true", help="pull queued reports from Supabase Storage bucket")
+    ap.add_argument("--default-split", choices=["train", "test"], default="train",
+                    help="split assigned to newly seen install ids during --pull (default: train)")
+    ap.add_argument("--keep-remote", action="store_true", help="do not delete objects from Supabase after --pull")
+    ap.add_argument("--map-install", help="bind an install id to a friend name, e.g. ab12cd34=dani")
     a = ap.parse_args()
+
+    if a.map_install:
+        if "=" not in a.map_install:
+            sys.exit("--map-install expects <install_id>=<friend>, e.g. ab12cd34=dani")
+        inst, friend = a.map_install.split("=", 1)
+        _check_friend_name(friend)
+        installs = load_installs()
+        installs[inst.strip()] = friend
+        _save_json(INSTALLS, installs)
+        if a.split:
+            splits = load_splits()
+            _ensure_friend_split(splits, friend, a.split)
+            _save_json(SPLITS, splits)
+        print(f"mapped install {inst.strip()} -> {friend}" + (f" ({a.split})" if a.split else ""))
+        if not a.pull:
+            return
+
+    if a.pull:
+        pull_from_supabase(a.default_split, a.keep_remote)
+        return
+
     if a.summary or a.zip is None:
         return summary()
-    if not a.friend or not a.friend.isascii() or not a.friend.replace("_", "").replace("-", "").isalnum():
-        sys.exit("--friend: a short ascii name (letters, digits, - or _)")
+
+    _check_friend_name(a.friend or "")
     ingest(a.zip, a.friend, a.split)
 
 
