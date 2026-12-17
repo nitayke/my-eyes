@@ -74,16 +74,14 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   Measured results: `ml/RESULTS.md`. App open items: `apps/android-spike/CLAUDE.md`.
 
 ## Privacy and data rules (everywhere, every session)
-- **User/beta builds never upload images (or embeddings).** Image upload or export code exists only in the separate
-  `collector` flavor, never compiled into others (spec 6.2.2, 6.2.7). Since 14 Dec 2026 (user) `play` may get INTERNET
+- **User/beta builds never upload images (or embeddings).** Image upload or export code exists only in the developer
+  `spike` flavor (merged with `collector` on 17 Dec 2026), never compiled into `play` (spec 6.2.2, 6.2.7). Since 14 Dec 2026 (user) `play` may get INTERNET
   only for opt-in aggregated counters: no images, screen text, URLs or personal ids (spec 6.2.8).
-- Real phone data only from a `collector` build on the developer's and a few consenting friends' phones
-  (spec 6.2.7): never upload crops the model suspects are nude. Since 11 Dec 2026 (user) a collector report MAY come from
-  any scanned app (chats and gallery included; banks etc. are never scanned): only crops the friend chose to report and
-  save. Since 17 Dec 2026 (user): consenting friends' collector reports MAY be uploaded to a private server (`collector`
-  flavor only, deleted after pulling to PC) and, after local PC screening to exclude private family/chat photos of third
-  parties or minors, public-feed crops and UI/icon crops MAY go to Modal/Kaggle for training (never private chats/people;
-  never Gemini).
+- Real phone data comes from the developer's `spike` build (FP/FN error reports via `collector-upload` + optional
+  toggle for routine full-screen captures every 3 min via `routine-upload`, all scanned apps except banks/payments/HMO/gov;
+  never uploads suspected nudity). Reports pull to PC via `ml/collector_ingest.py --pull --pull-routine` and are deleted
+  from Supabase after download. Public-feed and UI/icon crops MAY go to Modal/Kaggle for training after local PC screening
+  (never private chats/people; never Gemini).
 - The user's own phone dumps stay on the PC (under `apps/android-spike/tools/build/`, gitignored); his own screen
   regions MAY go to Gemini for labels (user, 7 Dec 2026). Never other people's chats.
 - **No porn datasets.** Adult nudity only from Wikimedia Commons with the child gate; anything that may show a minor

@@ -27,10 +27,12 @@ import zipfile
 
 # COLLECTOR_ROOT overrides the folder (tests).
 ROOT = pathlib.Path(os.environ.get("COLLECTOR_ROOT") or pathlib.Path(__file__).resolve().parent / "data" / "collector")
+ROUTINE_ROOT = pathlib.Path(os.environ.get("ROUTINE_ROOT") or pathlib.Path(__file__).resolve().parent / "data" / "routine_screens")
 SPLITS = ROOT / "splits.json"
 INSTALLS = ROOT / "installs.json"
 ENV_FILE = pathlib.Path(__file__).resolve().parent / "out" / "supabase_collector.env"
 BUCKET = "collector-reports"
+ROUTINE_BUCKET = "routine-screens"
 
 
 def _load_json(path: pathlib.Path) -> dict:
@@ -127,8 +129,9 @@ def _load_supabase_creds() -> tuple[str, str]:
 class StorageClient:
     """Minimal stdlib client for Supabase Storage REST API (service_role)."""
 
-    def __init__(self, base_url: str, service_key: str):
+    def __init__(self, base_url: str, service_key: str, bucket: str = BUCKET):
         self.base = f"{base_url}/storage/v1/object"
+        self.bucket = bucket
         self.headers = {
             "Authorization": f"Bearer {service_key}",
             "apikey": service_key,
@@ -137,7 +140,7 @@ class StorageClient:
     def list_objects(self, prefix: str = "") -> list[dict]:
         body = json.dumps({"prefix": prefix, "limit": 1000, "offset": 0}).encode("utf-8")
         req = urllib.request.Request(
-            f"{self.base}/list/{BUCKET}",
+            f"{self.base}/list/{self.bucket}",
             data=body,
             headers={**self.headers, "Content-Type": "application/json"},
             method="POST",
@@ -147,7 +150,7 @@ class StorageClient:
 
     def download(self, obj_path: str) -> bytes:
         quoted = urllib.parse.quote(obj_path, safe="/")
-        req = urllib.request.Request(f"{self.base}/{BUCKET}/{quoted}", headers=self.headers, method="GET")
+        req = urllib.request.Request(f"{self.base}/{self.bucket}/{quoted}", headers=self.headers, method="GET")
         with urllib.request.urlopen(req, timeout=30) as resp:
             return resp.read()
 
@@ -156,7 +159,7 @@ class StorageClient:
             return
         body = json.dumps({"prefixes": paths}).encode("utf-8")
         req = urllib.request.Request(
-            f"{self.base}/{BUCKET}",
+            f"{self.base}/{self.bucket}",
             data=body,
             headers={**self.headers, "Content-Type": "application/json"},
             method="DELETE",
@@ -237,6 +240,64 @@ def pull_from_supabase(default_split: str, keep_remote: bool, client: StorageCli
     return total_added
 
 
+def pull_routine_from_supabase(keep_remote: bool, client: StorageClient | None = None) -> int:
+    if client is None:
+        url, key = _load_supabase_creds()
+        client = StorageClient(url, key, bucket=ROUTINE_BUCKET)
+
+    top = client.list_objects("")
+    folders = sorted(e["name"] for e in top if e.get("id") is None and e.get("name"))
+    total_added = 0
+
+    for install in folders:
+        out = ROUTINE_ROOT / install
+        out.mkdir(parents=True, exist_ok=True)
+        have = _load_have_ids(out)
+
+        entries = client.list_objects(f"{install}/")
+        names = {e["name"] for e in entries if e.get("id") is not None and e.get("name")}
+        added = []
+        to_delete: list[str] = []
+
+        for name in sorted(names):
+            if not name.endswith(".json"):
+                continue
+            rid = name[:-5]
+            json_remote = f"{install}/{name}"
+            jpg_name = f"{rid}.jpg"
+            jpg_remote = f"{install}/{jpg_name}"
+            if rid in have:
+                to_delete.append(json_remote)
+                if jpg_name in names:
+                    to_delete.append(jpg_remote)
+                continue
+            rec = json.loads(client.download(json_remote).decode("utf-8"))
+            if rec.get("id") != rid:
+                continue
+            if jpg_name in names:
+                (out / jpg_name).write_bytes(client.download(jpg_remote))
+                rec["path"] = f"routine_screens/{install}/{jpg_name}"
+                to_delete.append(jpg_remote)
+            else:
+                rec["path"] = None
+            added.append(rec)
+            have.add(rid)
+            to_delete.append(json_remote)
+
+        _append_records(out, added)
+        if not keep_remote and to_delete:
+            for i in range(0, len(to_delete), 100):
+                client.delete(to_delete[i : i + 100])
+        total_added += len(added)
+        if added or to_delete:
+            action = "kept remote" if keep_remote else f"deleted {len(to_delete)} remote files"
+            print(f"routine/{install}: +{len(added)} new screens ({action})")
+
+    if total_added == 0:
+        print("No new routine screens in Supabase.")
+    return total_added
+
+
 def summary() -> None:
     splits = load_splits()
     for friend_dir in sorted(p for p in ROOT.glob("*") if p.is_dir()):
@@ -263,7 +324,8 @@ def main() -> None:
     ap.add_argument("--friend", help="short ascii name for this friend's folder")
     ap.add_argument("--split", choices=["train", "test"], help="required the first time a friend is ingested")
     ap.add_argument("--summary", action="store_true")
-    ap.add_argument("--pull", action="store_true", help="pull queued reports from Supabase Storage bucket")
+    ap.add_argument("--pull", action="store_true", help="pull queued FP/FN reports from Supabase Storage bucket")
+    ap.add_argument("--pull-routine", action="store_true", help="pull routine full-screen captures from routine-screens bucket")
     ap.add_argument("--default-split", choices=["train", "test"], default="train",
                     help="split assigned to newly seen install ids during --pull (default: train)")
     ap.add_argument("--keep-remote", action="store_true", help="do not delete objects from Supabase after --pull")
@@ -283,11 +345,14 @@ def main() -> None:
             _ensure_friend_split(splits, friend, a.split)
             _save_json(SPLITS, splits)
         print(f"mapped install {inst.strip()} -> {friend}" + (f" ({a.split})" if a.split else ""))
-        if not a.pull:
+        if not a.pull and not a.pull_routine:
             return
 
-    if a.pull:
-        pull_from_supabase(a.default_split, a.keep_remote)
+    if a.pull or a.pull_routine:
+        if a.pull:
+            pull_from_supabase(a.default_split, a.keep_remote)
+        if a.pull_routine:
+            pull_routine_from_supabase(a.keep_remote)
         return
 
     if a.summary or a.zip is None:

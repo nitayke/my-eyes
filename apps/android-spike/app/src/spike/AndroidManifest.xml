@@ -1,7 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- INTERNET is used only to send the opt-in aggregated daily metrics, and only with the user's consent
-     (spec 6.2.8, docs/metrics.md, DailyMetrics.kt). Never images, screen text or identifiers. The collector
-     flavor does not get it. -->
+<!-- Developer spike flavor only (merged with collector on 17 Dec 2026).
+     INTERNET: opt-in daily metrics + developer error reports (FP/FN) + optional routine screen captures.
+     POST_NOTIFICATIONS: quiet FP/FN report notification. Never compiled into `play`. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <activity
+            android:name=".ReportActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.reports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/report_paths" />
+        </provider>
+    </application>
 </manifest>

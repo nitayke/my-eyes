@@ -24,12 +24,10 @@ cd apps/android-spike && ./gradlew assembleSpikeDebug     # internal spike (debu
 ./gradlew assemblePlayDebug bundlePlayRelease             # Play closed-testing build
 ./gradlew assembleCollectorRelease                        # friends' report build (sign it, see below)
 ```
-Flavors (spec 8.4.4): `spike` (`app.filterspike`, dumps, no consent gate) and `play`
-(`app.enay`, permanent Play id, consent gate; INTERNET is its only permission, for opt-in aggregated metrics
-only, spec 6.2.8, `DailyMetrics.kt`; spike has it too), plus `collector`
-(`app.enay.collector`, sideloaded APK for consenting friends, spec 6.2.7: image error reports
-saved on the phone and shared as a ZIP, still no INTERNET; its code lives only in `src/collector`, the
-others compile the no-op `src/noCollector/FlavorHooks.kt`; ingest with `ml/collector_ingest.py`). Release
+Flavors (spec 8.4.4, merged 17 Dec 2026): `spike` (`app.filterspike`, developer build: debug tools, no consent gate,
+FP/FN error reports + optional routine full-screen capture toggle uploaded to private Supabase buckets, `src/spike`) and
+`play` (`app.enay`, permanent Play id, consent gate, compiles no-op `src/noCollector/FlavorHooks.kt` so ZERO image
+upload code ever enters Play; INTERNET is only for opt-in aggregated metrics, spec 6.2.8, `DailyMetrics.kt`). Release
 signing reads `keystore.properties` (gitignored); without it, sideload builds are signed with the debug key
 (`zipalign -P 16 4` + `apksigner`, build-tools 36.0.0). UI text lives only in `res/values/strings.xml`.
 The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tflite.py`.

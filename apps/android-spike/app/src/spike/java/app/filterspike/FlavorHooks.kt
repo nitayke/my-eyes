@@ -19,6 +19,7 @@ import android.widget.TextView
 import androidx.core.content.FileProvider
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.switchmaterial.SwitchMaterial
 import kotlin.math.roundToInt
 
 /**
@@ -37,6 +38,7 @@ object FlavorHooks {
     fun onServiceStarted(service: FilterService) {
         postNotification(service)
         ReportUploader.enqueue(service)
+        RoutineCollector.enqueue(service)
     }
 
     fun onServiceStopped(service: FilterService) {
@@ -58,8 +60,10 @@ object FlavorHooks {
         val half = Bitmap.createScaledBitmap(bmp, (bmp.width * s).roundToInt(), (bmp.height * s).roundToInt(), true)
         fun sc(r: Rect) = Rect((r.left * s).roundToInt(), (r.top * s).roundToInt(),
             (r.right * s).roundToInt(), (r.bottom * s).roundToInt())
+        val scaledRegions = regions.map { it.copy(rect = sc(it.rect)) }
         ReportBuffer.last = ReportFrame(half, app, System.currentTimeMillis(),
-            regions.map { it.copy(rect = sc(it.rect)) }, level, blockMen, nudeGate)
+            scaledRegions, level, blockMen, nudeGate)
+        RoutineCollector.onFrame(service, half, app, scaledRegions, level, blockMen, nudeGate)
     }
 
     // ---- notification -------------------------------------------------------------------
@@ -94,6 +98,7 @@ object FlavorHooks {
     // ---- home card ----------------------------------------------------------------------
 
     private var countView: TextView? = null
+    private var routineStatusView: TextView? = null
 
     fun onHomeCreate(activity: Activity, column: ViewGroup) {
         val dp = activity.resources.displayMetrics.density
@@ -118,12 +123,30 @@ object FlavorHooks {
             setPadding(0, (12 * dp).roundToInt(), 0, (4 * dp).roundToInt())
         }
         card.addView(countView)
+        if (RoutineCollector.isConfigured) {
+            val routineSwitch = SwitchMaterial(activity).apply {
+                setText(R.string.routine_toggle_label)
+                isChecked = RoutineCollector.isEnabled(activity)
+                setOnCheckedChangeListener { _, checked ->
+                    RoutineCollector.setEnabled(activity, checked)
+                    refreshCount(activity)
+                }
+            }
+            card.addView(routineSwitch)
+            routineStatusView = TextView(activity).apply {
+                setTextAppearance(R.style.Text_Item)
+                setTextColor(activity.getColor(R.color.ink_muted))
+                setPadding(0, 0, 0, (8 * dp).roundToInt())
+            }
+            card.addView(routineStatusView)
+        }
         val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         val send = MaterialButton(activity).apply {
             setText(if (ReportUploader.isConfigured) R.string.report_retry_upload else R.string.report_send)
             setOnClickListener {
                 if (ReportUploader.isConfigured) {
                     ReportUploader.enqueue(activity) { _, _ -> refreshCount(activity) }
+                    RoutineCollector.enqueue(activity) { _, _ -> refreshCount(activity) }
                 } else {
                     share(activity)
                 }
@@ -136,7 +159,9 @@ object FlavorHooks {
                     .setTitle(R.string.report_delete_all)
                     .setMessage(R.string.report_delete_confirm)
                     .setPositiveButton(R.string.report_delete_yes) { _, _ ->
-                        ReportStore.deleteAll(activity); refreshCount(activity)
+                        ReportStore.deleteAll(activity)
+                        RoutineCollector.deleteAll(activity)
+                        refreshCount(activity)
                     }
                     .setNegativeButton(R.string.report_cancel, null)
                     .show()
@@ -151,8 +176,9 @@ object FlavorHooks {
     fun onHomeResume(activity: Activity) {
         refreshCount(activity)
         ReportUploader.enqueue(activity) { _, _ -> refreshCount(activity) }
+        RoutineCollector.enqueue(activity) { _, _ -> refreshCount(activity) }
         val prefs = Prefs(activity)
-        if (!prefs.consented) return
+        if (BuildConfig.REQUIRE_CONSENT && !prefs.consented) return
         if (!canNotify(activity)) {
             val sp = activity.getSharedPreferences("collector", Context.MODE_PRIVATE)
             if (Build.VERSION.SDK_INT >= 33 && !sp.getBoolean(ASKED_NOTIFICATIONS, false)) {
@@ -173,6 +199,13 @@ object FlavorHooks {
             ReportUploader.isConfigured -> c.getString(R.string.report_count_queued_and_uploaded, queued, uploaded)
             queued == 0 -> c.getString(R.string.report_count_none)
             else -> c.resources.getQuantityString(R.plurals.report_count, queued, queued)
+        }
+        val rQueued = RoutineCollector.queuedCount(c)
+        val rUploaded = RoutineCollector.uploadedCount(c)
+        routineStatusView?.text = if (RoutineCollector.isEnabled(c)) {
+            c.getString(R.string.routine_status_on, rQueued, rUploaded)
+        } else {
+            c.getString(R.string.routine_status_off, rUploaded)
         }
     }
 

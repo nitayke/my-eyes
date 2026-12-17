@@ -49,13 +49,17 @@ curl.exe -i -X POST https://<project-ref>.supabase.co/functions/v1/metrics -H "C
 - **כל אחד יכול לשלוח דיווח** (אין מפתח). הבודק פוסל כל מה שלא תואם לרשימה, אז אי אפשר להכניס לטבלה טקסט חופשי, אבל אפשר להכניס מספרים מזויפים. בבטא זה מקובל. אם יהיה צורך: הגבלת קצב או סינון דיווחים חריגים בניתוח.
 - **שינוי ברשימת השדות** = גרסת סכמה חדשה: עדכון `docs/metrics.md`, מיגרציה חדשה, `schema.ts`, `MetricsReport.kt`, מדיניות הפרטיות ו-Data safety, באותו commit.
 
-## שרת דיווחי הטעויות לגרסת האספן (`collector-upload`)
+## שרת דיווחי הטעויות ואיסוף המסכים לגרסת הפיתוח (`spike`: `collector-upload`, `routine-upload`)
 
-> קיים **אך ורק** בגרסת ה-`collector` לחברים מסכימים (spec 6.2.7, החלטת משתמש 17 בדצמבר 2026). לעולם אינו נכנס לגרסת `play`.
+> קיים **אך ורק** בגרסת הפיתוח `spike` של המפתח (spec 6.2.7, החלטת משתמש 17 בדצמבר 2026). לעולם אינו נכנס לגרסת `play`.
 
-- `migrations/20261217000000_collector_reports.sql`: יוצר Storage Bucket פרטי `collector-reports` (ללא גישת קריאה/כתיבה ציבורית; עד 512 KB לקובץ, JSON ו-JPEG בלבד).
-- `functions/collector-upload/`: פונקציית Edge המאמתת כותרת `X-Collector-Token` מול הסוד `COLLECTOR_TOKEN`, מאמתת את מבנה הדיווח ואת קובץ ה-JPEG, אוכפת שער עירום נוסף בצד השרת, ושומרת תחת `<install>/<id>.json` ו-`<install>/<id>.jpg`.
-- בדיקות יחידה: `node --experimental-strip-types --test supabase/functions/collector-upload/schema_test.ts`.
+- `migrations/20261217000000_collector_reports.sql`: יוצר Storage Bucket פרטי `collector-reports` לדיווחי `FP/FN`.
+- `migrations/20261217010000_routine_screens.sql`: יוצר Storage Bucket פרטי `routine-screens` לצילומי מסך שגרתיים (מתג ידני ב-`spike`).
+- `functions/collector-upload/` ו-`functions/routine-upload/`: פונקציות Edge המאמתות `X-Collector-Token` מול `COLLECTOR_TOKEN`, מאמתות מבנה + JPEG, ואוכפות שער עירום בצד השרת.
+- משיכה ומחיקה אוטומטית מהשרת:
+  ```powershell
+  ml\.venv\Scripts\python ml/collector_ingest.py --pull --pull-routine
+  ```
 
 ### פריסה (פעם אחת)
 

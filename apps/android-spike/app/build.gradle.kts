@@ -52,8 +52,9 @@ android {
 
     flavorDimensions += "dist"
     productFlavors {
-        // Internal technical spike: debug tools, no consent gate. Keeps the old
-        // applicationId so it installs next to the Play build without replacing it.
+        // Internal developer spike: debug tools, no consent gate, plus error-report (FP/FN) and
+        // optional routine full-screen capture upload to private Supabase buckets (user 17 Dec 2026).
+        // Keeps the old applicationId so it installs next to the Play build without replacing it.
         create("spike") {
             dimension = "dist"
             applicationId = "app.filterspike"
@@ -64,9 +65,12 @@ android {
             buildConfigField("boolean", "METRICS_ENABLED", "true")
             buildConfigField("String", "METRICS_URL", quoted(metricsValue("metricsUrl")))
             buildConfigField("String", "METRICS_KEY", quoted(metricsValue("metricsKey")))
+            buildConfigField("String", "COLLECTOR_URL", quoted(collectorValue("collectorUrl")))
+            buildConfigField("String", "ROUTINE_URL", quoted(collectorValue("routineUrl")))
+            buildConfigField("String", "COLLECTOR_TOKEN", quoted(collectorValue("collectorToken")))
         }
-        // Google Play closed testing. No debug dumps or metrics
-        // files, prominent disclosure + consent before the service does anything (spec 8.4.2).
+        // Google Play closed testing. No debug dumps, no image collection/upload code at all
+        // (compiles src/noCollector), prominent disclosure + consent before the service does anything (spec 8.4.2).
         create("play") {
             dimension = "dist"
             buildConfigField("boolean", "DEBUG_TOOLS", "false")
@@ -78,27 +82,9 @@ android {
             buildConfigField("String", "METRICS_URL", quoted(metricsValue("metricsUrl")))
             buildConfigField("String", "METRICS_KEY", quoted(metricsValue("metricsKey")))
         }
-        // Error reports with images, for a few consenting adult friends only (spec 6.2.7). Sideloaded APK,
-        // never uploaded to Play. Its code lives only in src/collector; the other flavors compile the no-op
-        // FlavorHooks from src/noCollector. Since 17 Dec 2026 (user): uploads explicitly saved reports to the
-        // developer's private Supabase bucket when collectorUrl/collectorToken are set (else ZIP-only fallback).
-        create("collector") {
-            dimension = "dist"
-            applicationId = "app.enay.collector"
-            versionNameSuffix = "-collector"
-            buildConfigField("boolean", "DEBUG_TOOLS", "false")
-            buildConfigField("boolean", "REQUIRE_CONSENT", "true")
-            buildConfigField("long", "BETA_EXPIRY_EPOCH_MS", "0L")
-            buildConfigField("boolean", "METRICS_ENABLED", "false")
-            buildConfigField("String", "METRICS_URL", "\"\"")
-            buildConfigField("String", "METRICS_KEY", "\"\"")
-            buildConfigField("String", "COLLECTOR_URL", quoted(collectorValue("collectorUrl")))
-            buildConfigField("String", "COLLECTOR_TOKEN", quoted(collectorValue("collectorToken")))
-        }
     }
 
     sourceSets {
-        getByName("spike").java.srcDir("src/noCollector/java")
         getByName("play").java.srcDir("src/noCollector/java")
     }
 
