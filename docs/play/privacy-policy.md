@@ -4,7 +4,7 @@
 > הפרטים בסוגריים המרובעים, ולהדביק את הכתובת ב-Play Console ובקבוע `PRIVACY_POLICY_URL`
 > ב-`HomeActivity.kt`. השם "עיניי" נבחר לבטא (15 בדצמבר 2026, spec 8.1). כשמשנים שם, מעדכנים גם כאן.
 
-**עדכון אחרון:** 15 בדצמבר 2026 · **מפתח:** נתאי קסנר · **יצירת קשר:** enay.app@gmail.com
+**עדכון אחרון:** 17 בדצמבר 2026 · **מפתח:** נתאי קסנר · **יצירת קשר:** enay.app@gmail.com
 
 ## בקצרה
 האפליקציה מכסה תמונות לא צנועות על המסך. כל הבדיקה נעשית על הטלפון עצמו. **שום צילום מסך,
@@ -94,12 +94,12 @@
 
 # Privacy Policy – Enay (beta)
 
-**Last updated:** 15 December 2026 · **Developer:** נתאי קסנר · **Contact:** enay.app@gmail.com
+**Last updated:** 17 December 2026 · **Developer:** נתאי קסנר · **Contact:** enay.app@gmail.com
 
 **Summary.** The app covers immodest images on the screen. All analysis happens on the device.
 **No screenshot, image or on-screen text is stored or leaves the device.** The app's internet
 permission is used for one thing only: unless the user turns it off (on by default), aggregated daily
-counts are sent once a day, with no identifier (see "Opt-in statistics").
+counts are sent once a day, with no identifier (see "Optional statistics").
 
 **Accessibility Service API.** The app uses Android's AccessibilityService API, the only way to
 see what is on screen and cover images in real time in any app. An in-app disclosure is shown
@@ -118,7 +118,7 @@ first, and the service does nothing until the user accepts it.
 **Stored on the device:** the user's settings, their consents, and today's counters (covers,
 reveals, scan times, CPU time, screen-on time and scans while the phone was hot, per app as below).
 
-**Opt-in statistics.** Offered on the disclosure screen (on by default, can be turned off there) and as a switch in
+**Optional statistics.** Offered on the disclosure screen (on by default, can be turned off there) and as a switch in
 Settings that can be turned off at any time. Without consent nothing is sent and the app works the
 same. Once a day, about the previous day only, the app sends: the date (no time); app, model and
 Android versions and the phone's manufacturer and model; filter level, whether men are filtered,
@@ -141,7 +141,7 @@ include the IP address (about a day); we do not use them. Reports are deleted af
 used only to improve the model and measure reliability, never for advertising, and are not shared.
 Settings > Statistics > "What was sent last time" shows the exact last report.
 
-**Collection and sharing:** apart from the opt-in statistics above, no data is collected; no
+**Collection and sharing:** apart from the optional statistics above, no data is collected; no
 ads, analytics or third-party crash reporting.
 
 **Turning it off:** the service can be switched off at any time in Settings > Accessibility,
