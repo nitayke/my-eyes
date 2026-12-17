@@ -208,11 +208,10 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
         private val LUT = FloatArray(256) { it / 255f }
 
         /**
-         * Runs on CPU XNNPACK with 2 threads (17 Dec 2026) instead of the shared mobile GPU: keeps the GPU
-         * 100% free for smooth scrolling / SurfaceFlinger while background-priority worker threads run on
-         * efficiency cores.
+         * Runs on CPU XNNPACK with 4 threads (17 Dec 2026) instead of the shared mobile GPU: keeps the GPU
+         * 100% free for smooth scrolling / SurfaceFlinger while worker threads run at LESS_FAVORABLE priority.
          */
         fun createBest(context: Context): Modesty =
-            Modesty(context, threads = 2, useGpu = false)
+            Modesty(context, threads = 4, useGpu = false)
     }
 }

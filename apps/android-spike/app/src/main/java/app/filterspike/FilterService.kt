@@ -44,7 +44,7 @@ class FilterService : AccessibilityService() {
 
     private fun bgExecutor(name: String) = Executors.newSingleThreadExecutor { r ->
         Thread({
-            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_LESS_FAVORABLE)
             r.run()
         }, name).apply { isDaemon = true }
     }
