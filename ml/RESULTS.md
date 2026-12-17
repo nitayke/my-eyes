@@ -1349,6 +1349,16 @@ Paired bootstrap (`ml/out/paired_f11.txt`, `phone_eval_509j.txt`, `phone_bootstr
 - **Developer's 9 live FP reports (`ml/data/collector/dev_1648e67e/`, WhatsApp + Facebook):** `ft9` clears **8 of 9** to `t_strong <= 0.10` (including the bride-behind-green-glass `c7ea` where `f11_ema` scored 0.64 -> `0.10`, empty beach `bbbf` -> `0.06`, beach runner `616b` -> `0.03`).
 - Next: distilling **`f12`** (`mv4s` 30 ep + `--ema 0.998`, 100% `ft9` via `soft_labels_ft9.json`, running on Modal L4).
 
+### Full run f12 on Modal L4: conv-small 30 ep, 100% ft9 + `ext_explicit_train` + EMA 0.998 (18 Dec 2026)
+`ml/modal_train.py` (`f12_mv4s_ft9_clean_30ep_ema`, NVIDIA L4): 7,779 s (**2.16 h**, ~\$2.10 + 7.6 min relabel `soft_labels_ft9.json`). Exact `f10` recipe (`mv4s` 30 ep, `lr=3e-3`, `backbone_lr_mult=0.1`, `boost=1.0`, `--online-crops-only`) with `ft9` + `--ema 0.998` (separate `best_raw.pt` and `best_ema.pt`). Eval: `ml/out/eval_f12_all.txt`.
+- **vs `f10` (`mv4s` from `ft8`, no EMA): `f12` loses on phone `t_strong` and `nude_test` hard negatives — `f10` stays the shipped `mv4s` model.**
+  - **Phone 509 L2:** `f10` **0.9472** vs `f12_raw` 0.9456 (-0.002 n.s.; ann@95 17.7% vs 22.4%) vs `f12_ema` 0.9392 (-0.008 n.s.; ann@95 23.0%).
+  - **Phone 509 `t_strong`:** `f10` **0.9246** (`ann@95%` 17.7%, `sh` 85%) vs `f12_raw` 0.9105 (`ann@95%` 24.4%, `sh` 92%) vs `f12_ema` 0.9038 (`ann@95%` 33.8%). `ft9`'s compressed `t_strong` probabilities (`thr@95% = 0.03`) did not transfer cleanly to `mv4s`.
+  - **`nude_test` dev hard negatives:** `f10` **0.9453** (@95% shirtless_men **18%**, bikini 25%, lingerie 15%, `explicit_dev` 94.8%) vs `f12_raw` 0.9322 (@95% shirtless_men 36%, bikini 34%, lingerie 29%, `explicit_dev` 97.4%) vs `f12_ema` 0.9259 (@95% shirtless_men 41%).
+  - **Feed dev:** `f12_raw` vs `f10` L2/L3/L4 -0.006..-0.008 (n.s.); `nudeall` dev: L1 +0.002 n.s., L2 +0.069\*.
+  - **EMA on `mv4s` (`f12_ema` vs `f12_raw`):** unlike `mv4m` (`f11`), EMA 0.998 **hurt `mv4s`** (`nudeall` L1 -0.007\*, L2 -0.018\*; phone L2 0.939 vs 0.946 n.s.).
+- **Verdict:** **`f10` remains our best `conv-small` model.** Next levers for a fast phone model: (1) phone CPU speed check of `HGNetV2-B0` (3.9M params, top probe), (2) Teacher-Assistant distillation (`f11_ema` -> `mv4s`) + feature distillation, (3) real collector `FP/FN` + routine screens from `spike`.
+
 ### Cascade small -> medium on the phone set, simulated (14 Dec 2026, `ml/out/phone_scores_509e.npz`)
 f6 (small, 22 ms) scores every region; regions at or above a low cutoff go to f4 (medium @320, 70 ms), whose score
 decides. Cutoff = f6's lowest L2-positive score **on this same set** (optimistic: no positive is lost by construction).
