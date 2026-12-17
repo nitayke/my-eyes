@@ -108,7 +108,7 @@ class Prefs(context: Context) {
 
     /** Draw class names and scores on the rectangles (testing only). */
     var debugLabels: Boolean
-        get() = BuildConfig.DEBUG_TOOLS && sp.getBoolean("debugLabels", true)
+        get() = BuildConfig.DEBUG_TOOLS && sp.getBoolean("debugLabels", false)
         set(v) = sp.edit().putBoolean("debugLabels", v).apply()
 
     /** React to finger-down (ACTION_OUTSIDE) before the first scroll event arrives. */
