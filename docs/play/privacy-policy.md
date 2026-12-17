@@ -9,7 +9,7 @@
 ## בקצרה
 האפליקציה מכסה תמונות לא צנועות על המסך. כל הבדיקה נעשית על הטלפון עצמו. **שום צילום מסך,
 תמונה או טקסט מהמסך לא נשמר ולא יוצא מהטלפון.** הרשאת האינטרנט של האפליקציה משמשת לדבר אחד
-בלבד: אם בחרת בזה (כבוי כברירת מחדל), פעם ביום נשלחים מספרים מצטברים על השימוש באפליקציה, בלי
+בלבד: אם לא כיבית את זה (דלוק כברירת מחדל, אפשר לכבות), פעם ביום נשלחים מספרים מצטברים על השימוש באפליקציה, בלי
 שום מזהה (ראו "נתונים סטטיסטיים בהסכמה").
 
 ## השימוש בשירות הנגישות (AccessibilityService API)
@@ -40,7 +40,7 @@
 
 ## נתונים סטטיסטיים בהסכמה
 כדי לדעת כמה כיסויים מיותרים יש אצל משתמשים אמיתיים, אפשר לבחור לשתף נתונים סטטיסטיים. הבחירה
-מופיעה במסך ההסבר (כבויה כברירת מחדל) ובמתג בהגדרות, שאפשר לכבות בכל רגע. בלי הסכמה לא נשלח
+מופיעה במסך ההסבר (דלוקה כברירת מחדל, ואפשר לכבות אותה שם) ובמתג בהגדרות, שאפשר לכבות בכל רגע. בלי הסכמה לא נשלח
 כלום והאפליקציה עובדת בדיוק אותו דבר.
 
 **מה נשלח, פעם ביום, על היום הקודם בלבד:**
@@ -96,7 +96,7 @@
 
 **Summary.** The app covers immodest images on the screen. All analysis happens on the device.
 **No screenshot, image or on-screen text is stored or leaves the device.** The app's internet
-permission is used for one thing only: if the user opts in (off by default), aggregated daily
+permission is used for one thing only: unless the user turns it off (on by default), aggregated daily
 counts are sent once a day, with no identifier (see "Opt-in statistics").
 
 **Accessibility Service API.** The app uses Android's AccessibilityService API, the only way to
@@ -116,7 +116,7 @@ first, and the service does nothing until the user accepts it.
 **Stored on the device:** the user's settings, their consents, and today's counters (covers,
 reveals, scan times, per app as below).
 
-**Opt-in statistics.** Offered on the disclosure screen (off by default) and as a switch in
+**Opt-in statistics.** Offered on the disclosure screen (on by default, can be turned off there) and as a switch in
 Settings that can be turned off at any time. Without consent nothing is sent and the app works the
 same. Once a day, about the previous day only, the app sends: the date (no time); app, model and
 Android versions and the phone's manufacturer and model; filter level, whether men are filtered,

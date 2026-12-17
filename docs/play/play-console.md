@@ -38,7 +38,7 @@
 >
 > ✓ הכול על הטלפון: מודל בינה מלאכותית שרץ על המכשיר עצמו. בלי VPN, בלי תעודת הצפנה ובלי שרת שהגלישה עוברת דרכו.
 > ✓ פרטיות מלאה: שום צילום מסך, תמונה או טקסט מהמסך לא נשמרים ולא יוצאים מהטלפון. רק אם
-> תסכימו (כבוי כברירת מחדל), נשלחים פעם ביום מספרים מצטברים בלי שום מזהה (כמה כיסויים, כמה
+> לא תכבו (דלוק כברירת מחדל, אפשר לכבות), נשלחים פעם ביום מספרים מצטברים בלי שום מזהה (כמה כיסויים, כמה
 > הקשות, זמני סריקה) כדי לשפר את הדיוק. בהגדרות רואים בדיוק מה נשלח.
 > ✓ ארבע רמות סינון: עירום בלבד; גם בגדי ים ולבוש חושפני; גם שרוול קצר ומעל הברך; או כל תמונה של
 > אישה. ובנוסף אפשרות לכסות גברים בלבוש חלקי.
@@ -74,7 +74,7 @@
 > (Enay). Then open any app with photos, e.g. a public Wikipedia article about swimwear in
 > Chrome, and scroll: photos that match the chosen level are covered with a matte box. Level 2 is
 > the default. The service can be turned off at any time in Settings > Accessibility.
-> Optional statistics: the disclosure has a separate switch (off by default) for aggregated daily counts.
+> Optional statistics: the disclosure has a separate switch (on by default, can be turned off) for aggregated daily counts.
 > In the app, Settings > "נתונים סטטיסטיים" (Statistics) has the same switch and "מה נשלח בפעם האחרונה"
 > (What was sent last time), which shows the exact report.
 
@@ -116,7 +116,7 @@ No.
 - **"Is this data collected, shared, or both?"** Collected בלבד. Supabase הוא ספק שירות שמעבד בשמנו, וזה לא
   נחשב Shared לפי הגדרות Play.
 - **"Is this data processed ephemerally?"** No (נשמר עד 12 חודשים).
-- **"Is collection required or optional?"** Optional: כבוי כברירת מחדל, הסכמה במסך הגילוי ומתג בהגדרות.
+- **"Is collection required or optional?"** Optional: דלוק כברירת מחדל (המשתמש, 17 בדצמבר 2026), אפשר לכבות במסך הגילוי ובמתג בהגדרות.
 - **לפני כל שינוי** ברשימת השדות: לעדכן את הטבלה הזו, את מדיניות הפרטיות ואת `docs/metrics.md` **לפני** העדכון.
 - הרשאת `INTERNET` היא ההרשאה היחידה במניפסט הממוזג של `playRelease` (נבדק 15 בדצמבר 2026).
 
@@ -140,7 +140,7 @@ No (אין שימוש). אם Play שואל על `AD_ID`: האפליקציה לא
 > level the user chose. The window list and the foreground package name are used only to capture
 > the right window and to show no overlay at all in banking, payment, health and government apps.
 > Screenshots are processed in memory and discarded immediately. Screenshots and screen content are never stored,
-> transmitted or shared. Only if the user opts in (a separate switch, off by default), aggregated daily counts are
+> transmitted or shared. Unless the user turns it off (a separate switch, on by default), aggregated daily counts are
 > sent once a day: numbers of covers, taps that reveal or re-cover an image, scan times, app and Android version,
 > phone model, filter level and days since install. Covers, reveals and re-covers are counted separately for up to six
 > apps per day: the day's top apps by covers, chosen only from a fixed allowlist of about 30 common photo-heavy apps

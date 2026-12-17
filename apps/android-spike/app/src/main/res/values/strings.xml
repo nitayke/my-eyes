@@ -28,7 +28,7 @@
     <string name="disclosure_off_body">אפשר לכבות את השירות בכל רגע בהגדרות > נגישות, ולהסיר את האפליקציה כרגיל. האפליקציה לא מונעת כיבוי או הסרה.</string>
     <string name="disclosure_agree">אני מסכים/ה, להמשך</string>
     <string name="disclosure_decline">לא עכשיו</string>
-    <!-- Opt-in aggregated metrics (spec 6.2.8, docs/metrics.md): its own choice on the disclosure, off by default -->
+    <!-- Aggregated metrics (spec 6.2.8, docs/metrics.md): its own choice on the disclosure, on by default (user, 17 Dec 2026) -->
     <string name="disclosure_metrics_title">שיתוף נתונים סטטיסטיים (רשות)</string>
     <string name="disclosure_metrics_body">• כדי לדעת כמה כיסויים מיותרים יש אצל משתמשים אמיתיים, אפשר לשלוח פעם ביום מספרים מצטברים על היום הקודם: כמה תמונות כוסו, כמה פעמים לחצת \"הצג את התמונה\" או \"כסה שוב\", זמני סריקה, כמה ימים השירות פעל, רמת הסינון, גרסת האפליקציה, גרסת אנדרואיד, דגם הטלפון ומספר הימים מאז ההתקנה.\n• חלק מהמספרים נספרים בנפרד לעד 6 אפליקציות נפוצות מתוך רשימה קבועה של אפליקציות עם הרבה תמונות (למשל אינסטגרם, יוטיוב, כרום ואתרי חדשות): אלה שכוסו בהן הכי הרבה תמונות באותו יום. לכן הדיווח מגלה באילו מהן השתמשת באותו יום. כל שאר האפליקציות נספרות יחד, בלי שמן, ואפליקציה שאינה ברשימה אף פעם לא נשלחת בשמה.\n• לעולם לא נשלחים: תמונות, צילומי מסך, טקסט מהמסך, כתובות אתרים, שמות, שעות, מיקום או כל מזהה. אין חשבון ואין מזהה התקנה, כך שאי אפשר לחבר שני דיווחים לאותו טלפון, והשרת לא שומר כתובת IP.\n• אפשר לכבות בכל רגע בהגדרות, ושם גם לראות בדיוק מה נשלח בפעם האחרונה. בלי שיתוף הסינון עובד בדיוק אותו דבר.</string>
     <string name="disclosure_metrics_toggle">לשתף נתונים סטטיסטיים</string>
@@ -173,9 +173,9 @@
     <string name="home_secure_reset">לשאול שוב על מסכים מוגנים</string>
 
     <!-- Settings: apps without filtering (spec 3.2.4.1) -->
-    <string name="excluded_title">אפליקציות בלי סינון</string>
-    <string name="excluded_row_sub">כמו שעון, לוח שנה וניווט. אפשר להוסיף ולהוריד</string>
-    <string name="excluded_intro">באפליקציות שמסומנות כאן הסינון כבוי לגמרי. בנקים, קופות חולים ואפליקציות ממשלה תמיד בלי סינון, כדי שאף שכבה לא תסתיר בהן לחצנים.</string>
+    <string name="excluded_title">אילו אפליקציות לסנן</string>
+    <string name="excluded_row_sub">שעון, לוח שנה וניווט לא מסוננים מראש. אפשר לשנות</string>
+    <string name="excluded_intro">מתג דלוק: האפליקציה מסוננת. מתג כבוי: הסינון בה כבוי לגמרי. בנקים, קופות חולים ואפליקציות ממשלה תמיד בלי סינון, כדי שאף שכבה לא תסתיר בהן לחצנים.</string>
     <string name="excluded_home_label">מסך הבית</string>
     <string name="excluded_locked_sub">תמיד בלי סינון, מטעמי אבטחה</string>
     <string name="excluded_search">חיפוש אפליקציה</string>

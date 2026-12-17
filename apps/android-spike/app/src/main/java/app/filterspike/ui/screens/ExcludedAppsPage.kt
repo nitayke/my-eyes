@@ -68,9 +68,9 @@ import app.filterspike.ui.theme.noOrphan
 class InstalledApp(val pkg: String, val label: String, val locked: Boolean = false)
 
 /**
- * "Apps without filtering" (spec 3.2.4.1): every launchable app with a switch, on = not filtered. Unfiltered apps are
+ * "Which apps to filter" (spec 3.2.4.1): every launchable app with a switch, on = filtered (user, 17 Dec 2026). Unfiltered apps are
  * listed first; the split is taken when the list loads (and on reset), so a row does not jump away under the finger
- * when its switch flips. Banks, HMOs and government apps (spec 3.2.4) are listed among them with a locked switch.
+ * when its switch flips. Banks, HMOs and government apps (spec 3.2.4) are listed among them with a locked, off switch.
  */
 @Composable
 internal fun ExcludedAppsPage(state: HomeUiState, actions: HomeActions, onBack: () -> Unit) {
@@ -174,10 +174,11 @@ private fun AppRow(
                 .tactileClick(
                     enabled = !app.locked,
                     role = Role.Switch,
-                    haptic = if (excluded) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn,
+                    haptic = if (excluded) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff,
                 ) { onChange(app.pkg, !excluded) }
                 .semantics(mergeDescendants = true) {
-                    toggleableState = if (excluded) ToggleableState.On else ToggleableState.Off
+                    // The switch shows "filtered" (on), the inverse of the excluded list.
+                    toggleableState = if (excluded) ToggleableState.Off else ToggleableState.On
                     if (app.locked) disabled()
                 }
                 .padding(vertical = 12.dp),
@@ -205,7 +206,7 @@ private fun AppRow(
                 )
                 Spacer(Modifier.width(8.dp))
             }
-            NiToggle(excluded, Modifier.alpha(if (app.locked) 0.6f else 1f))
+            NiToggle(!excluded, Modifier.alpha(if (app.locked) 0.6f else 1f))
         }
         NiDivider(startIndent = 56.dp)
     }

@@ -61,12 +61,12 @@ private val sections = listOf(
 /**
  * Prominent disclosure (Play User Data policy for the AccessibilityService API, spec 8.4.2): the full
  * `disclosure_*` text, then an explicit agree. The buttons stay pinned under the scrolling text.
- * [showMetrics]: the separate opt-in for aggregated metrics (spec 6.2.8), off until the user turns it on;
+ * [showMetrics]: the separate choice for aggregated metrics (spec 6.2.8), on by default (user, 17 Dec 2026), the user may turn it off;
  * [onAgree] gets that choice.
  */
 @Composable
 fun DisclosureScreen(showMetrics: Boolean, onAgree: (metrics: Boolean) -> Unit, onDecline: () -> Unit) {
-    var metrics by rememberSaveable { mutableStateOf(false) }
+    var metrics by rememberSaveable { mutableStateOf(true) }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Column(
             Modifier
