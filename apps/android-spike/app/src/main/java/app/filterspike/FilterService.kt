@@ -860,14 +860,15 @@ class FilterService : AccessibilityService() {
             // level 2 also covers confident level-3 scores, since 2-vs-3 confusion is acceptable.
             // The low recall-first nudity threshold fires on most swimwear: there the caption says
             // "revealing" unless the nudity score is clearly high (covering is unchanged).
+            // User decision (17 Dec 2026): level 2 covers strongly revealing (swimwear/bikini, belly, cleavage,
+            // upper thigh/shorts) + nudity; bare shoulders (`s.reveal`) move to level 3 alongside short sleeves.
             fun why(s: Modesty.Scores): Pair<Int, Float>? = when {
-                level >= 2 && s.nude >= th.nude && s.nude < NUDE_CAPTION_MIN && s.reveal >= th.reveal ->
-                    R.string.why_reveal to s.reveal
+                level >= 2 && s.nude >= th.nude && s.nude < NUDE_CAPTION_MIN && (s.strong >= th.strong || s.reveal >= th.reveal) ->
+                    R.string.why_reveal to maxOf(s.strong, s.reveal)
                 level >= 1 && s.nude >= th.nude -> R.string.why_nude to s.nude
                 level >= 1 && nudeByReveal && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
                 level >= 2 && s.strong >= th.strong -> R.string.why_reveal to s.strong
-                level >= 2 && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
-                level >= 2 && s.casual >= th.casualAtL2 -> R.string.why_casual to s.casual
+                level >= 3 && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
                 level >= 3 && s.casual >= th.casual -> R.string.why_casual to s.casual
                 level >= 4 && s.woman >= th.woman -> R.string.why_woman to s.woman
                 blockMen && s.manPartial >= th.man -> R.string.why_man to s.manPartial

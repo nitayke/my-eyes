@@ -1,213 +1,38 @@
 {
- "model": "full_f10",
- "ckpt": "ml/out/full_f10/out/best.pt",
+ "model": "f11_mv4m_ft8_ema_256",
+ "ckpt": "ml/out/f11_mv4m_ft8_clean_30ep_ema/best_ema.pt",
+ "input_size": 256,
  "eval_part": "dev",
  "nude_cal": "nude_test(dev)",
- "recall": {
-  "t_reveal": 0.84,
-  "t_casual": 0.83,
-  "t_woman": 0.91,
-  "t_manpart": 0.87,
-  "t_nude": 0.87,
-  "t_strong": 0.83
- },
  "thresholds": {
   "t_woman": 0.45,
   "t_casual": 0.7,
-  "t_reveal": 0.65,
+  "t_reveal": 0.6,
   "t_manpart": 0.55,
-  "t_nude": 0.1,
-  "t_strong": 0.4,
+  "t_nude": 0.15,
+  "t_strong": 0.35,
   "t_casual_at_l2": 2.0,
   "t_nude_sure": 0.9
  },
- "note": "17 Dec 2026: recalibrated f10 (mv4s 30 ep, 100% ft8 + ext_explicit_train) via ml/calibrate_rule.py with t_casual_at_l2 disabled (2.0) and pure-L3 (short sleeves) penalized so Level 2 stops behaving like Level 3. balanced: st=0.40 rev=0.65 (strong 82.4%, feed L2 91.1%, ann 6.1%/9.0%, pureL3 44.4%/0.0%); strict: st=0.40 rev=0.40 (strong 89.7%, feed L2 93.5%, ann 10.5%/11.4%, pureL3 59.3%/11.1%); relaxed: st=0.80 rev=0.85 nude=0.20 (strong 67.6%, feed L2 82.2%, ann 3.0%/3.2%, pureL3 22.2%/0.0%).",
+ "note": "17 Dec 2026: f11_ema (mv4m 30 ep, 100% ft8 + ext_explicit_train + EMA 0.998) exported at 256px (44ms GPU / 61ms CPU). Level 2 in FilterService.kt now uses t_strong + t_nude only; bare shoulders (t_reveal) moved to Level 3.",
  "presets": {
   "strict": {
-   "t_woman": 0.144,
-   "t_casual": 0.531,
+   "t_woman": 0.15,
+   "t_casual": 0.5,
    "t_reveal": 0.4,
-   "t_manpart": 0.131,
-   "t_nude": 0.05,
-   "t_strong": 0.4,
+   "t_manpart": 0.15,
+   "t_nude": 0.06,
+   "t_strong": 0.15,
    "t_casual_at_l2": 2.0
   },
   "relaxed": {
-   "t_woman": 0.808,
-   "t_casual": 0.876,
-   "t_reveal": 0.85,
-   "t_manpart": 0.839,
-   "t_nude": 0.2,
-   "t_strong": 0.8,
+   "t_woman": 0.8,
+   "t_casual": 0.85,
+   "t_reveal": 0.8,
+   "t_manpart": 0.85,
+   "t_nude": 0.25,
+   "t_strong": 0.65,
    "t_casual_at_l2": 2.0
-  }
- },
- "presets_measured": {
-  "eval_part": "dev",
-  "nude_cal": "nude_test(dev)",
-  "recall_targets": {
-   "strict": {
-    "t_nude": 0.95,
-    "t_woman": 0.97,
-    "t_strong": 0.92,
-    "t_reveal": 0.92,
-    "t_casual": 0.9,
-    "t_manpart": 0.92
-   },
-   "relaxed": {
-    "t_woman": 0.8,
-    "t_strong": 0.75,
-    "t_reveal": 0.7,
-    "t_casual": 0.7,
-    "t_manpart": 0.75
-   }
-  },
-  "balanced": {
-   "t_woman": {
-    "thr": 0.45,
-    "tpr": 0.915,
-    "fpr": 0.227
-   },
-   "t_casual": {
-    "thr": 0.7,
-    "tpr": 0.83,
-    "fpr": 0.041
-   },
-   "t_reveal": {
-    "thr": 0.7,
-    "tpr": 0.838,
-    "fpr": 0.043
-   },
-   "t_manpart": {
-    "thr": 0.55,
-    "tpr": 0.848,
-    "fpr": 0.057
-   },
-   "t_nude": {
-    "thr": 0.4,
-    "tpr": 0.87,
-    "fpr": 0.192
-   },
-   "t_strong": {
-    "thr": 0.65,
-    "tpr": 0.821,
-    "fpr": 0.07
-   }
-  },
-  "strict": {
-   "t_woman": {
-    "thr": 0.144,
-    "tpr": 0.967,
-    "fpr": 0.491
-   },
-   "t_casual": {
-    "thr": 0.531,
-    "tpr": 0.905,
-    "fpr": 0.099
-   },
-   "t_reveal": {
-    "thr": 0.42,
-    "tpr": 0.916,
-    "fpr": 0.145
-   },
-   "t_manpart": {
-    "thr": 0.131,
-    "tpr": 0.935,
-    "fpr": 0.225
-   },
-   "t_nude": {
-    "thr": 0.259,
-    "tpr": 0.944,
-    "fpr": 0.315
-   },
-   "t_strong": {
-    "thr": 0.436,
-    "tpr": 0.921,
-    "fpr": 0.132
-   }
-  },
-  "relaxed": {
-   "t_woman": {
-    "thr": 0.808,
-    "tpr": 0.804,
-    "fpr": 0.062
-   },
-   "t_casual": {
-    "thr": 0.876,
-    "tpr": 0.695,
-    "fpr": 0.009
-   },
-   "t_reveal": {
-    "thr": 0.88,
-    "tpr": 0.702,
-    "fpr": 0.014
-   },
-   "t_manpart": {
-    "thr": 0.839,
-    "tpr": 0.739,
-    "fpr": 0.01
-   },
-   "t_nude": {
-    "thr": 0.4,
-    "tpr": 0.87,
-    "fpr": 0.192
-   },
-   "t_strong": {
-    "thr": 0.801,
-    "tpr": 0.755,
-    "fpr": 0.036
-   }
-  }
- },
- "rule_calibration": {
-  "script": "ml/calibrate_rule.py",
-  "report": "ml/out/calib_rule_f10.txt",
-  "l1_recall": {
-   "strict": 0.967,
-   "balanced": 0.957,
-   "relaxed": 0.933
-  },
-  "l2_recall_phone_feed": {
-   "strict": [
-    0.893,
-    0.935
-   ],
-   "balanced": [
-    0.802,
-    0.911
-   ],
-   "relaxed": [
-    0.669,
-    0.822
-   ]
-  },
-  "annoying_covered_phone_feed": {
-   "strict": [
-    0.105,
-    0.114
-   ],
-   "balanced": [
-    0.061,
-    0.09
-   ],
-   "relaxed": [
-    0.03,
-    0.032
-   ]
-  },
-  "pure_l3_covered_phone_feed": {
-   "strict": [
-    0.593,
-    0.111
-   ],
-   "balanced": [
-    0.444,
-    0.0
-   ],
-   "relaxed": [
-    0.222,
-    0.0
-   ]
   }
  }
 }

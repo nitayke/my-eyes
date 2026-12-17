@@ -43,16 +43,17 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
      */
     private val batchInterpreter: Interpreter?
     private val nchw: Boolean
-    private val input = ByteBuffer.allocateDirect(4 * 3 * SIZE * SIZE).order(ByteOrder.nativeOrder())
+    private val inputSize: Int
+    private val input: ByteBuffer
     private val batchInput: ByteBuffer?
     private val floats: FloatArray
-    private val pixels = IntArray(SIZE * SIZE)
+    private val pixels: IntArray
     /** The tile's raw bytes (R,G,B,A): copyPixelsToBuffer is a memory copy; getPixels converts per pixel. */
-    private val tileBytes = ByteBuffer.allocateDirect(4 * SIZE * SIZE).order(ByteOrder.nativeOrder())
+    private val tileBytes: ByteBuffer
     private val out: Array<FloatArray>
     private val batchOut: Array<FloatArray>
-    private val tile = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
-    private val canvas = Canvas(tile)
+    private val tile: Bitmap
+    private val canvas: Canvas
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     var lastInvokeMs = 0L; private set
     /** Summed time per stage since [resetTimes], in nanoseconds: draw (scale + letterbox), pixels, float fill, invoke. */
@@ -83,22 +84,28 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
             interpreter = Interpreter(model, options("modesty_b1"))
             val shape = interpreter.getInputTensor(0).shape()
             nchw = shape.size == 4 && shape[1] == 3
+            inputSize = if (nchw) shape[2] else shape[1]
             val nOut = interpreter.getOutputTensor(0).shape().last()
             out = Array(1) { FloatArray(nOut) }
             hasNude = nOut > 4
             // Resizing a delegated graph undoes the delegate and re-applies it at allocateTensors (once, here).
             batchInterpreter = if (useGpu) runCatching {
                 Interpreter(model, options("modesty_b$BATCH")).apply {
-                    resizeInput(0, if (nchw) intArrayOf(BATCH, 3, SIZE, SIZE) else intArrayOf(BATCH, SIZE, SIZE, 3))
+                    resizeInput(0, if (nchw) intArrayOf(BATCH, 3, inputSize, inputSize) else intArrayOf(BATCH, inputSize, inputSize, 3))
                     allocateTensors()
                 }
             }.getOrNull() else null
         } catch (e: Throwable) {
             gpus.forEach { it.close() }; throw e
         }
+        input = ByteBuffer.allocateDirect(4 * 3 * inputSize * inputSize).order(ByteOrder.nativeOrder())
+        pixels = IntArray(inputSize * inputSize)
+        tileBytes = ByteBuffer.allocateDirect(4 * inputSize * inputSize).order(ByteOrder.nativeOrder())
+        tile = Bitmap.createBitmap(inputSize, inputSize, Bitmap.Config.ARGB_8888)
+        canvas = Canvas(tile)
         batchOut = Array(BATCH) { FloatArray(out[0].size) }
-        batchInput = batchInterpreter?.let { ByteBuffer.allocateDirect(4 * 3 * SIZE * SIZE * BATCH).order(ByteOrder.nativeOrder()) }
-        floats = FloatArray(3 * SIZE * SIZE * (if (batchInterpreter != null) BATCH else 1))
+        batchInput = batchInterpreter?.let { ByteBuffer.allocateDirect(4 * 3 * inputSize * inputSize * BATCH).order(ByteOrder.nativeOrder()) }
+        floats = FloatArray(3 * inputSize * inputSize * (if (batchInterpreter != null) BATCH else 1))
     }
 
     /** Images per call for the next [remaining] regions: a padded batch beats 3 single calls (88 vs 96 ms). */
@@ -111,12 +118,12 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
         val batched = regions.size > 1 && batchInterpreter != null
         if (regions.size > 1 && !batched) return regions.map { classify(src, it) }
         require(regions.size <= BATCH)
-        for ((k, region) in regions.withIndex()) fillTile(src, region, k * 3 * SIZE * SIZE)
+        for ((k, region) in regions.withIndex()) fillTile(src, region, k * 3 * inputSize * inputSize)
         val tPut = System.nanoTime()
         // A short batch is padded with whatever the last call left in the buffer (those scores are dropped).
         val buf = if (batched) batchInput!! else input
         buf.rewind()
-        buf.asFloatBuffer().put(floats, 0, 3 * SIZE * SIZE * regions.size)
+        buf.asFloatBuffer().put(floats, 0, 3 * inputSize * inputSize * regions.size)
         buf.rewind()
         val o = if (batched) batchOut else out
         val t = System.nanoTime()
@@ -134,14 +141,14 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
      */
     fun batchSelfCheck(): Float? {
         if (batchInterpreter == null) return null
-        val bmp = Bitmap.createBitmap(2 * SIZE, 2 * SIZE, Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(2 * inputSize, 2 * inputSize, Bitmap.Config.ARGB_8888)
         val rnd = java.util.Random(7)
         val px = IntArray(bmp.width * bmp.height) { i ->
             val x = i % bmp.width; val y = i / bmp.width
             Color.rgb((x * 255 / bmp.width + rnd.nextInt(40)) and 0xFF, (y * 255 / bmp.height) and 0xFF, rnd.nextInt(256))
         }
         bmp.setPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-        val rs = listOf(Rect(0, 0, SIZE, SIZE), Rect(SIZE, 0, 2 * SIZE, SIZE), Rect(0, SIZE, 2 * SIZE, 2 * SIZE), Rect(100, 50, 500, 600))
+        val rs = listOf(Rect(0, 0, inputSize, inputSize), Rect(inputSize, 0, 2 * inputSize, inputSize), Rect(0, inputSize, 2 * inputSize, 2 * inputSize), Rect(100, 50, 500, 600))
         val single = rs.map { classify(bmp, it) }
         val batch = classify(bmp, rs)
         bmp.recycle()
@@ -154,18 +161,18 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
         val t0 = System.nanoTime()
         val r = Rect(region).apply { intersect(0, 0, src.width, src.height) }
         canvas.drawColor(Color.BLACK)
-        val s = SIZE.toFloat() / max(r.width(), r.height())
+        val s = inputSize.toFloat() / max(r.width(), r.height())
         canvas.drawBitmap(src, r, Rect(0, 0, (r.width() * s).toInt(), (r.height() * s).toInt()), paint)
         val t1 = System.nanoTime()
         // Ints read in native (little-endian) order from R,G,B,A bytes are 0xAABBGGRR.
-        val rgba = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN && tile.rowBytes == SIZE * 4
+        val rgba = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN && tile.rowBytes == inputSize * 4
         if (rgba) {
             tileBytes.rewind(); tile.copyPixelsToBuffer(tileBytes); tileBytes.rewind()
             tileBytes.asIntBuffer().get(pixels)
-        } else tile.getPixels(pixels, 0, SIZE, 0, 0, SIZE, SIZE)
+        } else tile.getPixels(pixels, 0, inputSize, 0, 0, inputSize, inputSize)
         val t2 = System.nanoTime()
         val rs = if (rgba) 0 else 16; val bs = if (rgba) 16 else 0   // shifts of R and B
-        val plane = SIZE * SIZE
+        val plane = inputSize * inputSize
         if (nchw) {
             for (i in 0 until plane) {
                 val p = pixels[i]
