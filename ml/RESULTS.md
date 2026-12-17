@@ -1622,3 +1622,11 @@ moves t_nude. TPR / FPR on feed_test dev (t_nude on nude_test dev, hard negative
 - **Phone dev (`last.pt` @0.15, 251 screens, 582 photos):** `iou>=0.7` **0.660** (ph2b_d4 0.639, +2.1 pts), extra area **14.7%** (15.4%; AliExpress **36.8 -> 31.9%**, Telegram **17.7 -> 15.6%**), regions/screen **5.76** (6.12; AliExpress 17.5 -> 14.9, Telegram 5.27 -> 4.73), missed 15 (14).
 - **Phone test (`phonetest`, 76 screens, 265 photos):** `@0.15`: **2 missed** (TikTok, YouTube), extra 15.5%, 5.65 reg/s; `@0.20`: **2 missed**, `iou>=0.7` 0.574, extra 13.5%, 5.25 reg/s.
 - **Verdict:** `--mix hard` clearly cleaned up AliExpress, Telegram and box fit (`iou>=0.7`), but `--hardneg 1.0` cost 2 misses on `phonetest` vs `cellmap_ph2b_d4`'s 0/265. Keep `cellmap_ph2b_d4` shipped; next try `widths=(24, 48, 64)` at `DOWN=4` with `--mix hard` and `hardneg=0`.
+
+## Cell map `cellmap_ph4_d4_w24`: wider `(24,48,64)` at `DOWN=4` + `--mix hard` (17 Dec 2026)
+- Trained from scratch (ep 0-21 before server restart; `best.pt` saved at ep 20, `dev AUC 0.9598`, `fp@97 0.4115` — new best dev cell AUC/fp@97) on 652 real screens + 4,000 `DOWN=4` synth screens (2,000 classic + 2,000 `--mix hard`), `hardneg=0.0`, 28,826 params, 81.3M MACs/screen (~7 ms est. Redmi 13 XNNPACK CPU).
+- **Phone dev (`@0.15`, 251 screens, 582 photos):** missed **10** (ph2b_d4 14), `iou>=0.7` 0.637 (0.639), merged 2.6% / 15 (2.2% / 13), extra area **15.0%** (15.4%), regions/screen 6.11 (6.12).
+- **Phone test (`phonetest`, 76 screens, 265 photos):**
+  - `@0.20`: **0 / 265 missed**, `iou>=0.7` **0.577** (ph2b_d4 0.570), merged **15.5% / 41** (ph2b_d4 17.0% / 45), extra area 14.1% (13.7%; Telegram 12.1 vs 13.0%, Temu 24.0 vs 25.3%), regions/screen 5.74 (5.33).
+  - `@0.25`: 1 missed (YouTube), `iou>=0.7` 0.581, extra 12.8%, regions/screen 5.36.
+- **Verdict:** matches or slightly beats `cellmap_ph2b_d4` on recall/merges/IoU despite training from scratch without `v2`'s lost screens, at ~1.8x MACs (~7 vs ~4 ms) and slightly more regions/screen (5.74 vs 5.33). Capacity is not the main bottleneck anymore; `cellmap_ph2b_d4` stays shipped for now.
