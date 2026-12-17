@@ -29,8 +29,9 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   (`fetch_commons.py`: blocked subcategory words + strict SigLIP child gate, photos only; since 4 Dec the
   assistant MAY view adult nudity to debug (developer's decision); anything that may show a minor
   is dropped unviewed), phone-sized screenshots of public sites (`web_shots.py`), Openverse CC photos. **No porn datasets.**
-- Collector reports from friends: `ml/collector_ingest.py` unpacks a ZIP into `ml/data/collector/<friend>/`;
-  each friend is fixed to train OR test (spec 6.2.5). They never go to Gemini or Kaggle.
+- Collector reports from friends: `ml/collector_ingest.py` unpacks a ZIP (or pulls from the private collector server) into `ml/data/collector/<friend>/`;
+  each friend is fixed to train OR test (spec 6.2.5). Since 17 Dec 2026 (user): after local PC screening to drop private
+  photos of third parties/minors, public-feed and UI/icon crops from train-friends MAY go to Modal/Kaggle for training (never Gemini).
 - **Test set (never trained on):** `dataset.feed_test()` = feed + feed2 (user's phone dumps, LOCAL ONLY) +
   web_test + every 6th Commons file (`is_holdout`). Labels = two Gemini models agreeing (prompt v2; older sets).
 - **Phone test set:** `ml/phone_label_set.py` + `ml/phone_label_eval.py`. After the 10 Dec 2026 `tools/build` wipe

@@ -80,7 +80,10 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
 - Real phone data only from a `collector` build on the developer's and a few consenting friends' phones
   (spec 6.2.7): never upload crops the model suspects are nude. Since 11 Dec 2026 (user) a collector report MAY come from
   any scanned app (chats and gallery included; banks etc. are never scanned): only crops the friend chose to report and
-  save, and **none of them go to Gemini or Kaggle**.
+  save. Since 17 Dec 2026 (user): consenting friends' collector reports MAY be uploaded to a private server (`collector`
+  flavor only, deleted after pulling to PC) and, after local PC screening to exclude private family/chat photos of third
+  parties or minors, public-feed crops and UI/icon crops MAY go to Modal/Kaggle for training (never private chats/people;
+  never Gemini).
 - The user's own phone dumps stay on the PC (under `apps/android-spike/tools/build/`, gitignored); his own screen
   regions MAY go to Gemini for labels (user, 7 Dec 2026). Never other people's chats.
 - **No porn datasets.** Adult nudity only from Wikimedia Commons with the child gate; anything that may show a minor
