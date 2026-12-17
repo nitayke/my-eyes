@@ -124,6 +124,12 @@ build by default (`SVC=`), removes every build of ours from the accessibility li
 restores the list, auto-brightness and media volume. `pull` runs `tools/battery_report.py`. Static content still scans:
 content events are rate-limited to one scan per `CONTENT_MIN_GAP_MS` (800 ms) with no "screen unchanged" check.
 
+First run (17 Dec 2026, spike build, `tools/build/battery_20261218_0345/`): sysfs `current_now` is permission-denied on
+HyperOS, so the charge counter of `dumpsys battery` is used (~29.5 units per %). Scrolling: on 12.8 %/h, off 8.5 %/h,
+extra +4.3 %/h (+50%), consistent across ABBA. Screen off: our app used almost no CPU (screen-off cpu ticks tiny);
+the 1.7 %/h idle drain is the phone with wireless adb on, no off-baseline. Facebook janky frames 1.6% vs 0.7%; PSS ~140 MB.
+TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the script now answers it (`clear_gate`).
+
 ## Hard-won facts (don't rediscover these)
 - **Protected screens (`SecureGate`, 15 Dec 2026, phone):** `takeScreenshotOfWindow` fails with
   `ERROR_TAKE_SCREENSHOT_SECURE_WINDOW` (6) on FLAG_SECURE windows; `takeScreenshot` (display, API 30-33 or "always the
