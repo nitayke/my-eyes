@@ -474,6 +474,9 @@ def train_student_gpu(
     online_crops_only: bool = True,
     use_ft8_packs: bool = True,
     boost_factor: float = 3.0,
+    ta_ckpt: str = "",
+    ta_alpha: float = 0.5,
+    ta_feat_weight: float = 0.5,
 ):
     """Unpack shards to local NVMe /tmp and run ml/train_student.py on an L4 GPU."""
     t0 = time.time()
@@ -588,6 +591,14 @@ def train_student_gpu(
         args += ["--online-crops-only"]
     if boost_path:
         args += ["--boost-ids", boost_path, "--boost", str(boost_factor)]
+    if ta_ckpt:
+        if not os.path.exists(ta_ckpt):
+            raise SystemExit(f"missing TA checkpoint: {ta_ckpt}")
+        args += [
+            "--ta-ckpt", ta_ckpt,
+            "--ta-alpha", str(ta_alpha),
+            "--ta-feat-weight", str(ta_feat_weight),
+        ]
 
     print(f"setup took {time.time() - t0:.0f}s; running:", " ".join(args), flush=True)
     env = dict(os.environ, PYTHONPATH="/app", OUTPUTS="zones")
@@ -607,6 +618,9 @@ def main(
     teacher_dir: str = "ft8",
     labels_file: str = "",
     boost_factor: float = 3.0,
+    ta_ckpt: str = "",
+    ta_alpha: float = 0.5,
+    ta_feat_weight: float = 0.5,
 ):
     train_student_gpu.remote(
         run_name=run_name,
@@ -618,4 +632,7 @@ def main(
         teacher_dir=teacher_dir,
         labels_file=labels_file,
         boost_factor=boost_factor,
+        ta_ckpt=ta_ckpt,
+        ta_alpha=ta_alpha,
+        ta_feat_weight=ta_feat_weight,
     )

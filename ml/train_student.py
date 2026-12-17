@@ -385,6 +385,9 @@ def main():
                     help="temperature for soft-label distillation on logits (1.0 = plain BCE)")
     ap.add_argument("--feat-emb", default="", help="optional teacher_emb.npy for Feature Distillation")
     ap.add_argument("--feat-weight", type=float, default=0.5, help="cosine loss weight for Feature Distillation")
+    ap.add_argument("--ta-ckpt", default="", help="optional CNN teacher-assistant checkpoint (e.g. mv4m f11_ema) for soft-label blending + online feature distillation")
+    ap.add_argument("--ta-alpha", type=float, default=0.5, help="blend weight of TA soft probs with teacher soft labels (0..1)")
+    ap.add_argument("--ta-feat-weight", type=float, default=0.5, help="cosine feature distillation weight against TA pooled features (0 = disabled)")
     ap.add_argument("--ema", type=float, default=0.998, help="EMA decay (0 = disabled)")
     ap.add_argument("--zoom-p", type=float, default=0.15,
                     help="deep-zoom probability on non-layout photos (cures face/hand false covers)")
@@ -464,11 +467,26 @@ def main():
         for p_ in teacher.parameters():
             p_.requires_grad_(False)
         print("online teacher:", args.teacher, flush=True)
+    ta_net = None
+    ta_feat_dim = 0
+    if args.ta_ckpt:
+        if emb is not None:
+            raise SystemExit("--ta-ckpt and --feat-emb together are not supported")
+        ta_net = load_net(args.ta_ckpt).to(DEV).eval()
+        for p_ in ta_net.parameters():
+            p_.requires_grad_(False)
+        with torch.no_grad():
+            _z_ta, _h_ta = ta_net(torch.zeros(1, 3, SIZE, SIZE, device=DEV), logits=True, return_feat=True)
+            if _z_ta.shape[1] != len(TARGETS):
+                raise SystemExit(f"TA has {_z_ta.shape[1]} outputs, student targets {len(TARGETS)}")
+            ta_feat_dim = int(_h_ta.shape[1])
+        print(f"teacher-assistant: {args.ta_ckpt} (arch={ta_net.arch}, feat_dim={ta_feat_dim}, "
+              f"alpha={args.ta_alpha}, feat_weight={args.ta_feat_weight})", flush=True)
     dl = torch.utils.data.DataLoader(DS(rows, True, zoom_p=args.zoom_p, emb=emb, online=teacher is not None,
                                         online_crops=args.online_crops_only),
                                      batch_size=args.bs, sampler=sampler,
                                      num_workers=args.workers, persistent_workers=True, drop_last=True)
-    feat_dim = int(emb.shape[1]) if emb is not None else 0
+    feat_dim = ta_feat_dim if (ta_net is not None and args.ta_feat_weight > 0) else (int(emb.shape[1]) if emb is not None else 0)
     net = Net(args.arch, attn_pool=args.attn_pool, feat_dim=feat_dim, timm_tag=args.timm_tag).to(DEV)
     if args.init:
         net.load_state_dict(torch.load(args.init, map_location="cpu"), strict=False)
@@ -517,6 +535,17 @@ def main():
                 x, y, hard = batch
                 t_emb = emb_ok = None
             x, y, hard = x.to(DEV), y.to(DEV), hard.to(DEV)
+            if ta_net is not None:
+                t_ta = time.time()
+                with torch.no_grad(), torch.amp.autocast("cuda", enabled=use_amp):
+                    z_ta, h_ta = ta_net(x, logits=True, return_feat=True)
+                    p_ta = torch.sigmoid(z_ta.float())
+                if args.ta_alpha > 0:
+                    y = torch.where(hard > 0.5, y, (1.0 - args.ta_alpha) * y + args.ta_alpha * p_ta)
+                if args.ta_feat_weight > 0:
+                    t_emb = F.normalize(h_ta.float(), dim=-1)
+                    emb_ok = torch.ones(x.shape[0], device=DEV, dtype=torch.float32)
+                t_teach += time.time() - t_ta
             with torch.amp.autocast("cuda", enabled=use_amp):
                 z, h = net(x, logits=True, return_feat=True)
                 is_hard = (hard > 0.5)
@@ -534,10 +563,11 @@ def main():
                                      torch.where(is_soft, torch.full_like(hard, args.soft_weight), torch.zeros_like(hard)))
                 l = torch.where(is_hard, l_hard, l_soft) * w_mask
                 loss = l.sum() / w_mask.sum().clamp(min=1.0)
-                if net.feat_proj is not None and t_emb is not None and emb_ok.sum() > 0:
+                fw = args.ta_feat_weight if ta_net is not None else args.feat_weight
+                if net.feat_proj is not None and t_emb is not None and emb_ok.sum() > 0 and fw > 0:
                     p_emb = F.normalize(net.feat_proj(h).float(), dim=-1)
                     l_feat = ((1.0 - (p_emb * t_emb).sum(-1)) * emb_ok).sum() / emb_ok.sum().clamp(min=1.0)
-                    loss = loss + args.feat_weight * l_feat
+                    loss = loss + fw * l_feat
                     tot_f += l_feat.item()
             opt.zero_grad()
             scaler.scale(loss).backward()
