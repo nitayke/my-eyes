@@ -1235,6 +1235,13 @@ class FilterService : AccessibilityService() {
      * see it (spec 1.2.3). Main thread.
      */
     private fun onSecureScreen() {
+        // The home screen / launcher and system UI refuse captures at times (Recents, secure previews)
+        // but hold nothing we could cover: asking "show this protected screen?" there is a false alarm
+        // (phone, 17 Dec 2026). Leave it uncovered and let the next scan try again.
+        if (isHomeOrSystemPackage(currentPkg)) {
+            Log.i(TAG, "protected screen ignored (home/system): $currentPkg")
+            return
+        }
         val kind = secureKindKey()
         if (secureShownKind == kind || secureGate.key == kind) return
         overlay.clearRects()
@@ -1251,6 +1258,16 @@ class FilterService : AccessibilityService() {
             null -> secureGate.show(kind, name) { show, remember -> onSecureAnswer(kind, show, remember) }
         }
         Log.i(TAG, "protected screen: kind=$kind answer=${prefs.secureAnswer(kind)}")
+    }
+
+    /** True for the home-screen app(s) (any CATEGORY_HOME handler, e.g. com.miui.home) and SystemUI overlays. */
+    private fun isHomeOrSystemPackage(pkg: String): Boolean {
+        if (pkg in OVERLAY_PKGS) return true
+        return runCatching {
+            packageManager.queryIntentActivities(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0,
+            ).any { it.activityInfo?.packageName == pkg }
+        }.getOrDefault(false)
     }
 
     private fun usesDisplayCapture() = !(Build.VERSION.SDK_INT >= 34 && prefs.captureMode == CaptureMode.AUTO)
