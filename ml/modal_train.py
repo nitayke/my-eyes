@@ -477,6 +477,8 @@ def train_student_gpu(
     ta_ckpt: str = "",
     ta_alpha: float = 0.5,
     ta_feat_weight: float = 0.5,
+    use_f14_pack: bool = False,
+    extra_pack: str = "",
 ):
     """Unpack shards to local NVMe /tmp and run ml/train_student.py on an L4 GPU."""
     t0 = time.time()
@@ -493,7 +495,10 @@ def train_student_gpu(
     print(f"unpacked train_bin shards ({time.time() - t0:.0f}s)", flush=True)
 
     # 2. Unpack phone_synth, zone_labels, ft8_packs, explicit_train into root
-    for sub in ("phone_synth", "zone_labels", "ft8_packs", "explicit_train", "f14_pack"):
+    subs = ["phone_synth", "zone_labels", "ft8_packs", "explicit_train"]
+    subs += ["f14_pack"] if use_f14_pack else []
+    subs += [extra_pack] if extra_pack else []
+    for sub in subs:
         for s in sorted(glob.glob(f"/data/packs/{sub}/*.shard")):
             with tarfile.open(s) as tf:
                 tf.extractall(root)
@@ -541,7 +546,7 @@ def train_student_gpu(
         print(f"explicit_train merged: +{added_ex} trusted rows", flush=True)
 
     f14 = "/data/packs/f14_pack/f14_extra.json"
-    if os.path.exists(f14):
+    if use_f14_pack and os.path.exists(f14):
         added14 = 0
         for r in json.load(open(f14, encoding="utf-8")):
             if r["path"] not in by_path:
@@ -552,6 +557,20 @@ def train_student_gpu(
         if os.path.exists(bf14):
             boost_ids += json.load(open(bf14, encoding="utf-8"))
         print(f"f14_pack merged: +{added14} trusted rows (synth icons + OI modest hard negatives)", flush=True)
+
+    if extra_pack:
+        # Soft-label-only rows (e.g. f15: ml/mine_disagree.py pack.json = ft8's scores on student-teacher disagreements).
+        # Not trusted, so never boosted.
+        ep = f"/data/packs/{extra_pack}/pack.json"
+        if not os.path.exists(ep):
+            raise SystemExit(f"missing extra pack: {ep}")
+        added_x = 0
+        for r in json.load(open(ep, encoding="utf-8")):
+            if r["path"] not in by_path:
+                rows.append(r)
+                by_path[r["path"]] = r
+                added_x += 1
+        print(f"{extra_pack} merged: +{added_x} soft-label rows", flush=True)
 
     os.chdir(root)
     keep = [r for r in rows if os.path.exists(r["path"])]
@@ -634,6 +653,8 @@ def main(
     ta_ckpt: str = "",
     ta_alpha: float = 0.5,
     ta_feat_weight: float = 0.5,
+    use_f14_pack: bool = False,
+    extra_pack: str = "",
 ):
     train_student_gpu.remote(
         run_name=run_name,
@@ -648,4 +669,6 @@ def main(
         ta_ckpt=ta_ckpt,
         ta_alpha=ta_alpha,
         ta_feat_weight=ta_feat_weight,
+        use_f14_pack=use_f14_pack,
+        extra_pack=extra_pack,
     )

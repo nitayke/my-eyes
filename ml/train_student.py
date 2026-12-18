@@ -214,12 +214,14 @@ class DS(torch.utils.data.Dataset):
             im = ColorJitter(0.3, 0.3, 0.3, 0.03)(im)
         x = to_tensor(letterbox(im))
         if self.online and self.online_crops:
+            # use_t: 1 = the online teacher scores this view; +2 = `pure_teacher` row (f15 pack): no TA blending
+            pure = 2.0 if r.get("pure_teacher") else 0.0
             if not (zoomed or info.get("cropped")):  # content unchanged: precomputed labels, no teacher
-                return x, y, hard, torch.zeros(3, 224, 224), torch.tensor(0.0)
+                return x, y, hard, torch.zeros(3, 224, 224), torch.tensor(pure)
             orig_hard = torch.tensor([1.0 if r.get(t) is not None else 0.0 for t in TARGETS])
             hard = torch.where((orig_hard == 1.0) & (y == 0.0), torch.ones_like(hard), torch.zeros_like(hard))
             xt = (to_tensor(info["clean"].resize((224, 224), Image.BICUBIC)) - 0.5) / 0.5
-            return x, y, hard, xt, torch.tensor(1.0)
+            return x, y, hard, xt, torch.tensor(1.0 + pure)
         if self.online:
             # Consistent teacher: the teacher scores exactly this view (after crop, fake screen, JPEG, jitter),
             # resized to 224 as it was trained (kaggle_ft EVAL_TF). Every target without a trusted hard label
@@ -447,6 +449,8 @@ def main():
             w[i] = max(w[i], 2.0)   # what the app really classifies: cut / misaligned / phone-layout crops
         elif "synth_neg/" in pth:
             w[i] = max(w[i], 1.0)   # v8: lowered from 1.5 to prevent over-learning "UI => 0"
+        if r.get("sample_w"):
+            w[i] = max(w[i], float(r["sample_w"]))   # per-row weight set by a pack (f15 disagreement pack)
         ve = float(r.get("v7_err", 0.0) or 0.0)
         if ve > 0.05:
             w[i] = min(10.0, w[i] * (1.0 + 2.0 * min(ve, 1.0)))
@@ -518,7 +522,9 @@ def main():
             if teacher is not None:
                 x, y, hard, xt, use_t = batch
                 t1 = time.time()
-                use_t = use_t.to(DEV) > 0.5
+                use_t = use_t.to(DEV)
+                pure_t = use_t > 1.5            # rows whose target stays the teacher's (no TA blend)
+                use_t = torch.remainder(use_t, 2.0) > 0.5
                 y = y.to(DEV)
                 if use_t.any():  # crops-only mode: the teacher scores only the flagged (cropped/zoomed) views
                     with torch.no_grad(), torch.amp.autocast("cuda", enabled=(DEV == "cuda")):
@@ -531,9 +537,11 @@ def main():
             elif emb is not None:
                 x, y, hard, t_emb, emb_ok = batch
                 t_emb, emb_ok = t_emb.to(DEV), emb_ok.to(DEV)
+                pure_t = None
             else:
                 x, y, hard = batch
                 t_emb = emb_ok = None
+                pure_t = None
             x, y, hard = x.to(DEV), y.to(DEV), hard.to(DEV)
             if ta_net is not None:
                 t_ta = time.time()
@@ -541,7 +549,10 @@ def main():
                     z_ta, h_ta = ta_net(x, logits=True, return_feat=True)
                     p_ta = torch.sigmoid(z_ta.float())
                 if args.ta_alpha > 0:
-                    y = torch.where(hard > 0.5, y, (1.0 - args.ta_alpha) * y + args.ta_alpha * p_ta)
+                    keep_y = hard > 0.5
+                    if pure_t is not None:
+                        keep_y = keep_y | pure_t[:, None]
+                    y = torch.where(keep_y, y, (1.0 - args.ta_alpha) * y + args.ta_alpha * p_ta)
                 if args.ta_feat_weight > 0:
                     t_emb = F.normalize(h_ta.float(), dim=-1)
                     emb_ok = torch.ones(x.shape[0], device=DEV, dtype=torch.float32)
