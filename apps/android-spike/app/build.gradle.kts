@@ -39,6 +39,7 @@ fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "
 android {
     namespace = "app.filterspike"   // code namespace only; users never see it
     compileSdk = 36
+    ndkVersion = "27.0.12077973"   // XNNPACK thread shim (src/main/cpp); AGP downloads it when missing
 
     defaultConfig {
         // Permanent: the Play listing is bound to it. Neutral on purpose (spec 8.1).
@@ -48,7 +49,10 @@ android {
         // Every upload to Play needs a higher versionCode. Bump both by hand per release.
         versionCode = 3
         versionName = "0.5.0-beta3"
+        externalNativeBuild { cmake { abiFilters("arm64-v8a", "armeabi-v7a") } }
     }
+
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
 
     flavorDimensions += "dist"
     productFlavors {

@@ -311,12 +311,15 @@ class FilterService : AccessibilityService() {
                 // "slow in the app process" from "slow only next to a scrolling app".
                 if (Exp.int("selfbench", 0) == 1) modesty?.let { m -> runCatching {
                     val bmp = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
-                    bmp.eraseColor(0xFF808080.toInt())
+                    val rnd = java.util.Random(7)   // deterministic noise: scores comparable across delegates/builds
+                    bmp.setPixels(IntArray(640 * 640) { 0xFF000000.toInt() or rnd.nextInt(0x1000000) }, 0, 640, 0, 0, 640, 640)
                     val ms = ArrayList<Double>()
                     m.resetTimes()
                     repeat(30) { val t = System.nanoTime(); m.classify(bmp, Rect(0, 0, 640, 640)); ms += (System.nanoTime() - t) / 1e6 }
                     Log.i(TAG, "selfbench stages per call (ms): draw %.1f pixels %.1f fill %.1f run %.1f".format(java.util.Locale.US,
                         m.stageNs[0] / 30e6, m.stageNs[1] / 30e6, m.stageNs[2] / 30e6, m.stageNs[3] / 30e6))
+                    m.classify(bmp, Rect(0, 0, 640, 640)).let { Log.i(TAG, "selfbench scores: w %.5f c %.5f r %.5f m %.5f n %.5f s %.5f".format(
+                        java.util.Locale.US, it.woman, it.casual, it.reveal, it.manPartial, it.nude, it.strong)) }
                     bmp.recycle()
                     ms.sort()
                     Log.i(TAG, "selfbench: classify ms min %.1f median %.1f mean %.1f max %.1f".format(

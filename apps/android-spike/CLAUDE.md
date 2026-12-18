@@ -191,6 +191,18 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
   (`selfbench`), so lanes stay. 2.x also needs `freeCompilerArgs += "-Xskip-metadata-version-check"` (Kotlin 2.0.21 vs
   metadata 2.1+) and has no `litert-gpu` / `litert-gpu-api` artifacts (no `GpuDelegate` class). Remaining idea: a JNI shim
   that creates the XNNPACK delegate with 4 threads (not tried; `libtensorflowlite_jni.so` may not export the C symbols).
+- **XNNPACK shim: 4 real threads (18 Dec 2026, `src/main/cpp/xnn_shim.c`, `XnnpackDelegate.kt`).** The shim calls the C function
+  `TfLiteXNNPackDelegateCreate` (exported by `libtensorflowlite_jni.so`) with `num_threads = 4` through dlsym and returns the
+  pointer as an `org.tensorflow.lite.Delegate`; `Modesty` uses it with `useXNNPACK = false`. Falls back to the default
+  one-thread delegate plus 3 lanes if the library or symbol is missing. Build needs NDK 27.0.12077973 + CMake 3.22.1 (AGP
+  downloads them; `ndkVersion`, `externalNativeBuild` in `app/build.gradle.kts`; the .so is 16 KB aligned, checked on `play`).
+  **Do not call `TfLiteXNNPackDelegateOptionsDefault` from C:** it returns the options struct by value, and calling it with
+  the wrong size/ABI corrupted memory and crashed the service (the options are a zeroed 256-byte buffer with `num_threads` first).
+  Idle in-app: invoke 66 -> 23 ms (selfbench), scores identical to 5 decimals vs the default delegate. Facebook scroll,
+  25 swipes, 3 runs (S4/S4b/S4c) vs 1 lane / 3 lanes: classify wall per scan with new regions 152/104/107 ms vs 280 / 180-203;
+  latency mean 389/287/281 ms vs 400-476 / 373-402 (median ~250-280 vs ~360); per region ~50 ms under Facebook's load
+  (24 ms idle); jank 1.4-1.5% (not worse). `threads=2 lanes=2`: same (latency mean 291). Thread priority is still nice 1 for
+  all 4 threads (they inherit the worker's); not re-tested with real threads. Battery not measured (user, 18 Dec: later).
 - Classifier speed (6 Dec 2026): the invoke is the cost (Large ~32 ms on the GPU), input prep only ~6 ms per region.
   `Modesty` runs a batch-4 interpreter on the GPU (`resizeInput` on the b1 model, 22 ms per image) and caches the
   GPU kernels in `codeCacheDir` (`setSerializationParams`: start 1.8 s -> 0.3 s). One GpuDelegate per interpreter.

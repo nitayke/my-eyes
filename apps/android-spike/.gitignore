@@ -12,3 +12,4 @@ keystore.properties
 tools/convert.log
 metrics.properties
 collector.properties
+.cxx/

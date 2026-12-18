@@ -36,12 +36,14 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
     fun thresholds(s: Sensitivity): ModestyThresholds = thresholdSets.getValue(s)
 
     private val gpus = ArrayList<GpuDelegate>()
+    /** XNNPACK delegates created through the JNI shim (real thread count); closed after the interpreters. */
+    private val xnn = ArrayList<XnnpackDelegate>()
     /**
      * CPU only: LiteRT 1.4.2's XNNPACK runs on ONE thread whatever `numThreads` says (in-app 65.8 ms per region vs 24 ms
      * with 4 threads in benchmark_model, 18 Dec 2026), so a scan's regions are classified by [lanes] independent
      * single-thread classifiers at once: this one (caller thread) plus these helpers on [pool].
      */
-    private val helpers: List<Modesty> = if (useGpu || lanes <= 1) emptyList() else List(lanes - 1) { Modesty(context, 1, false, 1) }
+    private val helpers: List<Modesty> = if (useGpu || lanes <= 1) emptyList() else List(lanes - 1) { Modesty(context, threads, false, 1) }
     private val pool = if (helpers.isEmpty()) null else Executors.newFixedThreadPool(helpers.size) { r ->
         Thread({
             android.os.Process.setThreadPriority(Exp.int("prio", android.os.Process.THREAD_PRIORITY_LESS_FAVORABLE))
@@ -72,7 +74,9 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
     /** Summed time per stage since [resetTimes], in nanoseconds: draw (scale + letterbox), pixels, float fill, invoke. */
     val stageNs = LongArray(4)
     fun resetTimes() = stageNs.fill(0)
-    private val backendName = if (useGpu) "gpu" else "xnnpack ${threads}t"
+    private val threadCount = threads
+    private val onGpu = useGpu
+    private val backendName: String get() = if (onGpu) "gpu" else if (xnn.isNotEmpty()) "xnnpack ${threadCount}t (shim)" else "xnnpack 1t (default delegate)"
     val backend: String get() = backendName + (if (batchInterpreter != null) ", batch $BATCH" else "") +
         (if (helpers.isNotEmpty()) ", ${helpers.size + 1} lanes" else "")
     /** True for models with the 5th (explicit nudity) output; v1 has only four. */
@@ -92,7 +96,11 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
                 .setPrecisionLossAllowed(true)   // FP16 on mobile GPU
                 .setSerializationParams(context.codeCacheDir.absolutePath, "${token}_${fd.declaredLength}")
             ).also { gpus += it })
-            else { numThreads = threads; useXNNPACK = true }
+            else {
+                val d = if (threads > 1) XnnpackDelegate.create(threads) else null
+                if (d != null) { xnn += d; addDelegate(d); useXNNPACK = false }   // the default delegate ignores numThreads
+                else { numThreads = threads; useXNNPACK = true }
+            }
         }
         try {
             interpreter = Interpreter(model, options("modesty_b1"))
@@ -230,6 +238,7 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
         helpers.forEach { it.close() }
         interpreter.close()
         batchInterpreter?.close()
+        xnn.forEach { it.close() }
         gpus.forEach { it.close() }
         tile.recycle()
     }
@@ -246,6 +255,7 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
          * 100% free for smooth scrolling / SurfaceFlinger while worker threads run at LESS_FAVORABLE priority.
          */
         fun createBest(context: Context): Modesty =
-            Modesty(context, threads = Exp.int("threads", 4), useGpu = false, lanes = Exp.int("lanes", 3))
+            Modesty(context, threads = Exp.int("threads", 4), useGpu = false,
+                lanes = Exp.int("lanes", if (XnnpackDelegate.available) 1 else 3))
     }
 }
