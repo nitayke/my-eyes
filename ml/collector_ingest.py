@@ -189,7 +189,9 @@ def pull_from_supabase(default_split: str, keep_remote: bool, client: StorageCli
 
         out = ROOT / friend
         out.mkdir(parents=True, exist_ok=True)
-        have = _load_have_ids(out)
+        # Reports already copied into a test folder (e.g. dev_fp_test, kept on Supabase with --keep-remote) must
+        # never land in a train folder too: treat them as already pulled.
+        have = _load_have_ids(out).union(*(_load_have_ids(ROOT / f) for f, s in splits.items() if s == "test" and f != friend))
 
         entries = client.list_objects(f"{install}/")
         names = {e["name"] for e in entries if e.get("id") is not None and e.get("name")}
