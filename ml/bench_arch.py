@@ -37,6 +37,14 @@ def make(timm_name):
             return torch.sigmoid(self.head(torch.cat([f.mean((2, 3)), f.amax((2, 3))], 1)))
 
     net = N().eval()
+    if os.environ.get("GELU_APPROX"):   # exact GELU exports as FlexErf (not in the app's LiteRT); x*sigmoid(1.702x) is a builtin
+        class SigGELU(nn.Module):
+            def forward(self, x):
+                return x * torch.sigmoid(1.702 * x)
+        for m in list(net.modules()):
+            for cn, c in list(m.named_children()):
+                if isinstance(c, nn.GELU):
+                    setattr(m, cn, SigGELU())
     # timm HGNetV2's stem uses F.pad(x, (0, 1, 0, 1)); the legacy ONNX export of it breaks onnx2tf (Concat shape
     # mismatch). The same zero padding written as cat with zeros (static shapes) converts fine.
     try:

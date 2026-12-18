@@ -1435,6 +1435,16 @@ backbone; the same export recipe gave the v7 Large row of the 11 Dec table above
   about the same cost as v7 Large (30.1 / 42.3 ms b1, 11 Dec). All ops run on the GPU (66 of 66), no RELU_0_TO_1.
 - Export needed a fix: timm's stem `F.pad(x, (0, 1, 0, 1))` breaks onnx2tf (Concat shape mismatch); `bench_arch.py`
   writes it as `cat` with zeros (same math). A real HGNetV2 student must export the same way.
+- **PP-LCNetV2 base (5.4M)** and **RepViT-M0.9 (4.7M)**, same recipe, same day (phone on charger, 35 C; `mv4s` re-measured 23.2 GPU / 21.7 CPU, same as before):
+
+| model | GPU b1 | GPU b9 (per image) | XNNPACK 4t b1 | XNNPACK 4t b9 (per image) |
+|---|---|---|---|---|
+| PP-LCNetV2 base | 59.7 | 403 (44.7) | 86.1 | 871 (96.8) |
+| RepViT-M0.9 (GELU as `x*sigmoid(1.702x)`) | 77.9 | 538 (59.8) | 109.0 | 1129 (125.5) |
+
+  2.6-4x (LCNetV2) and 3.5-5x (RepViT) slower than `mv4s`. RepViT's exact GELU exports as `FlexErf`, which the app's
+  LiteRT cannot run, so a RepViT student would need the sigmoid GELU (`GELU_APPROX=1` in `bench_arch.py`) and a
+  retrain. Both are out for speed.
 - Verdict: **no speed gain, so it does not help the scroll cost** (TODO: ~225 ms classify per scan). Its probe edge (+0.015,
   CI touches 0) is not worth a ~1.8x slower model. Not launching a training run.
 
