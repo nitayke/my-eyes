@@ -180,6 +180,13 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
   (our process is `/foreground`, cpus 0-7). Likely cause: TFLite creates the default XNNPACK delegate before `SetNumThreads`
   (the benchmark tool passes the count to the builder). Pinning 4 threads to 2 cores is far worse (151 ms), so spare cores matter.
   Knobs for phone tests: `<files dir>/exp.txt` ("prio=0 threads=2 selfbench=1", read once per process by `Exp.kt`, spike only).
+- **Parallel lanes (18 Dec 2026, `Modesty(lanes = 3)`, `exp.txt` `lanes=N`):** the one-thread XNNPACK is worked around by 3
+  independent single-thread classifiers, one region each at a time (`classifyLanes`; `chunk()` returns the lane count).
+  Facebook, 25 swipes, `tools/scroll_ab.sh`, classify block wall time per scan with new regions: 1 lane 280 ms (105 per
+  region), 3 lanes 203 ms (67), 4 lanes 157 ms (65); `inferMs` mean 1 lane 227/308, 3 lanes 199/177, 4 lanes 142 (two runs
+  each for 1 and 3); FB jank 2.6/1.3% (1 lane), 1.3/1.5% (3), 1.5% (4): not worse. A single region still takes ~65 ms (one
+  thread), so scans with one new region gain nothing. The `run` figure in the `classify:` log line is now summed CPU time over
+  lanes, not wall. Battery with lanes untested. The real fix is 4 threads inside one interpreter (24 ms): newer LiteRT or JNI.
 - Classifier speed (6 Dec 2026): the invoke is the cost (Large ~32 ms on the GPU), input prep only ~6 ms per region.
   `Modesty` runs a batch-4 interpreter on the GPU (`resizeInput` on the b1 model, 22 ms per image) and caches the
   GPU kernels in `codeCacheDir` (`setSerializationParams`: start 1.8 s -> 0.3 s). One GpuDelegate per interpreter.

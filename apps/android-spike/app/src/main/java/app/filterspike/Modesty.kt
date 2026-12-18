@@ -12,6 +12,7 @@ import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
+import java.util.concurrent.Executors
 import kotlin.math.max
 
 /**
@@ -20,7 +21,7 @@ import kotlin.math.max
  * Preprocessing matches training: keep aspect, pad right/bottom black, RGB 0..1
  * (ImageNet normalization is inside the model). Not thread-safe: call from one thread.
  */
-class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : AutoCloseable {
+class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes: Int = 1) : AutoCloseable {
 
     /**
      * P(a woman is visible), P(women >= casual), P(women >= revealing), P(man partly dressed),
@@ -35,6 +36,18 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
     fun thresholds(s: Sensitivity): ModestyThresholds = thresholdSets.getValue(s)
 
     private val gpus = ArrayList<GpuDelegate>()
+    /**
+     * CPU only: LiteRT 1.4.2's XNNPACK runs on ONE thread whatever `numThreads` says (in-app 65.8 ms per region vs 24 ms
+     * with 4 threads in benchmark_model, 18 Dec 2026), so a scan's regions are classified by [lanes] independent
+     * single-thread classifiers at once: this one (caller thread) plus these helpers on [pool].
+     */
+    private val helpers: List<Modesty> = if (useGpu || lanes <= 1) emptyList() else List(lanes - 1) { Modesty(context, 1, false, 1) }
+    private val pool = if (helpers.isEmpty()) null else Executors.newFixedThreadPool(helpers.size) { r ->
+        Thread({
+            android.os.Process.setThreadPriority(Exp.int("prio", android.os.Process.THREAD_PRIORITY_LESS_FAVORABLE))
+            r.run()
+        }, "modesty-lane").apply { isDaemon = true }
+    }
     private val interpreter: Interpreter
     /**
      * The same model resized to [BATCH] images per call, GPU only: Large 320 on the Redmi 13 costs 32 ms at
@@ -60,7 +73,8 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
     val stageNs = LongArray(4)
     fun resetTimes() = stageNs.fill(0)
     private val backendName = if (useGpu) "gpu" else "xnnpack ${threads}t"
-    val backend: String get() = backendName + if (batchInterpreter != null) ", batch $BATCH" else ""
+    val backend: String get() = backendName + (if (batchInterpreter != null) ", batch $BATCH" else "") +
+        (if (helpers.isNotEmpty()) ", ${helpers.size + 1} lanes" else "")
     /** True for models with the 5th (explicit nudity) output; v1 has only four. */
     val hasNude: Boolean
 
@@ -109,14 +123,15 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
     }
 
     /** Images per call for the next [remaining] regions: a padded batch beats 3 single calls (88 vs 96 ms). */
-    fun chunk(remaining: Int): Int = if (batchInterpreter != null && remaining >= 3) minOf(BATCH, remaining) else 1
+    fun chunk(remaining: Int): Int =
+        if (batchInterpreter != null && remaining >= 3) minOf(BATCH, remaining) else minOf(remaining, helpers.size + 1)
 
     fun classify(src: Bitmap, region: Rect): Scores = classify(src, listOf(region))[0]
 
     /** Scores for up to [BATCH] regions in one model call (one call per region without a batch model). */
     fun classify(src: Bitmap, regions: List<Rect>): List<Scores> {
         val batched = regions.size > 1 && batchInterpreter != null
-        if (regions.size > 1 && !batched) return regions.map { classify(src, it) }
+        if (regions.size > 1 && !batched) return classifyLanes(src, regions)
         require(regions.size <= BATCH)
         for ((k, region) in regions.withIndex()) fillTile(src, region, k * 3 * inputSize * inputSize)
         val tPut = System.nanoTime()
@@ -133,6 +148,23 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
         stageNs[2] += t - tPut; stageNs[3] += t4 - t
         return regions.indices.map { k -> o[k].let {
             Scores(it[0], it[1], it[2], it[3], if (it.size > 4) it[4] else 0f, if (it.size > 5) it[5] else 0f) } }
+    }
+
+    /** Regions one per lane at a time (this thread takes the first); stage times add up across lanes (CPU time, not wall). */
+    private fun classifyLanes(src: Bitmap, regions: List<Rect>): List<Scores> {
+        val p = pool ?: return regions.map { classify(src, it) }
+        val result = arrayOfNulls<Scores>(regions.size)
+        var i = 0
+        while (i < regions.size) {
+            val base = i
+            val n = minOf(helpers.size + 1, regions.size - base)
+            val futures = (1 until n).map { k -> p.submit<Scores> { helpers[k - 1].classify(src, regions[base + k]) } }
+            result[base] = classify(src, regions[base])
+            futures.forEachIndexed { k, f -> result[base + k + 1] = f.get() }
+            i += n
+        }
+        for (h in helpers) { for (k in 0 until 4) stageNs[k] += h.stageNs[k]; h.resetTimes() }
+        return result.map { it!! }
     }
 
     /**
@@ -194,6 +226,8 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
     }
 
     override fun close() {
+        pool?.shutdownNow()
+        helpers.forEach { it.close() }
         interpreter.close()
         batchInterpreter?.close()
         gpus.forEach { it.close() }
@@ -212,6 +246,6 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
          * 100% free for smooth scrolling / SurfaceFlinger while worker threads run at LESS_FAVORABLE priority.
          */
         fun createBest(context: Context): Modesty =
-            Modesty(context, threads = Exp.int("threads", 4), useGpu = false)
+            Modesty(context, threads = Exp.int("threads", 4), useGpu = false, lanes = Exp.int("lanes", 3))
     }
 }
