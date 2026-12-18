@@ -42,6 +42,8 @@ object Metrics {
     @Volatile var touchSkipped = 0
     /** Captures identical to the last applied scan (no scan work done). */
     @Volatile var unchanged = 0
+    /** Content scans where only pixels inside the last regions changed (regions reused, slower content scans). */
+    @Volatile var regionOnly = 0
     @Volatile var lastError: String? = null
 
     fun init(context: Context) {
@@ -73,7 +75,7 @@ object Metrics {
 
     @Synchronized
     fun reset() {
-        records.clear(); throttled = 0; discarded = 0; touchSkipped = 0; unchanged = 0; lastError = null
+        records.clear(); throttled = 0; discarded = 0; touchSkipped = 0; unchanged = 0; regionOnly = 0; lastError = null
     }
 
     @Synchronized
