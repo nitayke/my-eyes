@@ -39,6 +39,20 @@ class ScoreCache(private val capacity: Int = 64) {
         return out
     }
 
+    /** 64-bit average hash of a [thumb] (diagnostics only, 18 Dec 2026): 16x16 -> 8x8 luma, one bit per cell above the mean. */
+    fun ahash(thumb: ByteArray): Long {
+        val g = IntArray(64)
+        for (y in 0 until T) for (x in 0 until T) {
+            val i = 3 * (y * T + x)
+            val l = (299 * (thumb[i].toInt() and 0xFF) + 587 * (thumb[i + 1].toInt() and 0xFF) + 114 * (thumb[i + 2].toInt() and 0xFF)) / 1000
+            g[(y / 2) * 8 + x / 2] += l
+        }
+        val mean = g.sum() / 64
+        var h = 0L
+        for (i in 0 until 64) if (g[i] > mean) h = h or (1L shl i)
+        return h
+    }
+
     fun get(region: Rect, thumb: ByteArray): Modesty.Scores? {
         val it = entries.iterator()
         while (it.hasNext()) {

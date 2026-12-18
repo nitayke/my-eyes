@@ -215,6 +215,12 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
   the bottom is classified again at every scan as more of it shows (each crop is new pixels, so page memory misses).
   Skipping or reusing those scores trades recall (a half-visible photo stays unclassified or inherits a sliver's score):
   the user's call.
+- **Grown crops reuse scores (18 Dec 2026, user: do not classify the same photo again as more of it shows):**
+  `PhotoMemory.getGrown` reuses a remembered photo's scores for a region that contains it, shows the same pixels over it
+  and is at most 1.3x the area it was classified at (`baseArea`, so repeated growth cannot drift). The log line `page memory:`
+  shows `N grown`. Facebook down/up 12 swipes: classified 58 -> 49 and 48 -> 46 (6 and 4 grown reuses). A pHash check of the
+  classified regions found only 7 of 106 similar to an earlier one: most "repeats" are different photos of a grid row, so
+  the saving is small. Diagnostic `classified:` log line (size, edge cut, aHash, woman score) stays in the spike build.
 - Classifier speed (6 Dec 2026): the invoke is the cost (Large ~32 ms on the GPU), input prep only ~6 ms per region.
   `Modesty` runs a batch-4 interpreter on the GPU (`resizeInput` on the b1 model, 22 ms per image) and caches the
   GPU kernels in `codeCacheDir` (`setSerializationParams`: start 1.8 s -> 0.3 s). One GpuDelegate per interpreter.

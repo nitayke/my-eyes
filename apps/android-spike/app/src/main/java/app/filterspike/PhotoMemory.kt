@@ -18,13 +18,17 @@ import kotlin.math.max
  */
 class PhotoMemory(private val capacity: Int = 48) {
 
-    private class Entry(val pkg: String, val rect: Rect, val luma: ByteArray, val gw: Int, val scores: Modesty.Scores)
+    private class Entry(
+        val pkg: String, val rect: Rect, val luma: ByteArray, val gw: Int, val scores: Modesty.Scores,
+        /** Area of the photo when it was really classified; reuse by growth is measured against this, so it cannot drift. */
+        val baseArea: Long,
+    )
 
     private val entries = ArrayDeque<Entry>()
     var hits = 0; private set
 
     /** A remembered photo: where it is on the page (content coordinates) and its scores. */
-    class Hit(val page: Rect, val scores: Modesty.Scores)
+    class Hit(val page: Rect, val scores: Modesty.Scores, val baseArea: Long = 0L)
 
     /**
      * The remembered photo that contains [region] (bitmap coordinates) of [bmp], whose page position is [content]
@@ -45,6 +49,23 @@ class PhotoMemory(private val capacity: Int = 48) {
     }
 
     /**
+     * A photo that was classified smaller and has grown a little (it keeps entering the screen): [region] contains a
+     * remembered photo, shows the same pixels over it, and is at most [GROW_MAX] times its classified area. Its scores
+     * are reused (user, 18 Dec 2026: do not classify the same photo again as more of it shows). Null otherwise.
+     */
+    fun getGrown(pkg: String, bmp: Bitmap, raw: IntArray, region: Rect, content: Rect): Hit? {
+        val dx = region.left - content.left; val dy = region.top - content.top
+        val area = content.width().toLong() * content.height()
+        for (e in entries) {
+            if (e.pkg != pkg || !inside(e.rect, content)) continue
+            if (area > e.baseArea * GROW_MAX) continue
+            if (!samePixels(e, bmp, raw, e.rect, dx, dy)) continue
+            return Hit(e.rect, e.scores, e.baseArea)
+        }
+        return null
+    }
+
+    /**
      * Remembered photos that overlap [view] (the visible content, page coordinates; [dx], [dy]: page -> bitmap) and
      * still show the same pixels there, except [skip]. The finder may cut, merge or miss a photo from one scan to the
      * next; its remembered box keeps the cover on the photo itself while it scrolls (user, 7 Dec 2026).
@@ -60,7 +81,7 @@ class PhotoMemory(private val capacity: Int = 48) {
         return out
     }
 
-    fun put(pkg: String, bmp: Bitmap, raw: IntArray, region: Rect, content: Rect, scores: Modesty.Scores) {
+    fun put(pkg: String, bmp: Bitmap, raw: IntArray, region: Rect, content: Rect, scores: Modesty.Scores, baseArea: Long = 0L) {
         // A photo seen whole replaces the slices of it remembered before.
         entries.removeAll { it.pkg == pkg && inside(it.rect, content) }
         val gw = max(1, region.width() / STEP); val gh = max(1, region.height() / STEP)
@@ -68,7 +89,7 @@ class PhotoMemory(private val capacity: Int = 48) {
         for (y in 0 until gh) for (x in 0 until gw) {
             luma[y * gw + x] = lumaAt(bmp, raw, region.left + x * STEP + STEP / 2, region.top + y * STEP + STEP / 2).toByte()
         }
-        entries.addFirst(Entry(pkg, Rect(content), luma, gw, scores))
+        entries.addFirst(Entry(pkg, Rect(content), luma, gw, scores, if (baseArea > 0) baseArea else content.width().toLong() * content.height()))
         while (entries.size > capacity) entries.removeLast()
     }
 
@@ -110,6 +131,8 @@ class PhotoMemory(private val capacity: Int = 48) {
         const val STEP = 16
         const val TOL = 48
         const val MIN_SAMPLES = 24
+        /** A grown crop reuses the scores while its area is at most this times the classified area. */
+        const val GROW_MAX = 1.3
         /** Same photo after a scroll: small differences from resampling and video frames. */
         const val MEAN_DIFF = 14
         const val BAD_DIFF = 60

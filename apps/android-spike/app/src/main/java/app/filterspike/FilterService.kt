@@ -963,6 +963,7 @@ class FilterService : AccessibilityService() {
                 fun onScreen(page: Rect) = Rect(page).apply { offset(-off.left, -pageDy); if (!intersect(local)) setEmpty() }
                 val usedPages = HashSet<Rect>()
                 var memoryHits = 0
+                var grownHits = 0
                 for (r in classifyAreas.sortedByDescending { it.width() * it.height() }) {
                     if (isAvatarSized(r)) { skippedSmall++; continue }
                     val tMem = System.nanoTime()
@@ -972,6 +973,17 @@ class FilterService : AccessibilityService() {
                         memoryHits++
                         if (usedPages.add(remembered.page)) onScreen(remembered.page).takeIf { !it.isEmpty }
                             ?.let { modScores += it to remembered.scores }
+                        continue
+                    }
+                    val tGrow = System.nanoTime()
+                    val grown = photoMemory.getGrown(currentPkg, bmp, raw, r, pageRect(r))
+                    memNs += System.nanoTime() - tGrow
+                    if (grown != null) {
+                        // The same photo, a little more of it showing: keep its scores, remember the larger box.
+                        grownHits++
+                        photoMemory.put(currentPkg, bmp, raw, r, pageRect(r), grown.scores, grown.baseArea)
+                        usedPages += pageRect(r)
+                        modScores += r to grown.scores
                         continue
                     }
                     usedPages += pageRect(r)
@@ -994,7 +1006,13 @@ class FilterService : AccessibilityService() {
                     if (!budgetLeft()) { todo.subList(i, todo.size).forEach { unclassified += it.first }; break }
                     val part = todo.subList(i, i + mod.chunk(todo.size - i))
                     val scores = mod.classify(bmp, part.map { it.first })
-                    for ((k, rt) in part.withIndex()) { modScores += rt.first to scores[k]; fresh += rt }
+                    for ((k, rt) in part.withIndex()) {
+                        modScores += rt.first to scores[k]; fresh += rt
+                        val rr = rt.first
+                        Log.d(TAG, "classified: ${rr.width()}x${rr.height()} at ${rr.left},${rr.top} cut=" +
+                            (if (rr.top <= local.top + 2) "T" else "") + (if (rr.bottom >= local.bottom - 2) "B" else "") +
+                            " ahash=%016x".format(scoreCache.ahash(rt.second)) + " woman=%.2f".format(java.util.Locale.US, scores[k].woman))
+                    }
                     invoked += part.size; i += part.size
                 }
                 // No corner sub-tiles (removed 6 Dec 2026): on app-like regions they raised false covers
@@ -1016,8 +1034,8 @@ class FilterService : AccessibilityService() {
                     modScores += sr to h.scores; kept++
                 }
                 classifyMsAll = SystemClock.uptimeMillis() - classifyStart
-                if (memoryHits > 0 || skippedSmall > 0 || kept > 0)
-                    Log.d(TAG, "page memory: $memoryHits regions reused, $kept kept from memory, $skippedSmall avatar-sized skipped")
+                if (memoryHits > 0 || grownHits > 0 || skippedSmall > 0 || kept > 0)
+                    Log.d(TAG, "page memory: $memoryHits regions reused, $grownHits grown, $kept kept from memory, $skippedSmall avatar-sized skipped")
                 Log.d(TAG, "classify: $invoked invoked, cache ${scoreCache.hits}/${scoreCache.hits + scoreCache.misses} hits, " +
                     "${SystemClock.uptimeMillis() - classifyStart}ms (thumb %.1f, draw %.1f, pixels %.1f, fill %.1f, run %.1f ms)".format(
                         java.util.Locale.US, thumbNs / 1e6, mod.stageNs[0] / 1e6, mod.stageNs[1] / 1e6, mod.stageNs[2] / 1e6, mod.stageNs[3] / 1e6))
