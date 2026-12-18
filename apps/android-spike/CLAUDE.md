@@ -131,7 +131,11 @@ the 1.7 %/h idle drain is the phone with wireless adb on, no off-baseline. Faceb
 Watch run (18 Dec 2026, `battery_20261218_0503/`): a playing YouTube video with the service on drained ~3x (373 vs 128
 counter units/h, one on/off pair; phases 3-4 invalid, the 10 min video had ended since YouTube resumes, `&t=0` is ignored)
 and YouTube janky frames rose 0.1% -> 21%: ~1 full scan per second from content events (623 `content` scans in YouTube).
-Chrome reading cost ~nothing. Fix before distribution: skip content scans when the screen did not change.
+Chrome reading cost ~nothing. Fixed and merged 18 Dec 2026 (`ContentChange.kt`): a content scan whose changed samples
+(past a colour tolerance of 24, YouTube ambient mode tints the whole page by <= 14) all lie inside the last scan's regions
+reuses those regions and sets the next content gap to `CONTENT_VIDEO_GAP_MS` (2 s). Phone: 20 of 20 video scans reused.
+Re-run `battery_20261218_1051/`: on 372/500, off 378/376 units/h, ~+2 %/h, within noise; YouTube jank equal on/off; our CPU
+per video minute about halved. The charge counter moves in ~1% steps (29.5 units), so a 15 min phase resolves ~4 %/h only.
 TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the script now answers it (`clear_gate`).
 
 ## Hard-won facts (don't rediscover these)
