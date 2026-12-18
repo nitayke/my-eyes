@@ -1421,6 +1421,23 @@ probe on L2 = max(t_reveal, t_nude), 8,000 `build()` rows (4,000 pos, seed 0); s
 - The 80-image smoke run of the same script had RepViT/TinyCLIP/StarNet far ahead and V4 > V3: that was noise.
 - Limits: frozen probe != fine-tuned model; FPR@98 rests on ~4 positives at 214 pos (noisy). PC CPU ms are not phone ms.
 
+### HGNetV2-B0 phone speed (18 Dec 2026, `ml/bench_arch.py`, Redmi 13, 40 runs, 26% battery, 30-31 C)
+Untrained exports (random weights, v7 head, 15 outputs, ReLU6 acts, FP32 graph; GPU runs it in FP16), 320 letterbox,
+TFLite `benchmark_model`. Raw logs: `apps/android-spike/tools/build/bench_arch/` (gitignored). `mv4s` is the shipped
+backbone; the same export recipe gave the v7 Large row of the 11 Dec table above.
+
+| model (backbone params) | GPU b1 | GPU b9 (per image) | XNNPACK 4t b1 | XNNPACK 4t b9 (per image) |
+|---|---|---|---|---|
+| `mv4s` conv-small (2.5M) | **21.6** | **139 (15.5)** | **21.9** | **191 (21.3)** |
+| HGNetV2-B0 (3.9M) | 32.9 | 219 (24.3) | 38.5 | 372 (41.3) |
+
+- **HGNetV2-B0 is 1.5x slower than `mv4s` on the GPU and 1.75-1.95x slower on the CPU XNNPACK path** (the one the app uses),
+  about the same cost as v7 Large (30.1 / 42.3 ms b1, 11 Dec). All ops run on the GPU (66 of 66), no RELU_0_TO_1.
+- Export needed a fix: timm's stem `F.pad(x, (0, 1, 0, 1))` breaks onnx2tf (Concat shape mismatch); `bench_arch.py`
+  writes it as `cat` with zeros (same math). A real HGNetV2 student must export the same way.
+- Verdict: **no speed gain, so it does not help the scroll cost** (TODO: ~225 ms classify per scan). Its probe edge (+0.015,
+  CI touches 0) is not worth a ~1.8x slower model. Not launching a training run.
+
 ## Are v7's misses small? (TODO task 9, 13 Dec 2026, `ml/miss_size.py`)
 v7 (installed, app thresholds from `modesty_320.json`), all on dev.
 - **Phone set, level 2:** 107 positives after the Copilot merge, 23 missed (78.5%). But 19 of the 23 misses are

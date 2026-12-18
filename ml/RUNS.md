@@ -45,7 +45,8 @@ Details and tables: `ml/RESULTS.md`. Update this file in the same change that do
   consistent-teacher run (13 Dec section) says whether the backbone or the online teacher is to blame.
   Frozen-feature probe (13 Dec, RESULTS.md): V4 small/medium pretrained features = v3-Large's (0.915-0.918 L2 AUC), so
   the fine-tuning recipe damages V4, not its weights; M1 (lower backbone lr) is the right test. Best other backbone:
-  HGNetV2-B0 (0.932, not significant); phone-speed it before any training run.
+  HGNetV2-B0 (0.932, not significant). **Phone-speed checked 18 Dec 2026: 1.5x (GPU) to 1.9x (CPU) slower than
+  `mv4s`, about v7 Large's cost (RESULTS.md "HGNetV2-B0 phone speed"). Don't train it for speed.**
 - **Linear heads on frozen SigLIP-so400m** (3 Dec): lost to SigLIP-base. 7.5k "no person" negatives turned
   them into person detectors. Rule since then: cap no-person weight at 10%.
 - **so400m fine-tune** (`ml/kaggle_ft_large`): cancelled. Slow on a T4, and base fine-tuning was already
