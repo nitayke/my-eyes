@@ -28,6 +28,7 @@ class CellMap(context: Context, threads: Int = 4) : AutoCloseable {
     private val sample: Int
     private val stride: Int
     private val logitThr: Float
+    private val xnn: XnnpackDelegate?
     private val interpreter: Interpreter
     private var shape = IntArray(0)
     private var input: ByteBuffer? = null
@@ -39,7 +40,12 @@ class CellMap(context: Context, threads: Int = 4) : AutoCloseable {
         val fd = context.assets.openFd(MODEL_ASSET)
         val model = FileInputStream(fd.fileDescriptor).channel
             .map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength)
-        interpreter = Interpreter(model, Interpreter.Options().apply { numThreads = threads; useXNNPACK = true })
+        // The default XNNPACK delegate runs on one thread whatever numThreads says (see XnnpackDelegate / xnn_shim.c).
+        val d = if (threads > 1) XnnpackDelegate.create(Exp.int("cellthreads", threads)) else null
+        xnn = d
+        interpreter = Interpreter(model, Interpreter.Options().apply {
+            if (d != null) { addDelegate(d); useXNNPACK = false } else { numThreads = threads; useXNNPACK = true }
+        })
         val sidecar = runCatching {
             JSONObject(context.assets.open(SIDECAR).bufferedReader().use { it.readText() })
         }.getOrNull()
@@ -101,7 +107,7 @@ class CellMap(context: Context, threads: Int = 4) : AutoCloseable {
         return mask
     }
 
-    override fun close() = interpreter.close()
+    override fun close() { interpreter.close(); xnn?.close() }
 
     companion object {
         const val MODEL_ASSET = "cellmap.tflite"

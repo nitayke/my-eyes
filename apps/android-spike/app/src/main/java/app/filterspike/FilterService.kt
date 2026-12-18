@@ -1095,6 +1095,7 @@ class FilterService : AccessibilityService() {
                 })
             }
 
+            val workerEnd = SystemClock.uptimeMillis()
             main.post {
                 scanInFlight = false
                 if (gen != generation) {
@@ -1123,6 +1124,11 @@ class FilterService : AccessibilityService() {
                     }
                     val shownAt = SystemClock.uptimeMillis()
                     if (rects.isNotEmpty()) lastDetectionAt = shownAt
+                    // Where the motion -> cover latency goes (sums to latencyMs): sched = motion until the scan starts (the
+                    // screenshot interval, debounce), pre = capture callback until the worker starts, tail = blur etc.
+                    Log.d(TAG, "latency parts: sched=${scanStart - motionAt} capture=${capturedAt - scanStart} " +
+                        "pre=${t0 - capturedAt} find=${t1 - t0} infer=${t2 - t1} tail=${workerEnd - t2} main=${shownAt - workerEnd} " +
+                        "total=${shownAt - motionAt} trigger=$trigger")
                     Metrics.add(ScanRecord(
                         trigger = trigger, pkg = currentPkg, captureKind = kind,
                         veilAtCapture = veilAtCapture,

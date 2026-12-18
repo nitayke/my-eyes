@@ -206,6 +206,15 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
   6 runs):** nice 1 (2 runs) latency mean 279/307, per region 49/54 ms; nice 0 (2 runs) 306/313, 47/60; nice -4 274, 53; nice -8
   349, 53 (jank 1.8%, worse). All inside the noise, so keep nice 1 (lowest risk for the foreground app). Battery not measured
   (user, 18 Dec: later).
+- **Where the motion -> cover latency goes (18 Dec 2026, `latency parts:` log line, spike build, shim 4 threads, Facebook,
+  63 scroll scans, mean 303 ms / median 275):** sched 34 (screenshot interval 340 ms, debounce), capture 66 (Android's
+  `takeScreenshotOfWindow`), pre 2, find 52 (of which the cell map 24-30; `PhotoRegions` rules ~20), infer 121 (155 on scans
+  with new regions, 10 on the rest), tail 26 (blur + misc; in `spike` also `FlavorHooks.onFrame`, not measured apart), main 1.
+  The cell map now uses the 4-thread delegate too (29-32 -> 23-24 ms; `cellthreads=1` knob). **Likely biggest waste, not yet
+  fixed:** ~5.4 classifications per swipe (134 invoked in 25 swipes) for ~1-2 genuinely new photos: a photo entering from
+  the bottom is classified again at every scan as more of it shows (each crop is new pixels, so page memory misses).
+  Skipping or reusing those scores trades recall (a half-visible photo stays unclassified or inherits a sliver's score):
+  the user's call.
 - Classifier speed (6 Dec 2026): the invoke is the cost (Large ~32 ms on the GPU), input prep only ~6 ms per region.
   `Modesty` runs a batch-4 interpreter on the GPU (`resizeInput` on the b1 model, 22 ms per image) and caches the
   GPU kernels in `codeCacheDir` (`setSerializationParams`: start 1.8 s -> 0.3 s). One GpuDelegate per interpreter.
