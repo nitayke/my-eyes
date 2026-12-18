@@ -127,8 +127,13 @@ class FilterService : AccessibilityService() {
     private var settleReason = ""
     private val settleRunnable = Runnable { onSettled() }
     /** The last applied scan's coarse pixel sample: an identical capture needs no new scan work. */
-    private class FrameSig(val pkg: String, val gen: Int, val anchorY: Float, val w: Int, val h: Int, val px: IntArray)
+    private class FrameSig(val pkg: String, val gen: Int, val anchorY: Float, val w: Int, val h: Int, val px: IntArray,
+                           val area: IntArray)
     @Volatile private var lastSig: FrameSig? = null
+    /** The regions of the scan that set [lastSig], in bitmap coordinates (reused while only their pixels change). */
+    @Volatile private var lastRegions: List<Rect>? = null
+    /** Gap between content-event scans: longer while only known photos/videos change ([ContentChange]). */
+    @Volatile private var contentGapMs = CONTENT_MIN_GAP_MS
 
     /** False until the user has accepted the prominent disclosure (spec 8.4.2): no capture before. */
     private var started = false
@@ -402,7 +407,7 @@ class FilterService : AccessibilityService() {
                 if (main.hasCallbacks(settleRunnable)) noteActivity()
                 // Content changing without motion (carousels, lazy-loaded images). Rate-limited.
                 val now = SystemClock.uptimeMillis()
-                if (now - lastMotionAt > CONTENT_QUIET_MS && now - lastContentScanAt > CONTENT_MIN_GAP_MS) {
+                if (now - lastMotionAt > CONTENT_QUIET_MS && now - lastContentScanAt > contentGapMs) {
                     lastContentScanAt = now
                     scheduleScan(CONTENT_DEBOUNCE_MS, "content")
                 }
@@ -786,6 +791,16 @@ class FilterService : AccessibilityService() {
                 }
                 return@execute
             }
+            // Only pixels inside the last scan's regions changed (a playing video, an animated photo): the layout
+            // is the same, so reuse those regions (no cell map / finder) and let the score cache skip the photos
+            // that did not change. The next content scan then waits CONTENT_VIDEO_GAP_MS (battery, 18 Dec 2026).
+            val prevRegions = lastRegions
+            val regionOnly = reason == "content" && sig != null && prev != null && prevRegions != null &&
+                !veilAtCapture && prev.pkg == sig.pkg && prev.gen == sig.gen && prev.anchorY == sig.anchorY &&
+                prev.w == sig.w && prev.h == sig.h &&
+                ContentChange.confinedToRegions(prev.px, sig.px, SIG_W, SIG_H, sig.area,
+                    prevRegions.map { intArrayOf(it.left, it.top, it.right, it.bottom) },
+                    Overlay.dp(this, CONTENT_REGION_MARGIN_DP))
             val dense = mediaDense
             // Only the SMART veil reads it; skip the tree IPC otherwise (scans now run while scrolling).
             if (prefs.veilMode == VeilMode.SMART) refreshMediaDense(display)
@@ -797,7 +812,11 @@ class FilterService : AccessibilityService() {
             }
             val regions: List<Rect>
             val tiles: List<Rect>
-            if (prefs.tiling == TilingMode.REGIONS) {
+            if (regionOnly && prevRegions != null) {
+                regions = prevRegions.map { Rect(it) }
+                tiles = emptyList()
+                Log.d(TAG, "regions: ${regions.size} reused, only their pixels changed ($reason)")
+            } else if (prefs.tiling == TilingMode.REGIONS) {
                 // WhatsApp exposes clean ImageView nodes in its accessibility tree; using them
                 // avoids false regions on the chat doodle wallpaper and gives exact photo bounds.
                 // Falls back to PhotoRegions if the tree walk misses its budget or fails.
@@ -1046,6 +1065,9 @@ class FilterService : AccessibilityService() {
                         overlay.setRects(rects, anchorY)
                     }
                     lastSig = sig
+                    lastRegions = regions.map { Rect(it) }
+                    contentGapMs = if (regionOnly) CONTENT_VIDEO_GAP_MS else CONTENT_MIN_GAP_MS
+                    if (regionOnly) Metrics.regionOnly++
                     maybeSkip(rects, content, fullScreenVideo)
                     overlay.setDebugBoxes(regions.map { Rect(it).apply { offset(off.left, off.top) } })
                     overlay.hideVeil()
@@ -1087,7 +1109,7 @@ class FilterService : AccessibilityService() {
         val px = IntArray(SIG_W * SIG_H)
         for (j in 0 until SIG_H) for (i in 0 until SIG_W)
             px[j * SIG_W + i] = bmp.getPixel(r.left + (2 * i + 1) * r.width() / (2 * SIG_W), r.top + (2 * j + 1) * r.height() / (2 * SIG_H))
-        return FrameSig(currentPkg, gen, anchorY, bmp.width, bmp.height, px)
+        return FrameSig(currentPkg, gen, anchorY, bmp.width, bmp.height, px, intArrayOf(r.left, r.top, r.right, r.bottom))
     }
 
     /** Splits the content area into 2 tiles overlapping by ~16% (spec 3.3.3). */
@@ -1525,6 +1547,10 @@ class FilterService : AccessibilityService() {
         const val CONTENT_DEBOUNCE_MS = 250L
         const val CONTENT_QUIET_MS = 400L
         const val CONTENT_MIN_GAP_MS = 800L
+        /** Content-scan gap while only known regions change (a playing video): about half the scans of before. */
+        const val CONTENT_VIDEO_GAP_MS = 2000L
+        /** A changed sample this close to a known region still counts as inside it (progress bar, caption). */
+        const val CONTENT_REGION_MARGIN_DP = 24
         const val THROTTLE_RETRY_MS = 120L
         const val WINDOW_FALLBACK_RETRY_MS = 30_000L
         const val NO_WINDOW_ID = -1
