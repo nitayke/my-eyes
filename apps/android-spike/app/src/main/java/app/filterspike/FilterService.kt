@@ -150,9 +150,15 @@ class FilterService : AccessibilityService() {
             main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable)
             generation++
             if (::overlay.isInitialized) {
+            // Nothing from before the screen went off may carry over: scroll offsets, saved veil frames (they
+            // hold screen pixels), and a pending protected-screen grace period.
+            scroll.settle()
+            appFrames.clear()
+            secureSeenKind = null
                 overlay.clearRects()
                 overlay.hideVeil(immediate = true)
             }
+                overlay.setVeilFrame(null, null)
         }
     }
 
