@@ -172,6 +172,14 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
   ~121 ms mean (up to 263) on scans with a cover (it runs after `inferMs`). Mean latency 1145 ms. YouTube home (cache hits,
   0 invoked): `inferMs` 6-13 ms. So the cost is inference under CPU contention, not input prep: next test is GPU for `mv4s`
   (22 ms in the benchmark; the CPU-only choice of 17 Dec was made for `mv4m`).
+- **XNNPACK runs on ONE thread in the app (18 Dec 2026, LiteRT 1.4.2, found with `tools/scroll_ab.sh` + the `selfbench=1` knob).**
+  `Interpreter.Options.numThreads = 4` has no effect: idle, back-to-back, the in-app invoke is 65.8 ms, equal to
+  `benchmark_model --num_threads=1` (64.9 ms); 2/3/4 threads give 34/28/24 ms. That is why scrolling next to Facebook costs
+  100-240 ms per region (the single thread competes for a core). **Not** the cause (all within noise, 6 Facebook runs, `mv4s`):
+  thread priority 1/0/-4/-8, threads=2, FP16 vs FP32 weights (93 vs 103 ms in Chrome, 142 vs 143 in Facebook), cpuset
+  (our process is `/foreground`, cpus 0-7). Likely cause: TFLite creates the default XNNPACK delegate before `SetNumThreads`
+  (the benchmark tool passes the count to the builder). Pinning 4 threads to 2 cores is far worse (151 ms), so spare cores matter.
+  Knobs for phone tests: `<files dir>/exp.txt` ("prio=0 threads=2 selfbench=1", read once per process by `Exp.kt`, spike only).
 - Classifier speed (6 Dec 2026): the invoke is the cost (Large ~32 ms on the GPU), input prep only ~6 ms per region.
   `Modesty` runs a batch-4 interpreter on the GPU (`resizeInput` on the b1 model, 22 ms per image) and caches the
   GPU kernels in `codeCacheDir` (`setSerializationParams`: start 1.8 s -> 0.3 s). One GpuDelegate per interpreter.

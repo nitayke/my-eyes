@@ -44,7 +44,8 @@ class FilterService : AccessibilityService() {
 
     private fun bgExecutor(name: String) = Executors.newSingleThreadExecutor { r ->
         Thread({
-            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_LESS_FAVORABLE)
+            // The XNNPACK pool threads inherit this nice value from the thread that creates them (the worker).
+            android.os.Process.setThreadPriority(Exp.int("prio", android.os.Process.THREAD_PRIORITY_LESS_FAVORABLE))
             r.run()
         }, name).apply { isDaemon = true }
     }
@@ -66,10 +67,10 @@ class FilterService : AccessibilityService() {
     private var secureShownKind: String? = null
     /** Window captures that worked in a row since the last refused one (see [onCaptured]). */
     private var secureOkStreak = 0
-    @Volatile private var modesty: Modesty? = null
     /** The protected kind first refused at [secureSeenAt]: the question waits [SECURE_GRACE_MS] for splash screens. */
     private var secureSeenKind: String? = null
     private var secureSeenAt = 0L
+    @Volatile private var modesty: Modesty? = null
     /** Photo-cell map model for PhotoRegions (Prefs.regionFinder); null = colour rules only. Worker thread only. */
     private var cellMap: CellMap? = null
     /** The last scan's cell mask and finder, for the debug dump. */
@@ -149,16 +150,16 @@ class FilterService : AccessibilityService() {
             DailyMetrics.onScreen(this@FilterService, false)
             main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable)
             generation++
-            if (::overlay.isInitialized) {
             // Nothing from before the screen went off may carry over: scroll offsets, saved veil frames (they
             // hold screen pixels), and a pending protected-screen grace period.
             scroll.settle()
             appFrames.clear()
             secureSeenKind = null
+            if (::overlay.isInitialized) {
                 overlay.clearRects()
                 overlay.hideVeil(immediate = true)
-            }
                 overlay.setVeilFrame(null, null)
+            }
         }
     }
 
@@ -306,6 +307,21 @@ class FilterService : AccessibilityService() {
                 modesty?.let { m -> runCatching { m.batchSelfCheck() }
                     .onSuccess { d -> if (d != null) Log.i(TAG, "modesty batch vs single: max score diff %.4f".format(java.util.Locale.US, d)) }
                     .onFailure { Log.e(TAG, "modesty batch check", it) } }
+                // Spike experiment (exp.txt "selfbench=1"): 30 back-to-back invokes on this worker thread, to tell
+                // "slow in the app process" from "slow only next to a scrolling app".
+                if (Exp.int("selfbench", 0) == 1) modesty?.let { m -> runCatching {
+                    val bmp = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
+                    bmp.eraseColor(0xFF808080.toInt())
+                    val ms = ArrayList<Double>()
+                    m.resetTimes()
+                    repeat(30) { val t = System.nanoTime(); m.classify(bmp, Rect(0, 0, 640, 640)); ms += (System.nanoTime() - t) / 1e6 }
+                    Log.i(TAG, "selfbench stages per call (ms): draw %.1f pixels %.1f fill %.1f run %.1f".format(java.util.Locale.US,
+                        m.stageNs[0] / 30e6, m.stageNs[1] / 30e6, m.stageNs[2] / 30e6, m.stageNs[3] / 30e6))
+                    bmp.recycle()
+                    ms.sort()
+                    Log.i(TAG, "selfbench: classify ms min %.1f median %.1f mean %.1f max %.1f".format(
+                        java.util.Locale.US, ms.first(), ms[ms.size / 2], ms.average(), ms.last()))
+                } }
             } finally {
                 modelsLoading = false
             }
@@ -779,8 +795,8 @@ class FilterService : AccessibilityService() {
             onSecureScreen()
             return
         }
-        val display = displayBounds()
         secureSeenKind = null   // a capture worked: any protected-screen grace period starts over
+        val display = displayBounds()
         val content = contentRect(display)
         worker.execute {
             val t0 = SystemClock.uptimeMillis()
@@ -1293,7 +1309,6 @@ class FilterService : AccessibilityService() {
         }
         val kind = secureKindKey()
         if (secureShownKind == kind || secureGate.key == kind) return
-        overlay.clearRects()
         // A splash screen (TikTok's opening screen is FLAG_SECURE) must not raise the question every launch
         // (user, 18 Dec 2026): ask only when the same kind of screen is still protected after a grace period.
         val now = SystemClock.uptimeMillis()
@@ -1305,6 +1320,7 @@ class FilterService : AccessibilityService() {
             main.postDelayed(scanRunnable, left + 50)
             return
         }
+        overlay.clearRects()
         overlay.hideVeil(immediate = true)
         val name = secureKindName(kind)
         when (prefs.secureAnswer(kind)) {
@@ -1647,9 +1663,9 @@ class FilterService : AccessibilityService() {
             }
             return total > 0 && black >= total * BLACK_FRAC
         }
-        private const val BLACK_STEP = 12
         /** A protected screen must stay protected this long before the question shows (TikTok's splash is secure). */
         const val SECURE_GRACE_MS = 1500L
+        private const val BLACK_STEP = 12
         private const val BLACK_FRAC = 0.99
 
         /** Apps whose every screen is protected (DRM video): one "don't ask again" per app. */

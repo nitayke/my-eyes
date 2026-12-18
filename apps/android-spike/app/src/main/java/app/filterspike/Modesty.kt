@@ -212,6 +212,6 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false) : Aut
          * 100% free for smooth scrolling / SurfaceFlinger while worker threads run at LESS_FAVORABLE priority.
          */
         fun createBest(context: Context): Modesty =
-            Modesty(context, threads = 4, useGpu = false)
+            Modesty(context, threads = Exp.int("threads", 4), useGpu = false)
     }
 }
