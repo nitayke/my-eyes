@@ -35,7 +35,7 @@ STUDENT = "ml/out/f13_mv4s_ta_f11_ft8_30ep/best_ema.pt"
 TEACHER = "ml/out/ft8/ft_last.pt"
 ALL_OUT = ["t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude", "t_strong",
            "z_swim", "z_breast", "z_belly", "z_back", "z_shoulder", "z_thigh_up", "z_chest", "z_upper_arm", "z_knee"]
-SAMPLE_W = 2.0  # sampler weight per pack row (train_student `sample_w`): ~2.5% of an epoch for ~2.7k rows
+SAMPLE_W = 3.0  # sampler weight per pack row (train_student `sample_w`): ~2% of an epoch for the 1,879 f15 rows
 _lock = threading.Lock()
 _stats = {"ok": 0, "miss": 0, "small": 0, "retry": 0}
 

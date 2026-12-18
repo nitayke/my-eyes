@@ -1698,3 +1698,16 @@ moves t_nude. TPR / FPR on feed_test dev (t_nude on nude_test dev, hard negative
   - `@0.20`: **0 / 265 missed**, `iou>=0.7` **0.577** (ph2b_d4 0.570), merged **15.5% / 41** (ph2b_d4 17.0% / 45), extra area 14.1% (13.7%; Telegram 12.1 vs 13.0%, Temu 24.0 vs 25.3%), regions/screen 5.74 (5.33).
   - `@0.25`: 1 missed (YouTube), `iou>=0.7` 0.581, extra 12.8%, regions/screen 5.36.
 - **Verdict:** matches or slightly beats `cellmap_ph2b_d4` on recall/merges/IoU despite training from scratch without `v2`'s lost screens, at ~1.8x MACs (~7 vs ~4 ms) and slightly more regions/screen (5.74 vs 5.33). Capacity is not the main bottleneck anymore; `cellmap_ph2b_d4` stays shipped for now.
+
+## Full run f15: f13 recipe + OI student-teacher disagreement pack (18 Dec 2026)
+`f15_mv4s_f13recipe_disagree_30ep` vs `f13_ema` (paired; outputs `ml/out/f15_vs_f13.txt`, `ml/out/f15_field_check.txt`).
+- Phone 509: L2 AUC 0.953 / 0.959 (f15_ema) / 0.962 (f15_raw); annoying covers at equal L2 recall 90/95/100%: 8/18/40%,
+  8/19/41%, 9/14/38%; app-threshold L2 recall 83 / 85 / 84%.
+- Feed dev, covers on 352 modest/no-woman negatives at equal recall (174 strong/nude positives, rule score
+  max(nude x 0.35/0.12, strong if woman >= 0.4)), 90/95/98%: f13 5.4/9.4/29.8, f15_ema 5.7/8.5/23.0, f15_raw 4.8/8.8/23.6,
+  teacher ft8 1.1/6.2/15.3. Paired bootstrap f15 - f13 at 98%: ema -0.068 [-0.344, +0.068], raw -0.062 [-0.349, +0.091].
+- Feed AUC f15_ema - f13_ema: L1 -0.002, L2 +0.002, L3 +0.004, L4 +0.007* ; nudeall L1 +0.002, L2-L4 -0.009 (n.s.).
+- Locked icons L2 cover 10.0% -> 5.3% (ema) / 4.0% (raw); dev_fp_test 2/9 -> 2/9 (ema), 3/9 (raw).
+- Field FP reports (18 crops, app stretch, balanced rule): f13 12, f15_ema 10, f15_raw 8, ft8 4.
+- Reading: a tie with a consistent small trend; the student-teacher gap at 98% recall (23% vs 15%) is still there.
+
