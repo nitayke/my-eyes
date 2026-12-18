@@ -62,19 +62,29 @@ def collect_candidates(seen):
         if not os.path.exists(csv_path):
             continue
         pos = defaultdict(set)
-        for r in csv.DictReader(open(csv_path, encoding="utf-8")):
-            if r.get("Confidence") == "1":
-                lbl = names.get(r["LabelName"])
-                if lbl:
-                    pos[r["ImageID"]].add(lbl)
+        with open(csv_path, encoding="utf-8") as fh:
+            first = fh.readline()
+            fh.seek(0)
+            if first.startswith("ImageID,"):
+                for r in csv.DictReader(fh):
+                    if r.get("Confidence") == "1":
+                        lbl = names.get(r["LabelName"])
+                        if lbl:
+                            pos[r["ImageID"]].add(lbl)
+            else:
+                for row in csv.reader(fh):
+                    if len(row) >= 4 and row[3] == "1":
+                        lbl = names.get(row[2])
+                        if lbl:
+                            pos[row[0]].add(lbl)
         n_w, n_m = 0, 0
         for iid, lbls in pos.items():
             if iid in seen or (lbls & EXCLUDE):
                 continue
-            if "Woman" in lbls and (lbls & MODEST_CLOTHES):
+            if "Woman" in lbls and (split == "train" or (lbls & MODEST_CLOTHES)):
                 cands.append((split, iid, "woman_modest"))
                 n_w += 1
-            elif "Man" in lbls and "Woman" not in lbls and (lbls & MAN_CLOTHES):
+            elif "Man" in lbls and "Woman" not in lbls and (split == "train" or (lbls & MAN_CLOTHES)):
                 cands.append((split, iid, "man_dressed"))
                 n_m += 1
         print(f"OI {split}: {n_w} woman_modest + {n_m} man_dressed fresh candidates", flush=True)
@@ -123,14 +133,22 @@ def main():
     print(f"Downloaded {len(got)} images; running strict child gate (0.10)...", flush=True)
     kept = fc.child_gate(got, thr=0.10)
     print(f"After child gate: {len(kept)} images; scoring with f13_ema...", flush=True)
+    if not kept:
+        return
 
     os.environ["OUTPUTS"] = "zones"
     train_student.SIZE = 320
     net = load_net(CKPT)
     _, P = evaluate(net, kept, bs=64)
 
-    # Hard negatives: images where f13_ema fires high on t_strong or t_reveal (while t_nude < 0.5)
-    hard = []
+    # Hard negatives: images where f13_ema fires high on t_strong or t_reveal (while t_nude < 0.60)
+    existing_hard = {}
+    hc_path = f"{OUT}/hard_candidates.jsonl"
+    if os.path.exists(hc_path):
+        for l in open(hc_path, encoding="utf-8"):
+            if l.strip():
+                r0 = json.loads(l)
+                existing_hard[r0["id"]] = r0
     for r, p in zip(kept, P):
         w, cas, rev, mp, nud, st = [float(p[j]) for j in range(6)]
         r_out = dict(r, f13_woman=round(w, 3), f13_reveal=round(rev, 3), f13_nude=round(nud, 3), f13_strong=round(st, 3))
@@ -139,15 +157,15 @@ def main():
             if not os.path.exists(dst):
                 Image.open(r["path"]).save(dst, quality=90)
             r_out["path"] = dst
-            hard.append(r_out)
-    hard.sort(key=lambda x: x["f13_strong"], reverse=True)
-    with open(f"{OUT}/hard_candidates.jsonl", "w", encoding="utf-8", newline="\n") as f:
+            existing_hard[r["id"]] = r_out
+    hard = sorted(existing_hard.values(), key=lambda x: x["f13_strong"], reverse=True)
+    with open(hc_path, "w", encoding="utf-8", newline="\n") as f:
         for r in hard:
             f.write(json.dumps(r) + "\n")
 
     n_w_h = sum(1 for r in hard if r["kind"] == "woman_modest")
     n_m_h = sum(1 for r in hard if r["kind"] == "man_dressed")
-    print(f"MINED HARD CANDIDATES: {len(hard)} / {len(kept)} ({n_w_h} woman_modest, {n_m_h} man_dressed) -> {OUT}/img", flush=True)
+    print(f"TOTAL MINED HARD CANDIDATES: {len(hard)} ({n_w_h} woman_modest, {n_m_h} man_dressed) -> {OUT}/img", flush=True)
     print(f"  f13_strong >= 0.35: {sum(1 for r in hard if r['f13_strong'] >= 0.35)}", flush=True)
     print(f"  f13_strong >= 0.50: {sum(1 for r in hard if r['f13_strong'] >= 0.50)}", flush=True)
 
