@@ -780,7 +780,8 @@ class FilterService : AccessibilityService() {
             val sig = frameSig(bmp, content, windowBounds, gen, anchorY)
             val prev = lastSig
             if (sig != null && prev != null && !veilAtCapture && prev.pkg == sig.pkg && prev.gen == sig.gen &&
-                prev.anchorY == sig.anchorY && prev.w == sig.w && prev.h == sig.h && prev.px.contentEquals(sig.px)
+                prev.anchorY == sig.anchorY && prev.w == sig.w && prev.h == sig.h &&
+                ContentChange.changedCount(prev.px, sig.px) == 0   // tiny tints (YouTube ambient mode) are not changes
             ) {
                 bmp.recycle()
                 main.post {
