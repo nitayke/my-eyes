@@ -202,7 +202,10 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
   25 swipes, 3 runs (S4/S4b/S4c) vs 1 lane / 3 lanes: classify wall per scan with new regions 152/104/107 ms vs 280 / 180-203;
   latency mean 389/287/281 ms vs 400-476 / 373-402 (median ~250-280 vs ~360); per region ~50 ms under Facebook's load
   (24 ms idle); jank 1.4-1.5% (not worse). `threads=2 lanes=2`: same (latency mean 291). Thread priority is still nice 1 for
-  all 4 threads (they inherit the worker's); not re-tested with real threads. Battery not measured (user, 18 Dec: later).
+  all 4 threads (they inherit the worker's). **Priority re-tested with the 4-thread shim (18 Dec 2026, Facebook, 25 swipes,
+  6 runs):** nice 1 (2 runs) latency mean 279/307, per region 49/54 ms; nice 0 (2 runs) 306/313, 47/60; nice -4 274, 53; nice -8
+  349, 53 (jank 1.8%, worse). All inside the noise, so keep nice 1 (lowest risk for the foreground app). Battery not measured
+  (user, 18 Dec: later).
 - Classifier speed (6 Dec 2026): the invoke is the cost (Large ~32 ms on the GPU), input prep only ~6 ms per region.
   `Modesty` runs a batch-4 interpreter on the GPU (`resizeInput` on the b1 model, 22 ms per image) and caches the
   GPU kernels in `codeCacheDir` (`setSerializationParams`: start 1.8 s -> 0.3 s). One GpuDelegate per interpreter.
