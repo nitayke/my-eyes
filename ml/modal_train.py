@@ -493,7 +493,7 @@ def train_student_gpu(
     print(f"unpacked train_bin shards ({time.time() - t0:.0f}s)", flush=True)
 
     # 2. Unpack phone_synth, zone_labels, ft8_packs, explicit_train into root
-    for sub in ("phone_synth", "zone_labels", "ft8_packs", "explicit_train"):
+    for sub in ("phone_synth", "zone_labels", "ft8_packs", "explicit_train", "f14_pack"):
         for s in sorted(glob.glob(f"/data/packs/{sub}/*.shard")):
             with tarfile.open(s) as tf:
                 tf.extractall(root)
@@ -539,6 +539,19 @@ def train_student_gpu(
                 by_path[r["path"]] = r
                 added_ex += 1
         print(f"explicit_train merged: +{added_ex} trusted rows", flush=True)
+
+    f14 = "/data/packs/f14_pack/f14_extra.json"
+    if os.path.exists(f14):
+        added14 = 0
+        for r in json.load(open(f14, encoding="utf-8")):
+            if r["path"] not in by_path:
+                rows.append(r)
+                by_path[r["path"]] = r
+                added14 += 1
+        bf14 = "/data/packs/f14_pack/f14_boost_ids.json"
+        if os.path.exists(bf14):
+            boost_ids += json.load(open(bf14, encoding="utf-8"))
+        print(f"f14_pack merged: +{added14} trusted rows (synth icons + OI modest hard negatives)", flush=True)
 
     os.chdir(root)
     keep = [r for r in rows if os.path.exists(r["path"])]
