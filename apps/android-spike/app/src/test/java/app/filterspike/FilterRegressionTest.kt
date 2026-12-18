@@ -108,6 +108,21 @@ class FilterRegressionTest {
         assertFalse(FilterService.isExcludedPackage("com.android.chrome"))
     }
 
+    @Test
+    fun exclusions_brandMatchesWholeSegmentsNotMidWord() {
+        // Unlisted banks are still caught by their brand segment.
+        assertTrue(FilterService.isExcludedPackage("com.isracard.hatavot"))
+        assertTrue(FilterService.isExcludedPackage("com.bnhp.payments.paymentsapp"))
+        assertTrue(FilterService.isExcludedPackage("il.co.leumi.newapp"))
+        assertTrue(FilterService.isExcludedPackage("com.leumicardnew.app"))
+        assertTrue(FilterService.isExcludedPackage("il.gov.anything"))
+        assertTrue(FilterService.isExcludedPackage("com.example.gov.il.portal"))
+        // A brand in the middle of an unrelated word is not a bank.
+        assertFalse(FilterService.isExcludedPackage("com.example.fibified"))
+        assertFalse(FilterService.isExcludedPackage("com.game.otsarim"))
+        assertFalse(FilterService.isExcludedPackage("com.example.leumiya"))
+    }
+
     // ---- WhatsApp accessibility-tree image extraction ----------------------------------------
 
     @Test

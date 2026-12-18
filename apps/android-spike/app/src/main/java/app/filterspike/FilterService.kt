@@ -67,6 +67,9 @@ class FilterService : AccessibilityService() {
     /** Window captures that worked in a row since the last refused one (see [onCaptured]). */
     private var secureOkStreak = 0
     @Volatile private var modesty: Modesty? = null
+    /** The protected kind first refused at [secureSeenAt]: the question waits [SECURE_GRACE_MS] for splash screens. */
+    private var secureSeenKind: String? = null
+    private var secureSeenAt = 0L
     /** Photo-cell map model for PhotoRegions (Prefs.regionFinder); null = colour rules only. Worker thread only. */
     private var cellMap: CellMap? = null
     /** The last scan's cell mask and finder, for the debug dump. */
@@ -771,6 +774,7 @@ class FilterService : AccessibilityService() {
             return
         }
         val display = displayBounds()
+        secureSeenKind = null   // a capture worked: any protected-screen grace period starts over
         val content = contentRect(display)
         worker.execute {
             val t0 = SystemClock.uptimeMillis()
@@ -1284,6 +1288,17 @@ class FilterService : AccessibilityService() {
         val kind = secureKindKey()
         if (secureShownKind == kind || secureGate.key == kind) return
         overlay.clearRects()
+        // A splash screen (TikTok's opening screen is FLAG_SECURE) must not raise the question every launch
+        // (user, 18 Dec 2026): ask only when the same kind of screen is still protected after a grace period.
+        val now = SystemClock.uptimeMillis()
+        if (secureSeenKind != kind) { secureSeenKind = kind; secureSeenAt = now }
+        val left = SECURE_GRACE_MS - (now - secureSeenAt)
+        if (left > 0) {
+            Log.d(TAG, "protected screen $kind: waiting ${left}ms before asking")
+            main.removeCallbacks(scanRunnable)
+            main.postDelayed(scanRunnable, left + 50)
+            return
+        }
         overlay.hideVeil(immediate = true)
         val name = secureKindName(kind)
         when (prefs.secureAnswer(kind)) {
@@ -1516,7 +1531,20 @@ class FilterService : AccessibilityService() {
             className.endsWith("ImageView") ||
                 className.contains("PhotoView") || className.contains("Thumbnail")
         internal fun isExcludedPackage(pkg: String): Boolean =
-            pkg in EXCLUDE_PACKAGES || EXCLUDE_KEYWORDS.any { pkg.contains(it) }
+            pkg in EXCLUDE_PACKAGES || matchesExcludeBrand(pkg)
+
+        /**
+         * A bank/HMO/government brand as a whole dot-separated segment of the package name (or, for brands of
+         * 6+ letters, the start of one, so "isracardmobile" matches "isracard"), never in the middle of a word: a
+         * plain substring match would exclude any app that merely contains "fibi" or "otsar".
+         */
+        internal fun matchesExcludeBrand(pkg: String): Boolean {
+            if (pkg.startsWith("il.gov.") || pkg.endsWith(".gov.il") || pkg.contains(".gov.il.")) return true
+            val segments = pkg.split('.')
+            return segments.any { seg ->
+                EXCLUDE_KEYWORDS.any { k -> seg == k || (k.length >= 6 && seg.startsWith(k)) }
+            }
+        }
 
         internal fun isHorizontalScroller(className: String): Boolean =
             className.contains("HorizontalScrollView") || className.contains("ViewPager")
@@ -1614,6 +1642,8 @@ class FilterService : AccessibilityService() {
             return total > 0 && black >= total * BLACK_FRAC
         }
         private const val BLACK_STEP = 12
+        /** A protected screen must stay protected this long before the question shows (TikTok's splash is secure). */
+        const val SECURE_GRACE_MS = 1500L
         private const val BLACK_FRAC = 0.99
 
         /** Apps whose every screen is protected (DRM video): one "don't ask again" per app. */
@@ -1660,7 +1690,7 @@ class FilterService : AccessibilityService() {
          */
         val EXCLUDE_KEYWORDS = listOf(
             "hapoalim", "leumi", "mizrahi", "tefahot", "discountbank", "fibi", "otsar",
-            "bnhp", "paybox", "maccabi", "clalit", "meuhedet", "leumit", "gov.il",
+            "bnhp", "paybox", "maccabi", "clalit", "meuhedet", "leumit",
             "isracard", "leumicard", "creditcard", "bankyahav", "bankmassad", "mercantile",
         )
 
@@ -1679,7 +1709,8 @@ class FilterService : AccessibilityService() {
             "il.co.ubi.mobile", "com.unionbank.il",
             // Credit cards & wallets
             "com.payboxapp", "com.isracard.mobile", "com.cal.mobile", "com.max.mobile",
-            "com.leumicard.mobile", "com.google.android.apps.walletnfcrel", "com.samsung.android.spay",
+            "com.leumicard.mobile", "com.isracard.hatavot", "com.bnhp.payments.paymentsapp",
+            "com.google.android.apps.walletnfcrel", "com.samsung.android.spay",
             // HMOs & government
             "com.maccabi.health", "il.co.maccabi4u", "com.clalit.mobile", "il.co.clalit.app",
             "com.meuhedet.mobile", "il.co.meuhedet", "com.leumit.mobile", "il.co.leumit",
