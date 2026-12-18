@@ -96,7 +96,7 @@ APPS=""
 if [ "$SCEN" = watch ]; then CANDS="com.google.android.youtube com.android.chrome"
 else CANDS="com.zhiliaoapp.musically com.google.android.youtube com.facebook.katana"; fi
 # watch: a modest animated film (the screen keeps changing), restarted at 0 every phase, and a long article with photos.
-VIDEO="https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=0"   # Big Buck Bunny (Blender Foundation), 10 min animation
+VIDEO="https://youtu.be/aqz-KE-bpKQ?t=1"   # Big Buck Bunny (Blender Foundation), 10 min; youtu.be ?t= starts there, watch?v=&t=0 resumed
 ARTICLE="https://he.wikipedia.org/wiki/%D7%99%D7%A8%D7%95%D7%A9%D7%9C%D7%99%D7%9D"
 for p in $CANDS; do
     pm path "$p" >/dev/null 2>&1 && APPS="$APPS $p"
