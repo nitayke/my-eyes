@@ -153,6 +153,12 @@ scroll_app() {   # pkg seconds
     while [ "$(date +%s)" -lt "$end" ]; do
         # 18 Dec 2026: YouTube left for the home screen seconds into the first watch run; bring the app back.
         if ! in_front "$1"; then log "$1 not in front: reopening"; open_app "$1"; sleep 6; fi
+        # 18 Dec 2026: the 10 min video ended mid-run (YouTube resumes where it stopped), so phases 3-4 watched an
+        # end screen. A finished video reopened starts again from 0.
+        if [ "$SCEN/$1" = watch/com.google.android.youtube ] &&
+            ! dumpsys media_session | grep -m1 'state=PlaybackState' | grep -q 'PLAYING'; then
+            log "video not playing: reopening"; open_app "$1"; sleep 6
+        fi
         [ $swipe -eq 1 ] && input swipe $X $sy1 $X $sy2 $dur
         sleep $gap
         k=$((k + 1)); [ $((k % 8)) -eq 0 ] && clear_gate "$1"   # same check in both arms
