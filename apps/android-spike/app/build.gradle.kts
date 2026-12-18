@@ -47,8 +47,8 @@ android {
         minSdk = 30          // takeScreenshot() requires API 30 (Android 11)
         targetSdk = 36       // Play: new apps and updates must target API 36 from 31 Aug 2026
         // Every upload to Play needs a higher versionCode. Bump both by hand per release.
-        versionCode = 3
-        versionName = "0.5.0-beta3"
+        versionCode = 4
+        versionName = "0.5.0-beta4"
         externalNativeBuild { cmake { abiFilters("arm64-v8a", "armeabi-v7a") } }
     }
 
