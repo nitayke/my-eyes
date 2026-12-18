@@ -20,6 +20,7 @@ import argparse
 import io
 import json
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -79,7 +80,26 @@ BUCKETS = {
                                   "man streamer headset", "man filming himself phone"]),
     "scenes": (300, False, ["wedding party", "beach crowd", "house party", "concert crowd", "festival people",
                             "street market people", "office team", "gym workout", "pool people", "nightclub"]),
+    # 18 Dec 2026: modest dresses/outfits (beige/white/floral/formal/indoor/outdoor) that trigger false t_strong
+    # covers on WhatsApp/Facebook, plus UI/app icons & stickers that trigger false covers on chat icons.
+    "fp_modest2": (450, False, ["woman beige dress", "woman white dress modest", "woman floral midi dress",
+                                "woman modest evening gown", "woman knit sweater skirt", "woman blazer blouse portrait",
+                                "woman cardigan outdoor", "woman turtleneck portrait", "woman sitting cafe modest",
+                                "woman standing park coat", "woman formal modest dress", "woman satin blouse",
+                                "woman pleated skirt", "woman trench coat street", "woman linen dress long",
+                                "woman silk blouse portrait", "woman bridesmaid modest", "woman collared shirt",
+                                "woman shawl dress", "woman modest outdoor portrait"]),
+    "ui_icons": (300, False, ["app icon flat", "emoji icon", "chat icon badge", "flat vector icon",
+                              "round avatar icon", "notification icon", "sticker illustration", "ui button icon",
+                              "social media icon", "profile icon symbol", "colorful logo badge", "cute animal sticker",
+                              "smiley emoji", "cartoon icon badge", "messenger icon"]),
 }
+
+CHILD_BLOCK = re.compile(
+    r"child|girl|boy|teen|kid|baby|infant|famil|naturis|nudis|youth|school|minor|adolesc|young|"
+    r"son\b|daughter|mother|father|pregnan",
+    re.I,
+)
 
 
 def search(q, page, mature):
@@ -103,9 +123,10 @@ def search(q, page, mature):
     return {}
 
 
-def blocked(r):
+def blocked(r, bucket=""):
     text = " ".join([r.get("title") or ""] + [t.get("name", "") for t in r.get("tags") or []])
-    return bool(fc.BLOCK.search(text))
+    pat = CHILD_BLOCK if bucket == "ui_icons" else fc.BLOCK
+    return bool(pat.search(text))
 
 
 def candidates(bucket, n, mature, queries, seen):
@@ -117,7 +138,7 @@ def candidates(bucket, n, mature, queries, seen):
             d = search(q, page, mature)
             res = d.get("results") or []
             for r in res:
-                if r["id"] in seen or blocked(r) or (r.get("width") or 999) < 256 or (r.get("height") or 999) < 256:
+                if r["id"] in seen or blocked(r, bucket) or (r.get("width") or 999) < 256 or (r.get("height") or 999) < 256:
                     continue
                 if r.get("license") not in ("by", "by-sa", "cc0", "pdm"):
                     continue
@@ -166,10 +187,11 @@ def main():
             got = [r for r in ex.map(download, cands) if r]
         print(f"{b}: {len(cands)} candidates, {len(got)} downloaded", flush=True)
         new += got
-    # child gate: strict for nudity, the teacher's 0.3 elsewhere
+    # child gate: strict for nudity (0.05), strict 0.1 for new targeted packs, 0.3 elsewhere
     nude = [r for r in new if r["bucket"] == "nude"]
-    men2 = [r for r in new if r["bucket"] in ("men_skin2", "men_dressed2")]
-    rest = [r for r in new if r["bucket"] not in ("nude", "men_skin2", "men_dressed2")]
+    strict_b = ("men_skin2", "men_dressed2", "fp_modest2", "ui_icons")
+    men2 = [r for r in new if r["bucket"] in strict_b]
+    rest = [r for r in new if r["bucket"] not in ("nude",) + strict_b]
     keep = ((fc.child_gate(nude, thr=0.05) if nude else []) + (fc.child_gate(men2, thr=0.1) if men2 else [])
             + (fc.child_gate(rest, thr=0.3) if rest else []))
     with open(meta_p, "a", encoding="utf-8", newline="\n") as f:
