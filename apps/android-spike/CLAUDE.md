@@ -187,6 +187,10 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
   each for 1 and 3); FB jank 2.6/1.3% (1 lane), 1.3/1.5% (3), 1.5% (4): not worse. A single region still takes ~65 ms (one
   thread), so scans with one new region gain nothing. The `run` figure in the `classify:` log line is now summed CPU time over
   lanes, not wall. Battery with lanes untested. The real fix is 4 threads inside one interpreter (24 ms): newer LiteRT or JNI.
+- **Newer LiteRT does not fix the one-thread XNNPACK (18 Dec 2026):** `litert` 2.1.0 and 2.5.0 give the same 64-65 ms in-app
+  (`selfbench`), so lanes stay. 2.x also needs `freeCompilerArgs += "-Xskip-metadata-version-check"` (Kotlin 2.0.21 vs
+  metadata 2.1+) and has no `litert-gpu` / `litert-gpu-api` artifacts (no `GpuDelegate` class). Remaining idea: a JNI shim
+  that creates the XNNPACK delegate with 4 threads (not tried; `libtensorflowlite_jni.so` may not export the C symbols).
 - Classifier speed (6 Dec 2026): the invoke is the cost (Large ~32 ms on the GPU), input prep only ~6 ms per region.
   `Modesty` runs a batch-4 interpreter on the GPU (`resizeInput` on the b1 model, 22 ms per image) and caches the
   GPU kernels in `codeCacheDir` (`setSerializationParams`: start 1.8 s -> 0.3 s). One GpuDelegate per interpreter.
