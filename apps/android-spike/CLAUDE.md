@@ -164,6 +164,14 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
 - Check any new model on the phone with `tools/bench_phone.sh` ("Replacing N out of N" = all ops on the GPU;
   the Hardsigmoid trap is in `ml/CLAUDE.md`).
 - Fill model input from a `FloatArray` with one bulk put (6ms), never per-element `FloatBuffer.put` (170ms).
+- **Scroll-scan breakdown (18 Dec 2026, spike build with `mv4s`, CPU XNNPACK 4t, phone on charger, Facebook feed, 25 swipes
+  at 2 s, 13 scans, `tools/build/scroll_breakdown_1812/`; new log line `scan breakdown:` + the `classify:` line):** the model
+  `run` is ~584 of the ~638 ms `inferMs` (92%): **237 ms per classified region** (32 regions) against 22 ms in
+  `benchmark_model` on an idle phone (10x: Facebook holds the big cores). Everything else in that bucket (thumbs, draw,
+  pixels, fill, page memory, `readPixels`) is ~25 ms. Capture ~113, region search ~153, blur 0 ms on scans with no cover but
+  ~121 ms mean (up to 263) on scans with a cover (it runs after `inferMs`). Mean latency 1145 ms. YouTube home (cache hits,
+  0 invoked): `inferMs` 6-13 ms. So the cost is inference under CPU contention, not input prep: next test is GPU for `mv4s`
+  (22 ms in the benchmark; the CPU-only choice of 17 Dec was made for `mv4m`).
 - Classifier speed (6 Dec 2026): the invoke is the cost (Large ~32 ms on the GPU), input prep only ~6 ms per region.
   `Modesty` runs a batch-4 interpreter on the GPU (`resizeInput` on the b1 model, 22 ms per image) and caches the
   GPU kernels in `codeCacheDir` (`setSerializationParams`: start 1.8 s -> 0.3 s). One GpuDelegate per interpreter.

@@ -908,6 +908,8 @@ class FilterService : AccessibilityService() {
             var skippedSmall = 0
             var newlyCovered = 0   // classified fresh in this scan and covered: the home screen's "covered today"
             var newRegions = 0     // regions no cache or page memory knew: 0 = the scan found nothing new
+            // Finer split of the "inferMs" bucket (18 Dec 2026, scroll-cost measurement): logged as "scan breakdown".
+            var readPxNs = 0L; var memNs = 0L; var memVisNs = 0L; var classifyMsAll = 0L
             if (mod != null && (level > 0 || blockMen)) {
                 val classifyStart = SystemClock.uptimeMillis()
                 fun budgetLeft() = SystemClock.uptimeMillis() - classifyStart <= CLASSIFY_BUDGET_MS
@@ -922,7 +924,9 @@ class FilterService : AccessibilityService() {
                 // the same pixels, reuses its scores (slices of a photo leaving the screen are never classified alone).
                 val epoch = memoryEpoch
                 if (epoch != memoryEpochSeen || !canTrack()) { photoMemory.clear(); memoryEpochSeen = epoch }
+                val tRaw = System.nanoTime()
                 val raw = PhotoRegions.readPixels(bmp)
+                readPxNs = System.nanoTime() - tRaw
                 val pageDy = off.top + anchorY.toInt()
                 fun pageRect(r: Rect) = Rect(r).apply { offset(off.left, pageDy) }
                 // A remembered photo is covered by its remembered box (clipped to the screen), not by this scan's
@@ -932,7 +936,9 @@ class FilterService : AccessibilityService() {
                 var memoryHits = 0
                 for (r in classifyAreas.sortedByDescending { it.width() * it.height() }) {
                     if (isAvatarSized(r)) { skippedSmall++; continue }
+                    val tMem = System.nanoTime()
                     val remembered = photoMemory.get(currentPkg, bmp, raw, r, pageRect(r))
+                    memNs += System.nanoTime() - tMem
                     if (remembered != null) {
                         memoryHits++
                         if (usedPages.add(remembered.page)) onScreen(remembered.page).takeIf { !it.isEmpty }
@@ -972,11 +978,15 @@ class FilterService : AccessibilityService() {
                 newlyCovered = fresh.count { (r, _) -> why(modScores.first { it.first === r }.second) != null }
                 // Remembered photos still on screen (same pixels) that this scan's finder missed or cut differently.
                 var kept = 0
-                if (!fullScreenVideo) for (h in photoMemory.visible(currentPkg, bmp, raw, pageRect(local), -off.left, -pageDy, usedPages)) {
+                val tVis = System.nanoTime()
+                val visibleHits = if (fullScreenVideo) emptyList() else photoMemory.visible(currentPkg, bmp, raw, pageRect(local), -off.left, -pageDy, usedPages)
+                memVisNs = System.nanoTime() - tVis
+                for (h in visibleHits) {
                     val sr = onScreen(h.page)
                     if (sr.isEmpty || modScores.any { Rect.intersects(it.first, sr) && it.first.contains(sr) }) continue
                     modScores += sr to h.scores; kept++
                 }
+                classifyMsAll = SystemClock.uptimeMillis() - classifyStart
                 if (memoryHits > 0 || skippedSmall > 0 || kept > 0)
                     Log.d(TAG, "page memory: $memoryHits regions reused, $kept kept from memory, $skippedSmall avatar-sized skipped")
                 Log.d(TAG, "classify: $invoked invoked, cache ${scoreCache.hits}/${scoreCache.hits + scoreCache.misses} hits, " +
@@ -1013,6 +1023,7 @@ class FilterService : AccessibilityService() {
             val plainRects = modCovers
             // Covers show a heavy blur of what they hide (user, 4 Dec 2026), from this same frame.
             // The whole content area is blurred too: it becomes the next scroll curtain.
+            val tBlur = System.nanoTime()
             val blurCovers = prefs.blurCovers
             val tint = getColor(R.color.cover)
             val rects = if (!blurCovers) plainRects else plainRects.map { c ->
@@ -1022,6 +1033,11 @@ class FilterService : AccessibilityService() {
             val frame = if (blurCovers && prefs.veilMode != VeilMode.OFF)
                 Blur.of(bmp, local, getColor(R.color.curtain), Blur.SCREEN_CELLS) else null
             val frameRect = Rect(local).apply { offset(off.left, off.top) }
+            val blurMs = (System.nanoTime() - tBlur) / 1e6
+            // inferTotal = t2 - t1 = readPx + memory lookups + thumbs + classify stages + memory.visible + the rest (covers, rules).
+            Log.d(TAG, "scan breakdown: find=${t1 - t0} inferTotal=${t2 - t1} classifyBlock=$classifyMsAll " +
+                "readPx=%.1f memGet=%.1f memVisible=%.1f blur=%.1f covers=${rects.size} new=$newRegions".format(
+                    java.util.Locale.US, readPxNs / 1e6, memNs / 1e6, memVisNs / 1e6, blurMs))
             if (FlavorHooks.wantsFrames) runCatching {
                 // Collector: the frame as the user saw it, for an error report. Boxes in bitmap coordinates.
                 val coverBoxes = plainRects.map { Rect(it.rect).apply { offset(-off.left, -off.top) } }
