@@ -21,7 +21,13 @@ Hypothesis, ONE change vs the baseline (f13_ema), the metric expected to move an
   a run that would exceed the night budget (6 h/night) or the weekly 30 h (keep roughly half a week for one big run).
 - Do not push when the weekly quota is nearly empty (a QUEUED kernel can wait hours). If a run is not started within a
   sane time, stop the night and log it. Never stack queued kernels.
-- Verify on a trivial kernel whether `kaggle kernels delete` stops a running session. Not assumed.
+- **Tested 19 Dec 2026 (empty CPU kernel, nitayke):** `kaggle kernels push -p . -t <seconds>` is a SERVER-SIDE hard
+  cap: a kernel pushed with `-t 90` went RUNNING -> CANCEL_ACKNOWLEDGED after ~100-120 s. So there IS an external
+  cancel, set at push time: always push night kernels with `-t` = the pool size. The in-kernel watchdog stays as
+  the first line (clean save), `-t` is the backstop.
+- `kaggle kernels delete -y` on a RUNNING kernel removes it from the API (status then returns permission denied)
+  but the CLI cannot show whether the session stopped or quota stopped counting: INCONCLUSIVE. Do not use delete as a
+  stop; use `-t`. (To settle it, the user can check the Kaggle web UI sessions list after a delete.)
 
 ## Promising runs continue to the end (user, 19 Dec 2026)
 - One notebook runs several experiments in one process against ONE shared night pool (e.g. 6 h). The local ledger
