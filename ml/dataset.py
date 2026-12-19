@@ -206,6 +206,11 @@ def build(exclude_leaks=True):
         leaks = json.load(open("ml/out/test_leak.json"))["paths"]
         for p in leaks:
             rows.pop(p, None)
+    # The locked test set (ml/locked_test.py) never trains, whatever folder a file sits in.
+    from locked_test import locked_paths_and_hashes
+    locked, _ = locked_paths_and_hashes()
+    for p in [p for p in rows if p.replace("\\", "/") in locked]:
+        rows.pop(p)
     return list(rows.values())
 
 

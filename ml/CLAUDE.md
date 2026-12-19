@@ -32,6 +32,11 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - Collector reports from friends: `ml/collector_ingest.py` unpacks a ZIP (or pulls from the private collector server) into `ml/data/collector/<friend>/`;
   each friend is fixed to train OR test (spec 6.2.5). Since 17 Dec 2026 (user): after local PC screening to drop private
   photos of third parties/minors, public-feed and UI/icon crops from train-friends MAY go to Modal/Kaggle for training (never Gemini).
+- **LOCKED TEST SET (user, 19 Dec 2026): `ml/locked_test_v1.jsonl` via `ml/locked_test.py`.** 2,643 frozen files with
+  sha1 + labels (feed_test, nude_test, explicit_test, phone label_set regions, the developer's FP reports). Every model
+  comparison reports `locked_test.py eval` (false covers at equal recall, Wilson CIs, paired bootstrap). Never edit
+  v1: label fixes or new sources make v2. `dataset.build()` and `pack_extra.py` refuse locked files. Weak spot of v1:
+  only 265 L2-strong positives (66 in the test part), so L2 recall moves +-3-5 pts by chance; grow it in v2.
 - **Test set (never trained on):** `dataset.feed_test()` = feed + feed2 (user's phone dumps, LOCAL ONLY) +
   web_test + every 6th Commons file (`is_holdout`). Labels = two Gemini models agreeing (prompt v2; older sets).
 - **Phone test set:** `ml/phone_label_set.py` + `ml/phone_label_eval.py`. After the 10 Dec 2026 `tools/build` wipe

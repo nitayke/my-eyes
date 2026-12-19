@@ -19,6 +19,13 @@ def main(src, name):
     missing = [r["path"] for r in rows if not os.path.exists(r["path"])]
     if missing:
         sys.exit(f"{len(missing)} images missing, e.g. {missing[:3]}")
+    # Never ship a locked test image (ml/locked_test.py) into training, by path or by content.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from locked_test import locked_paths_and_hashes, sha1
+    lp, lh = locked_paths_and_hashes()
+    hit = [r["path"] for r in rows if r["path"].replace("\\", "/") in lp or sha1(r["path"]) in lh]
+    if hit:
+        sys.exit(f"{len(hit)} pack images are in the locked test set, e.g. {hit[:3]}")
     with tarfile.open(f"{out}/{name}.shard", "w") as tf:
         for r in rows:
             tf.add(r["path"], arcname=r["path"].replace("\\", "/"))

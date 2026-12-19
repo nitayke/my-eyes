@@ -12,7 +12,8 @@ Two sources are supported:
        python ml/collector_ingest.py --map-install ab12cd34=dani --split test
 
 Each friend's reports stay in one split (train OR test, never both; spec 6.2.5) recorded in
-`ml/data/collector/splits.json`. `ml/data/` is gitignored; nothing here enters git.
+`ml/data/collector/splits.json`. The developer's own install (`dev_1648e67e`) is TEST since 19 Dec 2026 (user): its
+FP reports are part of the locked test set (`ml/locked_test.py`); none of them was ever trained on. `ml/data/` is gitignored; nothing here enters git.
 """
 import argparse
 import collections
@@ -137,16 +138,24 @@ class StorageClient:
             "apikey": service_key,
         }
 
-    def list_objects(self, prefix: str = "") -> list[dict]:
-        body = json.dumps({"prefix": prefix, "limit": 1000, "offset": 0}).encode("utf-8")
-        req = urllib.request.Request(
-            f"{self.base}/list/{self.bucket}",
-            data=body,
-            headers={**self.headers, "Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+    def list_objects(self, prefix: str = "", page: int = 1000) -> list[dict]:
+        # Paged: one call returns at most `page` entries, and with --keep-remote nothing is deleted, so without
+        # paging everything past the first 1000 objects (500 screens) would never be pulled (fixed 19 Dec 2026).
+        out: list[dict] = []
+        while True:
+            body = json.dumps({"prefix": prefix, "limit": page, "offset": len(out),
+                               "sortBy": {"column": "name", "order": "asc"}}).encode("utf-8")
+            req = urllib.request.Request(
+                f"{self.base}/list/{self.bucket}",
+                data=body,
+                headers={**self.headers, "Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                got = json.loads(resp.read().decode("utf-8"))
+            out += got
+            if len(got) < page:
+                return out
 
     def download(self, obj_path: str) -> bytes:
         quoted = urllib.parse.quote(obj_path, safe="/")
