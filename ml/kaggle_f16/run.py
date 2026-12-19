@@ -28,6 +28,7 @@ CONFIG = dict(
     wall_min=330,          # watchdog: stop training after this many minutes of kernel time
     first_epoch_min=35,    # watchdog: no "epoch" line by then -> startup is stuck, stop
     use_ta=False,          # user 19 Dec: no f11_ema Teacher Assistant
+    pack_w=None,           # None = the pack's own sample_w (2.0); a number overrides it for every pack row
 )
 T_START = time.time()
 
@@ -98,6 +99,8 @@ log(f"explicit_train merged: +{added_ex} trusted rows")
 if CONFIG["extra_pack"]:
     added_x = 0
     for r in json.load(open(os.path.join(inp, "pack.json"), encoding="utf-8")):
+        if CONFIG.get("pack_w"):
+            r["sample_w"] = CONFIG["pack_w"]  # night menu: pack weight without re-uploading the pack
         if r["path"] not in by_path:
             rows.append(r)
             by_path[r["path"]] = r
