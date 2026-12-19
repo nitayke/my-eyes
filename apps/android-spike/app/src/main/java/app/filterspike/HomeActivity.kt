@@ -96,8 +96,9 @@ class HomeActivity : AppCompatActivity() {
                     actions = actions,
                     playIntro = playIntro,
                     flavorSlot = {
-                        // Collector only: its report card is plain Views; other flavors add nothing.
-                        if (BuildConfig.FLAVOR == "collector") AndroidView(
+                        // Spike only (collector was merged into spike on 17 Dec 2026): its report card is
+                        // plain Views; play adds nothing.
+                        if (BuildConfig.FLAVOR == "spike") AndroidView(
                             modifier = Modifier.fillMaxWidth(),
                             factory = { ctx ->
                                 LinearLayout(ctx).apply {
