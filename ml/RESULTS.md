@@ -1723,3 +1723,18 @@ if the model also sees a person" fix it without losing L1 recall? Cached `ml/out
   Field reports agree: 5 of 7 no-person/drawing reports were woman+strong (launcher icon woman 0.94, Grab cartoon 0.80).
 - Side note: the phone set's 6 nude-labeled regions get L1 recall 1/6 at the nude gate (tiny n; not checked yet).
 - Reading: fixing object covers needs the model to stop seeing women in objects/drawings (data), not a rule change.
+
+## Teacher ft8 vs student f13_ema on field FP reports and public drawings/maps (19 Dec 2026)
+App view (`LETTERBOX=stretch`, teacher 224 stretch), balanced L2 rule `nude >= 0.12 or (woman >= 0.40 and strong >= 0.35)`.
+- **Field FP reports with an image (23 crops in `ml/data/collector/*`):** teacher covers 6, student 16. Modest women
+  5 / 12 of 14; dressed men 1 / 2 of 3; no-person 0 / 1 of 3 (launcher icon: teacher woman 0.02, student 0.80);
+  drawings (Grab cartoon ads) 0 / 1 of 2 (teacher woman 0.7-0.8 but strong <= 0.25). **The teacher is right on the
+  object/drawing reports; the student is the problem**, so a student pack labeled by ft8 can target them.
+- **Public probe set** (`ml/data/probe_nonphoto`, 111 images: 60 Openverse "cartoon/flat woman" drawings, 28 Commons drawn
+  people, 20 Commons maps, 3 icons; whole image and shrunk to 140 px as a phone thumbnail). Covered T / S:
+  maps 0 / 1 (whole), 0 / 2 (thumb); drawn people 5 / 9, 4 / 8; drawn women 15 / 16, 10 / 19 (thumb: 11 student-only).
+  Drawings often pass the low nude gate for both (drawn women whole: T 12, S 13). No labels yet, so how many drawing
+  covers are correct (guide v5: a drawing counts only for swimwear/underwear or breast) is unknown.
+- Reading: public maps are rarely covered (the user's map covers need a field report to reproduce); drawings are a weak
+  spot for both models, worse for the student as a thumbnail. Next: label the drawings (agent, guide v5) before using
+  them for the teacher; for the student, mine f13-covers / ft8-clears on phone-layout pastes of public non-photo content.
