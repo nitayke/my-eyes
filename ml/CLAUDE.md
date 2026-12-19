@@ -131,7 +131,9 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   `datasets list --mine` and check row counts in the kernel log. Then wait ~15 min more: a kernel started 3 min after
   lastUpdated changed crashed on a missing test image (files still unpacking).
 - A QUEUED kernel can stay stuck for hours while new pushes start at once: ask the user to Stop Session (reCAPTCHA;
-  the CLI has no cancel), then push under a new slug. With a nearly empty weekly quota a kernel waited ~10 h in
+  the CLI has no cancel of a running kernel), then push under a new slug. **But `kaggle kernels push -t <seconds>` is a
+  server-side time cap set at push** (tested 19 Dec 2026: RUNNING -> CANCEL_ACKNOWLEDGED after the cap): always push
+  long or unattended kernels with `-t`. `kernels delete` on a running kernel is inconclusive (see `ml/OVERNIGHT.md`). With a nearly empty weekly quota a kernel waited ~10 h in
   QUEUED (28.6 of 30 h were used on 7 Dec; the reset time is unverified).
 - A dataset version with ~33k loose files (`--dir-mode zip`) was only partly unpacked (half the files missing, upload
   reported success). **Kaggle auto-extracts uploaded `.tar` files** back into loose files (a 1.6 GB tar version sat in

@@ -30,6 +30,11 @@ Hypothesis, ONE change vs the baseline (f13_ema), the metric expected to move an
   stop; use `-t`. (To settle it, the user can check the Kaggle web UI sessions list after a delete.)
 
 ## Promising runs continue to the end (user, 19 Dec 2026)
+- A kernel session ends after ~9 h (see ml/CLAUDE.md, orchestrator), so the shared pool must stay under it with a
+  margin: 6 h is fine, never plan a pool near 9 h. `-t` cannot exceed that global maximum.
+- No real-time cancel from outside: after the push the run cannot be shortened or cancelled by a command, and logs
+  are empty while it runs. Every continue/stop decision during the night is coded INSIDE the kernel; `-t` only
+  backs it up. Claude decides only what to launch after a run has finished.
 - One notebook runs several experiments in one process against ONE shared night pool (e.g. 6 h). The local ledger
   charges the whole kernel at the pool size before the push; the kernel cannot read the local ledger, so the split
   is decided inside it.
