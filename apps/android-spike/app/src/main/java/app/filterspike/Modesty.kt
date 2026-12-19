@@ -278,11 +278,15 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
         private val LUT = FloatArray(256) { it / 255f }
 
         /**
-         * Runs on CPU XNNPACK with 4 threads (17 Dec 2026) instead of the shared mobile GPU: keeps the GPU
-         * 100% free for smooth scrolling / SurfaceFlinger while worker threads run at LESS_FAVORABLE priority.
+         * GPU by default since 20 Dec 2026 (mv4s on the Redmi 13, Facebook / TikTok / YouTube scroll A/B, apps/android-spike/CLAUDE.md):
+         * ~20 ms per region vs 42-124 ms on CPU XNNPACK 4t, latency down 0-40%, jank about the same (+-1 pt). Falls back
+         * to CPU XNNPACK if the GPU delegate cannot start. `exp.txt` gpu=0 forces the CPU (spike only).
          */
-        fun createBest(context: Context): Modesty =
-            Modesty(context, threads = Exp.int("threads", 4), useGpu = Exp.int("gpu", 0) == 1,
+        fun createBest(context: Context): Modesty {
+            fun cpu() = Modesty(context, threads = Exp.int("threads", 4), useGpu = false,
                 lanes = Exp.int("lanes", if (XnnpackDelegate.available) 1 else 3), hybrid = Exp.int("hybrid", 0) == 1)
+            if (Exp.int("gpu", 1) == 0) return cpu()
+            return runCatching { Modesty(context, threads = Exp.int("threads", 4), useGpu = true) }.getOrElse { cpu() }
+        }
     }
 }

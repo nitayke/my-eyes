@@ -24,4 +24,6 @@ sleep 3
 "$A" "${S[@]}" logcat -d -s FilterSpike > "$OUT/$LABEL.log" 2>&1
 "$A" "${S[@]}" shell "dumpsys gfxinfo $PKG" | grep -E "Total frames rendered|Janky frames" | tr '\n' ' ' > "$OUT/$LABEL.jank"
 "$A" "${S[@]}" shell "input keyevent KEYCODE_HOME"
+# Some apps (seen 20 Dec 2026 with YouTube/TikTok/Facebook) switch auto-rotate on: the phone must stay portrait and locked.
+"$A" "${S[@]}" shell "settings put system accelerometer_rotation 0; settings put system user_rotation 0"
 python "$(dirname "$0")/scroll_ab_summary.py" "$LABEL" "$EXP" "$OUT/$LABEL.log" "$OUT/$LABEL.jank" | tee -a "$OUT/summary.tsv"
