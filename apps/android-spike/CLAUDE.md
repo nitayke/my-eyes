@@ -32,7 +32,8 @@ cd apps/android-spike && ./gradlew assembleSpikeDebug     # internal spike (debu
 ./gradlew assembleCollectorRelease                        # friends' report build (sign it, see below)
 ```
 Flavors (spec 8.4.4, merged 17 Dec 2026): `spike` (`app.filterspike`, developer build: debug tools, no consent gate,
-FP/FN error reports + optional routine full-screen capture toggle uploaded to private Supabase buckets, `src/spike`) and
+FP/FN error reports + optional routine full-screen capture toggle (full resolution, suspected nudity included since 19 Dec
+2026, JPEG quality steps down to stay under the server's 450 KB) uploaded to private Supabase buckets, `src/spike`) and
 `play` (`app.enay`, permanent Play id, consent gate, compiles no-op `src/noCollector/FlavorHooks.kt` so ZERO image
 upload code ever enters Play; INTERNET is only for opt-in aggregated metrics, spec 6.2.8, `DailyMetrics.kt`). Release
 signing reads `keystore.properties` (gitignored); without it, sideload builds are signed with the debug key

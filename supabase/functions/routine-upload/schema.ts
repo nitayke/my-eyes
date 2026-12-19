@@ -105,8 +105,8 @@ export function validateRoutineUpload(body: unknown): ValidatedRoutineUpload | n
         const v = reg.scores[k];
         if (!isFiniteNum(v) || v < 0 || v > 1) return null;
       }
-      // Server-side defense-in-depth nudity gate: reject the entire routine screenshot if any region is suspected nude.
-      if (typeof reg.scores.nude === "number" && reg.scores.nude >= nudeGate) return null;
+      // No nudity gate (user, 19 Dec 2026): suspected-nude screens are uploaded for the field test set;
+      // the PC ingest files them apart and keeps them local (ml/collector_ingest.py).
     }
   }
 

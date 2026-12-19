@@ -276,9 +276,16 @@ def pull_routine_from_supabase(keep_remote: bool, client: StorageClient | None =
             rec = json.loads(client.download(json_remote).decode("utf-8"))
             if rec.get("id") != rid:
                 continue
+            # Since 19 Dec 2026 the phone also uploads screens with suspected nudity (user). They go to a
+            # separate local folder: never to Gemini/Kaggle/Modal, and the child gate runs before anyone views them.
+            gate = rec.get("nude_gate", 1.0)
+            suspect = any((r.get("scores") or {}).get("nude", 0.0) >= gate for r in rec.get("regions", []))
+            rec["nude_suspect"] = suspect
             if jpg_name in names:
-                (out / jpg_name).write_bytes(client.download(jpg_remote))
-                rec["path"] = f"routine_screens/{install}/{jpg_name}"
+                sub = "nude_suspect/" if suspect else ""
+                (out / sub).mkdir(parents=True, exist_ok=True)
+                (out / sub / jpg_name).write_bytes(client.download(jpg_remote))
+                rec["path"] = f"routine_screens/{install}/{sub}{jpg_name}"
                 to_delete.append(jpg_remote)
             else:
                 rec["path"] = None

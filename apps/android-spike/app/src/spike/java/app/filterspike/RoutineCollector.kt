@@ -16,15 +16,16 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
-import kotlin.math.roundToInt
 
 /**
  * Optional routine full-screen capture & background upload (developer `spike` flavor only,
  * user 17 Dec 2026). Disabled by default; toggled from the Home card.
  *
- * When enabled, captures at most one half-size screen every [INTERVAL_MS] (3 minutes) across
- * every scanned app (banks/payments/HMO/gov are already excluded by [ReportBuffer.allowed]),
- * skips unchanged screens and skips any screen where a scored region trips `nudeGate`.
+ * When enabled, captures at most one full-resolution screen every [INTERVAL_MS] (3 minutes) across
+ * every scanned app (banks/payments/HMO/gov are already excluded by [ReportBuffer.allowed]) and
+ * skips unchanged screens. Screens with suspected nudity ARE uploaded (user, 19 Dec 2026: the field
+ * test set needs them); the PC ingest files them apart (`ml/collector_ingest.py`, local only).
+ * Full resolution (user, 19 Dec 2026) so PC evaluation of new models sees the pixels the phone sees.
  * Uploads to `BuildConfig.ROUTINE_URL` (private `routine-screens` bucket) with `X-Collector-Token`.
  */
 object RoutineCollector {
@@ -34,6 +35,8 @@ object RoutineCollector {
     private const val INTERVAL_MS = 3 * 60_000L
     private const val TIMEOUT_MS = 15_000
     private const val JPEG_QUALITY = 80
+    /** The server rejects images above 450 KB (`supabase/functions/routine-upload/schema.ts`). */
+    private const val MAX_JPEG_BYTES = 440 * 1024
 
     @Volatile private var lastCaptureAt = 0L
     @Volatile private var lastSignature = 0L
@@ -73,7 +76,7 @@ object RoutineCollector {
     /** Called on the service worker thread from [FlavorHooks.onFrame]. */
     fun onFrame(
         c: Context,
-        half: Bitmap,
+        frame: Bitmap,
         pkg: String,
         regions: List<FrameRegion>,
         level: Int,
@@ -84,10 +87,7 @@ object RoutineCollector {
         val now = System.currentTimeMillis()
         if (now - lastCaptureAt < INTERVAL_MS) return
 
-        // Safety gate: never capture a routine screenshot if any region is suspected nude.
-        if (regions.any { it.scores != null && it.scores.nude >= nudeGate }) return
-
-        val sig = screenSignature(half, pkg, regions.size)
+        val sig = screenSignature(frame, pkg, regions.size)
         if (sig == lastSignature) return
 
         lastCaptureAt = now
@@ -98,20 +98,26 @@ object RoutineCollector {
         val outDir = dir(c)
         val jpgFile = File(outDir, "$id.jpg")
         try {
-            jpgFile.outputStream().use { half.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+            // Busy full-resolution screens can pass the server's size limit at quality 80: step down.
+            var bytes = ByteArray(0)
+            for (q in intArrayOf(JPEG_QUALITY, 70, 60, 50)) {
+                val buf = java.io.ByteArrayOutputStream()
+                frame.compress(Bitmap.CompressFormat.JPEG, q, buf)
+                bytes = buf.toByteArray()
+                if (bytes.size <= MAX_JPEG_BYTES) break
+            }
+            if (bytes.size > MAX_JPEG_BYTES) return
+            jpgFile.writeBytes(bytes)
         } catch (e: Exception) {
             Log.w(TAG, "routine jpeg write failed: ${e.javaClass.simpleName}")
             jpgFile.delete()
             return
         }
 
-        val inv = 1f / ReportBuffer.SCALE
-        fun full(v: Int) = (v * inv).roundToInt()
-
         val regArr = JSONArray()
         for (r in regions.take(40)) {
             val obj = JSONObject().apply {
-                put("box", JSONArray(listOf(full(r.rect.left), full(r.rect.top), full(r.rect.right), full(r.rect.bottom))))
+                put("box", JSONArray(listOf(r.rect.left, r.rect.top, r.rect.right, r.rect.bottom)))
                 put("covered", r.covered)
                 r.scores?.let { s ->
                     put("scores", JSONObject().apply {
@@ -134,7 +140,7 @@ object RoutineCollector {
             put("pkg", pkg)
             put("level", level)
             put("block_men", blockMen)
-            put("frame_size", JSONArray(listOf(full(half.width), full(half.height))))
+            put("frame_size", JSONArray(listOf(frame.width, frame.height)))
             put("nude_gate", nudeGate.toDouble())
             put("regions", regArr)
             put("app_version", BuildConfig.VERSION_NAME)

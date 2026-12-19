@@ -63,7 +63,9 @@ object FlavorHooks {
         val scaledRegions = regions.map { it.copy(rect = sc(it.rect)) }
         ReportBuffer.last = ReportFrame(half, app, System.currentTimeMillis(),
             scaledRegions, level, blockMen, nudeGate)
-        RoutineCollector.onFrame(service, half, app, scaledRegions, level, blockMen, nudeGate)
+        // Routine captures keep the full-resolution frame and boxes (user, 19 Dec 2026). Runs synchronously:
+        // the caller recycles bmp right after onFrame returns.
+        RoutineCollector.onFrame(service, bmp, app, regions, level, blockMen, nudeGate)
     }
 
     // ---- notification -------------------------------------------------------------------

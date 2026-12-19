@@ -35,7 +35,7 @@ test("accepts valid routine screen capture", () => {
   assert.equal(res.imageBytes.length, 8);
 });
 
-test("rejects screen if any region trips the server-side nudity gate", () => {
+test("accepts screen with a suspected-nude region (no server nudity gate since 19 Dec 2026)", () => {
   const res = validateRoutineUpload({
     meta: sampleMeta({
       regions: [
@@ -48,7 +48,7 @@ test("rejects screen if any region trips the server-side nudity gate", () => {
     }),
     image_b64: TINY_JPEG_B64,
   });
-  assert.equal(res, null);
+  assert.ok(res !== null);
 });
 
 test("rejects missing image, bad JPEG header, or path traversal", () => {

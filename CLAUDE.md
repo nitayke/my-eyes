@@ -78,8 +78,10 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   `spike` flavor (merged with `collector` on 17 Dec 2026), never compiled into `play` (spec 6.2.2, 6.2.7). Since 14 Dec 2026 (user) `play` may get INTERNET
   only for opt-in aggregated counters: no images, screen text, URLs or personal ids (spec 6.2.8).
 - Real phone data comes from the developer's `spike` build (FP/FN error reports via `collector-upload` + optional
-  toggle for routine full-screen captures every 3 min via `routine-upload`, all scanned apps except banks/payments/HMO/gov;
-  never uploads suspected nudity). Reports pull to PC via `ml/collector_ingest.py --pull --pull-routine` and are deleted
+  toggle for routine full-screen captures every 3 min via `routine-upload`, full resolution, all scanned apps except
+  banks/payments/HMO/gov). Since 19 Dec 2026 (user) routine captures include screens with suspected nudity: the ingest
+  files them under `routine_screens/<install>/nude_suspect/`, they stay on the PC only (never Gemini/Kaggle/Modal),
+  and the child gate runs before anyone views them. Error reports still drop the image of suspected nudity. Reports pull to PC via `ml/collector_ingest.py --pull --pull-routine` and are deleted
   from Supabase after download. Public-feed and UI/icon crops MAY go to Modal/Kaggle for training after local PC screening
   (never private chats/people; never Gemini).
 - The user's own phone dumps stay on the PC (under `apps/android-spike/tools/build/`, gitignored); his own screen
