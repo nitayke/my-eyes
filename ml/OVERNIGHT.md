@@ -23,6 +23,21 @@ Hypothesis, ONE change vs the baseline (f13_ema), the metric expected to move an
   sane time, stop the night and log it. Never stack queued kernels.
 - Verify on a trivial kernel whether `kaggle kernels delete` stops a running session. Not assumed.
 
+## Promising runs continue to the end (user, 19 Dec 2026)
+- One notebook runs several experiments in one process against ONE shared night pool (e.g. 6 h). The local ledger
+  charges the whole kernel at the pool size before the push; the kernel cannot read the local ledger, so the split
+  is decided inside it.
+- Each experiment starts with a base slice (e.g. 60-90 min). At a fixed checkpoint (e.g. after 25-30% of the epochs)
+  a PROMISE gate runs: the target metric beats f13 by a margin AND every guard (nudeall L2-L4 recall, phone recall,
+  world false covers) is within its limit. Pass: the run keeps going to its full length, drawing the extra time from
+  the pool. Fail: it exits and the next experiment starts.
+- If the pool cannot cover the extension, the promising run still finishes and the remaining experiments are skipped
+  (a finished promising run is worth more than another early probe).
+- The LR schedule and EMA are defined for the FULL length from the start; the early gate only truncates. Never
+  restart or resume mid-way (a warm restart resets optimizer, EMA and LR schedule, see ml/CLAUDE.md).
+- Early metrics can mislead (f14 cleaned icons at once and still lost recall later). So the promise gate needs both
+  a gain and clean guards, and the final verdict still comes only from the finished run on the dev sets.
+
 ## Kaggle facts that shape the design (from ml/CLAUDE.md)
 - `kaggle kernels logs` is EMPTY while a kernel is RUNNING, so Claude cannot watch progress mid-run. All gates
   must live inside the kernel; Claude only sees status and, after the end, `output`.
