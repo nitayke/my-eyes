@@ -1,0 +1,50 @@
+# Overnight experiment runs (agreed with the user, 19 Dec 2026)
+
+Goal: stop the serial "run one experiment, wait hours, see it fail" loop. Claude may run a chain of short
+Kaggle experiments overnight, reading each result and choosing the next one, inside hard limits.
+
+## Prerequisite
+- Balanced eval first: people/nudity, world without people (objects, maps, drawings, icons), real phone FP reports.
+  The world part is being built by the other session (`fetch_world_test.py`, `world_eval.py`, `phone_view_pack.py`).
+- A **locked holdout** that no overnight loop ever reads. Only the user touches it, once, to confirm a chosen model.
+  Decisions during the night use the dev sets only (otherwise many trials overfit the test set).
+
+## Experiment card (written in RUNS.md before launch; no card, no run)
+Hypothesis, ONE change vs the baseline (f13_ema), the metric expected to move and by how much, the kill threshold.
+
+## Hard limits (enforced in code, not by good intentions)
+- Kaggle has no cancel in the CLI (needs Stop Session + reCAPTCHA, see ml/CLAUDE.md). So every kernel must stop ITSELF:
+  - wall-clock watchdog inside the script (90-120 min per experiment), saves results and exits;
+  - guard gate after every epoch vs f13 (nudeall L2-L4 recall, phone recall, world false covers); exits when it falls
+    below the threshold. f14 would have been cut this way.
+- Budget ledger file (`ml/out/kaggle_budget.json`): each run is charged at its CAP before launch. The launcher refuses
+  a run that would exceed the night budget (6 h/night) or the weekly 30 h (keep roughly half a week for one big run).
+- Do not push when the weekly quota is nearly empty (a QUEUED kernel can wait hours). If a run is not started within a
+  sane time, stop the night and log it. Never stack queued kernels.
+- Verify on a trivial kernel whether `kaggle kernels delete` stops a running session. Not assumed.
+
+## Kaggle facts that shape the design (from ml/CLAUDE.md)
+- `kaggle kernels logs` is EMPTY while a kernel is RUNNING, so Claude cannot watch progress mid-run. All gates
+  must live inside the kernel; Claude only sees status and, after the end, `output`.
+- Startup freeze bug cost 12 GPU hours once (a set built inside a list comprehension over ~190k rows, no
+  `train args:` line, 0 epochs). The in-kernel watchdog must also kill the run if the first epoch line does not
+  appear within ~20 min. Use the already fixed `ml/kaggle_kernel/run.py`, not the generated `kaggle_v8_resume` copies.
+- At most 2 GPU sessions at once and a queued kernel holds a slot: overnight uses ONE chain, not parallel pushes.
+- Wait ~15 min after a dataset version changes before pushing a kernel that reads it (missing test image crash).
+- A kernel chain passes state through a private dataset (`modesty-v8-state` style), not through kernel output; the
+  orchestrator's resume path was never tested end to end, so test it on a trivial run before relying on it.
+- Process rule from ml/CLAUDE.md still holds: a data/label idea is first tried in the fast PC loop
+  (`ml/ablate.py`, `ml/teacher_heads.py`); a student is trained only when the teacher improves beyond the 95%
+  bootstrap interval. Every comparison is paired with a CI (`ml/eval_report.py`, `ml/paired_bootstrap.py`).
+  Decide on dev (`EVAL_PART=dev`), never on test.
+
+## What Claude may and may not do overnight
+- May: pick the next experiment from a menu the user approved (data weights, hard-negative amount, EMA, epochs),
+  one change per run; log every result to RUNS.md.
+- May not: change architecture, add unscreened data, replace the beta model, push to git, touch the phone, read the
+  locked holdout. Two failed runs in a row, or any Kaggle error: stop and wait for the user.
+- Needs: the PC awake (`request_keep_awake`), a permission mode that does not block on prompts, and only this one
+  session touching Kaggle that night.
+
+## Morning
+A single comparison table (each run vs f13 on every dev set). The user decides what is promoted.
