@@ -1,4 +1,5 @@
-"""Kaggle T4 job: student f16 = the exact f13 recipe (ml/modal_train.py train_student_gpu) + f16_pack (19 Dec 2026).
+"""Kaggle T4 job: student f16 = the f13 recipe WITHOUT the Teacher Assistant (user, 19 Dec 2026: the student learns from
+the teacher ft8 only) + f16_pack (phone-view distillation rows, ml/phone_view_pack.py).
 
 Same data assembly as modal_train.py, with Kaggle input paths. Code (train_student.py etc.), soft_labels_ft8.json, the
 f11_ema Teacher Assistant, explicit_train and f16_pack come from the private dataset `nitayke/modesty-f16-inputs`;
@@ -20,12 +21,13 @@ import time
 
 # ---- run config (edited per push; one change per run) ----
 CONFIG = dict(
-    run_name="f16_mv4s_f13recipe_phoneviews_30ep",
+    run_name="f16_mv4s_noTA_phoneviews_30ep",
     epochs=30,
     stop_epoch=0,          # >0 = smoke test: stop after this many epochs (schedule still defined for `epochs`)
     extra_pack="f16_pack",
     wall_min=330,          # watchdog: stop training after this many minutes of kernel time
     first_epoch_min=35,    # watchdog: no "epoch" line by then -> startup is stuck, stop
+    use_ta=False,          # user 19 Dec: no f11_ema Teacher Assistant
 )
 T_START = time.time()
 
@@ -124,8 +126,9 @@ args = [
     "--ema", "0.998", "--teacher", find("ft_last.pt"), "--labels", labels_path,
     "--test-json", f"{tb}/test_public.json", "--out", out_dir,
     "--online-crops-only", "--boost-ids", boost_path, "--boost", "3.0",
-    "--ta-ckpt", os.path.join(inp, "f11_best_ema.pt"), "--ta-alpha", "0.5", "--ta-feat-weight", "0.5",
 ]
+if CONFIG["use_ta"]:
+    args += ["--ta-ckpt", os.path.join(inp, "f11_best_ema.pt"), "--ta-alpha", "0.5", "--ta-feat-weight", "0.5"]
 if CONFIG["stop_epoch"] > 0:
     args += ["--stop-epoch", str(CONFIG["stop_epoch"])]
 log("running:", " ".join(args))
@@ -133,7 +136,7 @@ log("running:", " ".join(args))
 env = dict(os.environ, PYTHONPATH=app, OUTPUTS="zones")
 logf = open(f"{out_dir}/run.log", "w", encoding="utf-8")
 proc = subprocess.Popen(args, cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
-state = {"epoch_seen": False, "why": ""}
+state = {"epoch_seen": False, "why": "", "first_sec": None}
 
 
 def watchdog():
@@ -142,6 +145,14 @@ def watchdog():
         time.sleep(30)
         if not state["epoch_seen"] and time.time() - t_train > CONFIG["first_epoch_min"] * 60:
             state["why"] = f"no epoch line after {CONFIG['first_epoch_min']} min: startup stuck"
+        elif state["first_sec"] is not None and not CONFIG["stop_epoch"]:
+            # The LR schedule and EMA are set for the full length, so a run that cannot finish is useless:
+            # stop right after epoch 1 when the projection does not fit (ml/OVERNIGHT.md: never truncate).
+            proj = (time.time() - T_START) + state["first_sec"] * 1.03 * (CONFIG["epochs"] - 1)
+            if proj > CONFIG["wall_min"] * 60:
+                state["why"] = (f"too slow: epoch 1 took {state['first_sec']} s, projected {proj / 60:.0f} min "
+                                f"> {CONFIG['wall_min']} min")
+            state["first_sec"] = None
         elif time.time() - T_START > CONFIG["wall_min"] * 60:
             state["why"] = f"wall-clock limit {CONFIG['wall_min']} min"
         if state["why"]:
@@ -158,7 +169,12 @@ for line in proc.stdout:
     logf.write(line)
     logf.flush()
     print(line, end="", flush=True)
-    if '"epoch"' in line or line.startswith("epoch") or "epoch " in line[:12]:
+    if line.startswith('{"epoch"'):
+        if not state["epoch_seen"]:
+            try:
+                state["first_sec"] = json.loads(line)["sec"]
+            except Exception:  # noqa: BLE001
+                pass
         state["epoch_seen"] = True
 proc.wait()
 log(f"train_student exit code {proc.returncode}; watchdog: {state['why'] or 'not triggered'}")
