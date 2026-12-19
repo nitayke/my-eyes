@@ -1760,3 +1760,12 @@ objects), scored by f13_ema (app view) and ft8. Covered by student / teacher, ba
 - drawn people 18-24% / 6-14%; skin-coloured objects 3-8% / 0-3%; icons 2-4% / 0-1%; OI people 11-16% / 4-11%.
 Pack: over 1,126 (student covers, teacher clears), under 115 (teacher revealing/nude, student not), other |diff| >= 0.35
 2,819 = 4,060 soft-label rows, `sample_w` 2.0, shard 72 MB. None in the locked set (checked by sha1). Not trained yet.
+
+## Locked v1: the L1 98% tail is mostly label doubt, not student misses (20 Dec 2026)
+Lowest f13 nude scores among the 305 dev nude positives (f13 / ft8): `nude_test` "Bilitis_and_Mnasidika" 0.001 / 0.000
+(woman 0.01: likely a painting); explicit_test "Bikini_Beach_Lovers" 0.008 / 0.009 (title says bikini); 4 phone regions
+(tiktok3_s8_0208, instagram_web3_s9_0165 / s6_0136 / s18_0074) 0.006-0.011 / 0.003-0.123 (one viewed: a woman in a
+strapless dress with a necklace, implied-nudity call of guide v5, not visible nudity). Real student misses the teacher
+catches: two explicit "Dasha" photos (0.006 / 0.461, 0.012 / 0.696). So 4-6 of the 7 images that set f13's 98% gate are
+label doubts both models reject: compare models at L1 95-97% and at the app thresholds; review these labels for v2
+(never edit v1).
