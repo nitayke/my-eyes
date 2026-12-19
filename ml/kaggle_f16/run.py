@@ -53,7 +53,7 @@ except ImportError:
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "timm"], check=True)
 
 log("config:", json.dumps(CONFIG))
-inp = find_dir_of("train_student.py")           # modesty-f16-inputs
+inp = find_dir_of("f16_pack.shard")  # modesty-f16-inputs (other datasets also hold a train_student.py)
 app = "/kaggle/working/app"
 os.makedirs(app, exist_ok=True)
 for f in ("train_student.py", "dataset.py", "levels.py", "exp0_eval.py", "locked_test.py"):
