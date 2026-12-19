@@ -1711,3 +1711,15 @@ moves t_nude. TPR / FPR on feed_test dev (t_nude on nude_test dev, hard negative
 - Field FP reports (18 crops, app stretch, balanced rule): f13 12, f15_ema 10, f15_raw 8, ft8 4.
 - Reading: a tie with a consistent small trend; the student-teacher gap at 98% recall (23% vs 15%) is still there.
 
+
+## Person gate on the nude cover rule (f13_ema, cached dev scores, 19 Dec 2026)
+Question (user): do objects get covered through the low nude gate (`t_nude >= 0.12`), and would "cover for nudity only
+if the model also sees a person" fix it without losing L1 recall? Cached `ml/out/calib_f13_ema.npz`, dev only.
+- **The gate does nothing.** `nude >= 0.12 and (woman >= g or manpart >= g)` for g = 0.05-0.30 keeps L1 recall
+  unchanged (nudeall 254/262, feed 35/37) and removes no object covers (phone 4 -> 4, feed 5 -> 5): objects that pass the
+  nude gate also have `t_manpart` >= 0.3. A woman-only gate kills recall (g = 0.10: nudeall 96.9% -> 73.3%; men's nudity).
+- **Object covers come mostly from the woman+strong rule, not from nudity:** no-person rows (labels woman = man = nude = 0)
+  covered by the balanced rule: phone 10 of 241 (8 by woman+strong, 4 by nude), feed dev 17 of 268 (15 / 5).
+  Field reports agree: 5 of 7 no-person/drawing reports were woman+strong (launcher icon woman 0.94, Grab cartoon 0.80).
+- Side note: the phone set's 6 nude-labeled regions get L1 recall 1/6 at the nude gate (tiny n; not checked yet).
+- Reading: fixing object covers needs the model to stop seeing women in objects/drawings (data), not a rule change.
