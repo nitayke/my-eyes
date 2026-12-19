@@ -21,14 +21,14 @@ import time
 
 # ---- run config (edited per push; one change per run) ----
 CONFIG = dict(
-    run_name="f16_mv4s_noTA_phoneviews_30ep",
+    run_name="f17_mv4s_noTA_phoneviews_w1_30ep",
     epochs=30,
     stop_epoch=0,          # >0 = smoke test: stop after this many epochs (schedule still defined for `epochs`)
     extra_pack="f16_pack",
     wall_min=330,          # watchdog: stop training after this many minutes of kernel time
     first_epoch_min=35,    # watchdog: no "epoch" line by then -> startup is stuck, stop
     use_ta=False,          # user 19 Dec: no f11_ema Teacher Assistant
-    pack_w=None,           # None = the pack's own sample_w (2.0); a number overrides it for every pack row
+    pack_w=1.0,            # None = the pack's own sample_w (2.0); a number overrides it for every pack row
 )
 T_START = time.time()
 
