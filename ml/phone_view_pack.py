@@ -126,13 +126,20 @@ P_PEOPLE = {"thumb": 0.3, "post": 0.2, "avatar": 0.2, "card": 0.15, "edge": 0.15
 P_NONPHOTO = {"thumb": 0.45, "post": 0.15, "avatar": 0.1, "card": 0.15, "edge": 0.15}
 
 
+def _test_names():
+    """Basenames of the no-person test images (probe_nonphoto, world_test): their Commons/OI files never feed the pack."""
+    import glob
+    return {os.path.basename(p) for d in ("ml/data/probe_nonphoto", "ml/data/world_test") for p in glob.glob(f"{d}/img/*.jpg")}
+
+
 def sources():
+    test = _test_names()
     src = []
     for r in _jsonl("ml/data/oi_disagree/scores.jsonl"):
         if os.path.exists(r["path"]):
             src.append(dict(path=r["path"], src="oi", bucket=r.get("kind", "oi"), n=1))
     for r in _jsonl("ml/data/nonphoto/meta.jsonl"):
-        if os.path.exists(r["path"]):
+        if os.path.exists(r["path"]) and os.path.basename(r["path"]) not in test:
             src.append(dict(path=r["path"], src="nonphoto", bucket=r["bucket"], n=3))
     return src
 
@@ -218,7 +225,8 @@ def covers(p):  # the app's balanced level-2 rule (assets/modesty_320.json, 18 D
 
 def stage_pick(sample_w, margin):
     W, N, S = 0, 4, 5
-    rows = _jsonl(f"{OUT}/scores.jsonl")
+    test = _test_names()
+    rows = [r for r in _jsonl(f"{OUT}/scores.jsonl") if os.path.basename(r["src_path"]) not in test]
     over, under, other = [], [], []
     for r in rows:
         s, t = r["s"], r["t"]
