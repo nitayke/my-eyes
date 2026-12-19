@@ -1738,3 +1738,25 @@ App view (`LETTERBOX=stretch`, teacher 224 stretch), balanced L2 rule `nude >= 0
 - Reading: public maps are rarely covered (the user's map covers need a field report to reproduce); drawings are a weak
   spot for both models, worse for the student as a thumbnail. Next: label the drawings (agent, guide v5) before using
   them for the teacher; for the student, mine f13-covers / ft8-clears on phone-layout pastes of public non-photo content.
+
+## Locked test set v1: f13_ema vs teacher ft8 (19 Dec 2026, `ml/locked_test.py`, app view)
+Set: `ml/locked_test_v1.jsonl`, 2,643 files (dev: 305 nude, 199 L2 strong, 753 level-2 negatives; test: 278 / 66 / 457).
+Dev part (`ml/out/locked_v1_f13_ft8_dev.txt`; all parts in `ml/out/locked_v1_f13_ft8.txt`):
+- At the app's balanced thresholds (nude 0.12, strong 0.35): f13 L1 97.7%, L2 strong 92.0%, false covers 9.7%
+  [7.8-12.0] (no person 27/509, modest women 20/188); ft8 98.0% / 91.0% / 5.4% [4.0-7.3].
+- **Equal recall, nude gate at L1 95%:** f13 false covers 8.4 / 9.8 / 13.7% at L2 recall 90 / 95 / 98%; ft8 4.0 / 9.4 /
+  13.0%. Paired ft8 - f13: -4.4\* at 90%, -0.4 and -0.7 n.s. at 95 / 98%.
+- **Nude gate at L1 98%:** f13's gate falls from 0.125 to 0.011 (the last ~1-2 of 305 nude images score ~0.01), and its
+  false covers jump to 24-27% (no person 110/509); ft8's gate 0.028, false covers 7-15%. Paired -16.5 / -12.4 / -11.7\*.
+- Reading: the student's big gap to the teacher sits in the nude gate's tail: catching the last 1-2% of nudity costs the
+  student a near-zero nude gate, which covers objects. At L1 95% the two tie on level 2. L1 98% on 305 positives is
+  decided by single images: always read both nude-recall settings.
+
+## Phone-view pack f16 (19 Dec 2026, `ml/phone_view_pack.py`, `ml/out/f16_pack`)
+17,390 views (14,633 OI people photos x1, 919 Commons non-photo images x3: drawings, maps, icons, graphics, skin-coloured
+objects), scored by f13_ema (app view) and ft8. Covered by student / teacher, balanced rule (selection):
+- **maps:** thumb 18.5% / 0.3%, post 20.4% / 0%, card 21.2% / 3.0%, edge 15.1% / 1.9% (whole-image probe earlier:
+  1/20 vs 0/20): small or cropped maps are where the student covers them, matching the user's field complaint.
+- drawn people 18-24% / 6-14%; skin-coloured objects 3-8% / 0-3%; icons 2-4% / 0-1%; OI people 11-16% / 4-11%.
+Pack: over 1,126 (student covers, teacher clears), under 115 (teacher revealing/nude, student not), other |diff| >= 0.35
+2,819 = 4,060 soft-label rows, `sample_w` 2.0, shard 72 MB. None in the locked set (checked by sha1). Not trained yet.

@@ -199,8 +199,16 @@ def evaluate(models, part, recalls=(0.90, 0.95, 0.98), nude_recall=0.98, n_boot=
     rng = np.random.default_rng(0)
     first = models[0][0]
     covered = {}
+    app = json.load(open("apps/android-spike/app/src/main/assets/modesty_320.json"))["thresholds"]
     for name, _ in models:
         p = S[name]
+        cov = (p[:, 4] >= app["t_nude"]) | ((p[:, 0] >= TW) & (p[:, 5] >= app["t_strong"]))
+        k, n = int(cov[neg].sum()), int(neg.sum())
+        fc, lo, hi = wilson(k, n)
+        print(f"\n== {name} ({part}) at the app's balanced thresholds (nude {app['t_nude']}, strong {app['t_strong']}; "
+              f"calibrated for the shipped model only): L1 recall {cov[nude].mean():.1%}, L2 strong recall "
+              f"{cov[strong].mean():.1%}, false covers {fc:.1%} [{lo:.1%}-{hi:.1%}] ({k}/{n}); "
+              + ", ".join(f"{c} {cov[cat == c].sum()}/{(cat == c).sum()}" for c in NEG_CATS if (cat == c).any()))
         tn = thr_for_recall(p[nude, 4], nude_recall)
         print(f"\n== {name} ({part}): nude gate for L1 recall {nude_recall:.0%} = {tn:.3f}")
         for rec in recalls:
@@ -230,13 +238,14 @@ def main():
     ap.add_argument("cmd", choices=["build", "eval", "summary"])
     ap.add_argument("models", nargs="*", help="name=ckpt or name=teacher:ckpt")
     ap.add_argument("--part", default="dev", choices=["dev", "test", "all"])
+    ap.add_argument("--nude-recall", type=float, default=0.98, help="L1 recall the nude gate is set to (per model)")
     a = ap.parse_args()
     if a.cmd == "build":
         build()
     elif a.cmd == "summary":
         summarize(load("all", verify=False))
     else:
-        evaluate([m.split("=", 1) for m in a.models], a.part)
+        evaluate([m.split("=", 1) for m in a.models], a.part, nude_recall=a.nude_recall)
 
 
 if __name__ == "__main__":
