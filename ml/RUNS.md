@@ -512,6 +512,39 @@ Next: calibrate (step 1) and `bench_phone.sh`.
      509 regions the band was chosen on. Later, only if medium at 30 epochs is not enough.
    - Not urgent: the 9 zone outputs in the app rule (`Modesty.kt` reads 6 of 15), a person/skin channel in CellNet.
 
+## 19 Dec 2026 (evening): "the student forgot the world" - plan f16 without hard-negative packs (user)
+**Why.** Field false covers on maps, drawings, icons, objects. User: adding a hard-negative pack per kind is cat and
+mouse (f14: icons 10% -> 0% but L2 strong recall 90% -> 78%, nudeall L2-L4 -0.016*). Hypothesis: the student forgot
+what "not a person" looks like. Evidence: ft8 (SigLIP, 5 epochs at low lr) clears most object/drawing reports, f13
+covers them (RESULTS.md 19 Dec); the student sees ~98% people (only 1,500 `oi_neg` + synth_neg in ~200k rows, capped
+at ~1-2% of samples) for 30 x 60k samples, with feature distillation toward f11_ema, itself trained on the same people data.
+**User decisions (19 Dec):**
+- The student learns from the teacher ONLY: no TA (`--ta-ckpt f11_ema` off). Optional replacement: feature
+  distillation from ft8 itself (its features still know the world).
+- GPU runs on Kaggle (30 h quota reset), not Modal.
+- No more images on the PC (disk). World images are downloaded and labeled by ft8 INSIDE a Kaggle kernel; only a
+  small test set (~500 images) lives on the PC.
+**Disk cleanup (19 Dec, user-approved, 5.9 -> 17.8 GB free):** pip cache, Temp, duplicate `labels_present.json` in
+old run folders (kept `student_v7/`), `ml/out/kaggle/orch_modesty-v8-*`, upload shards already on Kaggle
+(`ml/out/kaggle/{data,zone_labels,ft8_packs}/*.shard`, `ml/out/kaggle_synth/img_synth.shard`; rebuild with
+`kaggle_pack.py` if needed), `ml/out/{backbone_probe,bench_mv4m,bench_arch}`. Kept: `ml/data`, `tools/build`, venvs,
+HF cache, `app/build`.
+**Steps (in order; status updated as they finish):**
+1. World test set on the PC: `ml/data/world_test` = Open Images VALIDATION images with >= 4 human labels and no
+   person-like label (`fetch_negatives.py` rule), taken from the SAME seed-0 shuffle AFTER the 1,500 training
+   `oi_neg` ids (disjoint by construction). Plus the existing `ml/data/probe_nonphoto` (maps, drawings, icons).
+   Script: `ml/fetch_world_test.py --n 500` (asserts the training ids are the first 1,500).
+2. Measure f13_ema vs ft8 cover rate on it, whole image and as a 140 px thumbnail (app stretch view), balanced rule.
+   Script: `ml/world_eval.py` (models ft8, f10 = no TA, f13_ema, f11_ema = the TA; scores cached in
+   `ml/out/world_eval_scores.npz`; log `ml/out/world_eval.txt`). f10 vs f13 also tells whether the TA added forgetting.
+   If the student covers clearly more than the teacher -> hypothesis holds -> step 3. If both are low -> the problem is
+   phone layouts, not forgetting; skip the world pack.
+3. Kaggle kernel: download ~20-30k OI no-person images (train split, same rule) inside Kaggle, score them with ft8,
+   output soft labels as kernel output.
+4. f16 on Kaggle T4 (~5-6 h): f13 recipe minus TA, + world rows (ft8 soft labels, weight x1, no hard 0s, no boost,
+   ~10% of samples), optionally + ft8 feature distillation. Compare with f13_ema paired (phone 509, feed dev,
+   nudeall, field reports, world_test).
+
 ## 15 Dec 2026: hard-men packs and oversampling (user approved the download)
 - Why: f6 at the shipped t_nude 0.20 covers 38% of 87 shirtless men as nudity (61% at L2, RESULTS.md); TikTok showed
   dressed men covered as "revealing" (9 of 56 on the phone set, `woman` 0.95+). Training already holds ~580 such
@@ -530,3 +563,32 @@ Next: calibrate (step 1) and `bench_phone.sh`.
   (2) `ablate.py men_packs`; train a student only if shirtless-men covers drop beyond the CI. Same run could add the
   259 `gemini_train_fphard` labels, which are still not read by `build()`.
 
+
+## 19 Dec 2026 (night): f16 on Kaggle T4, experiment card (user chose option B: no TA + phone-view pack)
+- **Hypothesis:** the student over-covers phone-like views (small/cropped maps 15-21% vs ft8 0-3%, drawn people
+  18-24% vs 6-14%, OI people views 11-16% vs 4-11%; RESULTS.md "Phone-view pack f16") because it never saw them;
+  distilling ft8 on 4,054 phone-view rows (`ml/out/f16_pack`, soft ft8 labels, `sample_w` 2) closes part of that gap.
+- **Changes vs f13_ema (two, user decision):** (1) no Teacher Assistant (`--ta-ckpt` off; f10 = no TA covered the world
+  like f13, ml/out/world_eval.txt); (2) + f16_pack. Everything else = f13 (mv4s, 30 x 60k, ft8 online crops, EMA 0.998,
+  boost 3, soft_labels_ft8.json, explicit_train). Kernel `nitayke/modesty-student-f16` (`ml/kaggle_f16/run.py`).
+- **Expected:** locked v1 dev false covers at the app thresholds <= f13 (9.7%) and at equal recall not worse; f16-style
+  phone views of the world (probe_nonphoto / world_test thumbs) covered clearly less than f13; L1 and L2-strong recall
+  within CI of f13.
+- **Kill / reject:** nudeall L1 or L2-L4 AUC drops significantly (the f14 failure), or locked v1 L1 recall at the app
+  thresholds drops > 1.5 pts. Self-stop: no epoch after 35 min; projected time > 330 min after epoch 1; wall 330 min;
+  push `-t` 21000 s.
+- **Night menu (one change per run, chosen after f16's result; user 19 Dec: Claude decides):** f16 helps without
+  recall loss -> next: pack `sample_w` 4 (more of the same); helps but costs recall -> `sample_w` 1; no effect -> stop
+  the pack line and report. Two failed runs in a row or any Kaggle error: stop and wait for the user.
+
+## 20 Dec 2026 (night): f16 result and f17 card
+- **f16 (`ml/out/f16_kaggle/out/best_ema.pt`, 279 min on T4, 30 ep): REJECTED by its kill criterion.** nudeall paired AUC
+  vs f13: L1 -0.007 [-0.016,+0.002], L4 -0.017 [-0.034,-0.001]*; feed FPR@98 worse* at L1-L3. Locked v1 dev: at L1 95%
+  f16 is worse (+3.7 pts false covers at L2 95%*), at L1 98% better (-4 to -6 pts*); its nude scores sit lower (gate for
+  L1 95% = 0.045 vs 0.125), so app thresholds would need recalibration. Phone views of the world (`world_views_eval.py`):
+  all 6.4% -> 4.7%* (maps 10% -> 0%, drawn people 20 -> 15%), ft8 2.6%. So the pack helps where it was aimed and costs a
+  little everywhere else. Confound: f16 also dropped the TA (two changes, user decision). Full output: `ml/out/f16_eval.txt`,
+  `ml/out/f16_paired.txt`.
+- **f17 card (night menu "helps but costs recall"): f16 with pack `sample_w` 1.0 instead of 2.0 (`pack_w` knob), one change.**
+  Expected: nudeall AUC within CI of f13, phone-view world covers between f13 and f16. Kill: same as f16. If f17 also fails
+  -> two failed runs in a row: stop and wait for the user (next idea then: put the TA back with the pack, user's call).

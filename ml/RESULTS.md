@@ -1769,3 +1769,12 @@ strapless dress with a necklace, implied-nudity call of guide v5, not visible nu
 catches: two explicit "Dasha" photos (0.006 / 0.461, 0.012 / 0.696). So 4-6 of the 7 images that set f13's 98% gate are
 label doubts both models reject: compare models at L1 95-97% and at the app thresholds; review these labels for v2
 (never edit v1).
+
+## f16 (no TA + phone-view pack, sample_w 2) vs f13 (20 Dec 2026)
+- Locked v1 dev, false covers on 753 level-2 negatives at equal L2-strong recall (paired f16 - f13):
+  at L1 95%: +1.7 [-0.3,+3.6] / +3.7* / +4.1* (90/95/98%); at L1 98%: -6.4* / -4.8* / -3.9*. ft8 - f13 at L1 98%: -16.5 / -12.4 / -11.7*.
+  App thresholds (calibrated for f13): f16 L1 96.1%, L2 strong 84.4%, false covers 7.4% (f13 97.7 / 92.0 / 9.7).
+- nudeall paired AUC f16 - f13: L1 -0.007 [-0.016,+0.002], L2 -0.013, L3 -0.014, L4 -0.017 [-0.034,-0.001]*; feed AUC -0.007..-0.008 (ns), FPR@98 worse* L1-L3.
+- Phone views of test-only no-person images (`world_views_eval.py`, 1,333 views): f13 6.4%, f16 4.7%*, ft8 2.6%; maps 10% -> 0%;
+  drawn people 20% -> 15%; drawn women 23% -> 20%; everyday objects 2.0% -> 1.4%.
+- Verdict: rejected by its kill criterion (L4 AUC). The pack fixes what it targets but costs a little elsewhere; f17 tries weight 1.
