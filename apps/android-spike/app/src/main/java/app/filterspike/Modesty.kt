@@ -21,7 +21,7 @@ import kotlin.math.max
  * Preprocessing matches training: keep aspect, pad right/bottom black, RGB 0..1
  * (ImageNet normalization is inside the model). Not thread-safe: call from one thread.
  */
-class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes: Int = 1) : AutoCloseable {
+class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes: Int = 1, hybrid: Boolean = false) : AutoCloseable {
 
     /**
      * P(a woman is visible), P(women >= casual), P(women >= revealing), P(man partly dressed),
@@ -49,6 +49,18 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
             android.os.Process.setThreadPriority(Exp.int("prio", android.os.Process.THREAD_PRIORITY_LESS_FAVORABLE))
             r.run()
         }, "modesty-lane").apply { isDaemon = true }
+    }
+    /**
+     * Hybrid (experiment, spike only, `exp.txt` hybrid=1): this instance is the CPU classifier and [gpuPart] a second
+     * classifier on the GPU; each scan's regions are split about 1:2 and run at the same time (benchmark: GPU + XNNPACK
+     * together ~7 ms per image).
+     */
+    private val gpuPart: Modesty? = if (hybrid && !useGpu) Modesty(context, threads, true, 1) else null
+    private val hybridPool = if (gpuPart == null) null else Executors.newSingleThreadExecutor { r ->
+        Thread({
+            android.os.Process.setThreadPriority(Exp.int("prio", android.os.Process.THREAD_PRIORITY_LESS_FAVORABLE))
+            r.run()
+        }, "modesty-cpu-part").apply { isDaemon = true }
     }
     private val interpreter: Interpreter
     /**
@@ -78,7 +90,7 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
     private val onGpu = useGpu
     private val backendName: String get() = if (onGpu) "gpu" else if (xnn.isNotEmpty()) "xnnpack ${threadCount}t (shim)" else "xnnpack 1t (default delegate)"
     val backend: String get() = backendName + (if (batchInterpreter != null) ", batch $BATCH" else "") +
-        (if (helpers.isNotEmpty()) ", ${helpers.size + 1} lanes" else "")
+        (if (helpers.isNotEmpty()) ", ${helpers.size + 1} lanes" else "") + (if (gpuPart != null) ", hybrid gpu+cpu" else "")
     /** True for models with the 5th (explicit nudity) output; v1 has only four. */
     val hasNude: Boolean
 
@@ -132,12 +144,25 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
 
     /** Images per call for the next [remaining] regions: a padded batch beats 3 single calls (88 vs 96 ms). */
     fun chunk(remaining: Int): Int =
+        if (gpuPart != null) minOf(remaining, 6) else
         if (batchInterpreter != null && remaining >= 3) minOf(BATCH, remaining) else minOf(remaining, helpers.size + 1)
 
     fun classify(src: Bitmap, region: Rect): Scores = classify(src, listOf(region))[0]
 
     /** Scores for up to [BATCH] regions in one model call (one call per region without a batch model). */
     fun classify(src: Bitmap, regions: List<Rect>): List<Scores> {
+        val g = gpuPart ?: return classifyLocal(src, regions)
+        val pool = hybridPool!!
+        // GPU takes two thirds (at most BATCH per call), the CPU the rest, in parallel.
+        val nCpu = regions.size / 3
+        val cpuFuture = if (nCpu > 0) pool.submit<List<Scores>> { classifyLocal(src, regions.takeLast(nCpu)) } else null
+        val gpuScores = g.classify(src, regions.take(regions.size - nCpu))
+        for (k in 0 until 4) { stageNs[k] += g.stageNs[k] }
+        g.resetTimes()
+        return gpuScores + (cpuFuture?.get() ?: emptyList())
+    }
+
+    private fun classifyLocal(src: Bitmap, regions: List<Rect>): List<Scores> {
         val batched = regions.size > 1 && batchInterpreter != null
         if (regions.size > 1 && !batched) return classifyLanes(src, regions)
         require(regions.size <= BATCH)
@@ -235,6 +260,8 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
 
     override fun close() {
         pool?.shutdownNow()
+        hybridPool?.shutdownNow()
+        gpuPart?.close()
         helpers.forEach { it.close() }
         interpreter.close()
         batchInterpreter?.close()
@@ -255,7 +282,7 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
          * 100% free for smooth scrolling / SurfaceFlinger while worker threads run at LESS_FAVORABLE priority.
          */
         fun createBest(context: Context): Modesty =
-            Modesty(context, threads = Exp.int("threads", 4), useGpu = false,
-                lanes = Exp.int("lanes", if (XnnpackDelegate.available) 1 else 3))
+            Modesty(context, threads = Exp.int("threads", 4), useGpu = Exp.int("gpu", 0) == 1,
+                lanes = Exp.int("lanes", if (XnnpackDelegate.available) 1 else 3), hybrid = Exp.int("hybrid", 0) == 1)
     }
 }
