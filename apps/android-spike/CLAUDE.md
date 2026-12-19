@@ -15,6 +15,10 @@ File roles, converter setup and install steps: `apps/android-spike/README.md`.
   - **`conv-medium` is ruled out as the primary on-device model** (even at 256 px): on GPU (46–56 ms/region, ~180 ms batch 4) it causes noticeable scroll jank; on CPU XNNPACK 4t + LiteRT `1.4.2` during real Facebook scrolling it takes 240–280 ms/region (Facebook occupies the 2 big cores). Ship `conv-small` (`mv4s`).
   - **CPU + thread priority:** `Modesty.createBest()` uses CPU XNNPACK 4 threads (`useGpu = false`) to keep the GPU 100% free for smooth scrolling, and `FilterService` workers run at `THREAD_PRIORITY_LESS_FAVORABLE` (not `THREAD_PRIORITY_BACKGROUND`, which throttles inference to 250–400 ms/region on HyperOS).
 - **Level 2 / Level 3 rule (user, 17 Dec 2026):** `FilterService.why()` covers at Level 2 on `t_nude` OR (`s.woman >= 0.40` AND `s.strong >= th.strong`) — bare shoulders (`s.reveal`) moved to Level 3 alongside `s.casual`. The `s.woman >= 0.40` gate prevents empty beach/landscape false covers on `t_strong` while male nudity stays caught unconditionally by `t_nude`.
+- **Small-region strong threshold (user, 19 Dec 2026):** a region whose long side is <= `SMALL_STRONG_DP` (110 dp, ~300 px on
+  the Redmi) needs `s.strong >= max(th.strong, SMALL_STRONG_MIN = 0.6)` for that Level 2 rule (STRICT keeps `th.strong`; `t_nude`
+  unchanged). Targets WhatsApp chat-list avatars just above `AVATAR_MAX_DP` (254-268 px), half the field FP reports; with
+  the phone's own scores it uncovers 6 of 26 reported FP boxes. Cost on PC (dev shrunk to ~140 px): L2 recall ~-8 pts on small regions.
 - App cover thresholds live next to the model (`assets/modesty_320.json`, read by `ModestyThresholds.kt`,
   written by `ml/calibrate.py --write`), not in code. Thresholds are per severity (guide section 7).
 - Which model is installed on the phone and the latest phone timings: `ml/RUNS.md` / `ml/RESULTS.md`.

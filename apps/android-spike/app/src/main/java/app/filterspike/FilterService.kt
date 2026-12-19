@@ -920,12 +920,18 @@ class FilterService : AccessibilityService() {
             // upper thigh/shorts) + nudity; bare shoulders (`s.reveal`) move to level 3 alongside short sleeves.
             // Require s.woman >= 0.40 for t_strong so empty beaches / landscapes cannot trigger level 2
             // (male nudity is still caught unconditionally by s.nude).
-            fun why(s: Modesty.Scores): Pair<Int, Float>? = when {
+            // Small regions (long side <= SMALL_STRONG_DP, e.g. WhatsApp chat-list avatars just above the avatar skip)
+            // need a stricter strong score (user, 19 Dec 2026): little detail makes the student over-score dressed women
+            // (half the field FP reports). Nudity is unchanged; STRICT sensitivity keeps its own threshold.
+            val smallLim = Overlay.dp(this, SMALL_STRONG_DP)
+            val strongSmall = if (prefs.sensitivity == Sensitivity.STRICT) th.strong else maxOf(th.strong, SMALL_STRONG_MIN)
+            fun strongFor(r: Rect) = if (maxOf(r.width(), r.height()) <= smallLim) strongSmall else th.strong
+            fun why(s: Modesty.Scores, r: Rect): Pair<Int, Float>? = when {
                 level >= 2 && s.nude >= th.nude && s.nude < NUDE_CAPTION_MIN && (s.strong >= th.strong || s.reveal >= th.reveal) ->
                     R.string.why_reveal to maxOf(s.strong, s.reveal)
                 level >= 1 && s.nude >= th.nude -> R.string.why_nude to s.nude
                 level >= 1 && nudeByReveal && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
-                level >= 2 && s.woman >= 0.40f && s.strong >= th.strong -> R.string.why_reveal to s.strong
+                level >= 2 && s.woman >= 0.40f && s.strong >= strongFor(r) -> R.string.why_reveal to s.strong
                 level >= 3 && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
                 level >= 3 && s.casual >= th.casual -> R.string.why_casual to s.casual
                 level >= 4 && s.woman >= th.woman -> R.string.why_woman to s.woman
@@ -1022,7 +1028,7 @@ class FilterService : AccessibilityService() {
                     scoreCache.put(r, thumb, sc)
                     photoMemory.put(currentPkg, bmp, raw, r, pageRect(r), sc)
                 }
-                newlyCovered = fresh.count { (r, _) -> why(modScores.first { it.first === r }.second) != null }
+                newlyCovered = fresh.count { (r, _) -> why(modScores.first { it.first === r }.second, r) != null }
                 // Remembered photos still on screen (same pixels) that this scan's finder missed or cut differently.
                 var kept = 0
                 val tVis = System.nanoTime()
@@ -1052,7 +1058,7 @@ class FilterService : AccessibilityService() {
                     (r.top <= w.bottom + gapPx && r.bottom >= w.top - gapPx)
             }
             val modCovers = modScores.mapNotNull { (r, s) ->
-                val hit = why(s) ?: if (level >= 4 && isAdjacentToWoman(r)) R.string.why_woman to s.woman else return@mapNotNull null
+                val hit = why(s, r) ?: if (level >= 4 && isAdjacentToWoman(r)) R.string.why_woman to s.woman else return@mapNotNull null
                 val (whyRes, score) = hit
                 CoverRect(Rect(r).apply { offset(off.left, off.top) },
                     "modesty w%.2f c%.2f r%.2f m%.2f n%.2f s%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong),
@@ -1635,6 +1641,11 @@ class FilterService : AccessibilityService() {
         /** Regions at most this size on both sides (dp) are avatars / icons: not classified, not covered. 92 dp = 253 px on the Redmi 13. */
         const val AVATAR_MAX_DP = 92
         const val MAX_CLASSIFY = 12
+        /** Regions whose long side is at most this (dp) use [SMALL_STRONG_MIN] for level 2's strong rule. 110 dp = 302 px on the Redmi 13. */
+        const val SMALL_STRONG_DP = 110
+        /** Strong threshold for small regions (BALANCED/RELAXED). PC, f13 on dev feed shrunk to ~140 px: ts 0.35 -> 0.55 gave
+         *  recall 90.8 -> 82.8%, modest covers 9.7 -> 6.8% (ml/RUNS.md, 18 Dec 2026). */
+        const val SMALL_STRONG_MIN = 0.6f
         /** Stop classifying after this long; the remaining regions are skipped unclassified. */
         const val CLASSIFY_BUDGET_MS = 800L
         const val WINDOW_DEBOUNCE_MS = 150L
