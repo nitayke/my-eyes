@@ -636,8 +636,15 @@ HF cache, `app/build`.
   1. Install and field-test `f18_ema` on the phone (already exported).
   2. **PC cascade simulation (`f18_ema -> f11_ema`)** on locked v3 dev, phone 509 and world phone views: measure
      escalation rate (gray band), high-recall tail improvement, and which errors still survive Stage 2.
-  3. **`mobilenetv4_hybrid_medium` export + phone speed check** (`ml/bench_arch.py` + `bench_phone.sh`): verify TFLite
-     conversion and attention op support/latency on Redmi 13 GPU and XNNPACK CPU.
+  3. **`mobilenetv4_hybrid_medium` export + phone speed check** (`ml/bench_arch.py` + `bench_phone.sh`): **export DONE
+     (20 Dec).** Legacy ONNX export of `F.scaled_dot_product_attention` in `timm`'s `MultiQueryAttention2d` broke
+     `onnx2tf` (4D `Mul` NCHW->NHWC mismatch); fixed in `ml/bench_arch.py` by setting `m.fused_attn = False` (identical
+     math; apply the same fix in `export_tflite.py` if we ever train a hybrid student). Converts 100% cleanly to builtin
+     TFLite ops (`ADD`, `BATCH_MATMUL`, `CONCATENATION`, `CONV_2D`, `DEPTHWISE_CONV_2D`, `FULLY_CONNECTED`, `HARD_SWISH`,
+     `LOGISTIC`, `MEAN`, `MUL`, `PAD`, `REDUCE_MAX`, `RESHAPE`, `SOFTMAX`, `TRANSPOSE`; zero `Flex` ops, zero
+     `RELU_0_TO_1`; 35,155 KB FP32 / ~17.5 MB FP16). All 6 `.tflite` files (`mv4s`, `mv4m`, `mv4hm` at `b1_320` and
+     `b9_320`) are built and waiting in `ml/out/bench_arch/`. **Phone measurement pending** (current Wi-Fi had AP client
+     isolation; run via USB or phone hotspot next session).
   4. **`mobilenetv4_hybrid_medium` frozen-feature probe** (`ml/backbone_probe.py` on PC CPU) vs `conv_medium`.
 - **If cascade + screening pass (next GPU plan):**
   - Train one clean **Stage-2 medium** (`mobilenetv4_hybrid_medium` if export/speed pass, else `conv_medium`): `ft8` +

@@ -37,6 +37,9 @@ def make(timm_name):
             return torch.sigmoid(self.head(torch.cat([f.mean((2, 3)), f.amax((2, 3))], 1)))
 
     net = N().eval()
+    for m in net.modules():
+        if hasattr(m, "fused_attn"):
+            m.fused_attn = False  # legacy ONNX export of SDPA emits 4D Mul that onnx2tf transposes wrongly; same math
     if os.environ.get("GELU_APPROX"):   # exact GELU exports as FlexErf (not in the app's LiteRT); x*sigmoid(1.702x) is a builtin
         class SigGELU(nn.Module):
             def forward(self, x):
