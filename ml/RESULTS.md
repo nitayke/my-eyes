@@ -1834,3 +1834,13 @@ show a woman (relabeled), 23 truly show no person. Dev: nude 327, L2 strong 202,
   that is flat. Not used to overrule the card: reported to the user to decide.
 - TA vs no TA (f18 vs f16, same pack): the TA helps everywhere measured here (world phone 4.7 -> 3.1%, locked L1 95%
   +3.7 -> +2.6 at L2 95%).
+
+## f18 into the app (20 Dec 2026, user): thresholds and locked v3 TEST report
+- Thresholds matched per output to f13_ema's recall at its sidecar thresholds on locked v3 dev (`ml/out/f18_locked_thresholds.json`):
+  balanced nude 0.081, strong 0.239, woman 0.536, casual 0.559, reveal 0.59, manpart 0.487 (+ person gate 0.5). The standard
+  `calibrate.py` targets gave unusable values (woman 0.075, strong 0.16) on the old feed labels: not used.
+- Dev at those thresholds (rule with person gate): f18 L1 98.2%, L2 strong 90.6%, false covers 9.5% vs f13 98.5 / 91.1 / 8.9.
+- **Locked v3 TEST (read once):** f18 L1 98.1% (307/313), L2 strong 87.9% (58/66), false covers 10.7% (49/460) vs f13
+  99.0 / 86.4 / 11.5%. Equal-recall paired f18 - f13 at L1 95%: -10.4* / -5.2* / +6.1* (L2 90/95/98%).
+- Phone views of no-person images at the shipped thresholds: f18 3.0% vs f13 4.7% (both with the person gate), ft8 2.4%; maps 0.
+- TFLite export: max |tflite - torch| 0.0028; FP16 3.4 MB. Previous model kept in `ml/out/f13_ema_modesty_320.{tflite,json}`.

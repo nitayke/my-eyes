@@ -616,3 +616,5 @@ HF cache, `app/build`.
 - 20 Dec 2026: the 11 locked rows flagged "may show a minor" in the v3 review were deleted from `ml/data/nude_test`
   (user approved); locked v1/v2 no longer pass the sha1 check, v3 is the default. Next after f17/f18: a student pack of
   thong / cheeky swimwear with ft8 soft labels (the student's real L1 gap on locked v3: 17 of 26 vs ft8 23).
+- **20 Dec 2026: f18_ema is the app model** (`apps/android-spike/app/src/main/assets/modesty_320.{tflite,json}`, thresholds
+  matched to f13's recall on locked v3 dev). Not yet installed on the phone. Rollback: `ml/out/f13_ema_modesty_320.{tflite,json}`.
