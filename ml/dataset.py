@@ -320,7 +320,8 @@ def commons_test(part=None):
 def nude_test(part=None):
     """Dedicated nudity test (ml/fetch_nudity_test.py): t_nude only. Test only; never in build()."""
     return _in_part([dict(path=r["path"], group=r["group"], t_nude=r["t_nude"])
-                     for r in _jsonl("ml/data/nude_test/labels.jsonl")], part)
+                     for r in _jsonl("ml/data/nude_test/labels.jsonl") if os.path.exists(r["path"])], part)
+    # 11 files that may show a minor were deleted on 20 Dec 2026 (locked v3 review): skipped, never an error
 
 
 def explicit_test(part=None):
@@ -335,7 +336,7 @@ def nude_screen_test(part=None):
     """nude_test images pasted into synthetic phone layouts (ml/make_screen_test.py). Test only.
     Each layout follows the part of its source photo."""
     return _in_part([dict(path=r["path"], src=r.get("src"), group=r["group"], layout=r["layout"], t_nude=r["t_nude"])
-                     for r in _jsonl("ml/data/nude_screen_test/labels.jsonl")], part)
+                     for r in _jsonl("ml/data/nude_screen_test/labels.jsonl") if os.path.exists(r["path"])], part)
 
 
 def nude_test_hr(part=None):

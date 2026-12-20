@@ -1811,3 +1811,13 @@ show a woman (relabeled), 23 truly show no person. Dev: nude 327, L2 strong 202,
   positives (thongs) f13 catches 17 at 0.12, ft8 23; f13's lowest scores are thong bikinis (0.007-0.031) and 2 explicit
   photos ft8 catches (0.46, 0.70). So the student's L1 gap is thong-type nudity, not label noise.
 - f16 - f13 at L1 98%: -2.5 [-5.0,0.0] / -1.2 / -0.4 (ns); at L1 95%: +1.9 / +3.7* / +4.0*.
+
+## f17 (no TA + phone-view pack, sample_w 1) vs f13 (20 Dec 2026, locked v3 dev)
+- App thresholds: f17 L1 97.6%, L2 strong 85.1%, false covers 8.5% (f13 98.8 / 91.1 / 9.4): its scores sit lower, needs recalibration.
+- Equal recall, paired f17 - f13: L1 95%: +1.9* / +3.3* / +3.7* (L2 90/95/98%); L1 98%: -3.4* / -1.9 / -0.8.
+- Phone views of test-only no-person images: f13 6.4%, **f17 3.9%***, f16 4.7%, ft8 2.6%; drawn people 20 -> 12%*,
+  drawn women 23 -> 16%*, maps 10 -> 0%*, everyday 2.0 -> 1.4%.
+- nudeall paired AUC f17 - f13 (489 rows after the minor-file deletion): L1 -0.005 [-0.015,+0.004], L2 -0.012, L3 -0.016,
+  L4 -0.017 [-0.034,+0.001] (none significant, all leaning worse); feed AUC within +-0.007 (ns).
+- Verdict: passes the kill criteria (barely), best of the pack runs on no-person phone views; costs ~2-4 pts of false
+  covers on locked people images at L1 95%.
