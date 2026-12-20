@@ -1787,3 +1787,15 @@ Locked v1 dev + world phone views (1,333). Rule: (nude >= tn and max(woman, manp
 - World phone covers come from the nude rule (27 nude-only + 40 both) more than from strong (18 only). Locked no_person
   covers come mostly from strong with a high woman score: in 15 of 27 the student is sure of a woman and ft8 is not (a
   model error no rule fixes); in ~8 ft8 also sees a woman (likely a label error of `no_person`: add to the v2 review).
+
+## Locked v2 (20 Dec 2026): 24 label fixes change the picture
+v2 = v1 + `ml/locked_test_fixes_v2.jsonl` (Gemini Pro review of 43 doubtful rows, `ml/out/locked_v2_review`): of 10 old
+nude positives both models rejected, 3 phone regions were not nudity and 1 file was solid black (dropped); 6 were real
+nudity BOTH models miss (small people, blur, implied, buttocks). Of 33 old nude_test negatives both models called nude,
+20 are nudity under guide v5 (thongs baring > half a buttock, pasties, topless, medical genitals): the old hard
+negatives predate v5. Dev now: nude 310, L2 strong 201, level-2 negatives 752.
+- f13 at the app thresholds: **L1 99.0%** (was 97.7), L2 strong 91.0%, false covers 9.6% [7.7-11.9]. ft8: 99.0 / 90.5 / 5.3.
+- At L1 98% the nude gate is 0.043 (v1: 0.011) and f13's false covers at L2 90/95/98% are 11.8 / 12.5 / 16.2% (v1: 23.9 /
+  24.4 / 27.0). ft8 - f13: -7.2* / -2.1 / -3.1*: the teacher gap at high recall is a third of what v1 said.
+- f16 - f13 stays worse: L1 95%: +1.3 / +3.3* / +3.6*; L1 98%: +2.3 / +4.1* / +4.0*.
+- Next: v3 review of all 428 remaining nude_neg rows + 40 no_person rows f13 covers (`ml/out/locked_v3_review`, 3 parts).

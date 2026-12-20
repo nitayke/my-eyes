@@ -11,6 +11,8 @@ The manifest ml/locked_test_v1.jsonl (in git: paths, sha1, labels; no images) fr
   - field FP reports with an image (ml/data/collector/*, split "test"): the user's own "this should not be covered"
 Every file is checked against its sha1 before scoring: a changed or missing file is an error, never silently skipped.
 A label change or a new source makes v2 (a new file); v1 numbers stay comparable forever.
+v2 (20 Dec 2026) = v1 + ml/locked_test_fixes_v2.jsonl (relabels and drops after a Gemini Pro review, one vote,
+ml/out/locked_v2_review): `build --version v2`. Pick the version with --version (default: the newest).
 
 Two numbers, each on its own rows (the set is not balanced, and need not be):
   - recall: share of positives covered (L1 nude rows for the nude rule, L2 strong rows for the level-2 rule);
@@ -31,8 +33,10 @@ os.environ.setdefault("LETTERBOX", "stretch")
 os.environ.setdefault("OUTPUTS", "zones")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSION = "v1"
+VERSIONS = ("v1", "v2")
+VERSION = os.environ.get("LOCKED_VERSION", VERSIONS[-1])
 MANIFEST = f"ml/locked_test_{VERSION}.jsonl"
+FIXES = {"v2": ("v1", "ml/locked_test_fixes_v2.jsonl")}  # version -> (base version, fixes file)
 NEG_CATS = ("no_person", "man", "modest_woman", "level3_only", "drawing", "other_neg")
 TW = 0.40  # the app's level-2 woman gate (assets/modesty_320.json rule)
 
@@ -111,12 +115,42 @@ def collect():
     return out
 
 
+def apply_fixes(rows, fixes_path):
+    """Fixes file: one JSON per line, {"sha1", "action": "drop"|"relabel", "labels" (relabel), "why"}."""
+    fixes = {}
+    for l in open(fixes_path, encoding="utf-8"):
+        if l.strip():
+            f = json.loads(l)
+            fixes[f["sha1"]] = f
+    out, n_drop, n_rel = [], 0, 0
+    for r in rows:
+        f = fixes.pop(r["sha1"], None)
+        if f is None:
+            out.append(r)
+        elif f["action"] == "drop":
+            n_drop += 1
+        else:
+            r = dict(r, labels=f["labels"], fixed=f.get("why", ""))
+            r["cat"] = "nude" if f["labels"].get("t_nude") == 1 else category(f["labels"])
+            out.append(r)
+            n_rel += 1
+    if fixes:
+        sys.exit(f"{len(fixes)} fixes match no row of the base version")
+    print(f"fixes: {n_rel} relabeled, {n_drop} dropped")
+    return out
+
+
 def build():
     if os.path.exists(MANIFEST):
         sys.exit(f"{MANIFEST} exists: a locked version is never rewritten. Bump VERSION for a new one.")
-    rows = collect()
-    for r in rows:
-        r["sha1"] = sha1(r["path"])
+    if VERSION in FIXES:
+        base, fixes_path = FIXES[VERSION]
+        rows = apply_fixes([json.loads(l) for l in open(f"ml/locked_test_{base}.jsonl", encoding="utf-8") if l.strip()],
+                           fixes_path)
+    else:
+        rows = collect()
+        for r in rows:
+            r["sha1"] = sha1(r["path"])
     with open(MANIFEST, "w", encoding="utf-8", newline="\n") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
@@ -169,7 +203,11 @@ def wilson(k, n, z=1.96):
 
 def score_model(spec, rows, name):
     cache = f"ml/out/locked_{VERSION}_scores_{name}.json"
-    have = json.load(open(cache)) if os.path.exists(cache) else {}
+    have = {}
+    for v in VERSIONS:  # scores are keyed by sha1, so every version's cache serves the others
+        c = f"ml/out/locked_{v}_scores_{name}.json"
+        if os.path.exists(c):
+            have.update(json.load(open(c)))
     todo = [r for r in rows if r["sha1"] not in have]
     if todo:
         from PIL import Image
@@ -238,8 +276,12 @@ def main():
     ap.add_argument("cmd", choices=["build", "eval", "summary"])
     ap.add_argument("models", nargs="*", help="name=ckpt or name=teacher:ckpt")
     ap.add_argument("--part", default="dev", choices=["dev", "test", "all"])
+    ap.add_argument("--version", default=None, choices=VERSIONS, help="locked version (default: newest)")
     ap.add_argument("--nude-recall", type=float, default=0.98, help="L1 recall the nude gate is set to (per model)")
     a = ap.parse_args()
+    if a.version:
+        global VERSION, MANIFEST
+        VERSION, MANIFEST = a.version, f"ml/locked_test_{a.version}.jsonl"
     if a.cmd == "build":
         build()
     elif a.cmd == "summary":
