@@ -141,6 +141,7 @@ if args.write or args.out:
     th["t_casual_at_l2"] = max(th.get("t_casual", 0.5), 0.7)
     # Sure-nudity gate (tap to reveal, spec 2.3.4): not calibrated here; measure it per model with ml/nude_gate.py.
     th["t_nude_sure"] = 0.9
+    th["t_nude_person"] = 0.5  # person gate on the nudity rule (user, 20 Dec 2026; FilterService.why)
     json.dump(dict(model=args.ckpt.replace("\\", "/").split("/")[-3 if "/out/" in args.ckpt else -2], ckpt=args.ckpt, eval_part="dev",
                    nude_cal=nude_cal, recall={k: RECALL[k] for k in keep}, thresholds=th), open(SIDECAR, "w", newline="\n"), indent=1)
     print("wrote", SIDECAR)

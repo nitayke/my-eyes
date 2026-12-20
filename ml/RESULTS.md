@@ -1778,3 +1778,12 @@ label doubts both models reject: compare models at L1 95-97% and at the app thre
 - Phone views of test-only no-person images (`world_views_eval.py`, 1,333 views): f13 6.4%, f16 4.7%*, ft8 2.6%; maps 10% -> 0%;
   drawn people 20% -> 15%; drawn women 23% -> 20%; everyday objects 2.0% -> 1.4%.
 - Verdict: rejected by its kill criterion (L4 AUC). The pack fixes what it targets but costs a little elsewhere; f17 tries weight 1.
+
+## Rule-only fixes for covers of no-person content, f13 cached scores (20 Dec 2026)
+Locked v1 dev + world phone views (1,333). Rule: (nude >= tn and max(woman, manpart) >= pg) or (woman >= tw and strong >= ts).
+- current (0.12, 0.40, 0.35, pg 0): L1 97.7%, L2 strong 92.0%, no_person 27/509, modest women 20/188, world phone 6.4%.
+- **pg 0.5 (shipped 20 Dec, user):** L1 97.4%, L2 92.0%, no_person 25, modest 19, world phone 4.7% (= f16's retraining gain).
+- tw 0.70 + pg 0.5: L2 88.9%, world 4.1%; tw 0.80 ts 0.45 pg 0.5: L2 83.4%, 3.7%; tw 0.90 ts 0.45 pg 0.6: L1 96.4%, L2 80.4%, 2.9%.
+- World phone covers come from the nude rule (27 nude-only + 40 both) more than from strong (18 only). Locked no_person
+  covers come mostly from strong with a high woman score: in 15 of 27 the student is sure of a woman and ft8 is not (a
+  model error no rule fixes); in ~8 ft8 also sees a woman (likely a label error of `no_person`: add to the v2 review).

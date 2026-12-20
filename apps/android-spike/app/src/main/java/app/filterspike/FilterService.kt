@@ -926,10 +926,12 @@ class FilterService : AccessibilityService() {
             val smallLim = Overlay.dp(this, SMALL_STRONG_DP)
             val strongSmall = if (prefs.sensitivity == Sensitivity.STRICT) th.strong else maxOf(th.strong, SMALL_STRONG_MIN)
             fun strongFor(r: Rect) = if (maxOf(r.width(), r.height()) <= smallLim) strongSmall else th.strong
+            // Nudity counts only when the model also sees a person (user, 20 Dec 2026): max(woman, man) >= t_nude_person.
+            fun nudeHit(s: Modesty.Scores) = s.nude >= th.nude && maxOf(s.woman, s.manPartial) >= th.nudePerson
             fun why(s: Modesty.Scores, r: Rect): Pair<Int, Float>? = when {
-                level >= 2 && s.nude >= th.nude && s.nude < NUDE_CAPTION_MIN && (s.strong >= th.strong || s.reveal >= th.reveal) ->
+                level >= 2 && nudeHit(s) && s.nude < NUDE_CAPTION_MIN && (s.strong >= th.strong || s.reveal >= th.reveal) ->
                     R.string.why_reveal to maxOf(s.strong, s.reveal)
-                level >= 1 && s.nude >= th.nude -> R.string.why_nude to s.nude
+                level >= 1 && nudeHit(s) -> R.string.why_nude to s.nude
                 level >= 1 && nudeByReveal && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
                 level >= 2 && s.woman >= 0.40f && s.strong >= strongFor(r) -> R.string.why_reveal to s.strong
                 level >= 3 && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal

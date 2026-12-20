@@ -25,6 +25,10 @@ data class ModestyThresholds(
     /** Sure nudity (spec 2.3.4, 14 Dec 2026): covers at or above it skip tap-to-reveal, long press only.
      *  Measured per model with ml/nude_gate.py; 0.9 for v7. */
     val nudeSure: Float = 0.9f,
+    /** Person gate on the nudity rule (user, 20 Dec 2026): t_nude covers only if max(t_woman, t_manpart) >= this, so
+     *  maps, objects and drawings with a spurious nudity score stay uncovered. 0 = off (models without the key).
+     *  f13 on the locked dev set: L1 recall 97.7 -> 97.4% (1 of 305), phone views of no-person images 6.4 -> 4.7%. */
+    val nudePerson: Float = 0f,
 ) {
     companion object {
         const val SIDECAR = "modesty_320.json"
@@ -51,7 +55,7 @@ data class ModestyThresholds(
                     reveal = minOf(s.reveal, base.reveal), casualAtL2 = minOf(s.casualAtL2, base.casualAtL2),
                     casual = minOf(s.casual, base.casual), woman = minOf(s.woman, base.woman),
                     man = minOf(s.man, base.man), nude = minOf(s.nude, base.nude), strong = minOf(s.strong, base.strong),
-                    nudeSure = base.nudeSure,
+                    nudeSure = base.nudeSure, nudePerson = base.nudePerson,
                 )
             }
             val relaxed = preset("relaxed").let { r ->
@@ -59,7 +63,7 @@ data class ModestyThresholds(
                     reveal = maxOf(r.reveal, base.reveal), casualAtL2 = maxOf(r.casualAtL2, base.casualAtL2),
                     casual = maxOf(r.casual, base.casual), woman = maxOf(r.woman, base.woman),
                     man = maxOf(r.man, base.man), nude = maxOf(r.nude, base.nude), strong = maxOf(r.strong, base.strong),
-                    nudeSure = base.nudeSure,
+                    nudeSure = base.nudeSure, nudePerson = base.nudePerson,
                 )
             }
             Log.i("FilterSpike", "thresholds: balanced $base, strict $strict, relaxed $relaxed")
@@ -72,7 +76,7 @@ data class ModestyThresholds(
                 reveal = f("t_reveal", d.reveal), casualAtL2 = f("t_casual_at_l2", d.casualAtL2),
                 casual = f("t_casual", d.casual), woman = f("t_woman", d.woman),
                 man = f("t_manpart", d.man), nude = f("t_nude", d.nude), strong = f("t_strong", d.strong),
-                nudeSure = f("t_nude_sure", d.nudeSure),
+                nudeSure = f("t_nude_sure", d.nudeSure), nudePerson = f("t_nude_person", d.nudePerson),
             )
         }
     }

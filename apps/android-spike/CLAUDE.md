@@ -19,6 +19,9 @@ File roles, converter setup and install steps: `apps/android-spike/README.md`.
   the Redmi) needs `s.strong >= max(th.strong, SMALL_STRONG_MIN = 0.6)` for that Level 2 rule (STRICT keeps `th.strong`; `t_nude`
   unchanged). Targets WhatsApp chat-list avatars just above `AVATAR_MAX_DP` (254-268 px), half the field FP reports; with
   the phone's own scores it uncovers 6 of 26 reported FP boxes. Cost on PC (dev shrunk to ~140 px): L2 recall ~-8 pts on small regions.
+- **Person gate on nudity (user, 20 Dec 2026):** `t_nude` covers only if `max(s.woman, s.manPartial) >= th.nudePerson`
+  (sidecar `t_nude_person` 0.5; 0 = off). f13, locked v1 dev: L1 recall 97.7 -> 97.4% (1 of 305), L2 strong unchanged;
+  phone views of test-only no-person images (`ml/world_views_eval.py`) 6.4 -> 4.7% covered. Not verified on the phone yet.
 - App cover thresholds live next to the model (`assets/modesty_320.json`, read by `ModestyThresholds.kt`,
   written by `ml/calibrate.py --write`), not in code. Thresholds are per severity (guide section 7).
 - Which model is installed on the phone and the latest phone timings: `ml/RUNS.md` / `ml/RESULTS.md`.
