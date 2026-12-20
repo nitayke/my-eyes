@@ -592,3 +592,10 @@ HF cache, `app/build`.
 - **f17 card (night menu "helps but costs recall"): f16 with pack `sample_w` 1.0 instead of 2.0 (`pack_w` knob), one change.**
   Expected: nudeall AUC within CI of f13, phone-view world covers between f13 and f16. Kill: same as f16. If f17 also fails
   -> two failed runs in a row: stop and wait for the user (next idea then: put the TA back with the pack, user's call).
+
+## 20 Dec 2026 (day): f18 card, in parallel with f17 (user: "run it now, in parallel")
+- **f18 = f16 + the f11_ema Teacher Assistant back** (alpha 0.5, feature weight 0.5; pack `sample_w` 2 as in f16), one
+  change vs f16. Kernel `nitayke/modesty-student-f18` (`ml/kaggle_f18/run.py`), wall 400 min, push `-t` 25200.
+- Why: f16 (no TA + pack) lost to f13 on general sets; f16 changed two things, so this tells whether dropping the TA
+  caused the loss. Compare on locked v2 dev (the default now) vs f13 and f16, plus world phone views and nudeall.
+- Kill: nudeall L1-L4 AUC drops significantly vs f13, or locked v2 L1 recall at the app thresholds drops > 1.5 pts.
