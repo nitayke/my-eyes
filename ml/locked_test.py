@@ -12,7 +12,9 @@ The manifest ml/locked_test_v1.jsonl (in git: paths, sha1, labels; no images) fr
 Every file is checked against its sha1 before scoring: a changed or missing file is an error, never silently skipped.
 A label change or a new source makes v2 (a new file); v1 numbers stay comparable forever.
 v2 (20 Dec 2026) = v1 + ml/locked_test_fixes_v2.jsonl (relabels and drops after a Gemini Pro review, one vote,
-ml/out/locked_v2_review): `build --version v2`. Pick the version with --version (default: the newest).
+ml/out/locked_v2_review): `build --version v2`.
+v3 (20 Dec 2026) = v2 + ml/locked_test_fixes_v3.jsonl (review of all remaining nude_test hard negatives and the no_person
+rows f13 covered, ml/out/locked_v3_review). Pick the version with --version (default: the newest).
 
 Two numbers, each on its own rows (the set is not balanced, and need not be):
   - recall: share of positives covered (L1 nude rows for the nude rule, L2 strong rows for the level-2 rule);
@@ -33,10 +35,10 @@ os.environ.setdefault("LETTERBOX", "stretch")
 os.environ.setdefault("OUTPUTS", "zones")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSIONS = ("v1", "v2")
+VERSIONS = ("v1", "v2", "v3")
 VERSION = os.environ.get("LOCKED_VERSION", VERSIONS[-1])
 MANIFEST = f"ml/locked_test_{VERSION}.jsonl"
-FIXES = {"v2": ("v1", "ml/locked_test_fixes_v2.jsonl")}  # version -> (base version, fixes file)
+FIXES = {"v2": ("v1", "ml/locked_test_fixes_v2.jsonl"), "v3": ("v2", "ml/locked_test_fixes_v3.jsonl")}  # version -> (base version, fixes file)
 NEG_CATS = ("no_person", "man", "modest_woman", "level3_only", "drawing", "other_neg")
 TW = 0.40  # the app's level-2 woman gate (assets/modesty_320.json rule)
 

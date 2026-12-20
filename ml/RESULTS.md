@@ -1799,3 +1799,15 @@ negatives predate v5. Dev now: nude 310, L2 strong 201, level-2 negatives 752.
   24.4 / 27.0). ft8 - f13: -7.2* / -2.1 / -3.1*: the teacher gap at high recall is a third of what v1 said.
 - f16 - f13 stays worse: L1 95%: +1.3 / +3.3* / +3.6*; L1 98%: +2.3 / +4.1* / +4.0*.
 - Next: v3 review of all 428 remaining nude_neg rows + 40 no_person rows f13 covers (`ml/out/locked_v3_review`, 3 parts).
+
+## Locked v3 (20 Dec 2026): all old nude hard negatives reviewed
+v3 = v2 + `ml/locked_test_fixes_v3.jsonl` (Gemini Pro, 468 rows, `ml/out/locked_v3_review`): of 428 remaining nude_test
+negatives, 41 are nudity under guide v5 (mostly thong/cheeky bottoms baring > half a buttock), 8 are logos/text/diagrams
+(-> no_person), 11 may show a minor (dropped unviewed), 2 unjudgeable (dropped); of 40 no_person rows f13 covers, 10
+show a woman (relabeled), 23 truly show no person. Dev: nude 327, L2 strong 202, level-2 negatives 755; 2,629 rows.
+- App thresholds: f13 L1 98.8%, L2 strong 91.1%, false covers 9.4% [7.5-11.6]; ft8 99.1 / 90.6 / 5.2; f16 96.6 / 83.7 / 7.3.
+- L1 95%: ft8 - f13 -5.2* / -0.7 / -2.9* (L2 90/95/98%). L1 98%: f13's gate falls to 0.012 again (false covers 22-25%),
+  ft8 holds at 0.036 (6.6-12.6%): ft8 - f13 -15.8 / -11.5 / -12.7*. The tail is now REAL nudity under v5: of 26 new dev
+  positives (thongs) f13 catches 17 at 0.12, ft8 23; f13's lowest scores are thong bikinis (0.007-0.031) and 2 explicit
+  photos ft8 catches (0.46, 0.70). So the student's L1 gap is thong-type nudity, not label noise.
+- f16 - f13 at L1 98%: -2.5 [-5.0,0.0] / -1.2 / -0.4 (ns); at L1 95%: +1.9 / +3.7* / +4.0*.

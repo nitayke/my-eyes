@@ -35,8 +35,8 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **LOCKED TEST SET (user, 19 Dec 2026): `ml/locked_test_v1.jsonl` via `ml/locked_test.py`.** 2,643 frozen files with
   sha1 + labels (feed_test, nude_test, explicit_test, phone label_set regions, the developer's FP reports). Every model
   comparison reports `locked_test.py eval` (false covers at equal recall, Wilson CIs, paired bootstrap). Never edit
-  v1: label fixes or new sources make v2. **v2 (20 Dec 2026, the default)** = v1 + `ml/locked_test_fixes_v2.jsonl`
-  (`--version v1` for old numbers); the old nude_test hard negatives predate guide v5 (thongs = nudity), under review for v3. `dataset.build()` and `pack_extra.py` refuse locked files. Weak spot of v1:
+  v1: label fixes or new sources make v2. **v3 (20 Dec 2026, the default)** = v1 + fixes v2 + fixes v3
+  (`ml/locked_test_fixes_v*.jsonl`, Gemini Pro reviews; `--version v1|v2` for old numbers); thongs baring > half a buttock = nudity (guide v5). `dataset.build()` and `pack_extra.py` refuse locked files. Weak spot of v1:
   only 265 L2-strong positives (66 in the test part), so L2 recall moves +-3-5 pts by chance; grow it in v2.
 - **Test set (never trained on):** `dataset.feed_test()` = feed + feed2 (user's phone dumps, LOCAL ONLY) +
   web_test + every 6th Commons file (`is_holdout`). Labels = two Gemini models agreeing (prompt v2; older sets).
