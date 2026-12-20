@@ -1821,3 +1821,16 @@ show a woman (relabeled), 23 truly show no person. Dev: nude 327, L2 strong 202,
   L4 -0.017 [-0.034,+0.001] (none significant, all leaning worse); feed AUC within +-0.007 (ns).
 - Verdict: passes the kill criteria (barely), best of the pack runs on no-person phone views; costs ~2-4 pts of false
   covers on locked people images at L1 95%.
+
+## f18 (f16 + TA back: TA f11_ema + phone-view pack w2) vs f13 (20 Dec 2026, locked v3 dev)
+- App thresholds: f18 L1 97.9%, L2 strong 87.6%, false covers 6.9% [5.3-8.9] (f13 98.8 / 91.1 / 9.4; ft8 99.1 / 90.6 / 5.2).
+- Equal recall, paired f18 - f13: L1 95%: -0.5 / +2.6* / +2.3*; L1 98%: -3.3* / -0.8 / -0.5. Best of f16-f18 on both.
+- Phone views of no-person images: **f18 3.1%*** (f13 6.4, f17 3.9, ft8 2.6); everyday objects 2.0 -> 0.8%*, maps 10 -> 0%*,
+  drawn people 20 -> 11%*, drawn women 23 -> 13%* (= ft8 on drawings).
+- nudeall paired AUC: L1 -0.003 [-0.011,+0.004] (ns); **L2-L4 -0.025..-0.027* (significant)**; feed all within +-0.004.
+- By the letter of the card f18 fails (L2-L4 AUC on nudeall). Caveat found while reading it: nudeall's negatives are the
+  old nude_test hard negatives (swimwear/lingerie) with pre-v5 labels, which are level-2 POSITIVES in the app; so
+  nudeall L2-L4 AUC scores "nude vs bikini" at a level where both must be covered. Only its L1 AUC is meaningful, and
+  that is flat. Not used to overrule the card: reported to the user to decide.
+- TA vs no TA (f18 vs f16, same pack): the TA helps everywhere measured here (world phone 4.7 -> 3.1%, locked L1 95%
+  +3.7 -> +2.6 at L2 95%).
