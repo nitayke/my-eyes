@@ -362,6 +362,30 @@ def evaluate(net, rows, bs=64):
     return out, p
 
 
+def pick_score(res, p, rows):
+    """Checkpoint score (20 Dec 2026): mean AUC of (a) the app's L2 rule nude | (woman & strong), as
+    max(nude, min(woman, strong)), against the L2 label (t_reveal or t_nude), (b) t_woman, (c) t_nude.
+    The dev rows have no t_strong labels, hence the rule-vs-L2 AUC. The old score (mean of t_casual, t_reveal,
+    t_nude) ignored t_woman and t_strong, the outputs the app's rule is built on. Returns (score, rule_auc)."""
+    col = {t: i for i, t in enumerate(TARGETS)}
+
+    def c(t, fallback=None):
+        v = p[:, col[t]] if t in col else None
+        if v is None or np.isnan(v).all():
+            return c(fallback) if fallback else np.zeros(len(p))
+        return v
+    rule = np.maximum(c("t_nude"), np.minimum(c("t_woman"), c("t_strong", "t_reveal")))
+    y = [1 if (r.get("t_reveal") == 1 or r.get("t_nude") == 1) else 0 if r.get("t_reveal") == 0 else None
+         for r in rows]
+    m = np.array([v is not None for v in y])
+    rule_auc = auc(rule[m], np.array([v for v in y if v is not None], dtype=float)) if m.any() else np.nan
+    return float(np.nanmean([rule_auc, res.get("t_woman", np.nan), res.get("t_nude", np.nan)])), rule_auc
+
+
+def old_score(res):
+    return float(np.nanmean([res.get("t_casual", np.nan), res.get("t_reveal", np.nan), res.get("t_nude", np.nan)]))
+
+
 def human_crops():
     """The developer's own 23 labeled body crops (binary revealing) from stage 0. Test only."""
     lab = "ml/out/exp0/labels_binary_v1.json"
@@ -397,6 +421,9 @@ def main():
                     help="add a lightweight spatial gated attention pooling head alongside mean+max")
     ap.add_argument("--pos-weight", default="1,1.5,3,2,4,3",
                     help="extra loss weight on positives per target (recall first: missing a revealing photo is worse)")
+    ap.add_argument("--zone-weight", type=float, default=1.0,
+                    help="loss weight of the zone outputs (OUTPUTS=zones), which the app does not read; "
+                         "1.0 = old recipe (all 15 outputs equal), e.g. 0.2 = zones as a light auxiliary task")
     ap.add_argument("--init", default="", help="start from this checkpoint")
     ap.add_argument("--teacher", default="", help="ft_last.pt: run the teacher online on each augmented view "
                     "(consistent distillation); the label file's soft_* values then only steer the sampler")
@@ -433,7 +460,7 @@ def main():
     # The checkpoint is picked on the dev part only; the locked test part is logged, never used to choose.
     dev, test = _in_part(list(test), "dev"), _in_part(list(test), "test")
     crops = human_crops()
-    # Rebalance: oversample rare positives, phone-layout nudity, and v7 hard examples.
+    # Rebalance: oversample rare positives and phone-layout nudity.
     w = np.ones(len(rows))
     for i, r in enumerate(rows):
         if r.get("t_reveal") == 1 or r.get("soft_t_reveal", 0) > 0.7:
@@ -451,9 +478,7 @@ def main():
             w[i] = max(w[i], 1.0)   # v8: lowered from 1.5 to prevent over-learning "UI => 0"
         if r.get("sample_w"):
             w[i] = max(w[i], float(r["sample_w"]))   # per-row weight set by a pack (f15 disagreement pack)
-        ve = float(r.get("v7_err", 0.0) or 0.0)
-        if ve > 0.05:
-            w[i] = min(10.0, w[i] * (1.0 + 2.0 * min(ve, 1.0)))
+        # (v7_err hard-example re-weighting removed 20 Dec 2026: soft_labels_ft8.json has no v7_err, so it was dead code)
     if args.boost_ids:  # hard-case packs (15 Dec 2026), matched by file name so Kaggle paths need not match the PC's
         ids = set(json.load(open(args.boost_ids)))
         hit = [i for i, r in enumerate(rows)
@@ -498,6 +523,11 @@ def main():
     pw = [float(v) for v in args.pos_weight.split(",")]
     pw += [2.0] * (len(TARGETS) - len(pw))  # zone outputs (OUTPUTS=zones): rarer positives, weight 2
     pw = torch.tensor(pw[:len(TARGETS)]).to(DEV)
+    # Per-output loss weight: the 6 level outputs 1.0, zone outputs --zone-weight (the app reads only the first 6).
+    out_w = torch.ones(len(TARGETS), device=DEV)
+    out_w[len(BASE_TARGETS):] = args.zone_weight
+    if len(TARGETS) > len(BASE_TARGETS):
+        print(f"zone outputs: {len(TARGETS) - len(BASE_TARGETS)}, loss weight {args.zone_weight}", flush=True)
     bb = net.backbone if net.backbone is not None else net.features
     bb_ids = {id(p) for p in bb.parameters()}
     groups = [dict(params=list(bb.parameters()), lr=args.lr * args.backbone_lr_mult),
@@ -518,7 +548,11 @@ def main():
         net.train()
         t0, tot, tot_f = time.time(), 0.0, 0.0
         t_teach, nb = 0.0, 0
+        # data_wait: seconds the loop sat waiting for the DataLoader (decode/crop on CPU workers). loss.item()
+        # below syncs the GPU every step, so the rest of the epoch time is GPU compute + teacher.
+        t_data, t_mark = 0.0, time.time()
         for batch in dl:
+            t_data += time.time() - t_mark
             if teacher is not None:
                 x, y, hard, xt, use_t = batch
                 t1 = time.time()
@@ -572,6 +606,7 @@ def main():
                     l_soft = bce(z, y)
                 w_mask = torch.where(is_hard, torch.ones_like(hard),
                                      torch.where(is_soft, torch.full_like(hard, args.soft_weight), torch.zeros_like(hard)))
+                w_mask = w_mask * out_w
                 l = torch.where(is_hard, l_hard, l_soft) * w_mask
                 loss = l.sum() / w_mask.sum().clamp(min=1.0)
                 fw = args.ta_feat_weight if ta_net is not None else args.feat_weight
@@ -595,22 +630,27 @@ def main():
             tot += loss.item()
             nb += 1
             if ep == 0 and nb in (20, 100):
-                print(f"speed: {nb} batches in {time.time() - t0:.0f} s, teacher {t_teach:.1f} s", flush=True)
+                print(f"speed: {nb} batches in {time.time() - t0:.0f} s, teacher {t_teach:.1f} s, "
+                      f"data wait {t_data:.1f} s", flush=True)
             if args.max_steps and nb >= args.max_steps:
                 break
-        res, _ = evaluate(net, dev)
-        score_raw = float(np.nanmean([res["t_casual"], res["t_reveal"], res.get("t_nude", np.nan)]))
+            t_mark = time.time()
+        t_train = time.time() - t0
+        res, p_dev = evaluate(net, dev)
+        score_raw, rule_raw = pick_score(res, p_dev, dev)
         score = score_raw
-        pick_net, pick_res, pick_tag = net, res, "raw"
+        pick_net, pick_res, pick_tag, pick_rule = net, res, "raw", rule_raw
         score_ema = None
         if ema_net is not None:
-            res_ema, _ = evaluate(ema_net, dev)
-            score_ema = float(np.nanmean([res_ema["t_casual"], res_ema["t_reveal"], res_ema.get("t_nude", np.nan)]))
+            res_ema, p_dev_ema = evaluate(ema_net, dev)
+            score_ema, rule_ema = pick_score(res_ema, p_dev_ema, dev)
             if score_ema >= score:
-                pick_net, pick_res, score, pick_tag = ema_net, res_ema, score_ema, "ema"
+                pick_net, pick_res, score, pick_tag, pick_rule = ema_net, res_ema, score_ema, "ema", rule_ema
         res_test, _ = evaluate(pick_net, test)
         line = dict(epoch=ep, pick=pick_tag, loss=round(tot / len(dl), 4), feat=round(tot_f / len(dl), 4),
-                    sec=int(time.time() - t0),
+                    sec=int(time.time() - t0), train_sec=int(t_train), data_wait=int(t_data),
+                    teacher_sec=int(t_teach), score=round(score, 4), l2_rule=round(pick_rule, 3),
+                    old_score=round(old_score(pick_res), 4),
                     **{k: round(v, 3) for k, v in pick_res.items()},
                     **{"test_" + k: round(v, 3) for k, v in res_test.items()})
         if ema_net is not None:

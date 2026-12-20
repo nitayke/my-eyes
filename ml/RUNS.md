@@ -599,3 +599,17 @@ HF cache, `app/build`.
 - Why: f16 (no TA + pack) lost to f13 on general sets; f16 changed two things, so this tells whether dropping the TA
   caused the loss. Compare on locked v2 dev (the default now) vs f13 and f16, plus world phone views and nudeall.
 - Kill: nudeall L1-L4 AUC drops significantly vs f13, or locked v2 L1 recall at the app thresholds drops > 1.5 pts.
+
+## 20 Dec 2026 (evening): train_student.py knobs for the next cards (code only, no run)
+- Review of an outside list of ideas (user pasted it): kept the zone-loss weight, the checkpoint pick and `--attn-pool`
+  (never run in f1-f18). Dropped: `v7_err` (field absent from all 205,974 rows of `soft_labels_ft8.json`, dead code,
+  now removed); training with `LETTERBOX=stretch` (measured 10 and 18 Dec: not the fix). World mix = f16/f17.
+- **Checkpoint pick changed** (`pick_score`): mean dev AUC of the app L2 rule `max(nude, min(woman, strong))` vs the L2
+  label (`t_reveal` or `t_nude`; dev has no `t_strong` labels), `t_woman` and `t_nude`. Old score (`t_casual`,
+  `t_reveal`, `t_nude`) is still logged as `old_score`. f13 on Kaggle dev: best_ema new 0.966 / old 0.973.
+  Runs from here on pick differently from f1-f18: compare models on locked v2, not on the logged pick score.
+- **`--zone-weight`** (default 1.0 = old recipe): loss weight of the 9 zone outputs the app does not read.
+- **Epoch log adds `train_sec`, `data_wait`, `teacher_sec`.** Suspicion (not verified): CPU decode/crop, not the T4,
+  sets the ~560 s epoch (100 batches: 103 s, teacher 21 s). If `data_wait` is large, pre-shrink the images once.
+- GPU budget (user: 30 h/week Kaggle): next cards as 10-epoch `stop_epoch` proxies vs f13's log at the same epoch;
+  Modal L4 (~$2 per f13-size run) as overflow. Order after f17/f18: (1) `--zone-weight 0.2`, (2) `--attn-pool`.
