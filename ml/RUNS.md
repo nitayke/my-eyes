@@ -618,3 +618,31 @@ HF cache, `app/build`.
   thong / cheeky swimwear with ft8 soft labels (the student's real L1 gap on locked v3: 17 of 26 vs ft8 23).
 - **20 Dec 2026: f18_ema is the app model** (`apps/android-spike/app/src/main/assets/modesty_320.{tflite,json}`, thresholds
   matched to f13's recall on locked v3 dev). Not yet installed on the phone. Rollback: `ml/out/f13_ema_modesty_320.{tflite,json}`.
+
+## 20 Dec 2026 (night): review after f14-f18 — pause mv4s packs, test cascade + `mobilenetv4_hybrid_medium`
+- **Diagnosis:** `f14`-`f18` (5 consecutive pack runs on 2.5M `mv4s`) show capacity-ceiling whack-a-mole: fixing one slice
+  (icons, maps, drawings) costs 1-4 pts elsewhere. `f18_ema` is already solid at balanced thresholds (locked v3 test:
+  98.1% L1, 87.9% L2 strong, 10.7% false covers; 3.0% non-photo phone views), while the real gap to commercial targets
+  sits in the 98-99% high-recall tail. All bigger single backbones tested (`mv4m`, `HGNetV2-B0`, `LCNetV2`, `RepViT`)
+  are too slow to run standalone on every region on Redmi 13, so keep `mv4s` as the fast Stage 1 and stop spending GPU
+  hours on pack tweaks for standalone `mv4s`.
+- **`mobilenetv4_hybrid_medium` check (`timm`, 20 Dec):** confirmed `f11` is `mobilenetv4_conv_medium` (no attention,
+  8.43M params, `ml/train_student.py` line 250). Checked `timm` hybrid variants:
+  - `mobilenetv4_hybrid_medium_075` (6.03M params, 720 features): **no pretrained weights (`pretrained=[]`)** -> ruled out.
+  - `mobilenetv4_hybrid_medium` (9.79M params, 960 features): has pretrained weights (`e200_r256_in12k_ft_in1k`,
+    `ix_e550_r384_in1k`, etc.). Designed with Mobile MQA to be near `conv_medium` speed on accelerators, though still
+    too slow standalone on Redmi 13 CPU/GPU -> candidate for **Stage 2 in a cascade** (and TA).
+- **Ordered checks before any new GPU run (0 GPU hours):**
+  1. Install and field-test `f18_ema` on the phone (already exported).
+  2. **PC cascade simulation (`f18_ema -> f11_ema`)** on locked v3 dev, phone 509 and world phone views: measure
+     escalation rate (gray band), high-recall tail improvement, and which errors still survive Stage 2.
+  3. **`mobilenetv4_hybrid_medium` export + phone speed check** (`ml/bench_arch.py` + `bench_phone.sh`): verify TFLite
+     conversion and attention op support/latency on Redmi 13 GPU and XNNPACK CPU.
+  4. **`mobilenetv4_hybrid_medium` frozen-feature probe** (`ml/backbone_probe.py` on PC CPU) vs `conv_medium`.
+- **If cascade + screening pass (next GPU plan):**
+  - Train one clean **Stage-2 medium** (`mobilenetv4_hybrid_medium` if export/speed pass, else `conv_medium`): `ft8` +
+    `f16_pack` + thong/cheeky L1 pack + `--zone-weight 0.2` + `--ema 0.998` (also usable as the new TA).
+  - If re-training **Stage-1 `mv4s` specifically for a cascade**: (a) `--zone-weight 0.0` (or `0.1`) to free capacity
+    from the 9 unused zone heads; (b) asymmetric positive weight on `t_nude`/`t_strong` so real positives don't early-exit
+    as safe; (c) temperature-softened distillation (`T=2`) for calibrated uncertainty in the gray band; (d) distill from
+    `ft8` + the new Stage-2 medium TA; (e) avoid recall-hurting hard-negative packs (keep non-photo `sample_w <= 1`).
