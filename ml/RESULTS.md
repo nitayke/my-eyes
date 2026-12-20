@@ -1844,3 +1844,23 @@ show a woman (relabeled), 23 truly show no person. Dev: nude 327, L2 strong 202,
   99.0 / 86.4 / 11.5%. Equal-recall paired f18 - f13 at L1 95%: -10.4* / -5.2* / +6.1* (L2 90/95/98%).
 - Phone views of no-person images at the shipped thresholds: f18 3.0% vs f13 4.7% (both with the person gate), ft8 2.4%; maps 0.
 - TFLite export: max |tflite - torch| 0.0028; FP16 3.4 MB. Previous model kept in `ml/out/f13_ema_modesty_320.{tflite,json}`.
+
+## Field FP reports vs f18 / f11 / ft8 (20 Dec 2026, night)
+- Pulled `collector-reports` (`--keep-remote`, nothing deleted): 42 developer FP reports, 31 with an image
+  (`dev_1648e67e` 22 + `dev_fp_test` 9; 11 new from 19-20 Dec). All sent from beta2-beta4 (f13 or older); f18 not on the phone yet.
+- Re-scored every image on PC (`ml/fp_reports_eval.py`, scores `ml/out/fp_reports_scores.json`); a report counts as
+  covered if `woman >= 0.40 AND strong >= 0.239` (f18's shipped L2 rule, same threshold for all three models, so f11/ft8
+  numbers are rough, not equal-recall).
+- **No-person / drawing reports (maps, taxi-app cartoons, icons, a toy car): f18 covers 0 of 8 (6 no-person + 2 drawings).** The main field pain is
+  already fixed by f18 (matches maps 0% on world phone views).
+- **Still covered by f18: 14 of 31, almost all modest women** (modest 12/19) (long dresses, a group in long skirts, mirror selfie, small
+  round avatars); a few are level-3 content (shorts, short sleeves) the user flagged at level 2.
+- **f11 (conv-medium) covers 10 of 31** (modest 7/19): fixes ~5 (e.g. mirror selfie f18 0.49 -> 0.08) and breaks 3 (beach runner
+  0.39 -> 0.92, bride behind glass 0.42 -> 0.64, group 0.34 -> 0.50); it also covers 1 of the 2 drawings. **ft8 (teacher) also covers 10 of 31.**
+- 4 reports (nude score 0.79-0.97 on modest content and drawings) have no image: the error-report rule drops suspected
+  nudity, so the most annoying false covers (nude-gate on modest/drawn content) are invisible to us.
+- **Reading, with the locked-set numbers:** teacher ft8 5.2% false covers vs f18 6.9% at app thresholds (locked v3 dev),
+  and f13 (small) = f11 (medium) on feed dev (paired, all n.s.), f11 only +0.009 phone `t_strong` AUC. A medium that
+  matched the teacher perfectly saves about 2 pts; the ceiling is the teacher's modest-vs-strong boundary and the labels,
+  not student capacity. The f14-f18 "short blanket" swings (1-4 pts) sit inside the noise of 66 L2-strong test positives
+  (+-4-5 pts). Verdict: stay on `mv4s`; do not train a medium Stage 2 yet.

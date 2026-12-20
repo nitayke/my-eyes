@@ -653,3 +653,21 @@ HF cache, `app/build`.
     from the 9 unused zone heads; (b) asymmetric positive weight on `t_nude`/`t_strong` so real positives don't early-exit
     as safe; (c) temperature-softened distillation (`T=2`) for calibrated uncertainty in the gray band; (d) distill from
     `ft8` + the new Stage-2 medium TA; (e) avoid recall-hurting hard-negative packs (keep non-photo `sample_w <= 1`).
+
+## 20 Dec 2026 (late night): field FP review revises the cascade plan -> stay on `mv4s`
+- 31 developer FP reports with images, re-scored with f18 / f11 / ft8 (`ml/fp_reports_eval.py`, RESULTS.md "Field FP
+  reports vs f18 / f11 / ft8"): f18 covers 0/8 no-person/drawing reports (the main field pain is fixed); 14/31 still
+  covered, almost all modest women. f11 (medium) covers 10/31 (fixes ~5, breaks 3); the teacher ft8 also covers 10/31.
+- **Revised reading of the f14-f18 "short blanket":** student-teacher gap is ~2 pts of false covers (locked v3 dev: ft8
+  5.2% vs f18 6.9%), f13 = f11 on feed dev, and the 1-4 pt swings sit inside the noise of 66 L2-strong test positives.
+  The limit is the teacher's modest-vs-strong boundary and the size of the test set, not `mv4s` capacity.
+- **Decision (proposed to the user, 20 Dec):** do NOT train a Stage-2 medium yet. The cascade checks in the previous
+  section stay parked (the hybrid_medium TFLite export is done; speed/probe only if this plan stalls). Order:
+  1. Install f18 on the phone and collect FP reports on it (all current reports come from f13 or older).
+  2. Teacher on the modest-woman boundary: distill from `ft9` (cleared 8/9 earlier reports) with phone-like modest women
+     (long dresses, groups, mirror selfies, small round avatars).
+  3. Grow the locked L2-strong positives (66 test -> a few hundred, as v4) so a 2-pt gain is measurable.
+  4. Keep the image of error reports with suspected nudity on the PC (`nude_suspect/`, child gate first), like routine
+     captures: 4 of 42 reports are nude-gate covers on modest content/drawings and have no image today. Needs a user OK
+     (changes the 19 Dec privacy rule for error reports).
+  - Reconsider a medium/cascade only if the student-teacher gap stays > 3 pts on the larger test set.
