@@ -613,3 +613,6 @@ HF cache, `app/build`.
   sets the ~560 s epoch (100 batches: 103 s, teacher 21 s). If `data_wait` is large, pre-shrink the images once.
 - GPU budget (user: 30 h/week Kaggle): next cards as 10-epoch `stop_epoch` proxies vs f13's log at the same epoch;
   Modal L4 (~$2 per f13-size run) as overflow. Order after f17/f18: (1) `--zone-weight 0.2`, (2) `--attn-pool`.
+- 20 Dec 2026: the 11 locked rows flagged "may show a minor" in the v3 review were deleted from `ml/data/nude_test`
+  (user approved); locked v1/v2 no longer pass the sha1 check, v3 is the default. Next after f17/f18: a student pack of
+  thong / cheeky swimwear with ft8 soft labels (the student's real L1 gap on locked v3: 17 of 26 vs ft8 23).
