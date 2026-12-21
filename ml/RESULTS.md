@@ -1902,3 +1902,9 @@ Wilson 95%, model assumed at an optimistic true rate (L1 99.5%, L2 98.5%, false 
 - **Consequence:** version v4 needs, in the TEST part, ~1,100 more L1 positives (preferably screens), ~410 more L2 strong positives,
   ~370 more level-2 negatives, and phone regions in test. Until then paired comparisons are suggestive only, and the paid-launch gate
   (spec 2.3.4) cannot be passed.
+
+## Data balance chart (21 Dec 2026, `ml/data_balance.py`, `ml/embed_sample.py`)
+- 108k of 137k on-disk images have vectors (up to 800 sampled from each previously unembedded folder, reweighted to folder size). Output `ml/out/data_balance.html`.
+- **The "reality" reference is only ~2.6k real images** (feed, feed2, web_test*, region_bench*): `phone_views` is synthetic (rendered from public images) and `world_test` is Open Images, so neither counts. We have almost no in-domain data.
+- Gap in training pool vs reality (zero-shot topics, approximate): too much = groups of people (+20 pts), nude-person photos (+9), buildings/streets, catalog fashion, everyday clothes; missing = web pages with text (-36 pts), maps (-11), vehicles (-8), cartoons (-5). App-screenshot and icon topics are ~0% on both sides (the crops are photos/pages, not whole screens).
+- Topic names are SigLIP zero-shot guesses on cluster centres; read them with the example paths in the HTML table.
