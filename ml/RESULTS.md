@@ -1881,3 +1881,24 @@ show a woman (relabeled), 23 truly show no person. Dev: nude 327, L2 strong 202,
   t_reveal 764 of 25,717, t_nude 232 of 23,296; mostly `fashionpedia` (positives-only labels), `ext_commons2`, `openverse`.
   A hint only; nothing was relabeled.
 - Caveat: SigLIP clusters by meaning (beach, screen, map), not by exposure; always read with labels and errors.
+
+## Test set adequacy: can the locked v3 TEST part prove the launch targets? (21 Dec 2026, `ml/test_adequacy.py`)
+Wilson 95%, model assumed at an optimistic true rate (L1 99.5%, L2 98.5%, false covers 8%). Full tables: `ml/out/test_adequacy.md`.
+- **No target is provable on the current test part.** L1 recall >= 99%: 313 positives, ~1,450 needed (300 with zero misses).
+  L2 recall >= 97%: 66 positives, ~480 needed (100 with zero misses). False covers <= 10%: 460 negatives, ~830 needed.
+  Smallest detectable model difference on 66 L2 positives: ~10 pts (unpaired); on 313 L1 positives: ~2 pts.
+- **Wrong distribution for L1:** only 34 of 313 L1 test positives (11%) are phone-like screens; the rest are Commons photos
+  (`nude` 144, `explicit` 135). The test part holds **0 real phone regions** (all 509 are dev). All 66 L2 positives come from `feed`.
+- **Thin negative categories:** no_person 295, modest_woman 123, man 22, level3_only 17, drawing 2 (half-width +-4.8 pts for
+  modest women, +-11 for men, unusable below). Field FP reports in test: 26.
+- **Coverage gap (SigLIP, nearest train vector; train-vs-train reference median 0.153, p90 0.249):** 39% of all locked rows lie
+  beyond the reference p90. By source: phone L2-strong 94%, feed L2-strong 63%, feed no_person 54%, phone modest_woman 55%, versus
+  Commons nude 7% / explicit nude 2%. The test positives that are easy to cover are also the ones closest to train; screens are far.
+  Caveat: the reference includes near-duplicates and phone regions are crops, so read the ranking, not the absolute shares.
+- **Label reliability:** v2/v3 changed 10.1% of the `nude` set (55 rows turned into nude, 48 relabels in v3 alone), 1.5% of explicit,
+  0.8% of feed, 1.0% of phone. Hard-negative labels from one vote are the weak part; feed and phone labels moved little.
+- Routine phone screens (the real distribution): 11 files on disk, no vectors yet. The deployment check in the script needs a week of
+  captures plus `embed_sample.py`.
+- **Consequence:** version v4 needs, in the TEST part, ~1,100 more L1 positives (preferably screens), ~410 more L2 strong positives,
+  ~370 more level-2 negatives, and phone regions in test. Until then paired comparisons are suggestive only, and the paid-launch gate
+  (spec 2.3.4) cannot be passed.
