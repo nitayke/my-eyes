@@ -1918,3 +1918,21 @@ Wilson 95%, model assumed at an optimistic true rate (L1 99.5%, L2 98.5%, false 
   So the prune loses nothing measurable and saves ~18% of training time; it does NOT improve quality by itself.
   A frozen-vector linear head is insensitive to balance, so the student/fine-tune effect is untested.
 - Switch on with `DATA_DROP=ml/out/data_drop.json` (opt-in in `dataset.build()`); no file is deleted.
+
+## In-domain gap data (21 Dec 2026, `ml/fetch_domain_gap.py`, `ml/render_domain_gap.py`; folder `ml/data/domain_gap`)
+- Why: the SigLIP balance chart (`ml/out/data_balance.csv`) shows too little web-page/text (-36 pts vs real screens), maps (-11), vehicles (-8),
+  cartoons (-5), fashion catalogs, app screens, icons. All public sources, max side 512, nothing generated.
+- **Web screenshots** (Playwright, phone viewport 412x915 @ 2.625): 2 square tiles + photo-region crops per screen, split by SITE
+  (play.google.com split by app id; lists `ml/gap_urls/<type>_{train,test}.txt`). **Commons** images split by UPLOADER (sha1 of the user name, 20% test).
+  Self-check: 3 domains (he/fr wikipedia, themarker) were in both lists by mistake: their 73 train rows were deleted, so train and test sites are disjoint.
+- **Child gate** (SigLIP child prob > 0.10, not clearly "no people"): deleted 1,063 files unviewed (53% of cartoon, 58% of food, 39% of app-store crops, 35% of everything).
+- **Rendered copies**: 660 Commons images placed in phone layouts (feed, news, shop, story, map app, chat, article; light/dark; jittered margins)
+  so the model sees UI around them; the image is always whole, so labels carry over (`rendered.jsonl`, `src_id`).
+- **Counts after gates (pure + web rows; per type train/test):** text 357-73 train / 149 test, app 207/0, app_ui 24/22, cars 174/0, cartoon 246/20,
+  fashion 64/26, food 56/21, icon 57/8, map 338/49, sport 72/22, vehicle 68/23. Total about 1,590 train + 340 test; rendered 495 train + 165 test.
+  Less than hoped (target a few thousand): Commons search returns few new bitmaps per query, many shop sites blocked headless browsers, the gate deleted 35%.
+- **Labels:** no agent labels for train. Rows without people (1,320 of 2,000) are trusted all-zero negatives (`negatives.jsonl`); train rows with people get
+  teacher ft8 soft labels (`ml/teacher_label_domain_gap.py` -> `teacher_scores.jsonl`, 15 outputs). TEST rows with people (98) need ONE independent label
+  (never the teacher): `ml/out/gemini_domain_gap/` (TASK.md + batch_part1/2 + img/), the same file can be given to Gemini (user must approve) or to labeling subagents.
+  Part 2 holds a 200-row random TRAIN agreement sample (`agree_ids.json`): once labeled, `ml/domain_gap_agreement.py` reports teacher-vs-label agreement per target.
+- Not done yet: the independent labels (test + agreement sample). Nothing is wired into `dataset.py`, no training, test part must never be trained on.
