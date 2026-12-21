@@ -1864,3 +1864,20 @@ show a woman (relabeled), 23 truly show no person. Dev: nude 327, L2 strong 202,
   matched the teacher perfectly saves about 2 pts; the ceiling is the teacher's modest-vs-strong boundary and the labels,
   not student capacity. The f14-f18 "short blanket" swings (1-4 pts) sit inside the noise of 66 L2-strong test positives
   (+-4-5 pts). Verdict: stay on `mv4s`; do not train a medium Stage 2 yet.
+
+## Data map on SigLIP vectors (21 Dec 2026, interim; `ml/data_map.py`)
+- 92,218 cached vectors (`ml/out/emb_siglip.npz`) -> 300 MiniBatchKMeans clusters; joined with train labels (`build()`)
+  and f18 scores on locked v3 at the balanced thresholds. Outputs: `ml/out/data_map.{md,html}`, `data_map_clusters.csv`.
+  Locked v3 coverage: only 1,580 of 2,629 files have a cached vector (phone regions and FP reports do not), so the
+  error tables cover ~60% of the set. Errors exist only for locked test rows (no scores for train).
+- **Web screenshots are where casual/reveal misses live** (clusters 43, 178, 292, 273; mostly `web_train2/3`): reveal FN 6/11,
+  6/25, 4/13; median cosine distance test -> nearest train 0.27-0.33 (the largest in the map). Train rate of t_reveal in cl 43 is 0.16.
+- **Nude false covers sit on shirtless men, swimwear, lingerie, male statues/art** (cl 227: 17/57, 149: 12/26, 200: 8/14,
+  177 lingerie, 27 topless men), clusters where train t_nude is 3-9%. Cl 227 has 51 train rows vs 63 test rows.
+- **Nude misses:** cl 99 (beach / bikini contests) FN 6/11 with train t_nude 0.06; cl 162 FN 5/25 and FP 7/28.
+  Check the locked labels there before adding data.
+- **Redundancy:** `fashionpedia` 15.6k rows sit in 43 clusters (80%); `synth_neg` / `synth_misalign` clusters are 100% synthetic.
+- **Suspected label noise** (train label differs from >=80% of its 10 nearest labeled neighbours): t_casual 891 of 29,045,
+  t_reveal 764 of 25,717, t_nude 232 of 23,296; mostly `fashionpedia` (positives-only labels), `ext_commons2`, `openverse`.
+  A hint only; nothing was relabeled.
+- Caveat: SigLIP clusters by meaning (beach, screen, map), not by exposure; always read with labels and errors.
