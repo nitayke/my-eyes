@@ -99,6 +99,11 @@ Logs: `adb logcat -s FilterSpike`. adb is not on PATH: `C:/Users/user/AppData/Lo
 - Wireless adb: the connect port (and IP) change when developer options change; find it with
   `adb mdns services`, then `adb connect`. If the port refuses, ask the user for IP:port and a pairing code
   (`adb pair`). HyperOS also needs "Install via USB" and "USB debugging (Security settings)".
+- Install over Wi-Fi (21 Dec 2026): `adb install` of the 69 MB APK failed silently or with INSTALL_FAILED_USER_RESTRICTED
+  (HyperOS's install prompt timed out during the slow push). Reliable: `adb push` to `/data/local/tmp/spike.apk`, then
+  `adb shell pm install -r` (prompt appears at once; warn the user first), then delete the file. In Git Bash set
+  `MSYS_NO_PATHCONV=1`, or `/data/local/tmp` is rewritten to `C:/Program Files/Git/...`. After connecting once, run
+  `adb tcpip 5555`: the fixed port survives the Wireless debugging switch turning itself off (until reboot).
 - Installing an update can leave our accessibility service disabled. The first enable after an install often left
   `windows` empty (no app window, nothing scanned until toggled again). Re-setting `serviceInfo` (6 Dec 2026) did NOT
   fix it: still 3 of 3 installs on 6 Dec (open bug). A fallback (window id from `rootInActiveWindow` / the current app's
