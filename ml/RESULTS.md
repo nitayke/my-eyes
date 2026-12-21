@@ -1947,3 +1947,24 @@ Wilson 95%, model assumed at an optimistic true rate (L1 99.5%, L2 98.5%, false 
 - Decision (parent session): use ft8 soft labels for t_reveal / t_casual / t_strong / t_nude on the domain-gap train rows with people, but leave
   **t_woman unlabeled (None) on them** so the student does not learn "less woman" in this domain. Caveat: 41 woman positives, 11 reveal positives; nude and manpart
   were not tested (no positives). Nothing from this data is connected to training yet.
+
+## 22 Dec 2026: locked test v4 (real phone regions) - the student-teacher gap is 14 pts in-domain
+- v4 = v3 + 2,900 regions cut by the app's own finder from 728 phone screens of 52 public searches (YouTube,
+  TikTok, Google Images, Commons; split by query) + 340 domain-gap test rows. One Sonnet vote per region (guide v5).
+  Test part: 602 L2-strong positives (was 66), 378 nude, 2,485 level-2 negatives. `ml/out/v4_eval_test.txt`.
+- Phone regions only (`set == phone4`), nude gate 0.081, strong threshold set per model for the L2 recall:
+
+  | model | FC at 90% L2 recall | FC at 95% | modest women covered at 95% |
+  |---|---|---|---|
+  | f18 (app) | 10.3% | 23.5% | 206/371 |
+  | f13 | 11.2% | 19.1% | 132/371 |
+  | ft8 (teacher) | 6.3% | 9.4% | 83/371 |
+
+- On v3 the gap was ~2 pts; on real phone regions it is ~14 pts at 95% recall (paired bootstrap on all of v4 test:
+  ft8 - f18 = -14.4% [-16.2, -12.6]). The gap is not tied to SigLIP distance from the training set (FC per
+  nearest-train-cos quartile is flat), but it is worst on small regions (short side <= 134 px: f18 recall 68% vs
+  ft8 88% at app thresholds). Pad vs app-like upscaling changes nothing (crops' long side is already >= 320).
+- Both hit a wall near 98% L2 recall (~32% FC): checking whether that is label noise (second blind vote on the
+  173 teacher-label disagreements, `apps/android-spike/tools/build/v4_review`).
+- Conclusion: the cheapest lever is distilling ft8 on many unlabeled real phone regions (new searches, disjoint
+  from the test queries: `apps/android-spike/tools/collect_train_queries.txt`), not more labels.
