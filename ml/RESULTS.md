@@ -1908,3 +1908,13 @@ Wilson 95%, model assumed at an optimistic true rate (L1 99.5%, L2 98.5%, false 
 - **The "reality" reference is only ~2.6k real images** (feed, feed2, web_test*, region_bench*): `phone_views` is synthetic (rendered from public images) and `world_test` is Open Images, so neither counts. We have almost no in-domain data.
 - Gap in training pool vs reality (zero-shot topics, approximate): too much = groups of people (+20 pts), nude-person photos (+9), buildings/streets, catalog fashion, everyday clothes; missing = web pages with text (-36 pts), maps (-11), vehicles (-8), cartoons (-5). App-screenshot and icon topics are ~0% on both sides (the crops are photos/pages, not whole screens).
 - Topic names are SigLIP zero-shot guesses on cluster centres; read them with the example paths in the HTML table.
+
+## Prune list of over-represented training rows (21 Dec 2026, `ml/data_prune.py`)
+- Drops near-duplicates (cos >= 0.95) and a diverse half of the droppable rows in clusters whose topic is over-represented vs real screens.
+  Protected: trusted rows, every positive of t_reveal/t_nude/t_strong/t_manpart, rows without a vector, web/non-photo/zone folders.
+- **Drops 11,835 of 66,021 rows (17.9%)**: active4 -5,222 (35%), fashionpedia -4,045 (26%), openimages -1,506 (18%), men -1,062 (36%).
+  All risk positives are kept (13,275 reveal, 5,225 nude, 9,248 strong, 5,464 manpart).
+- **Fast loop (teacher heads on frozen vectors, dev): identical** to all rows on every AUC (CIs overlap fully), L2 fp@95/98 16%/28%, L1 8%/19%.
+  So the prune loses nothing measurable and saves ~18% of training time; it does NOT improve quality by itself.
+  A frozen-vector linear head is insensitive to balance, so the student/fine-tune effect is untested.
+- Switch on with `DATA_DROP=ml/out/data_drop.json` (opt-in in `dataset.build()`); no file is deleted.

@@ -206,6 +206,10 @@ def build(exclude_leaks=True):
         leaks = json.load(open("ml/out/test_leak.json"))["paths"]
         for p in leaks:
             rows.pop(p, None)
+    # Opt-in prune list of over-represented rows (ml/data_prune.py): DATA_DROP=ml/out/data_drop.json
+    if os.environ.get("DATA_DROP"):
+        for p in json.load(open(os.environ["DATA_DROP"]))["paths"]:
+            rows.pop(p, None)
     # The locked test set (ml/locked_test.py) never trains, whatever folder a file sits in.
     from locked_test import locked_paths_and_hashes
     locked, _ = locked_paths_and_hashes()
