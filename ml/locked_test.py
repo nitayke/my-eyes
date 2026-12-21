@@ -14,7 +14,10 @@ A label change or a new source makes v2 (a new file); v1 numbers stay comparable
 v2 (20 Dec 2026) = v1 + ml/locked_test_fixes_v2.jsonl (relabels and drops after a Gemini Pro review, one vote,
 ml/out/locked_v2_review): `build --version v2`.
 v3 (20 Dec 2026) = v2 + ml/locked_test_fixes_v3.jsonl (review of all remaining nude_test hard negatives and the no_person
-rows f13 covered, ml/out/locked_v3_review). Pick the version with --version (default: the newest).
+rows f13 covered, ml/out/locked_v3_review).
+v4 (22 Dec 2026) = v3 + new rows (`add_v4`): real phone regions of 52 public searches (YouTube, TikTok, Google Images,
+Commons; apps/android-spike/tools/collect_v4.sh + ml/v4_prep.py, split by query, one Sonnet vote per region, guide v5)
+and the domain-gap test split (ml/data/domain_gap: Sonnet labels where people are possible, else no_person). Pick the version with --version (default: the newest).
 
 Two numbers, each on its own rows (the set is not balanced, and need not be):
   - recall: share of positives covered (L1 nude rows for the nude rule, L2 strong rows for the level-2 rule);
@@ -35,8 +38,8 @@ os.environ.setdefault("LETTERBOX", "stretch")
 os.environ.setdefault("OUTPUTS", "zones")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSIONS = ("v1", "v2", "v3")
-VERSION = os.environ.get("LOCKED_VERSION", VERSIONS[-1])
+VERSIONS = ("v1", "v2", "v3", "v4")
+VERSION = os.environ.get("LOCKED_VERSION", "v3")  # v4 becomes the default once built
 MANIFEST = f"ml/locked_test_{VERSION}.jsonl"
 FIXES = {"v2": ("v1", "ml/locked_test_fixes_v2.jsonl"), "v3": ("v2", "ml/locked_test_fixes_v3.jsonl")}  # version -> (base version, fixes file)
 NEG_CATS = ("no_person", "man", "modest_woman", "level3_only", "drawing", "other_neg")
@@ -117,6 +120,62 @@ def collect():
     return out
 
 
+V4_PHONE = "apps/android-spike/tools/build/v4_label"
+
+
+def _zero():
+    return dict(t_woman=0, t_casual=0, t_reveal=0, t_manpart=0, t_nude=0, t_strong=0)
+
+
+def add_v4():
+    """New v4 rows: phone4 regions (labels_*.jsonl merged by id: agents sometimes wrote into another batch's file)
+    and the domain-gap test split."""
+    from levels import targets
+    import glob
+    lab = {}
+    for f in sorted(glob.glob(f"{V4_PHONE}/labels_*.jsonl")):
+        for l in open(f, encoding="utf-8"):
+            if l.strip():
+                a = json.loads(l)
+                lab[a["id"]] = a
+    rows, miss = [], 0
+    for m in json.load(open(f"{V4_PHONE}/manifest.json")):
+        a = lab.get(m["id"])
+        if a is None:
+            miss += 1
+            continue
+        t = targets(a)
+        if t is None and a.get("unreadable") and a.get("woman_visible", "none") == "none" and not a.get("man_visible"):
+            t = _zero()
+        if t is not None:
+            rows.append(dict(path=m["path"], set="phone4", part=m["part"], cat=category(t), labels=t,
+                             query=m["query"]))
+    if miss:
+        sys.exit(f"{miss} phone4 regions have no label yet")
+    dl = {}
+    for f in glob.glob("ml/out/gemini_domain_gap/labels_part*.jsonl"):
+        for l in open(f, encoding="utf-8"):
+            if l.strip():
+                a = json.loads(l)
+                dl[a["id"]] = a
+    need = {json.loads(l)["id"]: json.loads(l)["needs_label"] for l in open("ml/data/domain_gap/screen.jsonl")}
+    for l in open("ml/data/domain_gap/meta.jsonl", encoding="utf-8"):
+        m = json.loads(l)
+        if m.get("split") != "test" or m["id"] not in need or not os.path.exists(m["path"]):
+            continue
+        if need[m["id"]]:
+            a = dl.get(m["id"])
+            t = targets(a) if a else None
+            if t is None and a and a.get("unreadable") and a.get("woman_visible", "none") == "none" and not a.get("man_visible"):
+                t = _zero()
+        else:
+            t = _zero()
+        if t is not None:
+            rows.append(dict(path=m["path"], set="domain_gap", part="test", cat=category(t), labels=t, gap_type=m["type"]))
+    print(f"v4 adds {len(rows)} rows")
+    return rows
+
+
 def apply_fixes(rows, fixes_path):
     """Fixes file: one JSON per line, {"sha1", "action": "drop"|"relabel", "labels" (relabel), "why"}."""
     fixes = {}
@@ -145,7 +204,14 @@ def apply_fixes(rows, fixes_path):
 def build():
     if os.path.exists(MANIFEST):
         sys.exit(f"{MANIFEST} exists: a locked version is never rewritten. Bump VERSION for a new one.")
-    if VERSION in FIXES:
+    if VERSION == "v4":
+        rows = [json.loads(l) for l in open("ml/locked_test_v3.jsonl", encoding="utf-8") if l.strip()]
+        old = {r["path"] for r in rows}
+        for r in add_v4():
+            if r["path"] not in old:
+                r["sha1"] = sha1(r["path"])
+                rows.append(r)
+    elif VERSION in FIXES:
         base, fixes_path = FIXES[VERSION]
         rows = apply_fixes([json.loads(l) for l in open(f"ml/locked_test_{base}.jsonl", encoding="utf-8") if l.strip()],
                            fixes_path)
