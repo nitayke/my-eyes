@@ -443,6 +443,8 @@ def main():
     ap.add_argument("--labels", default="ml/out/soft_labels.jsonl", help=".jsonl or .json list of rows")
     ap.add_argument("--test-json", default="", help="test rows as json (remote runs); default: dataset.feed_test()")
     ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--drop", default="", help="ml/data_prune.py list (data_drop.json): training rows whose path ends with "
+                    "a listed ml/data/... path are removed (21 Dec 2026, ~18% fewer rows, nothing measurable lost on dev)")
     args = ap.parse_args()
     if args.size:  # input size other than 320 (letterbox reads the global at call time; workers fork after this)
         global SIZE
@@ -453,6 +455,14 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     rows = (json.load(open(args.labels)) if args.labels.endswith(".json")
             else [json.loads(l) for l in open(args.labels)])
+    if args.drop:  # match on the "ml/data/..." tail so Kaggle/Modal mount points do not matter
+        if args.feat_emb:
+            raise SystemExit("--drop and --feat-emb together are not supported (row indexes would shift)")
+        gone = set(json.load(open(args.drop))["paths"])
+        tail = lambda p: p.replace("\\", "/")[p.replace("\\", "/").find("ml/data/"):]  # noqa: E731
+        before = len(rows)
+        rows = [r for r in rows if tail(r.get("path", "")) not in gone]
+        print(f"drop list {args.drop}: removed {before - len(rows)} of {before} rows", flush=True)
     emb = np.load(args.feat_emb, mmap_mode="r") if args.feat_emb and os.path.exists(args.feat_emb) else None
     if emb is not None:
         print(f"feature distillation: {args.feat_emb} {emb.shape} weight={args.feat_weight}", flush=True)

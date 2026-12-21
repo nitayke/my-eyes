@@ -671,3 +671,9 @@ HF cache, `app/build`.
      captures: 4 of 42 reports are nude-gate covers on modest content/drawings and have no image today. Needs a user OK
      (changes the 19 Dec privacy rule for error reports).
   - Reconsider a medium/cascade only if the student-teacher gap stays > 3 pts on the larger test set.
+
+## 21 Dec 2026: prune list of over-represented rows (next student run, user approved)
+- `ml/data_prune.py` -> `ml/out/data_drop.json` (11,835 rows, all risk positives and trusted rows kept; dev fast loop identical, `ml/RESULTS.md`).
+  Next student run: ship the JSON with the kernel data and pass `train_student.py --drop <json>` (matches the `ml/data/...` tail of each
+  row path; paths without that tail, e.g. `/kaggle/tmp/oi/<id>.jpg`, are never dropped). Expect ~18% fewer rows per epoch.
+- Compare the first run with and without `--drop` before trusting it: the frozen-vector fast loop cannot see a fine-tuning effect.
