@@ -1936,3 +1936,14 @@ Wilson 95%, model assumed at an optimistic true rate (L1 99.5%, L2 98.5%, false 
   (never the teacher): `ml/out/gemini_domain_gap/` (TASK.md + batch_part1/2 + img/), the same file can be given to Gemini (user must approve) or to labeling subagents.
   Part 2 holds a 200-row random TRAIN agreement sample (`agree_ids.json`): once labeled, `ml/domain_gap_agreement.py` reports teacher-vs-label agreement per target.
 - Not done yet: the independent labels (test + agreement sample). Nothing is wired into `dataset.py`, no training, test part must never be trained on.
+
+## Domain-gap data: teacher ft8 vs independent labels (21 Dec 2026, `ml/domain_gap_agreement.py`)
+- 200 train-part rows with possible people (`ml/data/domain_gap`, p_people >= 0.15) labeled independently by a Sonnet subagent per
+  `docs/labeling-guide.md` (one vote); 98 test rows with people labeled the same way (`ml/out/gemini_domain_gap/labels_part*.jsonl`).
+  About half of the rows turned out to have no person (marked unreadable by the task rules, scored as negatives).
+- Teacher ft8 at 0.5: **t_reveal** agree 98%, recall 11/11, FPR 2.1%, AUC 0.998; **t_strong** agree 98%, recall 8/9, FPR 1.6%, AUC 0.998;
+  **t_casual** agree 97.5%, recall 13/15, FPR 1.6%, AUC 0.972; t_nude 99.5% (0 positives, 1 false alarm); t_manpart 0 positives, not measurable.
+- **t_woman is the weak one: recall 27/41 (66%), AUC 0.87.** The teacher under-detects women in web/app screens (small or cropped).
+- Decision (parent session): use ft8 soft labels for t_reveal / t_casual / t_strong / t_nude on the domain-gap train rows with people, but leave
+  **t_woman unlabeled (None) on them** so the student does not learn "less woman" in this domain. Caveat: 41 woman positives, 11 reveal positives; nude and manpart
+  were not tested (no positives). Nothing from this data is connected to training yet.
