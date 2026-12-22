@@ -1990,3 +1990,17 @@ Wilson 95%, model assumed at an optimistic true rate (L1 99.5%, L2 98.5%, false 
   (teacher ft8: 5.4 / 7.7% on phone test). Shipped to the spike for phone FP reports. Sidecar thresholds matched per output
   to f18's dev recall (nude 0.049, strong 0.323 joint match): `ml/out/f19_modesty_320.json`; f18 kept in `ml/out/f18_ema_modesty_320.*`.
   TFLite max |tflite - torch| 0.0023.
+
+## f19 on the phone, cleavage-only positives, and the phone pack's real share (23 Dec 2026)
+- **The phone pack was only 4.3% of f19's training samples** (recomputed from `labels_present.json` with the sampler's weights): ~2,600 of
+  60,000 per epoch, ~2 views per phone image over the whole run. So f19 is a weak test of "real phone data helps".
+- Locked v5 phone4 TEST, strong head, negatives = no person / modest woman / man only (spec 2.3.4 "annoying"; excludes shoulders and
+  level-3 rows), positives = cat `l2_strong` (551), thresholds picked on the same set (slightly optimistic). FC at 90/95/97/98% recall:
+  f18 7.8/17.2/24.2/31.1, **f19 5.4/11.6/18.1/23.3**, ft8 3.7/6.1/10.6/11.8. The f19 entry above (18.1 at 95%) was not reproduced
+  exactly; counting shoulders + level-3 rows as negatives gives 20.1.
+- f19 at the app thresholds (with person gate), same rows: L2 strong 92.2%, FC 8.5% (modest women 20%, men 23%, no person 3%); 33 of
+  134 false covers come only from the nude gate.
+- **Cleavage-only positives are 30 of 551 (5%).** Moving them out of level 2 does not help f19 (FC 11.6 -> 12.0% at 95%, 18.1 -> 18.3% at 97%):
+  a product choice, not a way to the launch targets.
+- Phone check of f19 (YouTube "evening dress haul", 4 screens, `tools/build/f19_evening`, level 2 balanced): 8 of 17 regions covered.
+  ft8 (threshold 0.286) covers only 4 of these 8. Example: a dress seen from behind, f19 strong 0.47 vs ft8 0.20.

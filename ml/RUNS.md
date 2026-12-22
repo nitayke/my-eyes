@@ -712,6 +712,14 @@ HF cache, `app/build`.
   WhatsApp with people 254, locked-test near-copies 98, dups 788. Facebook dropped (deep link = personal feed), tt_cars
   dropped (a locked-test query). Dataset `nitayke/modesty-f19-inputs` (phone_pack.shard/json + f17_best_ema.pt).
 - **f19 result (22 Dec 2026, RESULTS.md):** phone L2 FC at 95% recall 18.1% vs f17 20.7 / f18 23.5 (test); recall holds
-  better on test. Spike APK with f19 built (sidecar `ml/out/f19_modesty_320.json`), not installed yet (phone with the user).
-  Next: install f19 + collect FP reports; the leggings round (above) is next in the teacher queue; remaining teacher-student
+  better on test. Sidecar `ml/out/f19_modesty_320.json`; installed 23 Dec (below).
+  Next: collect FP reports; the leggings round (above) is next in the teacher queue; remaining teacher-student
   gap (ft8 7.7% at 95%) says more real-phone data / a better teacher help more than student recipe changes.
+
+## 23 Dec 2026: f19 shipped to the spike phone and Play internal; f20 proposed (waits for the user's OK)
+- f19 installed on the Redmi (0.5.0-beta5-spike) and released on Play internal (versionCode 5). Bundled TFLite checked against the
+  cached f19 scores on 40 phone regions: max diff 0.002.
+- **f20 card (proposed):** warm start from f19 `best_ema`, 8 epochs, same data; one change: phone_pack share 4.3% -> ~25% of samples (~12
+  views per image). Multiply the row weights: the sampler takes max(weight, sample_w), so a flat `phone_pack_w` would erase the
+  positive boost inside the pack. Expected: FC at 95-97% recall below f19 on locked v5 phone dev, then test. Kill: L1 or L2 recall on the
+  other locked sets drops beyond the CI. A full 30-epoch run only if f20 wins. If it helps: collect to 30-50k regions.
