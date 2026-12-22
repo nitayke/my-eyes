@@ -1968,3 +1968,8 @@ Wilson 95%, model assumed at an optimistic true rate (L1 99.5%, L2 98.5%, false 
   173 teacher-label disagreements, `apps/android-spike/tools/build/v4_review`).
 - Conclusion: the cheapest lever is distilling ft8 on many unlabeled real phone regions (new searches, disjoint
   from the test queries: `apps/android-spike/tools/collect_train_queries.txt`), not more labels.
+- Second blind vote on the 173 teacher-label disputes (phone4 test): 104 of 140 teacher false covers are real
+  negatives and 28 of 33 teacher misses are real positives; 17 rows were label errors (mostly tiny bikini figures in
+  crowded-beach grids and lingerie scored level 3), fixed in locked v5 (+1 drop, possible minor). On v5 phone regions:
+  ft8 FC 5.4% / 7.7% / 19.1% at 90 / 95 / 98% L2 recall; f18 10.7% / 22.8% / (max 95.8% recall, 31.7%).
+  The 98% wall is a real teacher limit (~19% FC), and the student-teacher gap is ~15 pts at 95%.

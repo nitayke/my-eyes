@@ -17,7 +17,9 @@ v3 (20 Dec 2026) = v2 + ml/locked_test_fixes_v3.jsonl (review of all remaining n
 rows f13 covered, ml/out/locked_v3_review).
 v4 (22 Dec 2026) = v3 + new rows (`add_v4`): real phone regions of 52 public searches (YouTube, TikTok, Google Images,
 Commons; apps/android-spike/tools/collect_v4.sh + ml/v4_prep.py, split by query, one Sonnet vote per region, guide v5)
-and the domain-gap test split (ml/data/domain_gap: Sonnet labels where people are possible, else no_person). Pick the version with --version (default: the newest).
+and the domain-gap test split (ml/data/domain_gap: Sonnet labels where people are possible, else no_person).
+v5 (22 Dec 2026) = v4 + ml/locked_test_fixes_v5.jsonl: a blind second Sonnet vote on the 173 phone4 test rows where
+ft8 disagreed with the label; 17 relabeled where vote 2 sided with ft8, 1 dropped (possible minor). Pick the version with --version (default: the newest).
 
 Two numbers, each on its own rows (the set is not balanced, and need not be):
   - recall: share of positives covered (L1 nude rows for the nude rule, L2 strong rows for the level-2 rule);
@@ -38,10 +40,11 @@ os.environ.setdefault("LETTERBOX", "stretch")
 os.environ.setdefault("OUTPUTS", "zones")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSIONS = ("v1", "v2", "v3", "v4")
-VERSION = os.environ.get("LOCKED_VERSION", "v3")  # v4 becomes the default once built
+VERSIONS = ("v1", "v2", "v3", "v4", "v5")
+VERSION = os.environ.get("LOCKED_VERSION", VERSIONS[-1])
 MANIFEST = f"ml/locked_test_{VERSION}.jsonl"
-FIXES = {"v2": ("v1", "ml/locked_test_fixes_v2.jsonl"), "v3": ("v2", "ml/locked_test_fixes_v3.jsonl")}  # version -> (base version, fixes file)
+FIXES = {"v2": ("v1", "ml/locked_test_fixes_v2.jsonl"), "v3": ("v2", "ml/locked_test_fixes_v3.jsonl"),
+         "v5": ("v4", "ml/locked_test_fixes_v5.jsonl")}  # version -> (base version, fixes file)
 NEG_CATS = ("no_person", "man", "modest_woman", "level3_only", "drawing", "other_neg")
 TW = 0.40  # the app's level-2 woman gate (assets/modesty_320.json rule)
 
