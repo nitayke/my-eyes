@@ -687,5 +687,9 @@ HF cache, `app/build`.
 - **f19 card: f17's recipe (no TA, phone-view pack w1) + the real-phone pack** (`ml/phone_train_prep.py`: regions
   the app's finder cut from ~2,000 phone screens of 152 public searches disjoint from the locked queries, random
   margins, ft8's 15 outputs as `pure_teacher` soft labels), one change vs f17. Decide on locked v5 dev, report on
-  v5 test phone regions vs f17 and ft8. Kill at epoch 10 vs f17's log if the pick score is lower by > 0.005.
+  v5 test phone regions vs f17 and ft8.
+- **GPU budget (user, 22 Dec: save GPU):** rows do not set the cost (`--max-per-epoch 60000` samples per epoch, ~550 s
+  each on the T4), epochs do. So f19 is a warm start from f17's `best_ema.pt` (`--init`), 8 epochs, lower LR
+  (cosine from 0.001), old data still mixed in: ~1.3 GPU-h instead of ~4.6. f17's dev AUC plateaus by epoch ~21 of 30.
+  Kill after epoch 3 if dev t_reveal / t_nude AUC fall > 0.01 below f17's final (forgetting).
   Expected: FC at 95% L2 recall on phone regions clearly below f17's 17.6% (paired bootstrap).
