@@ -688,6 +688,8 @@ HF cache, `app/build`.
   the app's finder cut from ~2,000 phone screens of 152 public searches disjoint from the locked queries, random
   margins, ft8's 15 outputs as `pure_teacher` soft labels), one change vs f17. Decide on locked v5 dev, report on
   v5 test phone regions vs f17 and ft8.
+- The pack also holds WhatsApp regions without people (chat list and read chats, light and dark mode; user, 22 Dec:
+  may go to Kaggle), collected right after the search screens: same kind of data, so still one change vs f17.
 - **GPU budget (user, 22 Dec: save GPU):** rows do not set the cost (`--max-per-epoch 60000` samples per epoch, ~550 s
   each on the T4), epochs do. So f19 is a warm start from f17's `best_ema.pt` (`--init`), 8 epochs, lower LR
   (cosine from 0.001), old data still mixed in: ~1.3 GPU-h instead of ~4.6. f17's dev AUC plateaus by epoch ~21 of 30.
