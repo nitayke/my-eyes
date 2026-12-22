@@ -303,3 +303,4 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
 - AGP downloads a missing SDK platform by itself when the license file exists.
 - **`tools/build` was wiped on 10 Dec 2026** (a `worktree remove --force`) and partly recovered: `tools/build/RECOVERY.md`.
   Raw phone dumps (`phone_test`) and the clean cell-map screens are lost.
+- Facebook search deep links (`facebook.com/search/posts?q=`) open the personal home feed, not search results (22 Dec 2026): never collect training screens from Facebook this way.
