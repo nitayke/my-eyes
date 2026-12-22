@@ -99,11 +99,11 @@ class Prefs(context: Context) {
 
     /**
      * Short-video feeds: move on to the next video when the current one is covered.
-     * Off by default in the play flavor to stay strictly aligned with the Play Accessibility
+     * Off by default in every flavor (user, 23 Dec 2026), which also matches the Play Accessibility
      * disclosure ("does not perform actions for you"); opt-in in settings.
      */
     var autoSkip: Boolean
-        get() = sp.getBoolean("autoSkip", BuildConfig.DEBUG_TOOLS)
+        get() = sp.getBoolean("autoSkip", false)
         set(v) = sp.edit().putBoolean("autoSkip", v).apply()
 
     /** Draw class names and scores on the rectangles (testing only). */
