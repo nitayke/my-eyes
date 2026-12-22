@@ -52,8 +52,11 @@ def cut(root, only=""):
             continue
         if q.lstrip("d_") in locked_q:
             sys.exit(f"query {q} is a locked-test query")
-        s = json.load(open(scan, encoding="utf-8"))
-        screen = Image.open(f"{d}/screen.jpg").convert("RGB")
+        try:
+            s = json.load(open(scan, encoding="utf-8"))
+            screen = Image.open(f"{d}/screen.jpg").convert("RGB")
+        except (OSError, ValueError) as e:  # still being pulled from the phone, or a broken pull
+            print(f"skip {q}/{n}: {type(e).__name__}"); continue
         k = max(screen.size) / LONG_SIDE
         for j, (x0, y0, x1, y1) in enumerate(s.get("regions", [])):
             if x1 - x0 < MIN_SIDE or y1 - y0 < MIN_SIDE:
@@ -73,7 +76,7 @@ def cut(root, only=""):
     return rows
 
 
-def gate(rows):
+def gate(rows, old=()):
     import torch
     from transformers import AutoModel, AutoProcessor
     from exp0_zero_shot import feats
@@ -92,7 +95,10 @@ def gate(rows):
     m = np.array([q.replace("\\", "/") in lp for q in c["paths"]])
     lock = c["emb"][m].astype(np.float32)
     print(f"leak check against {m.sum()} locked-test vectors (of {len(lp)} locked paths)")
-    keep, kept_x, stats = [], [], dict(child=0, wa_people=0, leak=0, dup=0)
+    ix = {q.replace("\\", "/"): i for i, q in enumerate(c["paths"])}
+    old_x = [c["emb"][ix[r["path"]]].astype(np.float32) for r in old if r["path"] in ix]  # copies of earlier rounds
+    print(f"copy check against {len(old_x)} of {len(old)} earlier rows")
+    keep, kept_x, stats = [], old_x, dict(child=0, wa_people=0, leak=0, dup=0)
     for r, v, q in zip(rows, x, p):
         thr = CHILD_THR_NUDE if r["query"].lstrip("d_").startswith("cm_") else CHILD_THR
         if q[0] > thr and q[2] < 0.5:  # may show a minor: delete unviewed
@@ -149,7 +155,7 @@ def main():
     have = {r["path"] for r in old}
     rows = [r for r in cut(a.root, a.only) if r["path"] not in have]
     print(f"cut {len(rows)} regions from {len({r['query'] for r in rows})} queries")
-    rows = gate(rows)
+    rows = gate(rows, old)
     score(rows)
     pack = [dict(path=r["path"], trusted=False, pure_teacher=True, sample_w=a.sample_w,
                  **{f"soft_{k}": r["t"][j] for j, k in enumerate(ALL_OUT)}) for r in rows]

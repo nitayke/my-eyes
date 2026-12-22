@@ -106,26 +106,35 @@ def train(out, epochs, n, synth_glob, lr, seed=0):
             best = m["fp_rate"]; torch.save(ck, f"{out}/best.pt")
 
 
-def label(model_dir, out, roots):
-    """Soft photo / avatar masks (uint8 0-255, per cell) of every scan dump (540 x 1230 JPEG -> 1/4 scale)."""
-    model = load(model_dir)
-    imgs, probs, names = [], [], []
-    files = sorted(f for r in roots for f in glob.glob(f"{r}/*/*/screen.jpg"))
+def label(model_dir, out, roots, ens=None):
+    """Soft photo / avatar masks (uint8 0-255, per cell) of every scan dump (540 x 1230 JPEG -> 1/4 scale).
+    ens: a CellNet run dir whose probabilities are averaged in (the teacher alone misses more web photos)."""
+    models = [load(model_dir)]
+    if ens:
+        ck = torch.load(f"{ens}/best.pt", map_location="cpu")
+        m = cm.CellNet(tuple(ck["widths"]), down=4); m.load_state_dict(ck["model"]); models.append(m.eval())
+    files = []
+    for f in sorted(f for r in roots for f in glob.glob(f"{r}/*/*/screen.jpg")):
+        try:
+            if Image.open(f).size == (540, 1230):
+                files.append(f.replace("\\", "/"))
+        except OSError:  # still being pulled from the phone
+            pass
+    out = out.replace("_imgs.npy", "")  # memory-mapped by cellmap.load_synth
+    imgs = np.lib.format.open_memmap(f"{out}_imgs.npy", "w+", np.uint8, (len(files), 616, 272, 3))
+    probs = np.lib.format.open_memmap(f"{out}_masks.npy", "w+", np.uint8, (len(files), 2, 77, 34))
     t0 = time.time()
     for i, f in enumerate(files):
-        im = Image.open(f).convert("RGB")
-        if im.size != (540, 1230):
-            print("skip", f, im.size); continue
-        a = np.ascontiguousarray(np.asarray(im)[::2, ::2])  # 1080 / 4 = 270 wide
-        a = np.pad(a, ((0, -a.shape[0] % 8), (0, -a.shape[1] % 8), (0, 0)), mode="edge")
-        imgs.append(a); probs.append((prob(model, a) * 255).round().astype(np.uint8)); names.append(f.replace("\\", "/"))
+        a = np.asarray(Image.open(f).convert("RGB"))[::2, ::2]  # 1080 / 4 = 270 wide
+        a = np.pad(a, ((0, 616 - a.shape[0]), (0, 272 - a.shape[1]), (0, 0)), mode="edge")
+        imgs[i] = a
+        probs[i] = (sum(prob(m, a) for m in models) / len(models) * 255).round().astype(np.uint8)
         if i % 300 == 0:
             print(f"  {i}/{len(files)} ({time.time() - t0:.0f}s)", flush=True)
-    out = out.replace("_imgs.npy", "")  # memory-mapped by cellmap.load_synth
-    np.save(f"{out}_imgs.npy", np.stack(imgs)); np.save(f"{out}_masks.npy", np.stack(probs))
-    json.dump(names, open(f"{out}_names.json", "w", newline="\n"))
-    p = np.stack(probs).max(1) / 255
-    print(f"wrote {out}: {len(imgs)} screens; cells >0.5 {(p > .5).mean():.2f}, unsure 0.2-0.8 {((p > .2) & (p < .8)).mean():.3f}")
+    imgs.flush(); probs.flush()
+    json.dump(files, open(f"{out}_names.json", "w", newline="\n"))
+    p = np.asarray(probs).max(1) / 255
+    print(f"wrote {out}: {len(files)} screens; cells >0.5 {(p > .5).mean():.2f}, unsure 0.2-0.8 {((p > .2) & (p < .8)).mean():.3f}")
 
 
 def main():
@@ -135,12 +144,13 @@ def main():
     ap.add_argument("--lr", type=float, default=2e-3); ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--synth", default="ml/out/cellmap_synth_d4/half_imgs.npy")
     ap.add_argument("--part", default="dev"); ap.add_argument("--thr", type=float, default=0.3)
+    ap.add_argument("--ens", default=None, help="label: CellNet run dir to average with the teacher")
     a = ap.parse_args()
     cm.set_down(4); torch.set_num_threads(a.threads)
     if a.cmd == "train":
         train(a.out, a.epochs, a.n, a.synth, a.lr)
     elif a.cmd == "label":
-        label(a.out, a.rest[0], a.rest[1:])
+        label(a.out, a.rest[0], a.rest[1:], a.ens)
     else:  # same table as regions_phone_bench.py, masks from the teacher
         import regions_phone_bench as b
         model = load(a.out)

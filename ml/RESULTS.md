@@ -2013,3 +2013,28 @@ Wilson 95%, model assumed at an optimistic true rate (L1 99.5%, L2 98.5%, false 
   (-0.5 [-1.3, +0.3]), L2 91.6 -> 91.1% (-0.5 [-1.9, +1.0]), L1 98.2 -> 97.9% (-0.3 [-1.6, +1.1]). Men 26 -> 21%, modest women 20 -> 19%.
 - **Verdict:** not shipped. Showing the same 9,903 regions ~6x more often does not close the gap to the teacher; if real-phone data is
   the lever, it has to be new images. Next: the round-2 collection (new topics where f17 and ft8 disagree).
+
+## Cell map: teacher-labeled real phone screens, `cellmap_ph5` (23 Dec 2026)
+- Teacher = MobileNetV4-medium + FPN (`ml/cellmap_teacher.py`, 10 ep, ~2.3 h on the PC). Dev fp@97 0.196 vs 0.445 (ph2b_d4), but that dev
+  set (66 web/app screens) misleads: on the web test the teacher is no better (42 missed / 8.6% extra cells vs 43 / 8.3%), on phonetest and
+  WhatsApp it is (0 / 7.4% vs 0 / 12.3%; 0 / 1.8% vs 0 / 7.6%). Labels = mean probability of the teacher and `ph4_d4_w24`
+  (web 30 / 7.1%). This average was picked on the test sets below, so read their numbers as slightly optimistic.
+- Pre-set gate 1 (region level on phonetest) failed as written: the teacher at 0.2 "misses" 5 photos. All but one are strips cut by the
+  screen edge, and a perfect map loses 5 such strips too, so the rule measured PhotoRegions. I went on because of the cell-level numbers.
+  `ml/cellmap_compare.py` now counts strips apart.
+- Students: 2,590 pseudo-labeled phone screens (60% of the non-synthetic draws), 12 epochs, `last.pt` (chosen before looking at tests).
+  ph5 = widths 24,48,64 from ph4_d4_w24; ph6 = the shipped size from ph2b_d4. Regions the app would get, missed photos / extra area:
+
+  | map @ threshold | phonetest (265) | WhatsApp chats (31) | web (370) | MobileViews (643) | missed in all |
+  |---|---|---|---|---|---|
+  | ph2b_d4 @0.20 (shipped) | 0 / 13.7% | 2 / 11.1% | 18 / 10.4% | 16 / 25.5% | 36 |
+  | **ph5 @0.25** | 1 / 11.0% | 2 / 6.0% | 19 / 9.8% | 14 / 24.2% | **36** |
+  | ph5 @0.30 | 2 / 10.0% | 3 / 5.2% | 20 / 8.7% | 16 / 20.9% | 41 |
+  | ph6 @0.25 (same size) | 2 / 11.3% | 2 / 7.1% | 21 / 9.3% | 16 / 20.6% | 41 |
+  | ph4_d4_w24 @0.30 | 1 / 11.4% | 3 / 4.2% | 19 / 8.8% | 19 / 21.5% | 42 |
+  | perfect map | 0 / 3.2% | 0 / 0.1% | 0 / 0.6% | 1 / 1.4% | 1 |
+
+- ph5's one phonetest miss is a YouTube slide with text only; a second one at 0.30 is an ad where the map boxes the person tightly instead of
+  the black background. ph5 @0.25 vs shipped: -2.6 [-3.8, -1.5] pts extra on phonetest, -5.2 on WhatsApp, -0.7 on web, -1.3 on mvtest.
+- **Verdict:** ph5 @0.25 is the candidate (same misses, less extra area everywhere), a modest gain except in WhatsApp. Exported
+  (`ml/out/cellmap_export_ph5/tflite_all/cellmap.tflite`, 119 KB, max diff to torch 0.00001). 87M vs 47M MACs. Not in the app yet.
