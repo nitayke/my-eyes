@@ -741,3 +741,5 @@ HF cache, `app/build`.
   not worse at equal misses.
 - PC limit: 7.4 GB RAM. Loading all `synth_*.npz` took 7.2 GB and starved adb; use the memory-mapped
   `half_imgs.npy` / `half_masks.npy`.
+- **f20 result (23 Dec 02:25, 74 min):** no proven gain over f19 (test FC 8.7 -> 8.2%, CI crosses 0). Not shipped. Repeating the same phone
+  images is not the lever; f21 = same recipe + the new round-2 regions.

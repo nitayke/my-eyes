@@ -2004,3 +2004,12 @@ Wilson 95%, model assumed at an optimistic true rate (L1 99.5%, L2 98.5%, false 
   a product choice, not a way to the launch targets.
 - Phone check of f19 (YouTube "evening dress haul", 4 screens, `tools/build/f19_evening`, level 2 balanced): 8 of 17 regions covered.
   ft8 (threshold 0.286) covers only 4 of these 8. Example: a dress seen from behind, f19 strong 0.47 vs ft8 0.20.
+
+## f20: the same phone pack at 25% of the samples instead of 4.3% (23 Dec 2026)
+- Warm start from f19, 8 epochs, 74 min T4; the kernel log confirms "4.3% -> 25% (x7.44)". Scored on locked v5 as the app sees it (stretch).
+- **No proven gain over f19.** False covers at equal strong recall, phone4 test (1,574 neg, 551 strong), 90/95/97/98%:
+  f19 5.4/11.6/18.1/23.3, **f20 5.5/10.6/17.1/23.4**, ft8 3.7/6.1/10.6/11.8. f20 - f19: -0.4 [-3.8, +4.4] at 95%.
+- App rule with f20's thresholds tuned on dev to f19's dev recalls (nude 0.046, strong 0.31): dev FC 7.4 -> 6.3%; test FC 8.7 -> 8.2%
+  (-0.5 [-1.3, +0.3]), L2 91.6 -> 91.1% (-0.5 [-1.9, +1.0]), L1 98.2 -> 97.9% (-0.3 [-1.6, +1.1]). Men 26 -> 21%, modest women 20 -> 19%.
+- **Verdict:** not shipped. Showing the same 9,903 regions ~6x more often does not close the gap to the teacher; if real-phone data is
+  the lever, it has to be new images. Next: the round-2 collection (new topics where f17 and ft8 disagree).
