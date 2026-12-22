@@ -58,7 +58,6 @@ tt_modest_fashion|snssdk1233://search?keyword=modest%20fashion|
 tt_hijab_style|snssdk1233://search?keyword=hijab%20style|
 tt_food|snssdk1233://search?keyword=food|
 tt_travel|snssdk1233://search?keyword=travel|
-tt_cars|snssdk1233://search?keyword=cars|
 tt_pets|snssdk1233://search?keyword=pets|
 tt_football|snssdk1233://search?keyword=football|
 tt_funny|snssdk1233://search?keyword=funny|
