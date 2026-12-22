@@ -711,3 +711,7 @@ HF cache, `app/build`.
   (gi 4,174, yt 2,271, tt 1,982, ae 1,064, cm 326, wa 76, pi 10; 2,228 teacher-positive) after gates: child 694+33,
   WhatsApp with people 254, locked-test near-copies 98, dups 788. Facebook dropped (deep link = personal feed), tt_cars
   dropped (a locked-test query). Dataset `nitayke/modesty-f19-inputs` (phone_pack.shard/json + f17_best_ema.pt).
+- **f19 result (22 Dec 2026, RESULTS.md):** phone L2 FC at 95% recall 18.1% vs f17 20.7 / f18 23.5 (test); recall holds
+  better on test. Spike APK with f19 built (sidecar `ml/out/f19_modesty_320.json`), not installed yet (phone with the user).
+  Next: install f19 + collect FP reports; the leggings round (above) is next in the teacher queue; remaining teacher-student
+  gap (ft8 7.7% at 95%) says more real-phone data / a better teacher help more than student recipe changes.

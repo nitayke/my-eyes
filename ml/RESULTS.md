@@ -1973,3 +1973,20 @@ Wilson 95%, model assumed at an optimistic true rate (L1 99.5%, L2 98.5%, false 
   crowded-beach grids and lingerie scored level 3), fixed in locked v5 (+1 drop, possible minor). On v5 phone regions:
   ft8 FC 5.4% / 7.7% / 19.1% at 90 / 95 / 98% L2 recall; f18 10.7% / 22.8% / (max 95.8% recall, 31.7%).
   The 98% wall is a real teacher limit (~19% FC), and the student-teacher gap is ~15 pts at 95%.
+
+## f19 (22 Dec 2026): f17 warm start + 9,903 real phone regions (ft8 soft labels), 8 epochs, 75 min T4
+- Old dev AUC (train log): ema_score 0.9735 vs f17 0.9711; t_nude 0.976 vs 0.971.
+- **L2-strong head alone (FC on L2 negatives at equal L2-strong recall 90/95/98%, locked v5):**
+  phone regions TEST f19 10.8 / 18.1 / 31.4 vs f17 12.4 / 20.7 / 43.2 vs f18 13.0 / 23.5 / 36.6; phone DEV f19 15.8 / 25.3 / 33.0
+  vs f17 21.7 / 26.3 / 44.4 vs f18 18.8 / 24.6 / 37.2. Better than both on test at every point; on dev at 90 and 98.
+- Nude head alone, threshold set on dev for 98% L1: test L1 f19 98.2% vs f17 97.9% (same 2 hard misses), neg FC 22.4 vs 21.5.
+- `locked_test.py eval` paired (rule at L1 98%): vs f17 dev -4.6..-5.5 (f17 better), test +10..+11 (f19 better); vs f18 dev
+  -7..-8 (f18 better), test +1..+3 (f19 better). The L1-98% nude gate drives these swings (f19 needs 0.005-0.007, a few
+  dev nudes in the tail), so they are not a stable verdict.
+- Joint operating point tuned on dev to f18's own recall (L1 98.2 / L2 91.1, `opmatch.py`): dev FC f19 21.8% vs f18 22.9%;
+  on test f19 keeps its recall (L1 98.2 / L2 91.6) where f18 drops (97.9 / 90.3), FC 18.1 vs 17.2%. At L2 95% on dev,
+  test L2 f19 95.5% vs f18 92.7%.
+- Verdict: a modest but real gain on the phone domain (the target) with recall that generalizes better; not the big jump
+  (teacher ft8: 5.4 / 7.7% on phone test). Shipped to the spike for phone FP reports. Sidecar thresholds matched per output
+  to f18's dev recall (nude 0.049, strong 0.323 joint match): `ml/out/f19_modesty_320.json`; f18 kept in `ml/out/f18_ema_modesty_320.*`.
+  TFLite max |tflite - torch| 0.0023.
