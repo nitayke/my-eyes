@@ -84,6 +84,14 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **A bigger teacher is not automatically better.** so400m heads lost to SigLIP-base because 7.5k "no person"
   negatives turned them into person detectors. Cap the weight of no-person negatives; compare on the same rows.
 - **The bottleneck is trusted labels, not model size.** Cheap Gemini labels on hard cases are the best ROI.
+- **Lessons of 21-22 Dec 2026 (locked v5, phone regions; details RESULTS.md):** the student-teacher gap on phone
+  screens is a DATA-DOMAIN gap, not capacity (mv4m is no closer to ft8) and not fixed by a Teacher Assistant (f16 ~ f18).
+  Real phone regions cut by the app's finder and soft-labeled by ft8 (`ml/phone_train_prep.py`) are what helped (f19:
+  phone L2 FC at 95% recall 23.5 -> 18.1% vs f18; ft8 itself 7.7%). Next gains: more real-phone data and a better
+  teacher, not student recipe tweaks. Warm start + 8 epochs (~75 min T4) is enough for a data change; 30 epochs plateau at ~21.
+- **Judge L2 on the strong head at equal recall, and set the nude gate on dev at the operating point.** The
+  `locked_test.py eval` paired number at L1 98% swings by +-10 pts between dev and test because a few tail nudes set the
+  gate (0.005-0.009); compare models at a joint operating point tuned on dev (match the shipped model's L1/L2 recall).
 - NudeNet does not measure modesty (deep-V dress breast_covered 0.24, plain T-shirt 0.37): no thresholds fix that.
 
 ## Photo-cell map (`ml/cellmap.py`): lessons from 7-11 Dec 2026 (details and numbers: RESULTS.md)
