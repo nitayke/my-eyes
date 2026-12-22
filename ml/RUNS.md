@@ -677,3 +677,15 @@ HF cache, `app/build`.
   Next student run: ship the JSON with the kernel data and pass `train_student.py --drop <json>` (matches the `ml/data/...` tail of each
   row path; paths without that tail, e.g. `/kaggle/tmp/oi/<id>.jpg`, are never dropped). Expect ~18% fewer rows per epoch.
 - Compare the first run with and without `--drop` before trusting it: the frozen-vector fast loop cannot see a fine-tuning effect.
+
+## 22 Dec 2026: locked v5 (real phone regions) re-ranks the students; next card f19
+- Phone regions of locked v5 test (2,474 regions, 618 L2-strong), FC on level-2 negatives at 90 / 95% L2 recall
+  (nude gate 0.081): f16 (no TA, phone-view pack w2) 11.5 / 23.2%; **f17 (no TA, pack w1) 9.4 / 17.6%**;
+  f18 (TA + pack w2) 10.7 / 22.8%; f13 10.9 / 20.0%; f11 mv4m TA 9.2 / 31.1%; teacher ft8 5.4 / 7.7%.
+  The TA gives nothing on the phone domain (f16 ~ f18), mv4m is no closer to the teacher (not capacity), and the
+  synthetic phone-view pack helps a little (f17 best). The gap to ft8 is still ~10 pts at 95%.
+- **f19 card: f17's recipe (no TA, phone-view pack w1) + the real-phone pack** (`ml/phone_train_prep.py`: regions
+  the app's finder cut from ~2,000 phone screens of 152 public searches disjoint from the locked queries, random
+  margins, ft8's 15 outputs as `pure_teacher` soft labels), one change vs f17. Decide on locked v5 dev, report on
+  v5 test phone regions vs f17 and ft8. Kill at epoch 10 vs f17's log if the pick score is lower by > 0.005.
+  Expected: FC at 95% L2 recall on phone regions clearly below f17's 17.6% (paired bootstrap).
