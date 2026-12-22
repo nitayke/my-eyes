@@ -693,3 +693,15 @@ HF cache, `app/build`.
   (cosine from 0.001), old data still mixed in: ~1.3 GPU-h instead of ~4.6. f17's dev AUC plateaus by epoch ~21 of 30.
   Kill after epoch 3 if dev t_reveal / t_nude AUC fall > 0.01 below f17's final (forgetting).
   Expected: FC at 95% L2 recall on phone regions clearly below f17's 17.6% (paired bootstrap).
+
+## 22 Dec 2026: PLANNED after f19 (user decided; do it without asking): leggings/tights -> level 3
+- Rule (user, 22 Dec): a woman in leggings or tights with no skirt/dress over them is level 3; any trousers (even
+  skin-tight jeans) stay level 4. Guide v6 field `leggings_no_skirt` (in `levels.L3_ZONES`, feeds `t_casual`); spec 8.5.
+- Old labels lack the field (= false), so models never learned it. Steps, in the teacher round right after f19:
+  1. Pick women with visible legs from training data (SigLIP prompts "woman in leggings / tights / yoga pants",
+     plus Fashionpedia "tights, stockings" positives and the phone_train regions) and label ~1,500 with Haiku
+     agents, guide v6 (add the key to the label TASK.md; 24-key JSON).
+  2. Relabel the women of locked v5 for this one field (Haiku, one vote; Sonnet second vote on positives) -> locked v6.
+  3. Fast loop: a linear head on SigLIP vectors must reach AUC >= 0.9 on the v6 dev positives before any GPU.
+  4. Teacher ft10 = ft8 + the new labels (+ hard phone cases), then the student distills it (warm start).
+- Report level-3 recall on leggings separately; level-2 numbers must not move.

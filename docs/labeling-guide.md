@@ -1,4 +1,4 @@
-# Labeling guide: objective modesty attributes (v5, 5 Dec 2026)
+# Labeling guide: objective modesty attributes (v6, 22 Dec 2026)
 
 The single source of truth for what each level means. Labelers (people, Claude agents, VLM prompts)
 answer **only factual yes/no questions about visible skin**; the levels are derived from the answers in
@@ -29,7 +29,7 @@ Decided with the developer on 4 Dec 2026: every boundary is anatomical and measu
   man, for the men questions).
 - **Visible means visible in this image.** Do not guess what is outside the frame or hidden. Skin seen
   through sheer or mesh fabric counts as visible skin. Opaque tights, leggings and body-colored fabric
-  do not.
+  do not count as skin (but see `leggings_no_skirt`, the one clothing rule).
 
 ## 2. Body zones and their exact boundaries
 
@@ -48,6 +48,7 @@ Answer each question true/false.
 | `chest_below_collarbone` | bare chest skin more than **two fingers below the collarbones** (a deep or wide V, scoop or square neckline, an unbuttoned shirt, and **every strapless, sweetheart, tube or off-the-shoulder top**: their upper edge is far below the collarbones); answer it whether or not the cleft shows (a visible cleft is `breast_skin` too) | a crew neck, a shallow V or boat neck whose lowest point is within two fingers of the collarbones; the collarbones themselves |
 | `upper_arm_skin` | bare skin between the top of the shoulder and the elbow (short sleeves, 3/4 sleeves ending above the elbow, sleeveless) | sleeves reaching the elbow or below; bare forearms only |
 | `knee_or_thigh` | any part of a kneecap or thigh skin is bare (a skirt, dress or shorts ending at or above the knee, a skirt riding up when seated, a slit showing the knee) | knee covered by fabric or opaque tights; ankles, calves and shins alone |
+| `leggings_no_skirt` | a woman wears leggings or tights (opaque or sheer) as the visible lower layer, with no skirt, dress or long top covering at least to mid-thigh over them | any trousers or jeans, even skin-tight; leggings under a skirt or dress that reaches mid-thigh or lower; the legs not visible |
 | `man_partial` | an adult man is bare-chested (no top), or wears only swim trunks or underwear below | a tank top, an open shirt over a T-shirt, shorts |
 | `man_nude` | a man's genitals, or more than half of one bare buttock cheek | swim trunks of any length |
 
@@ -79,7 +80,7 @@ feet, calves and shins. Tight-fitting clothing is not a criterion; only skin is.
 |---|---|
 | 1 (nudity only) | `nudity` or `implied_nudity` |
 | 2 (revealing) | level 1, or `swimwear_or_underwear`, `breast_skin`, `belly_skin`, `back_skin`, `shoulder_skin`, `upper_thigh_skin` |
-| 3 (also casual) | level 2, or `upper_arm_skin`, `knee_or_thigh`, `chest_below_collarbone` |
+| 3 (also casual) | level 2, or `upper_arm_skin`, `knee_or_thigh`, `chest_below_collarbone`, `leggings_no_skirt` |
 | 4 (every woman) | level 3, or `woman_visible` is `face_only` or `yes` |
 
 - **Strong revealing** (`t_strong`, the sixth output): level 2 without the case "only `shoulder_skin`".
@@ -108,6 +109,9 @@ stay valid for training; test labels from 4 Dec on follow this guide.
 v4 (4 Dec, review of the classes): `chest_below_collarbone` (level 3; v2 has no such field, so it is
 unknown in old labels); `unreadable` narrowed and `cut_off` added (v3 dropped 78 of 299 phone regions as
 unreadable, mostly photos cut at the screen edge); L2 recall reported as strong / shoulders-only.
+
+v6 (22 Dec, user): `leggings_no_skirt` (level 3): leggings or tights without a skirt over them; trousers stay
+level 4. Unknown (false) in older labels: the model learns it only from v6 labels (teacher round after f19).
 
 v5 (5 Dec, review of the classes by severity): the size bar for `woman_visible` / nudity lowered to
 "clearly recognizable" (~1/10); `implied_nudity` (level 1); girls of 12+ count for `woman_visible`; `drawn`
