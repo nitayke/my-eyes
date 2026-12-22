@@ -37,7 +37,10 @@ ALL_OUT = ["t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude", "t_strong",
            "z_swim", "z_breast", "z_belly", "z_back", "z_shoulder", "z_thigh_up", "z_chest", "z_upper_arm", "z_knee"]
 
 
-def cut(root):
+WA_NO_PEOPLE = 0.9  # user, 22 Dec 2026: WhatsApp regions WITHOUT people may go to Kaggle (bubbles, wallpapers, UI)
+
+
+def cut(root, only=""):
     os.makedirs(f"{OUT}/img", exist_ok=True)
     locked_q = {l.split("|")[0].lstrip("d_") for l in open("apps/android-spike/tools/collect_v4_queries.txt")
                 if l.strip() and not l.startswith("#")}
@@ -45,6 +48,8 @@ def cut(root):
     for scan in sorted(glob.glob(f"{root}/*/*/scan.json")):
         d = os.path.dirname(scan)
         q, n = os.path.relpath(d, root).replace("\\", "/").split("/")
+        if not q.startswith(only):
+            continue
         if q.lstrip("d_") in locked_q:
             sys.exit(f"query {q} is a locked-test query")
         s = json.load(open(scan, encoding="utf-8"))
@@ -87,11 +92,13 @@ def gate(rows):
     m = np.array([q.replace("\\", "/") in lp for q in c["paths"]])
     lock = c["emb"][m].astype(np.float32)
     print(f"leak check against {m.sum()} locked-test vectors (of {len(lp)} locked paths)")
-    keep, kept_x, stats = [], [], dict(child=0, leak=0, dup=0)
+    keep, kept_x, stats = [], [], dict(child=0, wa_people=0, leak=0, dup=0)
     for r, v, q in zip(rows, x, p):
         thr = CHILD_THR_NUDE if r["query"].lstrip("d_").startswith("cm_") else CHILD_THR
         if q[0] > thr and q[2] < 0.5:  # may show a minor: delete unviewed
             os.remove(r["path"]); stats["child"] += 1; continue
+        if r["query"].startswith("wa_") and q[2] < WA_NO_PEOPLE:  # WhatsApp: only regions without people may ship
+            os.remove(r["path"]); stats["wa_people"] += 1; continue
         if float((lock @ v).max()) >= LEAK_COS:
             os.remove(r["path"]); stats["leak"] += 1; continue
         if kept_x and float((np.array(kept_x) @ v).max()) >= LEAK_COS:
@@ -135,13 +142,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("root", nargs="?", default="apps/android-spike/tools/build/phone_train")
     ap.add_argument("--sample-w", type=float, default=1.0)
+    ap.add_argument("--only", default="", help="cut only queries with this prefix (e.g. wa_)")
+    ap.add_argument("--append", action="store_true", help="add the new rows to the existing pack.json")
     a = ap.parse_args()
-    rows = cut(a.root)
+    old = json.load(open(f"{OUT}/pack.json", encoding="utf-8")) if a.append else []
+    have = {r["path"] for r in old}
+    rows = [r for r in cut(a.root, a.only) if r["path"] not in have]
     print(f"cut {len(rows)} regions from {len({r['query'] for r in rows})} queries")
     rows = gate(rows)
     score(rows)
     pack = [dict(path=r["path"], trusted=False, pure_teacher=True, sample_w=a.sample_w,
                  **{f"soft_{k}": r["t"][j] for j, k in enumerate(ALL_OUT)}) for r in rows]
+    pack = old + pack
     json.dump(pack, open(f"{OUT}/pack.json", "w", encoding="utf-8"))
     pos = sum(r["t"][5] > 0.5 or r["t"][4] > 0.5 for r in rows)
     print(f"wrote {OUT}/pack.json: {len(pack)} rows, {pos} teacher-positive (strong or nude > 0.5)")

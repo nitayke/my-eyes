@@ -707,3 +707,7 @@ HF cache, `app/build`.
   3. Fast loop: a linear head on SigLIP vectors must reach AUC >= 0.9 on the v6 dev positives before any GPU.
   4. Teacher ft10 = ft8 + the new labels (+ hard phone cases), then the student distills it (warm start).
 - Report level-3 recall on leggings separately; level-2 numbers must not move.
+- **f19 pushed 22 Dec 2026 ~21:55** (`ml/kaggle_f19`, `nitayke/modesty-student-f19`, `-t 8400`). phone_pack = 9,903 regions
+  (gi 4,174, yt 2,271, tt 1,982, ae 1,064, cm 326, wa 76, pi 10; 2,228 teacher-positive) after gates: child 694+33,
+  WhatsApp with people 254, locked-test near-copies 98, dups 788. Facebook dropped (deep link = personal feed), tt_cars
+  dropped (a locked-test query). Dataset `nitayke/modesty-f19-inputs` (phone_pack.shard/json + f17_best_ema.pt).
