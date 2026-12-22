@@ -11,6 +11,8 @@ S=(); [ -n "$SERIAL" ] && S=(-s "$SERIAL")
 FILES=/storage/emulated/0/Android/data/app.filterspike/files
 mkdir -p "$OUT"
 for i in $(seq -w 1 "$N"); do
+  # Wi-Fi adb drops to "offline" now and then: reconnect before each sample
+  [ -n "$SERIAL" ] && [ "$("$A" -s "$SERIAL" get-state 2>/dev/null)" != device ] && { "$A" disconnect "$SERIAL" >/dev/null 2>&1; "$A" connect "$SERIAL" >/dev/null 2>&1; sleep 2; }
   "$A" "${S[@]}" shell input swipe 540 1900 540 900 450      # ~half a screen
   sleep 3
   "$A" "${S[@]}" shell touch "$FILES/dump_next"
