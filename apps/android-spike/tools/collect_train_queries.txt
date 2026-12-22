@@ -129,16 +129,6 @@ ae_evening_gown|https://www.aliexpress.com/w/wholesale-evening-gown.html|com.ali
 ae_modest_long_dress|https://www.aliexpress.com/w/wholesale-modest-long-dress.html|com.alibaba.aliexpresshd
 ae_men_swim_shorts|https://www.aliexpress.com/w/wholesale-men-swim-shorts.html|com.alibaba.aliexpresshd
 ae_sportswear_women|https://www.aliexpress.com/w/wholesale-sportswear-women.html|com.alibaba.aliexpresshd
-fb_beach|https://www.facebook.com/search/posts?q=beach|com.facebook.katana
-fb_summer_vacation|https://www.facebook.com/search/posts?q=summer+vacation|com.facebook.katana
-fb_wedding|https://www.facebook.com/search/posts?q=wedding|com.facebook.katana
-fb_fitness|https://www.facebook.com/search/posts?q=fitness|com.facebook.katana
-fb_fashion|https://www.facebook.com/search/posts?q=fashion|com.facebook.katana
-fb_pool_party|https://www.facebook.com/search/posts?q=pool+party|com.facebook.katana
-fb_concert|https://www.facebook.com/search/posts?q=concert|com.facebook.katana
-fb_tel_aviv|https://www.facebook.com/search/posts?q=tel+aviv|com.facebook.katana
-fb_recipes|https://www.facebook.com/search/posts?q=recipes|com.facebook.katana
-fb_cars|https://www.facebook.com/search/posts?q=cars|com.facebook.katana
 pi_summer_outfit|https://www.pinterest.com/search/pins/?q=summer%20outfit|com.android.chrome
 pi_beach_outfit|https://www.pinterest.com/search/pins/?q=beach%20outfit|com.android.chrome
 pi_swimwear|https://www.pinterest.com/search/pins/?q=swimwear|com.android.chrome
