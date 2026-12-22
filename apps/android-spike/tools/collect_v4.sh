@@ -23,6 +23,11 @@ while IFS="|" read -r -u 3 name url pkg; do
   sleep 8
   fg=$("$A" -s "$SERIAL" shell dumpsys window | grep -m1 mCurrentFocus | tr -d '\r')
   echo "== $name: $fg"
+  if [ "${name:0:3}" = "fb_" ]; then
+    # Facebook: only public pages. A dead link lands in the personal feed (another activity): never sample that.
+    case "$fg" in *ImmersivePortraitActivity*) ;; *) echo "skip $name: not a page"; "$A" -s "$SERIAL" shell input keyevent KEYCODE_HOME; continue;; esac
+    for _ in 1 2 3; do "$A" -s "$SERIAL" shell input swipe 540 1900 540 700 400; sleep 1; done   # past "followed by <friends>"
+  fi
   bash "$here/sample_feed.sh" "$OUT/$name" "$N" "$SERIAL"
 done 3< "$Q"
 # portrait lock back (some apps flip accelerometer_rotation)

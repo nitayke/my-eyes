@@ -229,9 +229,11 @@ class TrainSet(torch.utils.data.Dataset):
     """Random crops of labeled screens. synth: (imgs, masks) arrays from ml/cellmap_synth.py, drawn with
     probability synth_p. dark_p: light real screens get their UI turned to dark mode (photos untouched)."""
 
-    def __init__(self, screens, crop=(192, 128), n=4000, seed=0, synth=None, synth_p=0.5, dark_p=0.5):
+    def __init__(self, screens, crop=(192, 128), n=4000, seed=0, synth=None, synth_p=0.5, dark_p=0.5,
+                 pseudo=None, pseudo_p=0.5):
         self.s, self.crop, self.n = screens, crop, n
         self.synth, self.synth_p, self.dark_p = synth, synth_p, dark_p
+        self.pseudo, self.pseudo_p = pseudo, pseudo_p
         self.rng = np.random.default_rng(seed)
 
     def __len__(self):
@@ -241,7 +243,15 @@ class TrainSet(torch.utils.data.Dataset):
         rng = np.random.default_rng((self.rng.integers(1 << 31), i))
         real = self.synth is None or rng.random() >= self.synth_p
         if real:
-            img, masks = self.s[rng.integers(len(self.s))]
+            if self.pseudo is not None and rng.random() < self.pseudo_p:  # teacher-labeled phone screens
+                k = rng.integers(len(self.pseudo[0]))
+                img, masks = self.pseudo[0][k], self.pseudo[1][k].astype(np.float32) / 255
+                masks = np.where(masks < 0.05, 0, masks).astype(np.float32)
+                masks = np.repeat(np.repeat(masks, STRIDE, 1), STRIDE, 2)[:, : img.shape[0], : img.shape[1]]
+                masks = np.concatenate([masks, np.zeros_like(masks[:1])])
+            else:
+                img, masks = self.s[rng.integers(len(self.s))]
+                masks = masks.astype(np.float32)
         else:
             k = rng.integers(len(self.synth[0]))
             img, masks = self.synth[0][k], self.synth[1][k].astype(np.float32)
@@ -388,6 +398,8 @@ def load_split(part):
     rows = list_rows(part)
     t0 = time.time()
     data = [load_screen(r) for r in rows]
+    if part == "train":  # 0/1 masks: bytes are enough (4x less memory)
+        data = [(d[0], d[1].astype(np.uint8), d[2]) for d in data]
     print(f"{part}: {len(rows)} screens loaded in {time.time() - t0:.0f}s", flush=True)
     return rows, data
 
@@ -523,6 +535,10 @@ def baseline_scorer():
 
 def load_synth(pattern):
     import glob
+    if pattern.endswith("_imgs.npy"):  # memory-mapped (this PC has 7.4 GB of RAM): <name>_imgs.npy + <name>_masks.npy
+        imgs, masks = np.load(pattern, mmap_mode="r"), np.load(pattern.replace("_imgs.npy", "_masks.npy"), mmap_mode="r")
+        print(f"synthetic screens: {len(imgs)} (memory-mapped)", flush=True)
+        return imgs, masks
     imgs, masks = [], []
     for f in sorted({f for pt in pattern.split(",") for f in glob.glob(pt)}):  # comma-separated globs
         z = np.load(f)
@@ -535,7 +551,7 @@ def load_synth(pattern):
 
 
 def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 40), hardneg=0.0, flatw=False,
-          init=None, lr=3e-3):
+          init=None, lr=3e-3, pseudo=None, pseudo_p=0.5):
     os.makedirs(out, exist_ok=True)
     torch.manual_seed(seed)
     torch.set_num_threads(4)
@@ -544,7 +560,7 @@ def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 
     synth = load_synth(synth_glob) if synth_glob else None
     crop = (192 * (8 // DOWN), 128 * (8 // DOWN))
     ds = TrainSet([(d[0], d[1]) for d in tdata], crop=crop, n=n_per_epoch, seed=seed, synth=synth,
-                  dark_p=0.5 if synth_glob else 0.0)
+                  dark_p=0.5 if synth_glob else 0.0, pseudo=load_synth(pseudo) if pseudo else None, pseudo_p=pseudo_p)
     dl = torch.utils.data.DataLoader(ds, batch_size=16, shuffle=True, num_workers=0)
     model = CellNet(widths, down=DOWN)
     if init:  # fine-tune from a checkpoint (e.g. v2, whose training screens are lost): its widths win
@@ -917,6 +933,9 @@ def main():
     ap.add_argument("--extra", default="", help="train: comma-separated extra screen dirs (rects.jsonl), train only")
     ap.add_argument("--init", default=None, help="train: start from this checkpoint (fine-tune)")
     ap.add_argument("--lr", type=float, default=3e-3, help="train: peak learning rate (fine-tune: ~3e-4)")
+    ap.add_argument("--pseudo", default=None, help="train: <name>_imgs.npy of teacher-labeled phone screens "
+                    "(ml/cellmap_teacher.py label)")
+    ap.add_argument("--pseudo-p", type=float, default=0.5, help="train: their share among the non-synthetic draws")
     ap.add_argument("--no-apps", action="store_true", help="train: drop the rebuilt app_bench/cells screens")
     ap.add_argument("--down", type=int, default=8, choices=[4, 8], help="train: screen px per input px (4 or 8)")
     ap.add_argument("--part", default="dev", choices=["dev", "test", "mvtest", "phonetest", "watest"])
@@ -931,7 +950,7 @@ def main():
         NO_APPS.append(True)
     if a.cmd == "train":
         train(a.out, a.epochs, a.seed, a.synth, a.n_per_epoch, tuple(int(v) for v in a.widths.split(",")),
-              a.hardneg, a.flatw, a.init, a.lr)
+              a.hardneg, a.flatw, a.init, a.lr, pseudo=a.pseudo, pseudo_p=a.pseudo_p)
     elif a.cmd == "kinds":
         ms, th = (a.models or a.out).split(","), [float(v) for v in a.thr.split(",")]
         res = kinds_eval(ms, a.synth, th) if a.synth else real_kinds_eval(ms, th)

@@ -719,7 +719,25 @@ HF cache, `app/build`.
 ## 23 Dec 2026: f19 shipped to the spike phone and Play internal; f20 proposed (waits for the user's OK)
 - f19 installed on the Redmi (0.5.0-beta5-spike) and released on Play internal (versionCode 5). Bundled TFLite checked against the
   cached f19 scores on 40 phone regions: max diff 0.002.
-- **f20 card (proposed):** warm start from f19 `best_ema`, 8 epochs, same data; one change: phone_pack share 4.3% -> ~25% of samples (~12
+- **f20 card (pushed 23 Dec 00:40, user asked for it; `nitayke/modesty-student-f20`, x7.44 on each phone row's own weight):** warm start from f19 `best_ema`, 8 epochs, same data; one change: phone_pack share 4.3% -> ~25% of samples (~12
   views per image). Multiply the row weights: the sampler takes max(weight, sample_w), so a flat `phone_pack_w` would erase the
   positive boost inside the pack. Expected: FC at 95-97% recall below f19 on locked v5 phone dev, then test. Kill: L1 or L2 recall on the
   other locked sets drops beyond the CI. A full 30-epoch run only if f20 wins. If it helps: collect to 30-50k regions.
+
+### Night of 22-23 Dec 2026: collection round 2 and a teacher for the cell map
+- **What to collect (chosen on train data only):** f17 vs ft8 on the 9,903 regions of phone_pack, per SigLIP cluster (40).
+  609 of 7,191 clear negatives scored >= 0.32 strong, 323 of 2,012 clear positives below it. False covers concentrate in
+  evening / modest dresses (18% of the cluster), hair and face close-ups (15%), men in swimwear and combat sports, brides;
+  misses in small AliExpress swimwear / sportswear cards, surfing, leggings. Round 2 = 112 queries x 14 screens
+  (`tools/collect_train_queries_r2.txt` -> `tools/build/phone_train_r2`), disjoint from the locked-test queries.
+- **Facebook works by deep link:** `https://www.facebook.com/<page>` with `-p com.facebook.katana` opens the public page
+  (activity `ImmersivePortraitActivity`), not the personal feed. `collect_v4.sh` samples `fb_*` only on that activity and
+  after 3 swipes (the page header shows the user's friends who follow it).
+- **Cell-map card:** teacher = pretrained MobileNetV4-medium + FPN (`ml/cellmap_teacher.py`, PC only, whole screens never
+  leave it) on the 652 labeled screens + 2,000 synth; it soft-labels ~3,700 unlabeled phone screens; CellNet (same size
+  as the shipped `cellmap_ph2b_d4`, initialized from it) trains on them (`cellmap.py train --pseudo`).
+  Gate 1: the teacher must beat ph2b_d4 on dev fp@97 (0.4448) and on phonetest at 0 misses (13.7% extra). Otherwise stop.
+  Gate 2 (ship candidate): the student on phonetest has 0 misses with clearly less extra area, and web test / mvtest are
+  not worse at equal misses.
+- PC limit: 7.4 GB RAM. Loading all `synth_*.npz` took 7.2 GB and starved adb; use the memory-mapped
+  `half_imgs.npy` / `half_masks.npy`.
