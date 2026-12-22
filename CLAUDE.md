@@ -83,7 +83,9 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   files them under `routine_screens/<install>/nude_suspect/`, they stay on the PC only (never Gemini/Kaggle/Modal),
   and the child gate runs before anyone views them. Error reports still drop the image of suspected nudity. Reports pull to PC via `ml/collector_ingest.py --pull --pull-routine` and are deleted
   from Supabase after download. Public-feed and UI/icon crops MAY go to Modal/Kaggle for training after local PC screening
-  (never private chats/people; never Gemini).
+  (never private chats/people; never Gemini). Exception (user, 22 Dec 2026): WhatsApp regions WITHOUT people from the
+  user's phone (chat bubbles, wallpapers, UI, in light and dark mode) MAY go to Kaggle/Modal as training negatives;
+  never open a chat with unread messages.
 - The user's own phone dumps stay on the PC (under `apps/android-spike/tools/build/`, gitignored); his own screen
   regions MAY go to Gemini for labels (user, 7 Dec 2026). Never other people's chats.
 - **No porn datasets.** Adult nudity only from Wikimedia Commons with the child gate; anything that may show a minor

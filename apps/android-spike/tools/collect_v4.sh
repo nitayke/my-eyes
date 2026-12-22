@@ -13,6 +13,7 @@ here=$(dirname "$0")
 while IFS="|" read -r -u 3 name url pkg; do
   [ -z "$name" ] || [ "${name:0:1}" = "#" ] && continue
   [ -d "$OUT/$name" ] && [ "$(ls "$OUT/$name" | wc -l)" -ge "$N" ] && { echo "skip $name"; continue; }
+  "$A" connect "$SERIAL" >/dev/null 2>&1   # Wi-Fi adb drops to offline now and then: reconnect per query
   "$A" -s "$SERIAL" shell input keyevent KEYCODE_WAKEUP
   if [ -n "${pkg:-}" ]; then
     "$A" -s "$SERIAL" shell am start -a android.intent.action.VIEW -d "'$url'" -p "$pkg" >/dev/null 2>&1
