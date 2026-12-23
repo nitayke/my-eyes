@@ -184,6 +184,16 @@ with tempfile.TemporaryDirectory() as tmp:
 n = np.array(Two.asked).reshape(3, 3, 2)[:, :, 0].sum(1)  # 3 epochs x 3 batches x 2 teachers
 print("6. teacher average matches; views the teacher labeled per epoch (of 48, everything blended in the first two):", n.tolist())
 assert n[0] == n[1] == 48 and n[2] < 48
+Two.asked.clear()
+with tempfile.TemporaryDirectory() as tmp:
+    json.dump(rows, open(f"{tmp}/l.json", "w"))
+    json.dump([dict(path=r["path"], part=p, t_woman=i % 2, t_reveal=i % 2, t_nude=i % 2, t_casual=i % 2, t_manpart=i % 2)
+               for p in ("dev", "test") for i, r in enumerate(rows[:4])], open(f"{tmp}/t.json", "w"))
+    sys.argv = ["x", "--arch", "mv4s", "--epochs", "1", "--bs", "16", "--workers", "0", "--max-per-epoch", "48", "--teacher", "2,-3", "--teacher-w", "1:1,1:2",
+                "--online-crops-only", "--fast-data", "--teacher-all", "--labels", f"{tmp}/l.json", "--test-json", f"{tmp}/t.json", "--out", tmp,
+                "--backbone-lr-mult", "0.1", "--soft-weight", "1.0"]
+    ts.main()
+assert Two.asked == [16] * 6, "--teacher-all: the teacher must score every view"
 
 # 7. the TPU trainer, with an ordinary device in place of the chips
 import train_tpu as tt  # noqa: E402

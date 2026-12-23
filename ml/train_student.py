@@ -711,6 +711,8 @@ def main():
     ap.add_argument("--mix", type=float, default=0.0, help="image mixing: this share of the samples is blended in pairs and labeled by the "
                     "teacher on the same blend (needs --fast-data)")
     ap.add_argument("--mix-off", type=int, default=1, help="no blending in the last N epochs")
+    ap.add_argument("--teacher-all", action="store_true", help="the online teacher labels every view without a trusted label, so the label "
+                    "file's soft_* values only steer the sampler (needs --fast-data)")
     ap.add_argument("--fast-data", action="store_true", help="colour jitter, normalisation and float conversion on the GPU, "
                     "channels_last, batched EMA: same views and labels, less CPU per image. Needs --teacher --online-crops-only")
     ap.add_argument("--drop", default="", help="ml/data_prune.py list (data_drop.json): training rows whose path ends with "
@@ -721,8 +723,8 @@ def main():
         SIZE = args.size
         os.environ["SIZE"] = str(SIZE)  # spawned (non-fork) DataLoader workers re-import the module
         print("input size", SIZE, flush=True)
-    if args.mix > 0 and not args.fast_data:
-        raise SystemExit("--mix needs --fast-data")
+    if (args.mix > 0 or args.teacher_all) and not args.fast_data:
+        raise SystemExit("--mix and --teacher-all need --fast-data")
     if args.fast_data and not (args.teacher and args.online_crops_only):
         raise SystemExit("--fast-data supports only --teacher with --online-crops-only")
     torch.set_num_threads(8)
@@ -772,7 +774,7 @@ def main():
         print(f"teacher-assistant: {args.ta_ckpt} (arch={ta_net.arch}, feat_dim={ta_feat_dim}, "
               f"alpha={args.ta_alpha}, feat_weight={args.ta_feat_weight})", flush=True)
     dl = torch.utils.data.DataLoader(DS(rows, True, zoom_p=args.zoom_p, emb=emb, online=teacher is not None,
-                                        online_crops=args.online_crops_only, fast=args.fast_data, clean_all=args.mix > 0),
+                                        online_crops=args.online_crops_only, fast=args.fast_data, clean_all=args.mix > 0 or args.teacher_all),
                                      batch_size=args.bs, sampler=sampler,
                                      num_workers=args.workers, persistent_workers=args.workers > 0, drop_last=True,
                                      pin_memory=args.fast_data and DEV == "cuda")
@@ -797,6 +799,9 @@ def main():
             xt = xt.to(tdev, non_blocking=True).float() / 255
             mixed = blend(x, xt, wh, share[0])
             hard[mixed], use_t[mixed] = 0.0, 1.0
+        if args.teacher_all:
+            use_t += (use_t % 2 < 0.5).float()
+            hard.clamp_(min=0.0)
         x = x.contiguous(memory_format=torch.channels_last)
         y, hard = y.to(DEV), hard.to(DEV)
         y, pure_t = teacher_targets(teacher, tdev, xt, y, hard, use_t)
