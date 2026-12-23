@@ -2099,3 +2099,8 @@ f19's exact recipe + `--preserve 1.0`; 77 min T4, best_ema; `compare_students.py
   far too few to pass or fail the 0.9 gate. The locked batch (A01) was mostly test rows; the gate needs more dev leggings labels.
 - ft8 is below its level-2 threshold on 93 of the 126 rows Gemini calls strong. This is NOT ft8's recall: these parts were picked with ft8 strong < 0.5.
   They are candidate teacher misses OR Gemini over-labels; unchecked. Check a sample before training on them.
+
+## Averaging f19 + f21 + f22s (23 Dec 2026): a small gain, not the answer
+Locked v5 test, app rule with dev thresholds: averaging the three models' scores gives false covers 12.6% vs f19 13.9% [-2.1, -0.6] at the same recall
+(L1 97.9 vs 98.2, L2 92.1 vs 92.3); phone modest women 18.4 -> 14.9%. Costs 3x inference; ft8 is 7.6%. Averaging the WEIGHTS (free on the phone) is worse:
+false covers 16.7%, L1 95.8%. So training noise explains only about a fifth of the gap to the teacher.
