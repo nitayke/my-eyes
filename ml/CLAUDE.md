@@ -159,8 +159,13 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   Check for `train args:` and the first epoch line within ~20 min of any kernel start.
   The same bug (zone-drop list reloaded per row) cost v7 ~9 GPU-h of setup; fixed in `ml/kaggle_kernel/run.py` (12 Dec),
   still present in the generated `ml/kaggle_v8_resume/*/run.py` (regenerate before reuse).
-- **`kaggle kernels logs` returns an empty log while a kernel is RUNNING** (CLI 2.x, 12 Dec 2026): watch the status
-  only and ask the user to read the Logs tab in the web UI for the first epoch line; the full log comes with `output`.
+- **Live log of a running kernel: `kaggle kernels logs -f <owner>/<kernel>`** (CLI 2.2.5, found 24 Dec 2026): it prints everything so far and then follows, so
+  run it under `timeout 45` and into a file. Without `-f` the log of a RUNNING kernel is empty. No need to ask the user for the Logs tab any more.
+- **`kaggle quota` prints the hours left** (GPU and TPU, live: running sessions are already counted) and the refresh time (Saturday 00:00 UTC = 08:00 PC time).
+- **There is a second free allowance: 20 TPU hours a week** (v5e-8, 8 chips), separate from the 30 GPU hours and never used before 24 Dec 2026. Metadata: `"enable_tpu": true,
+  "machine_shape": "TpuV5E8"`. At most ONE batch TPU session at a time (a queued one counts; a second push fails with "Maximum batch TPU session count of 1").
+  The image has Python 3.12, torch 2.8 + torch_xla 2.8, timm and transformers, and sets `TPU_PROCESS_ADDRESSES=local`: remove it before starting one process per chip.
+  PyTorch/XLA is no longer developed and its online docs are gone (replaced by TorchTPU).
 - Online teacher (ft7 on the student's augmented view, `train_student.py --teacher`, 12 Dec): ~30% of batch time on
   the T4, ~670 s per 60k epoch (precomputed labels: 565 s), no OOM at bs 96 with conv-medium.
 - **Kernel chains:** a cancelled kernel is "not a valid kernel source"; pass big intermediate files (labels, embeddings,
