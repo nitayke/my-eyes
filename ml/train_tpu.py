@@ -59,6 +59,7 @@ class Tpu:
         import torch_xla.distributed.parallel_loader as pl
         import torch_xla.runtime as xr
         self.xm, self.pl, self.dev, self.rank, self.world = xm, pl, xm.xla_device(), xr.global_ordinal(), xr.world_size()
+        xm.set_rng_state(1000 + self.rank)  # the chips must not draw the same colour jitter
 
     def loader(self, feed):  # moves the batches ahead of time and closes the graph of every step
         return iter(self.pl.MpDeviceLoader(feed, self.dev, loader_prefetch_size=8, device_prefetch_size=4))
@@ -154,9 +155,9 @@ def work(index, a):
     teacher = ts.load_teachers(a.teacher, a.teacher_w, dev, dev)
     for p in teacher.parameters():
         p.requires_grad_(False)
-    net = ts.Net("mv4s", pretrained=False)
-    if a.init:
-        say("init:", net.load_state_dict(torch.load(a.init, map_location="cpu"), strict=False))
+    net = ts.Net("mv4s", pretrained=a.init == "imagenet")
+    if a.init != "imagenet":
+        say("init:", a.init, net.load_state_dict(torch.load(a.init, map_location="cpu"), strict=False))
     net = net.to(dev)
     ema = copy.deepcopy(net).eval()
     for p in ema.parameters():
@@ -164,8 +165,12 @@ def work(index, a):
     pw, out_w = ts.loss_weights(a.pos_weight, 1.0, dev)
     bb = {id(p) for p in net.backbone.parameters()}
     base = [a.lr * a.backbone_lr_mult, a.lr]
-    opt = torch.optim.AdamW([dict(params=list(net.backbone.parameters()), lr=base[0]),
-                             dict(params=[p for p in net.parameters() if id(p) not in bb], lr=base[1])], weight_decay=a.wd)
+    groups = []  # backbone and head, each split into weights and (batch norm, bias) without weight decay
+    for lr, inside in zip(base, (True, False)):
+        mine = [p for p in net.parameters() if (id(p) in bb) == inside]
+        groups += [dict(params=[p for p in mine if p.dim() > 1], lr=lr, weight_decay=a.wd), dict(params=[p for p in mine if p.dim() <= 1], lr=lr, weight_decay=0.0)]
+    opt = torch.optim.AdamW(groups)
+    peak = [g["lr"] for g in groups]
     pairs = list(zip(ema.parameters(), net.parameters()))
     amp = dict(device_type=dev.type, dtype=torch.bfloat16, enabled=not a.plain)
     total, saves, scorers, log = a.steps or 10 ** 9, [], [], []
@@ -187,7 +192,7 @@ def work(index, a):
 
     for step, (x, y, hard, xt, wh, partner, lam) in enumerate(hw.loader(feed)):
         f = lr_at(step, total, a.warm)
-        for g, b in zip(opt.param_groups, base):
+        for g, b in zip(opt.param_groups, peak):
             g["lr"] = b * f
         with torch.no_grad():
             x, xt = views(x, xt, wh, partner, lam)
@@ -275,7 +280,7 @@ def parser():
     ap.add_argument("--test-json")
     ap.add_argument("--teacher", help="a.pt,b.pt")
     ap.add_argument("--teacher-w", default="", help="weight:weight of level 3 for each teacher, e.g. 1:1,1:2")
-    ap.add_argument("--init", default="")
+    ap.add_argument("--init", default="imagenet", help="checkpoint to start from, or `imagenet` (timm's MobileNetV4 weights)")
     ap.add_argument("--out", default="out")
     ap.add_argument("--bs", type=int, default=128, help="views per chip and step")
     ap.add_argument("--workers", type=int, default=20, help="image workers per chip")

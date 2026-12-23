@@ -209,12 +209,13 @@ with tempfile.TemporaryDirectory() as tmp:
     json.dump([dict(path=r["path"], part=p, t_woman=i % 2, t_reveal=i % 2, t_nude=i % 2, t_casual=i % 2, t_manpart=i % 2)
                for p in ("dev", "test") for i, r in enumerate(rows[:4])], open(f"{tmp}/t.json", "w"))
     Two.asked.clear()
+    torch.save(ts.Net("mv4s", pretrained=False).state_dict(), f"{tmp}/i.pt")
     a = tt.parser().parse_args(["--plain", "--labels", f"{tmp}/l.json", "--test-json", f"{tmp}/t.json", "--teacher", "2,-3", "--teacher-w", "1:1,1:2", "--out", tmp,
-                                "--bs", "16", "--workers", "0", "--steps", "6", "--warm", "2", "--saves", "2", "--log-every", "3", "--mix-off", "0.34"])
+                                "--init", f"{tmp}/i.pt", "--bs", "16", "--workers", "0", "--steps", "6", "--warm", "2", "--saves", "2", "--log-every", "3", "--mix-off", "0.34"])
     tt.work(0, a)
     log = json.load(open(f"{tmp}/log.json"))
     net = ts.load_net(f"{tmp}/last_ema.pt")
-    assert sorted(f for f in os.listdir(tmp) if f.endswith(".pt")) == ["ema_3.pt", "last_ema.pt"] and Two.asked == [16] * 12
+    assert sorted(f for f in os.listdir(tmp) if f.endswith(".pt")) == ["ema_3.pt", "i.pt", "last_ema.pt"] and Two.asked == [16] * 12
     assert log["log"][-1]["step"] == 6 and log["log"][-1]["mix"] == 0.0 and all(np.isfinite(v["loss"]) for v in log["log"])
     assert all(torch.isfinite(v).all() for v in net.state_dict().values())
 lr = [tt.lr_at(k, 1000, 100) for k in range(1000)]
