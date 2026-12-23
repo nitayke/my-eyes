@@ -2252,3 +2252,46 @@ The go rule was written into the script before any ft10 score was seen (DEV deci
 
 Labels, final count of the night: 6,153 new rows (3,366 Gemini, 2,787 Haiku; 1,460 without a woman, against 691 in ft10's pack). Hidden controls over all Haiku parts:
 exposed found 114 of 122, not exposed kept 50 of 54. Teacher ft11 (SigLIP 2 base) trains on all of them as a third voice for the average.
+
+## What is in the images the two teachers hesitate on? (24 Dec 2026, 1,091 phone regions, Haiku, parts H62-H83)
+Picked from all of `phone_train` (nothing private, not labeled before): the average of ft8 and ft10 is at 0.05-0.90 for strong, or it is below 0.05 but the two differ by
+more than 2 logits. 979 usable answers; hidden controls: exposed found 37 of 44, not exposed kept 20 of 20.
+
+| group | images | exposed | no woman at all | exposed among those |
+|---|---|---|---|---|
+| average 0.05-0.42 | 378 | 15 (4%) | 305 | 0 |
+| average 0.42-0.90 (covered) | 83 | 24 (29%) | 19 | 0 |
+| average < 0.05, the teachers disagree | 518 | 2 | 477 | 0 |
+
+- **Hesitation is almost always a false cover**, and on images without a woman always: 0 of 801 exposed.
+- Where only one teacher covers (> 0.42), it is wrong 9 times in 10 (ft8 right in 4 of 53, ft10 in 14 of 101). AUC of "exposed" here: ft8 0.790, ft10 0.832, average 0.889.
+- Of 214 images marked `unreadable`, 73 show no trace of a person (black video frames, strips of UI). They now train as "nothing exposed": the app must not cover what it
+  cannot recognize. Pack for the next teachers: 8,038 rows (4,218 Gemini, 3,820 Haiku), 2,482 of them without a woman (ft10 had 691).
+- 358 regions may show a minor by their label. The teachers never trained on them; the students f19-f24 did (soft labels). From the next run on they are out (`drop`).
+
+## How far are the models from the paid-launch targets of spec 2.3.4? (24 Dec 2026, `ml/calibrate_paid.py`, locked v6)
+The app's rule with both thresholds set for the targets (L1 recall 99.5%, L2 strong recall 97% on phone regions). Thresholds picked on four folds, reported on the fifth.
+
+| model | L1 recall / covers of what is not nude (target 99.5 / 25) | L2 strong recall / annoying covers, phone (target 97 / 20) | no person / modest woman / man |
+|---|---|---|---|
+| f19 (in the app) | 98.2 / 48.4 | 97.0 / **30.0** | 10.2 / 65.6 / 93.9 |
+| ft8 | 99.6 / 30.3 | 96.3 / 17.7 | 10.3 / 24.6 / 63.2 |
+| average ft8 + ft10 | 99.4 / 21.8 | 96.7 / **13.3** | 4.4 / 21.0 / 69.3 |
+
+- **The averaged teacher is at the targets within noise; the phone model is not.** So the targets are reachable with these labels, and the work is on the student.
+- **The nudity target is what hurts f19 at level 2 too:** 99.5% needs a nude threshold of ~0, which covers every man and most modest women (level 2 alone, strong head: 19.6%).
+  Nude head alone, covers at 98 / 99 / 99.5% recall: f19 26.5 / 44.6 / 80.7%, ft8 9.5 / 19.4 / 22.5%, average 5.9 / 17.4 / 22.8%.
+- **The last percent is mostly thongs.** In 10 of the 713 nude rows all three models say < 0.05, and in 9 of the 10 they are sure of level 2: thong bikinis from behind, nudity by the
+  guide (v5) but not by what the models learned. They are covered at level 2 anyway. 99.5% cannot be proven before those labels are checked.
+- At 97% recall the app's gate `woman >= 0.40` hurts (f19 on TEST: 29.1% annoying with it, 19.6% without): the paid operating point needs a lower gate.
+
+## Batch-norm statistics re-estimated on real phone regions (24 Dec 2026, f19, PC): rejected
+Idea: only ~7% of the student's training images are phone regions, so its stored batch-norm statistics might fit web photos better. They were re-estimated on 1,500
+regions of `phone_train` and mixed in (0 = as shipped, 1 = phone only). Strong head, annoying covers, mean over 90 / 95 / 97 / 98% L2-strong recall:
+
+| share of phone statistics | 0 | 0.25 | 0.5 | 1 |
+|---|---|---|---|---|
+| DEV phone | 13.2 | 13.2 | 14.0 | 19.7* |
+| TEST phone4 | 15.5 | 16.7 | 18.7 | 23.2* |
+
+The stored statistics already fit phone regions (median shift of the means 0.012 std, variance ratio 0.99), so there is nothing to correct. Don't repeat.

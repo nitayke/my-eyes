@@ -11,9 +11,10 @@ ft10_extra.json, read by ml/kaggle_ft10/run.py:
   mask_casual  older women labeled "not level 3" who probably wear leggings or tights without a skirt (level 3 since guide v6):
                their t_casual becomes unknown. Found by a linear probe on SigLIP vectors, not by a label.
   boost        sampling weight of the new rows.
-Level-2 answers left out (unknown), measured on 24 Dec (ml/RESULTS.md):
-  - "exposed" only because of `breast_skin` / `back_skin` where ft8 is sure it is not (< SURE_NO): Gemini's weakest questions;
-  - Haiku's "not exposed" where ft8 is nearly sure it is (>= SURE_YES): Haiku misses small exposures (a strip of back, a small cleft).
+  drop         phone regions whose label says "may show a minor": never trained, also not by the student (ml/kaggle_f25; f19-f24 still had them).
+Level-2 answers left out (unknown), measured on 24 Dec (ml/RESULTS.md). "The teacher" = ft8, and for rows ft10 did not train on the average of both:
+  - "exposed" only because of `breast_skin` / `back_skin` where the teacher is sure it is not (< SURE_NO): Gemini's weakest questions;
+  - Haiku's "not exposed" where the teacher is nearly sure it is (>= SURE_YES): Haiku misses small exposures (a strip of back, a small cleft).
 """
 import collections
 import json
@@ -79,6 +80,9 @@ def old_women():
 def main():
     rows = json.load(open(f"{D}/teacher_rows.json", encoding="utf-8"))
     ft8 = {r["path"].replace("\\", "/"): r for r in json.load(open("ml/data/phone_train/pack.json", encoding="utf-8"))}
+    ft10 = json.load(open("ml/out/ft10_kaggle/phone_rows.json", encoding="utf-8"))  # its scores of the phone regions
+    learned = {r["path"] for r in json.load(open("ml/out/ft10_extra_v1_used_by_ft10.json", encoding="utf-8"))["extra_rows"]}
+    logit = lambda v: np.log(np.clip(v, 5e-4, 1 - 5e-4) / (1 - np.clip(v, 5e-4, 1 - 5e-4)))  # noqa: E731
     lp, lh = locked_paths_and_hashes()
     st, out = collections.Counter(), []
     for r in rows:
@@ -89,13 +93,15 @@ def main():
         if p in lp or sha1(p) in lh:
             sys.exit(f"locked test image in the training rows: {p}")
         s = ft8[p]["soft_t_strong"]
+        if p not in learned:
+            s = 1 / (1 + np.exp(-(logit(s) + logit(ft10[p]["soft_t_strong"])) / 2))
         why = [z for z in L2 if r.get(z) == 1]
         if r["t_strong"] == 1 and s < SURE_NO and not r["t_nude"] and set(why) <= {"z_breast", "z_back"}:
             r.update(dict.fromkeys(["t_strong", *why]))
-            st["masked: exposed only by a small cleft or back, ft8 says no"] += 1
+            st["masked: exposed only by a small cleft or back, the teacher says no"] += 1
         elif r["src"] == "haiku_v6" and r["t_strong"] == 0 and s >= SURE_YES:
             r.update(dict.fromkeys(["t_strong", *L2]))
-            st["masked: Haiku says not exposed, ft8 nearly sure it is"] += 1
+            st["masked: Haiku says not exposed, the teacher nearly sure it is"] += 1
         if r["src"] == "haiku_v6" and r["z_shoulder"] == 1 and r["z_chest"] == 0:  # Haiku misses low necklines on bare-shoulder tops
             r["z_chest"] = None
             if not (r["z_knee"] or r["leggings"]):
@@ -126,7 +132,9 @@ def main():
     if "--write" in sys.argv:
         os.makedirs(OUT, exist_ok=True)
         keep = ("path", "src", "trusted", "leggings", "t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude", "t_strong", *ZONES)
-        json.dump(dict(extra_rows=[{k: r.get(k) for k in keep} for r in out], mask_casual=mask, boost={r["path"]: BOOST for r in out}),
+        drop = sorted({p.replace("\\", "/") for p in json.load(open(f"{D}/drop.json", encoding="utf-8"))} & set(ft8))
+        assert not set(drop) & {r["path"] for r in out}
+        json.dump(dict(extra_rows=[{k: r.get(k) for k in keep} for r in out], mask_casual=mask, boost={r["path"]: BOOST for r in out}, drop=drop),
                   open(f"{OUT}/ft10_extra.json", "w", encoding="utf-8", newline="\n"))
         json.dump({"title": "modesty-ft10-inputs", "id": "nitayke/modesty-ft10-inputs", "licenses": [{"name": "other"}]},
                   open(f"{OUT}/dataset-metadata.json", "w", encoding="utf-8", newline="\n"))

@@ -13,11 +13,14 @@ A part counts only when every id of it is answered; a malformed line is left out
   150). A part where one description repeats more than MAX_REPEAT times never counts.
 - Haiku parts (haiku/batch_H*.txt) hide 4 images with a known answer each (ids a....): they are scored here, never trained.
   An image that both labeled keeps the Gemini answer.
+- `unreadable` images whose description has no trace of a person (black video frames, strips of UI, slivers of a photo) train as "nothing exposed":
+  the app must never cover what it cannot recognize (user, 16 Dec 2026). Whether a person is there stays unknown. Other unreadable images are left out.
 """
 import collections
 import glob
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -30,6 +33,10 @@ FIELDS = ("nudity implied_nudity swimwear_or_underwear breast_skin belly_skin ba
 EXPOSED = ("nudity", "implied_nudity", "man_nude", "man_partial") + L2_ZONES
 ASKED = L2_ZONES + L3_ZONES + NO_LEVEL_ZONES  # every skin or clothing question about women
 MAX_REPEAT = 4  # real descriptions repeat at most twice in 150 images
+NOT_THERE = r"\b(no|not|nobody|without|cannot|can't|unclear|unidentifiable|nothing)\b[^.;,]*"
+A_PERSON = (r"skin|flesh|\blegs?\b|\barms?\b|limb|torso|\bbod(y|ies)\b|\bbare\b|chest|\bback\b|shoulder|thigh|belly|breast|\bwom[ae]n\b|\bm[ae]n\b|girl"
+            r"|\bboy|person|people|figure|hand|finger|\bface|hair|swim|bikini|dress|garment|cloth|lingerie|wrestl|athlet|danc|foot|feet|nude|tattoo"
+            r"|crowd|\blip|portrait|character|celebrit|carpet")
 
 
 def bad(r):
@@ -71,6 +78,11 @@ def load_part(name, folder=D):
     return want, rows, errs
 
 
+def empty_picture(r):
+    """An unreadable image whose description mentions no person, except to say there is none to see."""
+    return not re.search(A_PERSON, re.sub(NOT_THERE, "", str(r.get("seen", "")).lower()))
+
+
 def maybe_minor(r):
     return r.get("skip") or r.get("minor") == "yes" or (r.get("minor") == "unclear" and any(r.get(k) for k in EXPOSED))
 
@@ -108,6 +120,11 @@ def main():
                 drop.append(src)
             elif r["unreadable"]:
                 stat["unreadable"] += 1
+                if name[0] != "A" and empty_picture(r):
+                    stat["empty pictures used"] += 1
+                    train.append(dict(path=src, src="haiku_v6" if name in haiku else "gemini_v6", trusted=True, leggings=False, t_woman=None,
+                                      t_casual=0, t_reveal=0, t_manpart=None, t_nude=0, t_strong=0,
+                                      **dict.fromkeys(ZONES, 0)))
             elif name[0] == "A":
                 test.append(dict(path=src, sha1=m[i]["sha1"], part=m[i]["part"], leggings_no_skirt=r["leggings_no_skirt"]))
             else:
@@ -120,7 +137,7 @@ def main():
         print(f"Haiku: {sum(r['src'] == 'haiku_v6' for r in train)} teacher rows; hidden controls: exposed found "
               f"{stat['control 1 ok']} of {stat['control 1']}, not exposed kept {stat['control 0 ok']} of {stat['control 0']}")
     print("complete parts ->", len(train), "teacher rows,", len(test), "test rows,", len(drop), "dropped (maybe a minor),",
-          stat["unreadable"], "unreadable; positives:",
+          stat["unreadable"], f"unreadable ({stat['empty pictures used']} of them empty pictures, used as not exposed); positives:",
           {t: sum(r[t] == 1 for r in train) for t in ("t_woman", "t_casual", "t_reveal", "t_strong", "t_nude", "t_manpart")},
           "leggings", sum(r["leggings"] for r in train))
     if "--write" in sys.argv:

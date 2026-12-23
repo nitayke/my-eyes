@@ -13,6 +13,8 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 - **When f24 ends:** its kernel holds two models: `out/best_ema.pt` = f24 (only the teacher changed) and `out_phone/last_ema.pt` = f24p (plus a short last stage, 60% real phone
   regions). Score both on the locked test, `ml/compare_students.py f24 --ref f19 --also f24p`: thresholds on dev, test reports.
 - **When ft11 ends:** `ml/score_teacher.py ft11 ...` (~35 min on this PC), then `ml/compare_teachers.py ft8+ft10+ft11 ft8+ft10`. It joins the average only if DEV improves.
+- **Prepared, not pushed:** `ml/kaggle_ft12` (two teachers in one session, one per GPU: SigLIP and SigLIP 2, on all 8,038 new phone rows; tested on fake data) and `ml/kaggle_f25` (f24 with any
+  number of averaged teachers, and without the 358 regions that may show a minor). The labels are on Kaggle as version 3 of `modesty-ft10-inputs`. Set the teachers of f25 by the results.
 - Locked test **v6** (24 Dec; v5 with the new level 3 on the phone regions) decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
 
 | spec 2.3.4 paid-launch target | target | f19 | teacher ft8 |
@@ -127,6 +129,7 @@ Numbers in different rows come from different test sets: do not compare across r
 - **SigLIP-so400m** heads or fine-tune, and Qwen2.5-VL as a labeler (~4 s per image; weak on nudity).
 - **Label cleaning by disagreement** (~2% suspicious, no change), **more plain web crops**, **Openverse** and **generic Open Images** rows.
 - **Per-region-size or colour rules** instead of a better model: they trade recall about linearly.
+- **Batch-norm statistics re-estimated on phone regions** (24 Dec): they already fit; replacing them is worse.
 
 ## Data collection facts worth keeping
 - Real phone packs: `ml/data/phone_train/pack.json` = 17,299 regions (`pack_r1.json` 9,903, `pack_r2.json` 7,396), child gate and locked-test copy check done.

@@ -1,0 +1,29 @@
+{
+  "id": "nitayke/modesty-student-f25",
+  "title": "modesty-student-f25",
+  "code_file": "run.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [
+    "nitayke/modesty-train-bin",
+    "nitayke/modesty-phone-synth",
+    "nitayke/modesty-zone-labels",
+    "nitayke/modesty-ft8-packs",
+    "nitayke/modesty-f16-inputs",
+    "nitayke/modesty-f19-inputs",
+    "nitayke/modesty-f21-inputs",
+    "nitayke/modesty-ft10-inputs"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [
+    "nitayke/modesty-oi-fetch",
+    "nitayke/modesty-oi-fetch2",
+    "nitayke/modesty-teacher-ft8",
+    "nitayke/modesty-teacher-ft10",
+    "nitayke/modesty-teacher-ft11"
+  ]
+}
