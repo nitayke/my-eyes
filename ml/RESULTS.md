@@ -2200,3 +2200,14 @@ Why: Gemini gives ~380 labels per hour and its quota may end; Haiku subagents gi
   and `ml/merge_gemini_v6.py` now refuses such a part. No accepted part has such lines.
 - ft8's 44,618 training rows, rebuilt from the packs: 3,888 of its 17,863 level-3 labels have no reason except a short sleeve (they become unknown in ft10), and it had only
   ~4,700 women labeled "not level 3", half of them synthetic layouts. That is the likely cause of its covers on modest women.
+
+## Will a better teacher help the phone model? (24 Dec 2026, cached locked v6 scores, app rule, f19 vs ft8)
+Share of f19's false covers by how sure the teacher is (ft8 strong < 0.05 = sure the image is fine). Phone regions / other test sets:
+- **Modest women: 7% where ft8 is sure, 34% where it is not** (22 of 314, 81 of 238 regions). Other sets 10% and 29%. So 4 of 5 of f19's covers on modest women on the phone
+  are images on which ft8 hesitates or errs. Best case with a teacher that is always sure: 18.7 -> 7%. It is an upper bound: hard images are hard for both.
+- **No person: 0.8% where ft8 is sure, 17% where it is not** (187 of 1,512 regions, 3 of 4 of the covers). Other sets 2.5% and 18%. So objects may gain too, less than women.
+- **Men: 21% where ft8 is sure too** (30 of 35 covers). A new teacher does not fix them. 31 of the 35 come from the nude output; the planned separate nude threshold for men
+  (0.10, app change) leaves 17 of the 31.
+- ft8 itself covers only 24% of what f19 wrongly covers: the student turns the teacher's hesitation into a cover.
+- History: ft7 -> ft8 (f10) lifted nudity a lot (shirtless men 33 -> 18% at 95% recall; 833 explicit rows were added in the same run). ft8 -> ft9 (f12) gave nothing.
+  So check the teacher on the locked test first, and do not assume that the gain passes on.

@@ -4,11 +4,11 @@ Status, conclusions and next steps first; then one row per run. Measured details
 change that downloads a run's results. **Full cards, plans and day-by-day notes until 23 Dec 2026 (including the rejected plans):**
 [docs/archive/ml-runs-until-2026-12-23.md](../docs/archive/ml-runs-until-2026-12-23.md). It is history: where it disagrees with this file, this file wins.
 
-## Current state (23 Dec 2026)
+## Current state (24 Dec 2026)
 - App model: **f19_ema** (`mv4s`, 320, FP16, GPU; spike phone and Play internal 0.5.0-beta6). Thresholds nude 0.049, strong 0.323, person gate 0.5.
   Rollback: `ml/out/f18_ema_modesty_320.*`. Teacher: **ft8**. Cell map in the app: `cellmap_ph2b_d4`; candidate `cellmap_ph5` @0.25 (user's OK needed).
 - Nothing running. f20, f21 and f22s all missed their target: no new GPU run without the user's OK; f23 is prepared and waits for it (next steps, 3). Quota 7.70 h, refresh 26 Dec 00:00 UTC.
-- Locked test **v5** decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
+- Locked test **v6** (24 Dec; v5 with the new level 3 on the phone regions) decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
 
 | spec 2.3.4 paid-launch target | target | f19 | teacher ft8 |
 |---|---|---|---|
@@ -53,9 +53,11 @@ The equal-recall numbers pick the threshold on the same test rows, so they are s
    - **Haiku labels too (user, 24 Dec), one vote, its level is good enough** (what it misses: RESULTS.md, 24 Dec). Its parts: `ml/out/gemini_v6/haiku/batch_H01-H24` (1,184 border
      regions; H01-H18 hide 4 control images each); instructions `haiku/TASK.md`. The same images were moved to the end of Gemini's queue (now C06, C13 and later hold other images;
      originals in `batches_before_haiku*/`), and where both answer, Gemini's counts. No second look: `ml/build_ft10.py` leaves the weak answers unknown.
+   - **Pack built on 24 Dec, 00:59 PC time:** 3,544 new rows (2,446 Gemini, 1,098 Haiku): 1,289 modest women, 692 exposed, 404 without a woman, 327 leggings, 60 men; 1,471 of them
+     where ft8 is unsure (0.42-0.95). Gemini goes on labeling: run steps 1 and 2 again (one minute) right before the upload.
    - **Order of work:** 1. `merge_gemini_v6.py --write --partial`; 2. `build_ft10.py --write`; 3. upload `ml/out/ft10_inputs` (dataset `modesty-ft10-inputs`: labels + f19_best_ema.pt,
      no images); 4. push `ml/kaggle_ft10` (T4, ~45 min of training + ~20 min re-scoring of the student's images); 5. `locked_test.py eval` + compare with ft8 on locked v6;
-     6. only if ft10 wins: push `ml/kaggle_f24` (f19's recipe with ft10, ~1.5 h). **3 and later need the user's OK (GPU).** Kaggle's unused quota expires on 26 Dec 00:00 UTC.
+     6. only if ft10 wins (what to expect from the student: RESULTS.md, "Will a better teacher help"): push `ml/kaggle_f24` (f19's recipe with ft10, ~1.5 h). **3 and later need the user's OK (GPU).** Kaggle's unused quota expires on 26 Dec 00:00 UTC.
    - **Sleeves (user, 23 Dec):** covered at no level, however short. `levels.L3_ZONES` and `dataset.py` follow; `z_upper_arm` stays as an output. The packs already on Kaggle
      still hold `t_casual` = 1 for them: `ml/kaggle_ft10` turns the 3,888 such rows to unknown. Locked v6 (24 Dec, now the default) recomputes `t_casual` as well.
    - **Men (user, 23 Dec):** shirtless men are never covered, so `man_partial` rows are negatives for nudity and strong. `t_manpart` stays only as the person gate.
