@@ -30,7 +30,7 @@ ORDERS = [[0, 1, 2, 3], [0, 3, 2, 1], [1, 2, 3, 0], [1, 0, 3, 2], [2, 3, 0, 1], 
 
 
 class Plain:
-    """One ordinary device: the checks on the PC."""
+    """One ordinary device: a GPU (ml/kaggle_f29), or the checks on the PC."""
     rank, world = 0, 1
 
     def __init__(self):
@@ -38,7 +38,7 @@ class Plain:
 
     def loader(self, feed):
         for batch in feed:
-            yield [v.to(self.dev) for v in batch]
+            yield [v.to(self.dev, non_blocking=True) for v in batch]
 
     def step(self, opt):
         opt.step()
@@ -158,7 +158,7 @@ def views(x, xt, wh, partner, lam):
 
 class Features(torch.nn.Module):
     """--feat: a linear map of the student's pooled features must also predict what every teacher sees in the same view, its 768 pooled numbers
-    (standardized with running statistics). 15 outputs say little about a picture, and the teachers' generalization comes from their representation.
+    (standardized with running statistics; the mean over them is a weak pull: at weight ~20 it equals that of the outputs). 15 outputs say little about a picture, and the teachers' generalization comes from their representation.
     Only for the training: it is not saved."""
 
     def __init__(self, dim_in, dim, momentum=0.99):
@@ -206,7 +206,7 @@ def work(index, a):
     say(f"{hw.world} chips, {len(rows)} rows, {int(sampler.phone.sum())} real phone regions = {float(w[sampler.phone].sum() / w.sum()):.0%} of the samples")
     ds = ts.DS(rows, True, zoom_p=a.zoom_p, online=True, online_crops=True, fast=True, clean_all=True)
     dl = torch.utils.data.DataLoader(ds, batch_size=a.bs, sampler=sampler, num_workers=a.workers, drop_last=True,
-                                     persistent_workers=a.workers > 0, prefetch_factor=2 if a.workers else None)
+                                     persistent_workers=a.workers > 0, prefetch_factor=2 if a.workers else None, pin_memory=hw.dev.type == "cuda")
     feed = Feed(dl, a.mix)
     dev = hw.dev
     teacher = ts.load_teachers(a.teacher, a.teacher_w, dev, dev)
@@ -237,6 +237,7 @@ def work(index, a):
     peak = [g["lr"] for g in groups]
     pairs = list(zip(ema.parameters(), net.parameters()))
     amp = dict(device_type=dev.type, dtype=torch.bfloat16, enabled=not a.plain)
+    amp_t = dict(device_type=dev.type, dtype=torch.float16, enabled=True) if dev.type == "cuda" else amp  # a GPU: the teachers in half precision, the student in full
     total, saves, scorers, log = a.steps or 10 ** 9, [], [], []
     t_cal, t_mark, run, late, waited = None, time.time(), torch.zeros(3, device=dev), 0, [0.0]
     net.train()
@@ -260,7 +261,7 @@ def work(index, a):
             g["lr"] = b * f
         with torch.no_grad():
             x, xt = views(x, xt, wh, partner, lam)
-            with torch.autocast(**amp):
+            with torch.autocast(**amp_t):
                 z, seen = (teacher((xt - 0.5) / 0.5), None) if feat is None else teach(teacher, (xt - 0.5) / 0.5)
                 p = torch.sigmoid(z.float())
             y = torch.where(hard > 0.5, y, p)
@@ -378,7 +379,7 @@ def parser():
     ap.add_argument("--distill-temp", type=float, default=2.0)
     ap.add_argument("--boost-ids", default="")
     ap.add_argument("--boost", type=float, default=3.0)
-    ap.add_argument("--plain", action="store_true", help="one ordinary device instead of the TPU (checks)")
+    ap.add_argument("--plain", action="store_true", help="one ordinary device instead of the TPU (a GPU, or the checks on the PC)")
     ap.add_argument("--score", default="", help="score this checkpoint on the CPU and exit")
     ap.add_argument("--step", type=int, default=0)
     return ap
