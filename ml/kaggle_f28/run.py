@@ -88,12 +88,14 @@ for r in rows:
     if r["path"] in f16:
         r["sample_w"] = 1.0
 have, base_n = {r["path"] for r in rows}, len(rows)
-for f in sorted(glob.glob("/kaggle/input/**/soft_labels_oi[34]_p*.json", recursive=True)):  # 45k more photos (31k dressed women, 10k men), child gate done
+extra = sorted(glob.glob("/kaggle/input/**/soft_labels_oi[34]_p*.json", recursive=True))  # 45k more photos (31k dressed women, 10k men), child gate done
+extra += glob.glob("/kaggle/input/**/soft_labels_oi5.json", recursive=True)  # and those of ml/kaggle_oi_fetch5, when attached
+for f in extra:
     for r in json.load(open(f, encoding="utf-8")):
         if r["path"] not in have:
             have.add(r["path"])
             rows.append(r)
-log(f"{base_n} rows of f24 + {len(rows) - base_n} more Open Images photos")
+log(f"{base_n} rows of f24 + {len(rows) - base_n} more Open Images photos from {[os.path.basename(f) for f in extra]}")
 if len(rows) - base_n < 40000:
     raise SystemExit("the extra photos' labels are missing")
 os.chdir(root)

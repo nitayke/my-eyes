@@ -107,6 +107,19 @@ class Endless(torch.utils.data.Sampler):
             yield from torch.multinomial(self.weights(), 20000, True, generator=self.g).tolist()
 
 
+def timed(it, t):
+    """The same items; t[0] adds up the seconds spent waiting for them (near the whole step time = the image workers are the limit)."""
+    it = iter(it)
+    while True:
+        t0 = time.time()
+        try:
+            v = next(it)
+        except StopIteration:
+            return
+        t[0] += time.time() - t0
+        yield v
+
+
 class Feed:
     """Adds to every batch who is blended with whom: x = lam * x + (1 - lam) * x[partner]. Partners have a similar shape (ts.blend's rule);
     a sample that is not blended has weight 1. Blended samples are labeled by the teachers only."""
@@ -183,7 +196,7 @@ def work(index, a):
     pairs = list(zip(ema.parameters(), net.parameters()))
     amp = dict(device_type=dev.type, dtype=torch.bfloat16, enabled=not a.plain)
     total, saves, scorers, log = a.steps or 10 ** 9, [], [], []
-    t_cal, t_mark, run, late = None, time.time(), torch.zeros(2, device=dev), 0
+    t_cal, t_mark, run, late, waited = None, time.time(), torch.zeros(2, device=dev), 0, [0.0]
     net.train()
 
     def save(name, step):
@@ -199,7 +212,7 @@ def work(index, a):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("TPU_", "XLA_", "PJRT_"))}
         scorers.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), "--score", path, "--test-json", a.test_json, "--step", str(step)], env=env))
 
-    for step, (x, y, hard, xt, wh, partner, lam) in enumerate(hw.loader(feed)):
+    for step, (x, y, hard, xt, wh, partner, lam) in enumerate(timed(hw.loader(feed), waited)):
         f = lr_at(step, total, a.warm)
         for g, b in zip(opt.param_groups, peak):
             g["lr"] = b * f
@@ -241,8 +254,9 @@ def work(index, a):
             n_run = done % a.log_every or a.log_every
             mean, low = (run / n_run).tolist()
             line = dict(step=done, loss=round(mean, 4), gap=round(mean - low, 4), lr=round(base[1] * f, 6), ms=round(1000 * (time.time() - t_mark) / n_run, 1),
+                        wait=round(1000 * waited[0] / n_run, 1),
                         minutes=round((time.time() - t_start) / 60, 1), mix=feed.share, compiled=hw.compiled())
-            run, t_mark = torch.zeros(2, device=dev), time.time()
+            run, t_mark, waited[0] = torch.zeros(2, device=dev), time.time(), 0.0
             log.append(line)
             say(json.dumps(line))
             late = -hw.least(-int(time.time() - t_start > (a.minutes + a.grace) * 60))  # the chips must stop at the same step

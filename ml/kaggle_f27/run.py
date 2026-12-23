@@ -63,6 +63,8 @@ if not works("import torch_xla"):
 log(sh("pip list 2>/dev/null | grep -i -E '^(torch|timm|transformers|libtpu)'").replace("\n", " | "))
 log(sh("grep -E 'MemTotal|MemAvailable' /proc/meminfo; df -h /tmp /kaggle/working /dev/shm | cat"))
 log("env names:", sorted(k for k in os.environ if any(t in k for t in ("TPU", "XLA", "PJRT"))))  # names only
+if shutil.disk_usage("/dev/shm").total < 40e9:  # the waiting batches of ~170 image workers live there
+    log("more shared memory:", sh("mount -o remount,size=60% /dev/shm; df -h /dev/shm | tail -1"))
 resource.setrlimit(resource.RLIMIT_NOFILE, (resource.getrlimit(resource.RLIMIT_NOFILE)[1],) * 2)  # every tensor of every waiting batch is an open file
 log("teacher config in the cache:", works("from transformers import SiglipVisionConfig as C; C.from_pretrained('google/siglip-base-patch16-224')"),
     "| ImageNet weights:", works("import timm; timm.create_model('mobilenetv4_conv_small', pretrained=True)"))  # once, not by 8 processes at the same time
@@ -96,12 +98,14 @@ for r in rows:
     if r["path"] in f16:
         r["sample_w"] = 1.0
 have, base_n = {r["path"] for r in rows}, len(rows)
-for f in sorted(glob.glob("/kaggle/input/**/soft_labels_oi[34]_p*.json", recursive=True)):  # 45k more photos (31k dressed women, 10k men), child gate done
+extra = sorted(glob.glob("/kaggle/input/**/soft_labels_oi[34]_p*.json", recursive=True))  # 45k more photos (31k dressed women, 10k men), child gate done
+extra += glob.glob("/kaggle/input/**/soft_labels_oi5.json", recursive=True)  # and those of ml/kaggle_oi_fetch5, when attached
+for f in extra:
     for r in json.load(open(f, encoding="utf-8")):
         if r["path"] not in have:
             have.add(r["path"])
             rows.append(r)
-log(f"{base_n} rows of f24 + {len(rows) - base_n} more Open Images photos")
+log(f"{base_n} rows of f24 + {len(rows) - base_n} more Open Images photos from {[os.path.basename(f) for f in extra]}")
 if len(rows) - base_n < 40000:
     raise SystemExit("the extra photos' labels are missing")
 os.chdir(root)
@@ -152,7 +156,7 @@ for run in RUNS:
     status[c["name"]] = dict(c, exit=p.returncode, finished=ok, took=round((time.time() - t0) / 60, 1))
     log(f"run {c['name']} ended, exit code {p.returncode}, finished: {ok}")
     json.dump(status, open("/kaggle/working/kernel_status.json", "w"), indent=1)
-    subprocess.run("pkill -f train_tpu.py", shell=True)  # nothing of this run may hold the chips when the next one starts
+    subprocess.run("pkill -9 -f train_tpu.py", shell=True)  # nothing of this run may hold the chips when the next one starts
     time.sleep(10)
 shutil.rmtree(app, ignore_errors=True)
 if not all(v["finished"] for v in status.values()):
