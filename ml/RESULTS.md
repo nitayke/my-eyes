@@ -2144,3 +2144,14 @@ User: no level 4 (every woman); shirtless men are never covered, male nudity sti
 - **Level 3 without ordinary short sleeves** (user, 23 Dec). Share of phone regions f19 covers at level 3 (locked v5, dev + test; Sonnet's zone answers), today's rule ->
   the same model without the `t_casual` output: short sleeve only 64 -> 40% (n=58), tank tops 86 -> 85% (239), knee or neckline 78 -> 73% (45), modest women 27 -> 24% (391),
   level 2 94 -> 94%. Adding the unread knee and neckline outputs gives back 3 points on those (76%). The rest needs training.
+
+## What the new levels need from the labels and the teacher (23 Dec 2026)
+Labels store answers about what is visible, not levels, so most of them follow the new definitions by recomputing.
+- Older label sets (39,491 rows): 2,489 (6%) are covered only because of a short sleeve. 1,890 of them are Fashionpedia, where people already marked the sleeve:
+  245 "cap (sleeve)" (very short), 1,645 "short (length)". Left to ask: 599 + 42 rows with an unknown level-3 reason = 641. Open back only: 125, recomputed.
+- Gemini v6 (parts B, C so far): 96 of 1,757 readable women are short sleeve only (5%), so about 600 of the 10,490 images.
+- ft8 on those rows, each question against its own output, vs 925 plainly modest women (AUC, 95% range): bare shoulder 0.92 [0.90-0.94], short sleeve 0.90 [0.88-0.92],
+  above the knee 0.86 [0.81-0.90], low neckline 0.83 [0.80-0.86], leggings without a skirt 0.70 [0.65-0.75] (no output of its own; `t_casual` used).
+  One Gemini vote as the truth, and rows picked with ft8 strong < 0.5, so read them as a ranking: leggings are the real hole, then neckline and knee.
+- ft8 never trained on a labeled region of a real app screen: its rows are public photos, web-page crops and synthetic phone layouts. The Gemini v6 labels are the first.
+  Its training took 44 min on a T4.

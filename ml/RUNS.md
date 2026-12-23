@@ -52,6 +52,8 @@ The equal-recall numbers pick the threshold on the same test rows, so they are s
      where ft8 strong >= 0.5 (an error there costs recall). Then decide whether the rest of D stays on the current Gemini model or moves to Flash.
    - **Sleeves (user, 23 Dec):** ordinary short sleeves are never covered. When ft10's rows are built, `upper_arm_skin` alone must become *unknown* for `t_casual`
      (`levels.targets`), and those rows (~5%) need one more answer: is the sleeve very short? Do it after the batch ends, not in the running task.
+     No big relabel: only 641 of the 39,491 older labels need that answer too (Fashionpedia already marks it: attribute 207 "cap (sleeve)" vs 157 "short (length)").
+     So ~1,250 images get one question. Everything else is recomputed from the existing answers. Counts and the teacher's gaps: RESULTS.md, 23 Dec.
    - **Men (user, 23 Dec):** shirtless men are never covered, so `man_partial` rows are negatives for nudity and strong. `t_manpart` stays only as the person gate.
 5. **Final student** = the better recipe + ft10 labels, then calibrate to the spec 2.3.4 operating point and re-check phone speed.
 
