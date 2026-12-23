@@ -68,8 +68,9 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   9 thumbnails must be classified in < 1 s on the Redmi 13 (the user's phone, Android 14, HyperOS).
 - **Paid-launch targets:** spec 2.3.4 (since 5 Dec 2026: L1 nudity recall >= 99.5% with <= 25% false covers; L2 strong recall >= 97%
   with <= 20% annoying covers). Main open problem: false covers at high recall.
-- Modesty levels 0-4 (0 off, 1 nudity, 2 revealing/swimwear, 3 also short sleeves/above knee/neckline below the
-  collarbones, 4 every woman) + a "block men" toggle. Definitions: `docs/labeling-guide.md`, `ml/levels.py`.
+- Modesty levels 0-3 (0 off, 1 nudity, 2 revealing/swimwear, 3 also shoulders/short sleeves/above knee/neckline below the
+  collarbones). **No level 4 (every woman) and no "block men" toggle (user, 23 Dec 2026):** men count only for nudity, shirtless men are
+  never covered. The app still has both until its UI is changed (`docs/TODO.md`). Definitions: `docs/labeling-guide.md`, `ml/levels.py`.
 - **Current state, training runs and the ordered next steps: `ml/RUNS.md`** (read it before planning work).
   Measured results: `ml/RESULTS.md`. App open items: `apps/android-spike/CLAUDE.md`.
 

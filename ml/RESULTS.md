@@ -2104,3 +2104,33 @@ f19's exact recipe + `--preserve 1.0`; 77 min T4, best_ema; `compare_students.py
 Locked v5 test, app rule with dev thresholds: averaging the three models' scores gives false covers 12.6% vs f19 13.9% [-2.1, -0.6] at the same recall
 (L1 97.9 vs 98.2, L2 92.1 vs 92.3); phone modest women 18.4 -> 14.9%. Costs 3x inference; ft8 is 7.6%. Averaging the WEIGHTS (free on the phone) is worse:
 false covers 16.7%, L1 95.8%. So training noise explains only about a fifth of the gap to the teacher.
+
+## Is the student under-trained? Cheap checks on cached scores (23 Dec 2026)
+- **Two different "false covers".** `compare_students.py` counts every image that is not level 1 or strong level 2, tank tops and short sleeves included
+  (f19 13.9%, ft8 7.6%). On images that must not be covered (no person, modest woman, man; locked v5 test, app rule): **f19 8.7%, ft8 4.2%** (phone 8.5 / 4.8%).
+- **For:** the loss was still falling when f21 stopped (1.608 after epoch 3, 1.520 after 12, 1.437 at the end; its floor, the label entropy, is ~1.32, approximate),
+  and a full run shows each image only ~8 times. On 480 regions of pack_r2, which only f21 trained on, the strong output's AUC against ft8 is
+  f17 0.897, f19 0.918, f21 0.950 (f21 - f19 +0.032 [+0.012, +0.058]).
+- **Against:** that gain did not reach the locked test, and f20's 8 extra epochs gave nothing. Plausible, not proven: f23 tests it.
+- 57% of f19's annoying phone covers are large crops (short side 260-500 px): f19 11.3%, ft8 3.7% there. Not a resolution problem.
+- No real lever: nudity gate retuned (false covers -0.6, L1 -0.8), a logistic rule on the six outputs (-1.4, L1 -0.8, L2 -0.5), averaging with the mirrored
+  image (half of the phone regions: 6.3 -> 5.9% at 92% recall [-2.0, +1.9], no change at 95%).
+- `train_student.py --fast-data` (branch `fast-data`): same views and labels, worker time 20 -> 8 ms per image on the PC. Not measured on Kaggle.
+
+## How reliable are the Gemini v6 labels? (23 Dec 2026, 14 complete B/C parts, 1,402 readable rows, picked with ft8 strong < 0.5)
+One reviewer (Claude) on small thumbnails, 24 random rows per direction.
+- Gemini "not strong", ft8 at or above its threshold (56 rows): Gemini right on 23 of 24 (long skirts, trousers, leggings, knees).
+- Gemini "strong", ft8 below it (129 of Gemini's 168 strong rows): right on 8 of 24, wrong on 8 (a cape, a bolero, a square neckline, tights), unclear on 8
+  (tiny dancers, strapless tops). Training on these as they are would teach the teacher to cover more.
+- The same 150 locked regions (sportswear-heavy), Sonnet (the test's vote) vs Gemini, agreement when either says yes: swimwear 87%, knee 87, upper arm 86,
+  shoulder 84, belly 84, upper thigh 75, open back 57, chest below the collarbones 57, cleavage 40. Gemini moved 15 regions from level 3-4 to level 2, and 1 the other way.
+
+## Levels and men (23 Dec 2026): what the user's two changes give, and which level-2 rules are hard
+User: no level 4 (every woman); shirtless men are never covered, male nudity still is.
+- f19 covers 44 of the 168 men in the locked v5 test (26%, almost all shirtless), ft8 6%. 31 of the 44 come only from the low nudity threshold.
+- A separate nudity threshold for men (woman output < 0.5), picked on dev: 0.10 keeps dev L1 at 97.0%. Test: men 26 -> 18%, all must-not-cover images 8.7 -> 7.9%,
+  L1 98.2 -> 97.9% (1 image). 0.3 gives 12% / 7.4% but loses 5 of 334 nudity images on dev.
+- Phone level-2 images by their only reason, caught by f19 / ft8: several reasons 95 / 96% (n=422), belly 93 / 94 (54), upper thigh 92 / 92 (50),
+  cleavage 85 / 56 (34), swimwear or underwear 77 / 79 (39), open back 64 / 68 (25).
+- Annoying phone covers at 95% level-2 recall if one group moves to level 3, f19 / ft8: as today 13.8 / 6.2%, open back 11.9 / 5.1, cleavage 14.0 / 5.0,
+  belly 13.8 / 6.4, upper thigh 13.8 / 6.2. Thresholds come from the same rows and the groups are small: a hint, not a proof.

@@ -7,7 +7,7 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 ## Current state (23 Dec 2026)
 - App model: **f19_ema** (`mv4s`, 320, FP16, GPU; spike phone and Play internal 0.5.0-beta5). Thresholds nude 0.049, strong 0.323, person gate 0.5.
   Rollback: `ml/out/f18_ema_modesty_320.*`. Teacher: **ft8**. Cell map in the app: `cellmap_ph2b_d4`; candidate `cellmap_ph5` @0.25 (user's OK needed).
-- Nothing running. f20, f21 and f22s all missed their target: no new GPU run without the user's OK. Quota 7.70 h, refresh 26 Dec 00:00 UTC.
+- Nothing running. f20, f21 and f22s all missed their target: no new GPU run without the user's OK; f23 is prepared and waits for it (next steps, 3). Quota 7.70 h, refresh 26 Dec 00:00 UTC.
 - Locked test **v5** decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
 
 | spec 2.3.4 paid-launch target | target | f19 | teacher ft8 |
@@ -36,13 +36,20 @@ The equal-recall numbers pick the threshold on the same test rows, so they are s
 ## Next steps, in order
 1. **f21: done, no gain over f19** (RESULTS.md). f19 stays in the app. f21 is the baseline for f22 (same recipe, one change).
 2. **f22s: done, hypothesis rejected** (RESULTS.md). The full f22 (`ml/kaggle_f22`) is dropped. f19 stays in the app.
-3. **Teacher ft10, prepared in parallel:** modest women + leggings/tights without a skirt -> level 3 (guide v6 field `leggings_no_skirt`, in
-   `levels.L3_ZONES`; any trousers stay level 4; user, 22 Dec).
-   - Labels: `ml/out/gemini_v6/ORCHESTRATOR.md` (stopped again at 1,581 of 10,490, no new label since 23 Dec 19:14, cause unknown; built by `ml/build_gemini_v6.py`, priority A, B, C, D); the user started it on 23 Dec.
+3. **f23, prepared, needs the user's OK** (`ml/kaggle_f23`, branch `fast-data`, worktree `../my-eyes-fastdata`; inputs in `ml/out/kaggle_f23_inputs`, not uploaded):
+   f21 exactly, with as many epochs as ~6.7 h allow (60-120). Tests whether the student is under-trained (evidence for and against: RESULTS.md, 23 Dec).
+   `--fast-data` pays for it: colour jitter on the GPU, teacher on the second GPU, same views and labels (`ml/check_fast_data.py`). Its Kaggle speed is NOT measured:
+   the kernel probes it first and stops if fewer than 60 epochs fit. Decide on dev against f21 and f19. The unused quota expires on 26 Dec 00:00 UTC.
+4. **Teacher ft10, prepared in parallel:** modest women + leggings/tights without a skirt -> level 3 (guide v6 field `leggings_no_skirt`, in
+   `levels.L3_ZONES`; trousers are not covered at any level since level 4 was cancelled; user, 22-23 Dec).
+   - Labels: `ml/out/gemini_v6/ORCHESTRATOR.md` (running again: ~2,000 of 10,490 on 23 Dec, ~400 per hour; built by `ml/build_gemini_v6.py`, priority A, B, C, D); the user started it on 23 Dec.
      A01 = 150 locked-v5 regions: merge ONLY `leggings_no_skirt` -> locked v6. B/C = modest women, D = ft8 unsure or strong exposure.
    - Check / merge: `ml/merge_gemini_v6.py` (`--write` when parts are complete). Spot check 23 Dec: `seen` matched 16 of 16 images. Check more parts later. Gate before any GPU: a linear head on SigLIP vectors reaches AUC >= 0.9 on the
      v6 dev leggings positives. Level-2 numbers must not move; report leggings recall separately.
-4. **Final student** = the better recipe + ft10 labels, then calibrate to the spec 2.3.4 operating point and re-check phone speed.
+   - **Disputed "strong" labels need a second look before training** (Gemini strong, ft8 below its threshold: right on only ~8 of 24 checked). Gemini's
+     "not strong" labels are reliable (23 of 24) and are what lowers the teacher's covers on modest women.
+   - **Men (user, 23 Dec):** shirtless men are never covered, so `man_partial` rows are negatives for nudity and strong. `t_manpart` stays only as the person gate.
+5. **Final student** = the better recipe + ft10 labels, then calibrate to the spec 2.3.4 operating point and re-check phone speed.
 
 Also open:
 - `ml/data/domain_gap` train rows (~1,600) are not wired into training. Use ft8 soft labels but leave `t_woman` unlabeled (its recall there is 66%).
