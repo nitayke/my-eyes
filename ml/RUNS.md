@@ -13,6 +13,9 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 - **When f24 ends:** its kernel holds two models: `out/best_ema.pt` = f24 (only the teacher changed) and `out_phone/last_ema.pt` = f24p (plus a short last stage, 60% real phone
   regions). Score both on the locked test, `ml/compare_students.py f24 --ref f19 --also f24p`: thresholds on dev, test reports.
 - **When ft11 ends:** `ml/score_teacher.py ft11 ...` (~35 min on this PC), then `ml/compare_teachers.py ft8+ft10+ft11 ft8+ft10`. It joins the average only if DEV improves.
+- **f26, running since 04:47** (`ml/kaggle_f26`, log `ml/out/f26_status.log`, ~110 min): f24 with one change, **image mixing**: half of the samples are blends of two images, labeled by the
+  teachers on the same blend; the last epoch is clean. Why: the student memorizes phone regions instead of generalizing, and mixing was never tried here. Checked on the PC (patch, blend, epoch
+  switch across workers, a tiny full training); the teacher answers sensibly on blends (exposed photo at weight 0.75: strong 0.92-0.98; at 0.5: ~0.2). Compare with f24 (and f26p with f24p).
 - **Prepared, not pushed:** `ml/kaggle_ft12` (two teachers in one session, one per GPU: SigLIP and SigLIP 2, on all 8,038 new phone rows; tested on fake data) and `ml/kaggle_f25` (f24 with any
   number of averaged teachers, and without the 358 regions that may show a minor). The labels are on Kaggle as version 3 of `modesty-ft10-inputs`. Set the teachers of f25 by the results.
 - Locked test **v6** (24 Dec; v5 with the new level 3 on the phone regions) decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
