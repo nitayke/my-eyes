@@ -7,7 +7,7 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 ## Current state (23 Dec 2026)
 - App model: **f19_ema** (`mv4s`, 320, FP16, GPU; spike phone and Play internal 0.5.0-beta5). Thresholds nude 0.049, strong 0.323, person gate 0.5.
   Rollback: `ml/out/f18_ema_modesty_320.*`. Teacher: **ft8**. Cell map in the app: `cellmap_ph2b_d4`; candidate `cellmap_ph5` @0.25 (user's OK needed).
-- Nothing running. f20 and f21 both missed their target, so the `ml/OVERNIGHT.md` stop rule applies: **f22 waits for the user's OK**. Quota 8.98 h, refresh 26 Dec 00:00 UTC.
+- Running: **f22s** (Kaggle, pushed 23 Dec evening, `-t 8400`; user's OK after the f20 / f21 misses). Quota before it 8.98 h, refresh 26 Dec 00:00 UTC.
 - Locked test **v5** decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
 
 | spec 2.3.4 paid-launch target | target | f19 | teacher ft8 |
@@ -34,7 +34,10 @@ The equal-recall numbers pick the threshold on the same test rows, so they are s
 
 ## Next steps, in order
 1. **f21: done, no gain over f19** (RESULTS.md). f19 stays in the app. f21 is the baseline for f22 (same recipe, one change).
-2. **f22 (proposed): keep the ImageNet object knowledge.** One change vs the better of f19 / f21's recipe: a frozen copy of the ImageNet backbone
+2. **f22s (running): the short test.** f19's exact recipe (f17 start, 8 epochs, phone_pack) + ONE change, `--preserve 1.0`; `ml/kaggle_f22s`. Compare with f19.
+   Expected: object-probe AUC rises from 0.818 clearly towards ImageNet's 0.897 and no-person covers fall. Kill: L1 or L2 recall drops beyond the CI.
+   Probe up, covers same = forgetting is not the cause. Probe not up = inconclusive (it starts from f17, which already forgot): only then consider the full f22.
+   **f22 (full, on hold): keep the ImageNet object knowledge.** One change vs the better of f19 / f21's recipe: a frozen copy of the ImageNet backbone
    beside the student and a feature-preservation loss (`train_student.py --preserve 1.0`, class `Preserve`). Phone size and speed unchanged.
    Code, CPU dry run and kernel are ready (`ml/kaggle_f22` = f21 + this one change, dataset `nitayke/modesty-f22-inputs`); not pushed (needs the user's OK; ~4.6 h).
    Expected: probe AUC recovers most of the loss and off-phone no-person covers (4.0% at 90% recall) fall towards ft8's 1.5%. Kill: L1 or L2 recall
