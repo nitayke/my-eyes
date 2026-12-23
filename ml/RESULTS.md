@@ -2211,3 +2211,20 @@ Share of f19's false covers by how sure the teacher is (ft8 strong < 0.05 = sure
 - ft8 itself covers only 24% of what f19 wrongly covers: the student turns the teacher's hesitation into a cover.
 - History: ft7 -> ft8 (f10) lifted nudity a lot (shirtless men 33 -> 18% at 95% recall; 833 explicit rows were added in the same run). ft8 -> ft9 (f12) gave nothing.
   So check the teacher on the locked test first, and do not assume that the gain passes on.
+
+## Does more varied phone data help on unseen searches? (24 Dec 2026, `ml/learning_curve.py`): leans yes, not proven
+f19 fine-tuned on phone regions only (pack_r2, ft8 soft labels), 400 steps x 24 for every size, tested on 24 held-out searches (324 sure-modest, 317 sure-strong).
+Share of sure-modest women at or above the threshold that keeps 90% of sure-strong (lower is better):
+
+| training searches | seed 0 | seed 1 | mean |
+|---|---|---|---|
+| none (f19) | 45.4 [30.6-58.6] | - | 45.4 |
+| 9 (712-815 regions) | 39.2 [24.4-54.6] | 34.9 [25.3-43.2] | 37.1 |
+| 27 (~2,030) | 33.3 [24.4-46.6] | 35.2 [22.2-42.9] | 34.3 |
+| 72 (5,586) | 27.8 [17.6-41.4] | 31.2 [19.4-42.0] | 29.5 |
+
+- Direction: more searches = fewer covers, in both seeds from 9 to 72. The intervals overlap heavily (no paired test was saved). Size and variety grow together here,
+  so they are not separated. Truth = ft8, so this measures closeness to the teacher only.
+- About half of the drop came from 9 searches of phone-only training. f21 had all of pack_r2 inside its 228k rows and did not beat f19 on the locked test.
+  Hypothesis, untested: phone data works when training ends on it, not when diluted. A phone-focused last stage needs replay of nude/strong/no-person rows
+  and must pass L1/L2 recall on the locked dev, which this test did not look at.
