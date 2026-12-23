@@ -15,7 +15,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 # ---- run config (edited per push) ----
-WALL_MIN = 80  # minutes from the start of the kernel to the end of the trainings
+WALL_MIN = 84  # minutes from the start of the kernel to the end of the trainings
 TEACHERS = [("ft8", 1, 1), ("ft10", 1, 2), ("ft11", 1, 2)]  # name, weight in the average of the logits, weight for t_casual and t_reveal
 BASE = dict(min_steps=1200, bs=128, lr=0.001, backbone_lr_mult=0.3, wd=0.0001, ema=0.998, warm=200, mix=0.0, mix_off=0.12, phone_share=0.3, saves=2, log_every=50,
             init="f24_best_ema.pt")
