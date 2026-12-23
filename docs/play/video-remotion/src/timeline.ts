@@ -1,33 +1,32 @@
-// Every cue in frames (30 fps). scripts/music.py uses the same cue times in seconds.
+// The cut lives in cues.json (beats); everything here is derived from it, in frames.
+import cues from "./cues.json";
+
 export const FPS = 30;
-export const DURATION = 840; // 28 s
+export const BEAT = (60 / cues.bpm) * FPS; // 18 frames
+export const b = (beats: number) => Math.round(beats * BEAT);
+export const DURATION = b(cues.total);
 
 export const T = {
-  introIn: 0,
-  introOut: 58,
-  phoneIn: 46,
-  capA: [74, 186] as const,
   flicks: [
-    [84, 0, 820],
-    [132, 820, 1450],
-    [176, 1450, 2168],
+    [b(cues.flicks[0]), 0, 712],
+    [b(cues.flicks[1]), 712, 1440],
+    [b(cues.flicks[2]), 1440, 2168],
+    [b(cues.flickB), 2168, 2992],
+    [b(cues.flickC), 2992, 3720],
   ] as const,
-  adHit: 206,
-  capB: [196, 246] as const,
-  capC: [248, 306] as const,
-  rewind: [306, 348] as const,
-  swap: 330, // feed B (protected) replaces feed A under the rewind overlay
-  capD: [346, 420] as const,
-  feedBScroll: [348, 1200, 2168] as const,
-  scan1: [390, 420] as const,
-  capE: [424, 500] as const,
-  feedBScroll2: [500, 2168, 2914] as const,
-  scan2: [526, 552] as const,
-  capF: [546, 610] as const,
-  pushBack: 604,
-  chips: [628, 648, 668] as const,
-  chipsOut: 712,
-  end: 722,
+  ad: b(cues.ad),
+  lock: b(cues.lock),
+  lock2: b(cues.lock2),
+  pushBack: b(cues.pushBack),
+  chips: cues.chips.map(b),
+  chipsOut: b(cues.end) - 10,
+  end: b(cues.end),
+  capA: [b(1), b(9)] as const,
+  capB: [b(10), b(12.7)] as const,
+  capC: [b(13), b(15.7)] as const,
+  capD: [b(16.3), b(21)] as const,
+  capE: [b(21.3), b(25)] as const,
+  capF: [b(25.3), b(29.8)] as const,
 };
 
 // Feed geometry (px inside the phone screen).

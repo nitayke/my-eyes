@@ -88,6 +88,7 @@ const Mountains = () => (
   </svg>
 );
 
+// Immodest pictures are only hinted at (blurred glow, hearts, an 18+ badge). Never draw a figure here, not even a silhouette.
 const AdArt = () => (
   <svg viewBox="0 0 732 470" width="100%" height="100%">
     <defs>
@@ -96,20 +97,21 @@ const AdArt = () => (
         <stop offset="0.45" stopColor="#e0479a" />
         <stop offset="1" stopColor="#5b25c9" />
       </radialGradient>
+      <filter id="adblur" x="-50%" y="-50%" width="200%" height="200%">
+        <feGaussianBlur stdDeviation="46" />
+      </filter>
     </defs>
     <rect width="732" height="470" fill="url(#ad)" />
-    <g transform="translate(166 40) scale(1)">
-      <path d="M120 170 C110 60 290 60 280 170 L300 330 L100 330 Z" fill="#3a1650" />
-      <ellipse cx="200" cy="165" rx="62" ry="76" fill="#f4c3b2" />
-      <path d="M138 150 C140 90 260 90 262 150 C240 115 170 112 138 150Z" fill="#3a1650" />
-      <rect x="180" y="225" width="40" height="45" fill="#efb6a4" />
-      <path d="M60 440 C70 300 130 270 200 268 C270 270 330 300 340 440 Z" fill="#f4c3b2" />
-      <path d="M118 330 L100 440 L150 440 Z M282 330 L300 440 L250 440Z" fill="#3a1650" />
+    <g filter="url(#adblur)">
+      <circle cx="366" cy="235" r="130" fill="#ffd3c0" />
+      <circle cx="560" cy="380" r="90" fill="#8b2be0" />
+      <circle cx="150" cy="90" r="80" fill="#ff5fa8" />
     </g>
     {[
-      [600, 90, 34],
-      [120, 150, 26],
-      [560, 300, 20],
+      [600, 90, 40],
+      [120, 170, 32],
+      [590, 300, 26],
+      [210, 350, 38],
     ].map(([x, y, r], i) => (
       <path
         key={i}
@@ -119,31 +121,30 @@ const AdArt = () => (
         opacity="0.9"
       />
     ))}
+    <circle cx="366" cy="235" r="82" fill="rgba(60,8,50,.55)" stroke="#fff" strokeWidth="7" />
+    <text x="366" y="257" textAnchor="middle" fontFamily={fontFamily} fontWeight="700" fontSize="62" fill="#fff">
+      18+
+    </text>
   </svg>
 );
 
-const Beach = () => (
+const SummerAd = () => (
   <svg viewBox="0 0 732 470" width="100%" height="100%">
     <defs>
-      <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stopColor="#4fb8ff" />
-        <stop offset="0.52" stopColor="#a9e3ff" />
-        <stop offset="0.53" stopColor="#2a9fd8" />
-        <stop offset="0.62" stopColor="#6cc9f0" />
-        <stop offset="0.63" stopColor="#f4d9a0" />
-        <stop offset="1" stopColor="#ecc47c" />
+      <linearGradient id="sum" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#ffb36b" />
+        <stop offset="0.5" stopColor="#ff6f91" />
+        <stop offset="1" stopColor="#7a5cff" />
       </linearGradient>
+      <filter id="sumblur" x="-50%" y="-50%" width="200%" height="200%">
+        <feGaussianBlur stdDeviation="44" />
+      </filter>
     </defs>
-    <rect width="732" height="470" fill="url(#sea)" />
-    <circle cx="620" cy="80" r="40" fill="#ffe27a" />
-    <g transform="translate(150 60) scale(1.3)">
-      <circle cx="150" cy="140" r="22" fill="#e9b394" />
-      <rect x="132" y="162" width="36" height="80" rx="16" fill="#e9b394" />
-      <rect x="132" y="180" width="36" height="16" fill="#e8467c" />
-      <rect x="132" y="214" width="36" height="16" fill="#e8467c" />
-      <circle cx="240" cy="150" r="20" fill="#d9a07f" />
-      <rect x="224" y="170" width="32" height="72" rx="14" fill="#d9a07f" />
-      <rect x="224" y="212" width="32" height="18" fill="#2d6fd6" />
+    <rect width="732" height="470" fill="url(#sum)" />
+    <g filter="url(#sumblur)">
+      <circle cx="380" cy="230" r="140" fill="#ffe0c8" />
+      <circle cx="120" cy="380" r="100" fill="#ff4d7d" />
+      <circle cx="640" cy="90" r="90" fill="#ffd45e" />
     </g>
   </svg>
 );
@@ -176,13 +177,13 @@ const I = {
 };
 
 // ---------- posts ----------
-type PostDef = { who: string; when: string; text: string; color: string; ini: string; art: React.FC; ad?: boolean; cover?: "ad" | "beach" };
+type PostDef = { who: string; when: string; text: string; color: string; ini: string; art: React.FC; ad?: boolean; cover?: "ad" | "summer" };
 export const POSTS: PostDef[] = [
   { who: "דנה כהן", when: "לפני שעה", text: "יום הולדת 90 שמח לסבתא שלנו!", color: "#e5739a", ini: "ד", art: Birthday },
   { who: "מתכונים בקלות", when: "לפני 3 שעות", text: "שקשוקה מושלמת ב־15 דקות", color: "#f0a030", ini: "מ", art: Shakshuka },
   { who: "יוסי לוי", when: "אתמול", text: "סוף סוף חופש בצפון", color: "#3b8f6b", ini: "י", art: Mountains },
-  { who: "AI Girlfriend", when: "ממומן", text: "היא כבר מחכה לך… רוצה לדבר איתה?", color: "#c2338a", ini: "♥", art: AdArt, ad: true, cover: "ad" },
-  { who: "חופים בישראל", when: "לפני 5 שעות", text: "קיץ בחוף", color: "#2c7fd0", ini: "ח", art: Beach, cover: "beach" },
+  { who: "AI Girlfriend", when: "ממומן", text: "מישהי כבר מחכה לך…", color: "#c2338a", ini: "♥", art: AdArt, ad: true, cover: "ad" },
+  { who: "אופנת קיץ", when: "ממומן", text: "הקולקציה החדשה כבר כאן", color: "#ff6f61", ini: "ק", art: SummerAd, cover: "summer" },
   { who: "רוני אברהם", when: "לפני 6 שעות", text: "קפה של בוקר, ואפשר להתחיל", color: "#8a5a3c", ini: "ר", art: Coffee },
   { who: "דנה כהן", when: "לפני יומיים", text: "הנוף מהמרפסת הבוקר", color: "#e5739a", ini: "ד", art: Mountains },
 ];
@@ -191,60 +192,28 @@ export const postHeight = (p: PostDef) =>
 export const postTop = (i: number) => POSTS.slice(0, i).reduce((a, p) => a + postHeight(p), 0);
 
 // ---------- the app's cover ----------
-const Cover: React.FC<{ scan: readonly [number, number] }> = ({ scan }) => {
+// `at` = the frame it lands. Before that the same slab flies towards the glass (see Slab in Promo.tsx).
+export const Cover: React.FC<{ at: number }> = ({ at }) => {
   const f = useCurrentFrame();
-  const [a, b] = scan;
-  const y = lerp(f, a, b, -0.25, 1.15);
-  const pop = sp(f, b, 11, 0.7, 160);
-  const txt = sp(f, b + 7);
+  const pop = sp(f, at - 4, 11, 0.7, 160);
+  const txt = sp(f, at + 5);
+  const flash = lerp(f, at, at + 12, f >= at ? 0.75 : 0, 0);
+  const sweep = lerp(f, at + 4, at + 26, -30, 130);
   return (
-    <div
-      style={{
-        position: "absolute",
-        inset: 0,
-        overflow: "hidden",
-        background: "radial-gradient(120% 90% at 50% 40%, #12284d 0%, #0a1426 60%, #060c18 100%)",
-      }}
-    >
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          opacity: 0.35,
-          backgroundImage:
-            "linear-gradient(rgba(111,182,255,.12) 1px, transparent 1px), linear-gradient(90deg, rgba(111,182,255,.12) 1px, transparent 1px)",
-          backgroundSize: "36px 36px",
-        }}
-      />
-      {f >= a && f <= b + 6 && (
-        <div
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            top: `${y * 100}%`,
-            height: 150,
-            translate: "0px -75px",
-            background: "linear-gradient(transparent, rgba(80,160,255,.38) 48%, rgba(190,225,255,.95) 50%, rgba(80,160,255,.38) 52%, transparent)",
-            opacity: lerp(f, b, b + 6, 1, 0),
-          }}
-        />
-      )}
+    <div style={{ position: "absolute", inset: 0, overflow: "hidden", background: "radial-gradient(120% 90% at 50% 40%, #17356a 0%, #0a1830 60%, #060c18 100%)" }}>
+      <div style={{ position: "absolute", top: 0, bottom: 0, width: 220, left: `${sweep}%`, background: "linear-gradient(90deg, transparent, rgba(150,205,255,.35), transparent)" }} />
       <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14 }}>
-        <Img
-          src={staticFile("icon.png")}
-          style={{ width: 170, height: 170, opacity: Math.min(1, pop * 1.5), scale: String(0.5 + 0.5 * pop), filter: "drop-shadow(0 10px 30px rgba(61,139,255,.55))" }}
-        />
-        <div style={{ fontFamily, fontSize: 36, fontWeight: 700, color: C.ice, opacity: txt, translate: `0px ${(1 - txt) * 16}px`, direction: "rtl" }}>
-          התמונה הוסתרה
-        </div>
+        <Img src={staticFile("icon.png")} style={{ width: 210, height: 210, opacity: Math.min(1, pop * 1.5), scale: String(0.5 + 0.5 * pop), filter: "drop-shadow(0 10px 30px rgba(61,139,255,.55))" }} />
+        <div style={{ fontFamily, fontSize: 40, fontWeight: 700, color: C.ice, opacity: txt, translate: `0px ${(1 - txt) * 16}px`, direction: "rtl" }}>התמונה הוסתרה</div>
       </div>
+      <div style={{ position: "absolute", inset: 0, background: "#bfe0ff", opacity: flash }} />
     </div>
   );
 };
 
-const Post: React.FC<{ p: PostDef; covers?: { ad: readonly [number, number]; beach: readonly [number, number] } }> = ({ p, covers }) => {
+const Post: React.FC<{ p: PostDef; covers?: { ad: number; summer: number } }> = ({ p, covers }) => {
   const Art = p.art;
+  const f = useCurrentFrame();
   return (
     <div style={{ height: postHeight(p) - FEED.gap, marginBottom: FEED.gap, background: "#fff", direction: "rtl" }}>
       <div style={{ height: FEED.headH, display: "flex", alignItems: "center", gap: 18, padding: "0 30px" }}>
@@ -259,12 +228,12 @@ const Post: React.FC<{ p: PostDef; covers?: { ad: readonly [number, number]; bea
       <div style={{ height: FEED.textH, fontSize: 31, color: "#1c2230", padding: "0 30px" }}>{p.text}</div>
       <div style={{ height: FEED.imgH, position: "relative", overflow: "hidden" }}>
         <Art />
-        {covers && p.cover && <Cover scan={covers[p.cover]} />}
+        {covers && p.cover && f >= covers[p.cover] && <Cover at={covers[p.cover]} />}
       </div>
       {p.ad && (
         <div style={{ height: FEED.btnH, padding: "18px 30px 0" }}>
           <div style={{ height: 64, borderRadius: 14, background: "#e8ecf3", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 29, fontWeight: 700, color: "#1c2230" }}>
-            שלח לה הודעה
+            לצפייה עכשיו
           </div>
         </div>
       )}
@@ -288,7 +257,7 @@ export const Screen: React.FC<{
   scroll: number;
   blur?: number;
   guard?: boolean;
-  covers?: { ad: readonly [number, number]; beach: readonly [number, number] };
+  covers?: { ad: number; summer: number };
   guardPulse?: number;
 }> = ({ scroll, blur = 0, guard, covers, guardPulse = 0 }) => {
   return (

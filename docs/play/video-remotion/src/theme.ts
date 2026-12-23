@@ -1,11 +1,15 @@
-import { loadFont } from "@remotion/google-fonts/IBMPlexSansHebrew";
-import { spring, interpolate } from "remotion";
+import { loadFont } from "@remotion/fonts";
+import { spring, interpolate, staticFile } from "remotion";
 import { FPS } from "./timeline";
 
-export const { fontFamily } = loadFont("normal", {
-  weights: ["400", "500", "600", "700"],
-  subsets: ["hebrew", "latin"],
-});
+// Local files (the app's own font), so a render never depends on the network.
+export const fontFamily = "IBM Plex Sans Hebrew";
+for (const [file, weight] of [["regular", "400"], ["medium", "500"], ["semibold", "600"], ["bold", "700"]]) {
+  loadFont({ family: fontFamily, url: staticFile(`fonts/ibm_plex_sans_hebrew_${file}.ttf`), weight });
+}
+
+// The name is not final (spec 8.1): change it here only.
+export const BRAND = { word: "עיניי", tag: "(בטא)" };
 
 export const C = {
   bg0: "#03060d",

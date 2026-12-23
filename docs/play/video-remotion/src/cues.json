@@ -1,0 +1,14 @@
+{
+  "_": "Single source of the cut. Values are beats at 100 BPM (1 beat = 18 frames at 30 fps). Read by src/timeline.ts and scripts/music.py.",
+  "bpm": 100,
+  "total": 50,
+  "flicks": [2, 5, 8.5],
+  "ad": 10,
+  "lock": 16,
+  "flickB": 21,
+  "lock2": 23,
+  "flickC": 25,
+  "pushBack": 29.5,
+  "chips": [31, 33, 35],
+  "end": 42
+}
