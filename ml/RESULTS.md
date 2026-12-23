@@ -2073,3 +2073,15 @@ PC re-score of the stored crop at each model's thresholds (f19 0.049/0.323, f21 
   glass, 2 of 10 covers are not explained by the model on the reported crop: check the app's score reuse / cover hold on video.
   Found the same day: page memory could restore an old cover, and the report named the wrong region (`apps/android-spike/CLAUDE.md`). It fits the guitar
   report; the coffee glass fits the by-design reuse of a whole photo's score on its visible slice. Neither is confirmed on the phone.
+
+## Why more phone images did not help: fit vs generalization (23 Dec 2026, `ml/fit_gap.py` + a PC fine-tune)
+- All 32 developer FP crops at each model's thresholds: covered f19 20, f21 12, ft8 6 (biased against f19). 15 of f19's 20 are modestly dressed women;
+  on large crops ft8 is almost always right, on small WhatsApp avatars it is wrong too. Locked v5 phone: modest women f19 18% (teacher agrees on 29 of 94),
+  level-3-only 42% (27 of 54), shoulders 57% (85 of 169), men 21% (2 of 35), no person 3% (12 of 41).
+- `fit_gap.py`, regions ft8 is sure are modest (300 per pack): pack_r2, which only f21 trained on: f21 covers 14.0% [10.5-18.4], f19 15.0% [11.4-19.5].
+  pack_r1 (both trained): 11.3 / 10.7%. So the full recipe barely fits its own phone rows.
+- Fine-tune of f19 on 1,500 r2 regions, 4 epochs, no augmentation, batch norm frozen, 700 held-out regions from other screens. Share of "sure modest" at or above the
+  threshold that keeps 90% of "sure strong": train 28 -> 3%, **held out 56 -> 44%** (n=145, about +-8 pts each: not proven).
+  Backbone LR 1e-3 instead of 1e-4 destroyed the model (94-100% from epoch 1).
+- Reading: "the backbone learns too slowly" is refuted. The student CAN fit these images when they are not diluted, but mostly memorizes them. f20 (phone rows at 25%)
+  also gave no gain on the locked test. The open problem is generalization, which f22s (keep ImageNet features) does address.
