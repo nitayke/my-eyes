@@ -5,7 +5,7 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 [docs/archive/ml-runs-until-2026-12-23.md](../docs/archive/ml-runs-until-2026-12-23.md). It is history: where it disagrees with this file, this file wins.
 
 ## Current state (23 Dec 2026)
-- App model: **f19_ema** (`mv4s`, 320, FP16, GPU; spike phone and Play internal 0.5.0-beta5). Thresholds nude 0.049, strong 0.323, person gate 0.5.
+- App model: **f19_ema** (`mv4s`, 320, FP16, GPU; spike phone and Play internal 0.5.0-beta6). Thresholds nude 0.049, strong 0.323, person gate 0.5.
   Rollback: `ml/out/f18_ema_modesty_320.*`. Teacher: **ft8**. Cell map in the app: `cellmap_ph2b_d4`; candidate `cellmap_ph5` @0.25 (user's OK needed).
 - Nothing running. f20, f21 and f22s all missed their target: no new GPU run without the user's OK; f23 is prepared and waits for it (next steps, 3). Quota 7.70 h, refresh 26 Dec 00:00 UTC.
 - Locked test **v5** decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
