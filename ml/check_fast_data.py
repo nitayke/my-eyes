@@ -4,6 +4,8 @@
 2. Whole samples from both paths with the same random crops: photo, teacher view, labels, masks.
 3. Worker time per view, old and fast.
 4. Two training steps of main() with a tiny stand-in teacher (the real one needs ~1 GB of RAM).
+5. Image mixing (--mix): same partner and weight in the student's and the teacher's view, everything else untouched, labels only from the teacher.
+6. Several teachers (--teacher a,b --teacher-w 1:1,1:2): the weighted mean of the logits; and the loop with --mix, clean last epoch.
 
     ml/.venv/Scripts/python ml/check_fast_data.py
 """
@@ -123,3 +125,61 @@ with tempfile.TemporaryDirectory() as tmp:
                 "--backbone-lr-mult", "0.1", "--soft-weight", "1.0"]
     ts.main()
 print("4. training loop ran")
+
+# 5. image mixing on real training views
+mix = ts.DS(rows, True, online=True, online_crops=True, fast=True, clean_all=True)
+torch.manual_seed(5)
+B = [mix[i] for i in range(len(rows))]
+x, y, hard, xt, use_t, wh = (torch.stack([b[j] for b in B]) for j in range(6))
+assert all(float(v.float().sum()) > 0 for v in xt), "every view must carry its teacher view"
+x0, xt0 = x.float() / 255, xt.float() / 255
+a, b = x0.clone(), xt0.clone()
+m = ts.blend(a, b, wh, 0.5)
+assert torch.equal(a[~m], x0[~m]) and torch.equal(b[~m], xt0[~m]) and 0 < int(m.sum()) < len(rows)
+worst, lam, shape = 0.0, [], []
+for i in torch.where(m)[0].tolist():
+    best = (9.0, 0, 0.0)
+    for j in torch.where(m)[0].tolist():  # the partner and the weight that explain the teacher's view
+        d = xt0[i] - xt0[j]
+        if j != i and float((d ** 2).sum()) > 0:
+            w = float((d * (b[i] - xt0[j])).sum() / (d ** 2).sum())
+            best = min(best, (float((w * xt0[i] + (1 - w) * xt0[j] - b[i]).abs().max()), j, w))
+    _, j, w = best
+    worst = max(worst, best[0], float((w * x0[i] + (1 - w) * x0[j] - a[i]).abs().max()))
+    lam.append(w)
+    shape.append(abs(np.log(float(wh[i, 0] / wh[i, 1]) / float(wh[j, 0] / wh[j, 1]))))
+print(f"5. blended {int(m.sum())} of {len(rows)}, weights {min(lam):.2f}-{max(lam):.2f}, largest error {worst:.1e}, shape difference (log) median {np.median(shape):.2f}")
+assert worst < 1e-3 and min(lam) > 0.499 and max(lam) < 1.001
+
+
+# 6. several teachers, and the loop with mixing: count what the teacher is asked in every epoch
+class Two(torch.nn.Module):
+    asked = []
+
+    def __init__(self, k):
+        super().__init__()
+        self.k = k
+
+    def forward(self, x):
+        Two.asked.append(len(x))
+        return x.mean((2, 3)).repeat(1, 5) * self.k
+
+
+ts.load_teacher = lambda c: Two(float(c))
+v = torch.rand(4, 3, 224, 224)
+got = ts.load_teachers("2,-3", "1:1,1:2", "cpu", "cpu")(v)
+lo, hi = Two(2.0)(v), Two(-3.0)(v)
+w = torch.tensor([2 / 3 if t in ("t_casual", "t_reveal") else 1 / 2 for t in ts.TARGETS])
+assert torch.allclose(got, (1 - w) * lo + w * hi, atol=1e-6)
+Two.asked.clear()
+with tempfile.TemporaryDirectory() as tmp:
+    json.dump(rows, open(f"{tmp}/l.json", "w"))
+    json.dump([dict(path=r["path"], part=p, t_woman=i % 2, t_reveal=i % 2, t_nude=i % 2, t_casual=i % 2, t_manpart=i % 2)
+               for p in ("dev", "test") for i, r in enumerate(rows[:4])], open(f"{tmp}/t.json", "w"))
+    sys.argv = ["x", "--arch", "mv4s", "--epochs", "3", "--bs", "16", "--workers", "0", "--max-per-epoch", "48", "--teacher", "2,-3", "--teacher-w", "1:1,1:2",
+                "--online-crops-only", "--fast-data", "--mix", "1.0", "--mix-off", "1", "--labels", f"{tmp}/l.json", "--test-json", f"{tmp}/t.json", "--out", tmp,
+                "--backbone-lr-mult", "0.1", "--soft-weight", "1.0", "--eval-every", "3"]
+    ts.main()
+n = np.array(Two.asked).reshape(3, 3, 2)[:, :, 0].sum(1)  # 3 epochs x 3 batches x 2 teachers
+print("6. teacher average matches; views the teacher labeled per epoch (of 48, everything blended in the first two):", n.tolist())
+assert n[0] == n[1] == 48 and n[2] < 48

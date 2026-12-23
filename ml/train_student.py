@@ -126,6 +126,8 @@ def fake_ui_positive(im, rng):
 def augment(im, rng, is_layout=False, info=None):
     if rng.random() < 0.5:
         im = im.transpose(Image.FLIP_LEFT_RIGHT)
+    if info is not None:
+        info["clean"] = im  # the teacher's view when no crop follows (--mix)
     # Avoid cropping out small subjects on pre-composed phone layouts (older teacher labels were max over corner tiles).
     if not is_layout and rng.random() < 0.5:  # tile-like crop
         w, h = im.size
@@ -229,6 +231,23 @@ def gpu_jitter(x, wh, groups=6):
                       for a, b, c in zip(x.chunk(groups), f.chunk(groups), mask.chunk(groups))])
 
 
+def blend(x, xt, wh, share):
+    """--mix: about `share` of the batch is blended in pairs, weight 0.5-1.0, with the same partner and weight in the student's views x and in the
+    teacher's clean views xt (both float, changed in place). Partners have a similar shape, so the photos lie on each other in both views alike.
+    A blend is never seen twice, so there is nothing to memorize. Returns the mask of the blended samples; only the teacher can label them."""
+    pairs = torch.argsort(wh[:, 0] / wh[:, 1])[:len(x) // 2 * 2].view(-1, 2)
+    i, j = pairs[torch.rand(len(pairs)) < share].T
+    mixed = torch.zeros(len(x), dtype=torch.bool)
+    if len(i):
+        weights = 0.5 + 0.5 * torch.rand(2, len(i), 1, 1, 1)
+        for v in (x, xt):
+            (la, lb), m, n = weights.to(v.device), i.to(v.device), j.to(v.device)
+            a, b = v[m], v[n]
+            v[m], v[n] = la * a + (1 - la) * b, lb * b + (1 - lb) * a
+        mixed[i] = mixed[j] = True
+    return mixed
+
+
 class Ahead:
     """Prepares the next batches with fn in a background thread (--fast-data), so jitter and teacher run while the student trains."""
 
@@ -265,12 +284,13 @@ class Ahead:
 
 
 def teacher_targets(teacher, tdev, xt, y, hard, use_t):
-    """--fast-data: the teacher (maybe on a second GPU) scores the uint8 views flagged in use_t; trusted labels win.
+    """--fast-data: the teacher (maybe on a second GPU) scores the views (uint8, or float 0..1) flagged in use_t; trusted labels win.
     Same rule as the crops-only branch of the training loop. Returns y, pure_t on y's device."""
     k = use_t % 2 > 0.5
     use, dev = k.to(y.device), y.device
     if k.any():
-        v = (xt[k].to(tdev, non_blocking=True).float() / 255 - 0.5) / 0.5
+        v = xt[k.to(xt.device)].to(tdev, non_blocking=True)
+        v = ((v.float() / 255 if v.dtype == torch.uint8 else v) - 0.5) / 0.5
         with torch.amp.autocast("cuda", enabled=tdev != "cpu"):
             p = torch.sigmoid(teacher(v).float())
         y_t = y.clone()
@@ -280,7 +300,7 @@ def teacher_targets(teacher, tdev, xt, y, hard, use_t):
 
 
 class DS(torch.utils.data.Dataset):
-    def __init__(self, rows, train, zoom_p=0.15, emb=None, online=False, online_crops=False, fast=False):
+    def __init__(self, rows, train, zoom_p=0.15, emb=None, online=False, online_crops=False, fast=False, clean_all=False):
         self.rows, self.train, self.zoom_p, self.emb, self.online = rows, train, zoom_p, emb, online
         # online_crops: the teacher labels only views whose CONTENT changed (tile crop, deep zoom), and sees the
         # crop before fake screen/UI, downscale, JPEG, blur and jitter: ft7 misses ~2x the positives on those
@@ -288,6 +308,7 @@ class DS(torch.utils.data.Dataset):
         self.online_crops = online_crops
         self.emb_dim = emb.shape[1] if emb is not None else 0
         self.fast = fast  # --fast-data: uint8 views; colour jitter and normalisation run on the GPU
+        self.clean_all = clean_all  # --mix: a blend needs the teacher's view of every image, not only of the cropped ones
 
     def __len__(self):
         return len(self.rows)
@@ -333,6 +354,8 @@ class DS(torch.utils.data.Dataset):
             pure = 2.0 if r.get("pure_teacher") else 0.0
             if not (zoomed or info.get("cropped")):  # content unchanged: precomputed labels, no teacher
                 empty = torch.zeros(3, 224, 224, dtype=torch.uint8 if self.fast else torch.float32)
+                if self.clean_all:
+                    empty = to_u8(info["clean"].resize((224, 224), Image.BICUBIC))
                 return (x, y, hard, empty, torch.tensor(pure)) + extra
             orig_hard = torch.tensor([1.0 if r.get(t) is not None else 0.0 for t in TARGETS])
             hard = torch.where((orig_hard == 1.0) & (y == 0.0), torch.ones_like(hard), torch.zeros_like(hard))
@@ -475,6 +498,33 @@ def load_teacher(ckpt):
     return net.eval()
 
 
+class MeanTeacher(nn.Module):
+    """Average (mean of the logits) of several teachers. w = per teacher [weight, weight for t_casual and t_reveal]: ft8 learned the old level 3, where
+    sleeves counted, so it gets less there. `devs` spreads the teachers over the GPUs; calls are asynchronous, so the GPUs work at the same time."""
+
+    def __init__(self, nets, w, devs):
+        super().__init__()
+        if not len(nets) == len(w) == len(devs):
+            raise SystemExit(f"{len(nets)} teachers, {len(w)} weights, {len(devs)} devices")
+        w = torch.tensor([[b if t in ("t_casual", "t_reveal") else a for t in TARGETS] for a, b in w], dtype=torch.float32)
+        self.w, self.devs = (w / w.sum(0)).to(devs[0]), devs
+        self.nets = nn.ModuleList(n.to(d) for n, d in zip(nets, devs))
+
+    def forward(self, x):
+        z = [n(x.to(d, non_blocking=True)).float().clamp(-7.6, 7.6) for n, d in zip(self.nets, self.devs)]
+        return sum(w * v.to(self.w.device) for w, v in zip(self.w, z))
+
+
+def load_teachers(paths, weights, tdev, dev):
+    """--teacher a.pt,b.pt,c.pt with --teacher-w 1:1,1:2,1:2. With a second GPU (tdev) the student's own GPU takes the smaller half."""
+    paths = paths.split(",")
+    if len(paths) == 1:
+        return load_teacher(paths[0]).to(tdev)
+    w = [[float(v) for v in t.split(":")] for t in weights.split(",")] if weights else [[1.0, 1.0]] * len(paths)
+    k = len(paths) // 2 if tdev != dev else 0
+    return MeanTeacher([load_teacher(q) for q in paths], w, [tdev] * (len(paths) - k) + [dev] * k).eval()
+
+
 def load_net(ckpt, arch="small"):
     """A checkpoint with however many outputs it was trained with (v3: 5, v4: 6, v6+: 15)."""
     sd = torch.load(ckpt, map_location="cpu")
@@ -594,6 +644,10 @@ def main():
     ap.add_argument("--test-json", default="", help="test rows as json (remote runs); default: dataset.feed_test()")
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--eval-every", type=int, default=1, help="score dev and save checkpoints every N epochs (and at the end)")
+    ap.add_argument("--teacher-w", default="", help="several teachers in --teacher (a.pt,b.pt): weight:weight of level 3 for each, e.g. 1:1,1:2")
+    ap.add_argument("--mix", type=float, default=0.0, help="image mixing: this share of the samples is blended in pairs and labeled by the "
+                    "teacher on the same blend (needs --fast-data)")
+    ap.add_argument("--mix-off", type=int, default=1, help="no blending in the last N epochs")
     ap.add_argument("--fast-data", action="store_true", help="colour jitter, normalisation and float conversion on the GPU, "
                     "channels_last, batched EMA: same views and labels, less CPU per image. Needs --teacher --online-crops-only")
     ap.add_argument("--drop", default="", help="ml/data_prune.py list (data_drop.json): training rows whose path ends with "
@@ -604,6 +658,8 @@ def main():
         SIZE = args.size
         os.environ["SIZE"] = str(SIZE)  # spawned (non-fork) DataLoader workers re-import the module
         print("input size", SIZE, flush=True)
+    if args.mix > 0 and not args.fast_data:
+        raise SystemExit("--mix needs --fast-data")
     if args.fast_data and not (args.teacher and args.online_crops_only):
         raise SystemExit("--fast-data supports only --teacher with --online-crops-only")
     torch.set_num_threads(8)
@@ -658,7 +714,7 @@ def main():
     if args.teacher:
         if emb is not None:
             raise SystemExit("--teacher and --feat-emb together are not supported")
-        teacher = load_teacher(args.teacher).to(tdev)
+        teacher = load_teachers(args.teacher, args.teacher_w, tdev, DEV)
         for p_ in teacher.parameters():
             p_.requires_grad_(False)
         print("online teacher:", args.teacher, "on", tdev, flush=True)
@@ -678,7 +734,7 @@ def main():
         print(f"teacher-assistant: {args.ta_ckpt} (arch={ta_net.arch}, feat_dim={ta_feat_dim}, "
               f"alpha={args.ta_alpha}, feat_weight={args.ta_feat_weight})", flush=True)
     dl = torch.utils.data.DataLoader(DS(rows, True, zoom_p=args.zoom_p, emb=emb, online=teacher is not None,
-                                        online_crops=args.online_crops_only, fast=args.fast_data),
+                                        online_crops=args.online_crops_only, fast=args.fast_data, clean_all=args.mix > 0),
                                      batch_size=args.bs, sampler=sampler,
                                      num_workers=args.workers, persistent_workers=args.workers > 0, drop_last=True,
                                      pin_memory=args.fast_data and DEV == "cuda")
@@ -693,10 +749,17 @@ def main():
         net = net.to(memory_format=torch.channels_last)
         torch.backends.cudnn.benchmark = True
 
+    share = [0.0]  # of blended samples in the current epoch
+
     @torch.no_grad()
     def prepare(batch):
         x, y, hard, xt, use_t, wh = batch
-        x = gpu_jitter(x.to(DEV, non_blocking=True), wh.to(DEV)).contiguous(memory_format=torch.channels_last)
+        x = gpu_jitter(x.to(DEV, non_blocking=True), wh.to(DEV))
+        if share[0] > 0:
+            xt = xt.to(tdev, non_blocking=True).float() / 255
+            mixed = blend(x, xt, wh, share[0])
+            hard[mixed], use_t[mixed] = 0.0, 1.0
+        x = x.contiguous(memory_format=torch.channels_last)
         y, hard = y.to(DEV), hard.to(DEV)
         y, pure_t = teacher_targets(teacher, tdev, xt, y, hard, use_t)
         return x, y, hard, pure_t
@@ -734,6 +797,7 @@ def main():
         # data_wait: seconds the loop sat waiting for the DataLoader (decode/crop on CPU workers). loss.item()
         # below syncs the GPU every step, so the rest of the epoch time is GPU compute + teacher.
         t_data, t_mark = 0.0, time.time()
+        share[0] = args.mix if ep < args.epochs - args.mix_off else 0.0
         for batch in (Ahead(dl, prepare) if args.fast_data else dl):
             t_data += time.time() - t_mark
             if args.fast_data:
