@@ -707,6 +707,10 @@ HF cache, `app/build`.
   3. Fast loop: a linear head on SigLIP vectors must reach AUC >= 0.9 on the v6 dev positives before any GPU.
   4. Teacher ft10 = ft8 + the new labels (+ hard phone cases), then the student distills it (warm start).
 - Report level-3 recall on leggings separately; level-2 numbers must not move.
+- **23 Dec: steps 1-2 go to Gemini (user has free credits), not Haiku.** `ml/build_gemini_v6.py` -> `ml/out/gemini_v6/`:
+  A01-A11 = 1,606 person regions of locked v5 phone4, full guide-v6 relabel, blind (replaces the single Sonnet vote;
+  nude rows left out, they keep their labels) -> locked v6; B01-B10 = 1,500 modest-woman training regions, leggings-likely
+  first. `map.json` maps ids back. Merge script not written yet. Spot-check `seen` on ~20 rows before using labels.
 - **f19 pushed 22 Dec 2026 ~21:55** (`ml/kaggle_f19`, `nitayke/modesty-student-f19`, `-t 8400`). phone_pack = 9,903 regions
   (gi 4,174, yt 2,271, tt 1,982, ae 1,064, cm 326, wa 76, pi 10; 2,228 teacher-positive) after gates: child 694+33,
   WhatsApp with people 254, locked-test near-copies 98, dups 788. Facebook dropped (deep link = personal feed), tt_cars
