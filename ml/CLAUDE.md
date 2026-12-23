@@ -35,15 +35,16 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **LOCKED TEST SET (user, 19 Dec 2026): `ml/locked_test_v1.jsonl` via `ml/locked_test.py`.** 2,643 frozen files with
   sha1 + labels (feed_test, nude_test, explicit_test, phone label_set regions, the developer's FP reports). Every model
   comparison reports `locked_test.py eval` (false covers at equal recall, Wilson CIs, paired bootstrap). Never edit
-  v1: label fixes or new sources make v2. **v3 (20 Dec 2026, the default)** = v1 + fixes v2 + fixes v3
+  v1: label fixes or new sources make v2. **v5 (22 Dec 2026) is the default** (`ml/locked_test.py`: the newest):
+  v3 + 2,900 real phone regions + 340 domain-gap rows (v4), then second-vote fixes. v3 (20 Dec) = v1 + fixes v2 + fixes v3
   (`ml/locked_test_fixes_v*.jsonl`, Gemini Pro reviews; `--version v1|v2` for old numbers); thongs baring > half a buttock = nudity (guide v5).
-  11 v1/v2 files that may show a minor were deleted (20 Dec), so v1/v2 fail the sha1 check: compare old models on v3. `dataset.build()` and `pack_extra.py` refuse locked files. Weak spot of v1:
-  only 265 L2-strong positives (66 in the test part), so L2 recall moves +-3-5 pts by chance; grow it in v2.
+  11 v1/v2 files that may show a minor were deleted (20 Dec), so v1/v2 fail the sha1 check: compare old models on v3. `dataset.build()` and `pack_extra.py` refuse locked files. v5 test part: 602 L2-strong
+  positives (v3: 66), but nudity is still 378, mostly Commons photos.
 - **Test set (never trained on):** `dataset.feed_test()` = feed + feed2 (user's phone dumps, LOCAL ONLY) +
   web_test + every 6th Commons file (`is_holdout`). Labels = two Gemini models agreeing (prompt v2; older sets).
 - **Phone test set:** `ml/phone_label_set.py` + `ml/phone_label_eval.py`. After the 10 Dec 2026 `tools/build` wipe
-  (`apps/android-spike/tools/build/RECOVERY.md`) all label_set/label_set_r3 crops are back but only 188 of 509 regions
-  have labels (321 wait for Gemini: `ml/out/gemini_relabel_phone/TASK.md`, then `ml/phone_label_merge_gemini.py`).
+  (`apps/android-spike/tools/build/RECOVERY.md`) all label_set/label_set_r3 crops are back, and all 509 regions
+  have labels since 14 Dec (321 relabeled by Gemini).
   Cell-map labels survive (`app_bench/cells*/labels.jsonl`, 596 screens) but the clean screens are lost; the rebuilt
   PNGs (`ml/ungrid_cells.py`) were deleted on 13 Dec 2026 (they trained artifacts). Recollected phone screens:
   `app_bench/cells_phone2/` (labels.jsonl + split.json, `cellmap.py --part phonetest`).

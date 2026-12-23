@@ -97,14 +97,23 @@ def child_gate(data: bytes) -> bool:
     return not (child > 0.05 and nobody < 0.5)
 
 
+def dev_saw_no_person(friend: str, rec: dict) -> bool:
+    """The developer looked at the crop and reported it as "covered, but nobody is in it" (user, 23 Dec 2026): the child
+    gate is skipped, because it drops harmless crops (pencil sketches scored child 0.53). Developer installs only."""
+    return friend.startswith("dev_") and rec.get("kind") == "fp" and rec.get("category") == "no_person"
+
+
 def _store_image(out: pathlib.Path, friend: str, rec: dict, data: bytes) -> None:
     """Write one report crop and set rec["path"]. Suspected nudity (user, 23 Dec 2026) passes the child gate BEFORE it
-    touches the disk and goes to `nude_suspect/`: PC only, never Gemini/Kaggle/Modal."""
+    touches the disk (one exception: `dev_saw_no_person`) and goes to `nude_suspect/`: PC only, never Gemini/Kaggle/Modal."""
     rec["path"] = None
     sub = ""
     if nude_suspect(rec):
         rec["nude_suspect"] = True
-        rec["child_gate"] = "passed" if child_gate(data) else "dropped"
+        if dev_saw_no_person(friend, rec):
+            rec["child_gate"] = "skipped_no_person"
+        else:
+            rec["child_gate"] = "passed" if child_gate(data) else "dropped"
         if rec["child_gate"] == "dropped":
             return
         sub = "nude_suspect/"

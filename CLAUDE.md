@@ -66,8 +66,8 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   confusing level 2 with 3 is OK). Cover only after classification (user, 16 Dec 2026: do not blindly
   cover content before knowing it is immodest). A grid of
   9 thumbnails must be classified in < 1 s on the Redmi 13 (the user's phone, Android 14, HyperOS).
-- **Paid-launch targets:** spec 2.3.4 (L1 nudity recall >= 99% with <= 10% false covers; L2 recall >= 97% with
-  <= 10% annoying covers). Main open problem: false covers at ~98% recall.
+- **Paid-launch targets:** spec 2.3.4 (since 5 Dec 2026: L1 nudity recall >= 99.5% with <= 25% false covers; L2 strong recall >= 97%
+  with <= 20% annoying covers). Main open problem: false covers at high recall.
 - Modesty levels 0-4 (0 off, 1 nudity, 2 revealing/swimwear, 3 also short sleeves/above knee/neckline below the
   collarbones, 4 every woman) + a "block men" toggle. Definitions: `docs/labeling-guide.md`, `ml/levels.py`.
 - **Current state, training runs and the ordered next steps: `ml/RUNS.md`** (read it before planning work).
@@ -82,7 +82,8 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   banks/payments/HMO/gov). Since 19 Dec 2026 (user) routine captures include screens with suspected nudity: the ingest
   files them under `routine_screens/<install>/nude_suspect/`, they stay on the PC only (never Gemini/Kaggle/Modal),
   and the child gate runs before anyone views them. Since 23 Dec 2026 (user) error reports keep the image of suspected
-  nudity too: the ingest runs the child gate before writing it to `collector/<friend>/nude_suspect/`, same PC-only rule. Reports pull to PC via `ml/collector_ingest.py --pull --pull-routine` and are deleted
+  nudity too: the ingest runs the child gate before writing it to `collector/<friend>/nude_suspect/`, same PC-only rule (one exception, user 23 Dec: the
+  developer's own FP reports marked "no person" skip the gate). Reports pull to PC via `ml/collector_ingest.py --pull --pull-routine` and are deleted
   from Supabase after download. Public-feed and UI/icon crops MAY go to Modal/Kaggle for training after local PC screening
   (never private chats/people; never Gemini). Exception (user, 22 Dec 2026): WhatsApp regions WITHOUT people from the
   user's phone (chat bubbles, wallpapers, UI, in light and dark mode) MAY go to Kaggle/Modal as training negatives;
@@ -132,7 +133,8 @@ ml/                     classifier pipeline (CLAUDE.md, README.md, RUNS.md, RESU
 ## Keeping docs current
 - **`docs/TODO.md` is the single list of open tasks (user, 13 Dec 2026), in Hebrew.** Read it at the start of a
   session. When a task starts, finishes, waits for the user or is added, update it in the same commit (keep it short;
-  details stay in `ml/RUNS.md` and the area CLAUDE.md files).
+  details stay in `ml/RUNS.md` and the area CLAUDE.md files). Delete finished tasks instead of keeping them ticked (user, 23 Dec 2026:
+  no irrelevant items); its conclusions section holds only what is still true.
 - When a decision changes or something is verified on a device, update `docs/spec.md` in the same
   commit (the section, the KPI table 2.3.1, open questions 8).
 - New measured ML results go to `ml/RESULTS.md`; run status and next steps to `ml/RUNS.md`.
