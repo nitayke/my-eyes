@@ -21,6 +21,7 @@ import json
 import os
 import pathlib
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -213,8 +214,16 @@ class StorageClient:
     def download(self, obj_path: str) -> bytes:
         quoted = urllib.parse.quote(obj_path, safe="/")
         req = urllib.request.Request(f"{self.base}/{self.bucket}/{quoted}", headers=self.headers, method="GET")
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return resp.read()
+        for attempt in range(4):  # the server drops a connection now and then (23 Dec 2026)
+            try:
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    return resp.read()
+            except urllib.error.HTTPError:
+                raise
+            except OSError:  # URLError, reset connection, timeout
+                if attempt == 3:
+                    raise
+                time.sleep(2 ** attempt)
 
     def delete(self, paths: list[str]) -> None:
         if not paths:
@@ -320,6 +329,7 @@ def pull_routine_from_supabase(keep_remote: bool, client: StorageClient | None =
         entries = client.list_objects(f"{install}/")
         names = {e["name"] for e in entries if e.get("id") is not None and e.get("name")}
         added = []
+        saved = 0
         to_delete: list[str] = []
 
         for name in sorted(names):
@@ -353,8 +363,11 @@ def pull_routine_from_supabase(keep_remote: bool, client: StorageClient | None =
             added.append(rec)
             have.add(rid)
             to_delete.append(json_remote)
+            if len(added) - saved >= 20:  # keep what is already here if the connection breaks later
+                _append_records(out, added[saved:])
+                saved = len(added)
 
-        _append_records(out, added)
+        _append_records(out, added[saved:])
         if not keep_remote and to_delete:
             for i in range(0, len(to_delete), 100):
                 client.delete(to_delete[i : i + 100])
