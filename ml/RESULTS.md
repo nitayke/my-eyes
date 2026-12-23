@@ -2253,6 +2253,22 @@ The go rule was written into the script before any ft10 score was seen (DEV deci
 Labels, final count of the night: 6,153 new rows (3,366 Gemini, 2,787 Haiku; 1,460 without a woman, against 691 in ft10's pack). Hidden controls over all Haiku parts:
 exposed found 114 of 122, not exposed kept 50 of 54. Teacher ft11 (SigLIP 2 base) trains on all of them as a third voice for the average.
 
+## f24: the averaged teacher (24 Dec 2026): a small, significant gain, but only a fifth of the way to the teacher
+f19's exact recipe, teacher = average of ft8 and ft10, warm start from f19_ema, 79 min on T4. f24p = f24 + two short epochs with 60% real phone regions (6 min).
+Locked v6, app rule, thresholds from dev (`compare_students.py f24 --ref f19 --also f24p`):
+
+| model | L1 / L2 recall, test | false covers, test | dev | phone modest women | phone no person | phone men |
+|---|---|---|---|---|---|---|
+| f19 (in the app) | 98.2 / 92.3 | 13.9% | 13.8% | 18.7% | 2.7% | 21.5% |
+| f24 | 98.2 / 91.9 | **12.5% [-2.2, -0.5]*** | 12.2%* | 16.1% | 2.4% | 22.7% |
+| f24p | 98.2 / 91.9 | **12.2% [-2.6, -0.7]*** | 11.7%* | 14.3% | 2.6% | 22.1% |
+| ft8 (teacher) | 96.6 / 91.3 | 7.6% | 7.1% | 9.8% | 1.8% | 4.3% |
+
+- At the paid launch's 97% L2 recall the strong head gives 19.6 (f19), 16.4 (f24), 17.0 (f24p), all inside the noise; 98-99.5% nudity recall is as far as before (~50% covers).
+- **The user's 41 reports did not move:** at 92% recall f19 covers 20 of them, f24 21, f24p 21, the averaged teacher 8. (The reports were picked by f17-f19's own errors, and f24 starts
+  from f19, so they are the hardest test for it.) What the teacher knows about such images does not reach the student: the gap is the student's generalization, not the teacher.
+- f24p against f24: fewer modest women, nothing else, not significant. Keep the idea (more weight on real phone regions), not the model.
+
 ## What is in the images the two teachers hesitate on? (24 Dec 2026, 1,091 phone regions, Haiku, parts H62-H83)
 Picked from all of `phone_train` (nothing private, not labeled before): the average of ft8 and ft10 is at 0.05-0.90 for strong, or it is below 0.05 but the two differ by
 more than 2 logits. 979 usable answers; hidden controls: exposed found 37 of 44, not exposed kept 20 of 20.

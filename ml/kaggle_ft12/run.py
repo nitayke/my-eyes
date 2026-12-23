@@ -3,7 +3,8 @@ one. Everything else is ml/kaggle_ft10/run.py / ft11 unchanged: same data assemb
 What is new is the labels (newest version of modesty-ft10-inputs): ~1,000 phone regions on which the average of ft8 and ft10 hesitates or
 the two disagree (24 Dec: 3% of the first group are exposed, most show no woman at all), i.e. the false covers themselves.
 A teacher joins the average only if the locked dev part improves (ml/compare_teachers.py).
-Output: ft12/ft_last.pt, ft13/ft_last.pt (+ ft_scores_e{k}.json), soft_labels_ft12.json, soft_labels_ft13.json, status.json.
+Output: ft12/ft_last.pt, ft13/ft_last.pt (+ ft_scores_e{k}.json), ft12_q8.npz, ft13_q8.npz (small copies for the PC), soft_labels_ft12.json,
+soft_labels_ft13.json, phone_rows_*.json, status.json.
 """
 import glob
 import json
@@ -190,6 +191,21 @@ class CleanDS(torch.utils.data.Dataset):
             return torch.zeros(3, 224, 224)
 
 
+def pack(sd):
+    """Weights as int8 per output row, 1-D tensors as float32 (same code as ml/kaggle_q8, checked there on phone regions)."""
+    out = {}
+    for k, v in sd.items():
+        v = v.float().numpy()
+        if v.ndim < 2:
+            out[k] = v
+            continue
+        f = v.reshape(len(v), -1)
+        sc = np.maximum(np.abs(f).max(1), 1e-12) / 127
+        out[k + "|q"] = np.round(f / sc[:, None]).astype(np.int8).reshape(v.shape)
+        out[k + "|s"] = sc.astype(np.float32)
+    return out
+
+
 def score_student_rows(root, drop):
     """soft_labels_<name>.json: the rows of ml/kaggle_f21 (soft_labels_ft8 + explicit + f16 pack + both phone packs), re-scored."""
     os.makedirs("/kaggle/tmp", exist_ok=True)
@@ -231,6 +247,8 @@ def score_student_rows(root, drop):
         for i, r in enumerate(rows):
             r.update({f"soft_{t}": round(float(p[i, j]), 4) for j, t in enumerate(TARGETS)})
         json.dump(rows, open(f"{OUT}/soft_labels_{name}.json", "w", encoding="utf-8"))
+        json.dump({r["path"]: {k: v for k, v in r.items() if k.startswith("soft_")} for r in rows if "/phone_train/" in r["path"]},
+                  open(f"{OUT}/phone_rows_{name}.json", "w"))
     json.dump(dict(runs=RUNS, rows=len(rows), per_file=n, minutes=round((time.time() - T0) / 60, 1)), open(f"{OUT}/status.json", "w"))
     print(f"all done at {(time.time() - T0) / 60:.0f} min", flush=True)
 
@@ -359,6 +377,7 @@ def train(gpu, name, model, rows, w, test):
         if ep == 1 and (time.time() - t0) * EPOCHS > TRAIN_LIMIT_MIN * 60:
             raise SystemExit(f"too slow: {EPOCHS} epochs would take more than {TRAIN_LIMIT_MIN} min")
     torch.save(net.state_dict(), f"{OUT}/{name}/ft_last.pt")
+    np.savez_compressed(f"{OUT}/{name}_q8.npz", **pack({k: v.cpu() for k, v in net.state_dict().items()}))  # 4x smaller, for the PC (ml/unpack_q8.py)
     print(f"{name} saved at {(time.time() - T0) / 60:.0f} min", flush=True)
 
 
