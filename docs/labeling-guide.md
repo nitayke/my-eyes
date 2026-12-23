@@ -124,7 +124,7 @@ Thresholds are set per output by the cost of a miss, not one recall for all (`ml
 
 | output | a miss means | severity | target recall |
 |---|---|---|---|
-| `t_nude` | nudity visible | catastrophic | >= 99.5% (and cover before classify) |
+| `t_nude` | nudity visible | catastrophic | >= 99.5% |
 | `t_woman` (level 4) | a level-4 user sees a woman | severe, users leave | >= 99% |
 | `t_strong` | swimwear, cleavage, belly, upper thigh visible at level 2 | severe | >= 98% |
 | `t_reveal` | only bare shoulders, at level 2 | medium | ~90% (with `t_strong`) |
