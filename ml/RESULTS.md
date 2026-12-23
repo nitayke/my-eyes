@@ -2092,3 +2092,10 @@ f19's exact recipe + `--preserve 1.0`; 77 min T4, best_ema; `compare_students.py
 - Phone4 test, strong head, at 90/95/97/98% recall: 6.3/10.5/16.3/21.1 vs f19 5.4/11.6/18.1/23.3, all inside the CI.
 - App rule, thresholds from dev (nude 0.022, strong 0.350), test: L1 98.7% (98.2), L2 93.2% (92.3), false covers **15.7% vs 13.9% [+0.8, +2.7]**.
   No person: phone 2.7 -> 3.2%, other 5.5 -> 5.6%, world views 1.6 -> 2.0%. Phone men 21.5 -> 44.8% (n=163), probably the low nude threshold.
+
+## Partial Gemini v6 labels, 8 of 71 parts (23 Dec 2026): early look, not a decision
+1,019 teacher rows + 148 locked rows. A linear head on frozen SigLIP-base vectors (PC).
+- Leggings without a skirt: cross-validated by screen AUC 0.970 [0.960-0.980] (137 positives). Locked v5 dev: 0.708 [0.424-0.958] on 17 rows (9 positives):
+  far too few to pass or fail the 0.9 gate. The locked batch (A01) was mostly test rows; the gate needs more dev leggings labels.
+- ft8 is below its level-2 threshold on 93 of the 126 rows Gemini calls strong. This is NOT ft8's recall: these parts were picked with ft8 strong < 0.5.
+  They are candidate teacher misses OR Gemini over-labels; unchecked. Check a sample before training on them.

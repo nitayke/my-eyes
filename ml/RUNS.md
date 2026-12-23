@@ -38,7 +38,7 @@ The equal-recall numbers pick the threshold on the same test rows, so they are s
 2. **f22s: done, hypothesis rejected** (RESULTS.md). The full f22 (`ml/kaggle_f22`) is dropped. f19 stays in the app.
 3. **Teacher ft10, prepared in parallel:** modest women + leggings/tights without a skirt -> level 3 (guide v6 field `leggings_no_skirt`, in
    `levels.L3_ZONES`; any trousers stay level 4; user, 22 Dec).
-   - Labels: `ml/out/gemini_v6/ORCHESTRATOR.md` (running again after a quota stop, 1,581 of 10,490 on 23 Dec 19:14; built by `ml/build_gemini_v6.py`, priority A, B, C, D); the user started it on 23 Dec.
+   - Labels: `ml/out/gemini_v6/ORCHESTRATOR.md` (stopped again at 1,581 of 10,490, no new label since 23 Dec 19:14, cause unknown; built by `ml/build_gemini_v6.py`, priority A, B, C, D); the user started it on 23 Dec.
      A01 = 150 locked-v5 regions: merge ONLY `leggings_no_skirt` -> locked v6. B/C = modest women, D = ft8 unsure or strong exposure.
    - Check / merge: `ml/merge_gemini_v6.py` (`--write` when parts are complete). Spot check 23 Dec: `seen` matched 16 of 16 images. Check more parts later. Gate before any GPU: a linear head on SigLIP vectors reaches AUC >= 0.9 on the
      v6 dev leggings positives. Level-2 numbers must not move; report leggings recall separately.
