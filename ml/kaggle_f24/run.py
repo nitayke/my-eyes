@@ -2,6 +2,9 @@
 Every label comes from ft10: soft_labels_ft10.json (all student rows and both phone packs, scored by ml/kaggle_ft10/run.py) and ft10
 itself on the cropped views. It starts from f19_ema, the model in the app (f19 started from f17). Push only after ft10 beat ft8 on
 the locked phone regions (ml/RUNS.md). Same data assembly, watchdog and `-t` backstop as ml/kaggle_f19/run.py.
+Then a separate second model, f24p (out_phone/): two short epochs from the finished f24_ema that end on real phone regions (60% of the
+samples, the rest is replay with every nude row). Why: ml/learning_curve.py, phone-only fine-tuning cut covers on unseen searches, while
+the same rows diluted in f21 did nothing. f24 itself is untouched by it, so each model still tests one change.
 Inputs: the datasets of f21 for the images, `nitayke/modesty-ft10-inputs` (f19_best_ema.pt), and the output of kernel modesty-teacher-ft10.
 """
 import glob
@@ -24,6 +27,9 @@ CONFIG = dict(
     use_ta=False,          # user 19 Dec: no f11_ema Teacher Assistant
     pack_w=1.0,            # None = the pack's own sample_w (2.0); a number overrides it for every pack row
     lr=0.001,              # warm start, as f19
+    phone_epochs=2,        # f24p: 0 = skip the phone stage
+    phone_samples=24000,   # samples per epoch of the phone stage
+    phone_share=0.6,       # share of real phone regions among them
 )
 T_START = time.time()
 
@@ -174,3 +180,44 @@ proc.wait()
 log(f"train_student exit code {proc.returncode}; watchdog: {state['why'] or 'not triggered'}")
 json.dump(dict(CONFIG, exit=proc.returncode, watchdog=state["why"], minutes=(time.time() - T_START) / 60),
           open(f"{out_dir}/kernel_status.json", "w"))
+
+
+def base_w(r):
+    """train_student.py's class weights (the sampler takes the larger of these and `sample_w`)."""
+    hot = lambda t: r.get(t) == 1 or (r.get("soft_" + t) or 0) > 0.7  # noqa: E731
+    return max(1.0, 2.0 * hot("t_reveal"), 3.0 * hot("t_manpart"), 5.0 * hot("t_nude"))
+
+
+def phone_stage():
+    import random
+    phone = [dict(r) for r in keep if "/phone_train/" in r["path"].replace("\\", "/")]
+    rest = [r for r in keep if "/phone_train/" not in r["path"].replace("\\", "/")]
+    nude = [r for r in rest if base_w(r) == 5.0]
+    other = [r for r in rest if base_w(r) != 5.0]
+    replay = nude + random.Random(24).sample(other, min(15000, len(other)))
+    goal = CONFIG["phone_share"] / (1 - CONFIG["phone_share"]) * sum(max(base_w(r), r.get("sample_w") or 0) for r in replay)
+    lo, hi = 0.5, 50.0
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if sum(max(base_w(r), mid) for r in phone) < goal else (lo, mid)
+    for r in phone:
+        r["sample_w"] = round(hi, 2)
+    log(f"phone stage: {len(phone)} phone regions x{hi:.2f}, replay {len(replay)} rows ({len(nude)} nude)")
+    p2 = "/kaggle/working/labels_phone_stage.json"
+    json.dump(phone + replay, open(p2, "w", encoding="utf-8"))
+    out2 = "/kaggle/working/out_phone"
+    os.makedirs(out2, exist_ok=True)
+    a2 = list(args)
+    for k, v in (("--epochs", str(CONFIG["phone_epochs"])), ("--max-per-epoch", str(CONFIG["phone_samples"])), ("--ema", "0.99"),
+                 ("--labels", p2), ("--out", out2), ("--init", f"{out_dir}/best_ema.pt")):
+        a2[a2.index(k) + 1] = v
+    log("running:", " ".join(a2))
+    with open(f"{out2}/run.log", "w", encoding="utf-8") as f2:
+        rc = subprocess.run(a2, cwd=root, env=env, stdout=f2, stderr=subprocess.STDOUT, timeout=40 * 60).returncode
+    print(open(f"{out2}/run.log", encoding="utf-8").read()[-6000:], flush=True)
+    log(f"phone stage exit code {rc}")
+    os.remove(p2)
+
+
+if proc.returncode == 0 and CONFIG["phone_epochs"]:
+    phone_stage()
