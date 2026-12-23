@@ -769,3 +769,9 @@ HF cache, `app/build`.
   Kill: L1 or L2 recall drops beyond the CI. If the probe recovers and covers do not, forgetting is not the cause: next lever is many more
   varied everyday-object photos labeled by ft8 (now ~36k of 206k rows have no person, much of them synthetic).
 - Error reports with nude >= gate (0.049 since f19) arrive without an image, so object false covers like this one are invisible.
+- **Teacher before f22? No, in parallel (23 Dec):** same thresholds, locked v5 phone regions: no person f19 2.6 / ft8 2.4%, modest women
+  19.8 / 14.8%, men 24.0 / 10.0%; feed no person 4.9 / 1.6%. Modest women are mostly the teacher's error, objects off the phone and men the
+  student's. So f22 keeps ft8, ft10 (modest women, leggings) is prepared meanwhile, and a final run combines what worked.
+- **Error reports keep suspected-nude images since 23 Dec (code; server deploy and phone install pending).** The strict child gate
+  (0.05) also drops harmless crops: the pencil sketches (child 0.53) and 11 of the 22 older FP report crops when tried on them.
+  Loosening it is the user's decision.

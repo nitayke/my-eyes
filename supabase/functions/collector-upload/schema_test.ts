@@ -46,7 +46,7 @@ test("accepts valid fn report without image (nude)", () => {
   assert.equal(res.imageBytes, null);
 });
 
-test("server-side nudity gate strips image even if client sent one", () => {
+test("keeps the image of a report with suspected nudity (user, 23 Dec 2026)", () => {
   const res = validateUpload({
     meta: sampleMeta({
       scores: { woman: 0.9, casual: 0.9, reveal: 0.9, man: 0.0, nude: 0.55, strong: 0.9 },
@@ -56,9 +56,9 @@ test("server-side nudity gate strips image even if client sent one", () => {
     image_b64: TINY_JPEG_B64,
   });
   assert.ok(res !== null);
-  assert.equal(res.imageBytes, null);
-  assert.equal(res.meta.image, false);
-  assert.equal(res.meta.no_image_reason, "server_nude_gate");
+  assert.ok(res.imageBytes !== null && res.imageBytes.length === 8);
+  assert.equal(res.meta.image, true);
+  assert.equal(res.meta.no_image_reason, undefined);
 });
 
 test("rejects path traversal in id or install", () => {

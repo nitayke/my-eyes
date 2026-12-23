@@ -56,7 +56,7 @@ curl.exe -i -X POST https://<project-ref>.supabase.co/functions/v1/metrics -H "C
 
 - `migrations/20261217000000_collector_reports.sql`: יוצר Storage Bucket פרטי `collector-reports` לדיווחי `FP/FN`.
 - `migrations/20261217010000_routine_screens.sql`: יוצר Storage Bucket פרטי `routine-screens` לצילומי מסך שגרתיים (מתג ידני ב-`spike`).
-- `functions/collector-upload/` ו-`functions/routine-upload/`: פונקציות Edge המאמתות `X-Collector-Token` מול `COLLECTOR_TOKEN`, מאמתות מבנה + JPEG, ואוכפות שער עירום בצד השרת.
+- `functions/collector-upload/` ו-`functions/routine-upload/`: פונקציות Edge המאמתות `X-Collector-Token` מול `COLLECTOR_TOKEN`, מאמתות מבנה + JPEG, וללא שער עירום מאז 23 בדצמבר 2026 (החלטת המפתח): סינון הקטינים רץ במשיכה למחשב, לפני הכתיבה לדיסק.
 - משיכה ומחיקה אוטומטית מהשרת:
   ```powershell
   ml\.venv\Scripts\python ml/collector_ingest.py --pull --pull-routine

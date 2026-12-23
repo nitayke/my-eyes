@@ -81,7 +81,8 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   toggle for routine full-screen captures every 3 min via `routine-upload`, full resolution, all scanned apps except
   banks/payments/HMO/gov). Since 19 Dec 2026 (user) routine captures include screens with suspected nudity: the ingest
   files them under `routine_screens/<install>/nude_suspect/`, they stay on the PC only (never Gemini/Kaggle/Modal),
-  and the child gate runs before anyone views them. Error reports still drop the image of suspected nudity. Reports pull to PC via `ml/collector_ingest.py --pull --pull-routine` and are deleted
+  and the child gate runs before anyone views them. Since 23 Dec 2026 (user) error reports keep the image of suspected
+  nudity too: the ingest runs the child gate before writing it to `collector/<friend>/nude_suspect/`, same PC-only rule. Reports pull to PC via `ml/collector_ingest.py --pull --pull-routine` and are deleted
   from Supabase after download. Public-feed and UI/icon crops MAY go to Modal/Kaggle for training after local PC screening
   (never private chats/people; never Gemini). Exception (user, 22 Dec 2026): WhatsApp regions WITHOUT people from the
   user's phone (chat bubbles, wallpapers, UI, in light and dark mode) MAY go to Kaggle/Modal as training negatives;

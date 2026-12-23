@@ -30,7 +30,7 @@
     <string name="report_cat_other">אחר</string>
     <string name="report_peek">להציג את התמונה כדי לוודא</string>
     <string name="report_unpeek">לכסות שוב</string>
-    <string name="report_no_image_nude">התמונה עצמה לא תישמר (חשד לעירום). יישמר רק שהיה דיווח.</string>
+    <string name="report_nude_suspect_note">יש חשד לעירום. התמונה תעלה לשרת הפרטי ותישמר רק במחשב של המפתח.</string>
     <string name="report_save">שמירה</string>
     <string name="report_cancel">ביטול</string>
     <string name="report_saved">הדיווח נשמר. תודה!</string>

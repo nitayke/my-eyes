@@ -125,7 +125,7 @@ class ReportActivity : Activity() {
         val r = pickedRegion()
         val suspect = category() == "nude" || (r?.scores != null && r.scores.nude >= frame!!.nudeGate)
         note.visibility = if (suspect) View.VISIBLE else View.GONE
-        note.setText(R.string.report_no_image_nude)
+        note.setText(R.string.report_nude_suspect_note)
     }
 
     private fun onSave() {
@@ -135,12 +135,9 @@ class ReportActivity : Activity() {
         val region = pickedRegion()
         busy = true; updateState()
         fun finishWith(scores: Modesty.Scores?) {
-            val reason = when {
-                cat == "nude" -> "category_nude"
-                scores == null -> "no_score"
-                scores.nude >= f.nudeGate -> "nude_score"
-                else -> null
-            }
+            // Suspected nudity is uploaded too (user, 23 Dec 2026): the ingest runs the child gate before the image
+            // reaches the PC's disk. Without a score we cannot tell, so such a report stays without an image.
+            val reason = if (scores == null) "no_score" else null
             ReportStore.save(this, f, if (missMode) "fn" else "fp", cat, box, scores,
                 covered = region?.covered ?: false, drawnByUser = region == null,
                 withImage = reason == null, noImageReason = reason)

@@ -67,7 +67,7 @@ object ReportStore {
 
     /**
      * Saves one report. [box] is in [frame]'s (half-size) coordinates. The crop is written only when
-     * [withImage]; otherwise the report keeps its metadata alone (suspected nudity, spec 6.2.7).
+     * [withImage]; otherwise the report keeps its metadata alone (a box without scores, spec 6.2.7).
      */
     fun save(
         c: Context, frame: ReportFrame, kind: String, category: String, box: Rect, scores: Modesty.Scores?,

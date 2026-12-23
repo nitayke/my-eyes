@@ -69,6 +69,51 @@ def _load_have_ids(out: pathlib.Path) -> set[str]:
     return {json.loads(l)["id"] for l in index.read_text(encoding="utf-8").splitlines() if l.strip()}
 
 
+def nude_suspect(rec: dict) -> bool:
+    """The rule the phone used until 23 Dec 2026 to drop the image: category nude, or nude score at the gate."""
+    return rec.get("category") == "nude" or (rec.get("scores") or {}).get("nude", 0.0) >= rec.get("nude_gate", 0.3)
+
+
+_GATE = None
+
+
+def child_gate(data: bytes) -> bool:
+    """True if a suspected-nude crop may be kept. Same prompts and strict threshold as v4_prep / phone_train_prep
+    (SigLIP child > 0.05 and not clearly without people = drop). Any failure raises, so nothing is saved."""
+    global _GATE
+    import io
+    import torch
+    from PIL import Image
+    from transformers import AutoModel, AutoProcessor
+    if _GATE is None:
+        name = "google/siglip-base-patch16-224"
+        _GATE = AutoModel.from_pretrained(name, use_safetensors=True).eval(), AutoProcessor.from_pretrained(name)
+    model, proc = _GATE
+    prompts = ["This is a photo of a child.", "This is a photo of an adult.", "This is a photo with no people."]
+    with torch.no_grad():
+        out = model(**proc(text=prompts, images=[Image.open(io.BytesIO(data)).convert("RGB")], padding="max_length",
+                           max_length=64, return_tensors="pt"))
+    child, _, nobody = out.logits_per_image[0].softmax(0).tolist()
+    return not (child > 0.05 and nobody < 0.5)
+
+
+def _store_image(out: pathlib.Path, friend: str, rec: dict, data: bytes) -> None:
+    """Write one report crop and set rec["path"]. Suspected nudity (user, 23 Dec 2026) passes the child gate BEFORE it
+    touches the disk and goes to `nude_suspect/`: PC only, never Gemini/Kaggle/Modal."""
+    rec["path"] = None
+    sub = ""
+    if nude_suspect(rec):
+        rec["nude_suspect"] = True
+        rec["child_gate"] = "passed" if child_gate(data) else "dropped"
+        if rec["child_gate"] == "dropped":
+            return
+        sub = "nude_suspect/"
+        (out / sub).mkdir(parents=True, exist_ok=True)
+    name = f"{sub}{rec['id']}.jpg"
+    (out / name).write_bytes(data)
+    rec["path"] = f"collector/{friend}/{name}"
+
+
 def _append_records(out: pathlib.Path, added: list[dict]) -> None:
     if not added:
         return
@@ -96,8 +141,7 @@ def ingest(zip_path: pathlib.Path, friend: str, split: str | None) -> None:
                 continue
             jpg = rid + ".jpg"
             if rec.get("image") and jpg in names:
-                (out / jpg).write_bytes(z.read(jpg))
-                rec["path"] = f"collector/{friend}/{jpg}"
+                _store_image(out, friend, rec, z.read(jpg))
             else:
                 rec["path"] = None
             rec["friend"] = friend
@@ -223,8 +267,7 @@ def pull_from_supabase(default_split: str, keep_remote: bool, client: StorageCli
             if rec.get("id") != rid:
                 continue
             if rec.get("image") and jpg_name in names:
-                (out / jpg_name).write_bytes(client.download(jpg_remote))
-                rec["path"] = f"collector/{friend}/{jpg_name}"
+                _store_image(out, friend, rec, client.download(jpg_remote))
                 to_delete.append(jpg_remote)
             else:
                 rec["path"] = None

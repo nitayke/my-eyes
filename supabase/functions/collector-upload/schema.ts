@@ -116,7 +116,6 @@ export function validateUpload(body: unknown): ValidatedUpload | null {
     return null;
   }
 
-  let nudeScore: number | null = null;
   if (rawMeta.scores !== undefined) {
     if (!isPlainObject(rawMeta.scores)) return null;
     for (const k of Object.keys(rawMeta.scores)) {
@@ -124,14 +123,9 @@ export function validateUpload(body: unknown): ValidatedUpload | null {
       const v = rawMeta.scores[k];
       if (!isFiniteNum(v) || v < 0 || v > 1) return null;
     }
-    if (typeof rawMeta.scores.nude === "number") nudeScore = rawMeta.scores.nude;
   }
 
   const meta: Record<string, unknown> = { ...rawMeta };
-
-  // Server-side defense-in-depth nudity gate: never store suspected nudity crops.
-  const nudeGate = typeof rawMeta.nude_gate === "number" ? rawMeta.nude_gate : 0.3;
-  const serverSuspectNude = category === "nude" || (nudeScore !== null && nudeScore >= nudeGate);
 
   let imageBytes: Uint8Array | null = null;
   if (body.image_b64 !== undefined) {
@@ -140,12 +134,9 @@ export function validateUpload(body: unknown): ValidatedUpload | null {
     if (!decoded || decoded.length < 4 || decoded.length > MAX_IMAGE_BYTES) return null;
     // Must be a real JPEG (FF D8 FF magic header).
     if (decoded[0] !== 0xff || decoded[1] !== 0xd8 || decoded[2] !== 0xff) return null;
-    if (!serverSuspectNude && imageFlag) {
-      imageBytes = decoded;
-    } else if (serverSuspectNude) {
-      meta.image = false;
-      meta.no_image_reason = "server_nude_gate";
-    }
+    // Suspected nudity is stored too (user, 23 Dec 2026): private bucket, developer's spike build only.
+    // ml/collector_ingest.py runs the child gate before the image is written to the PC.
+    if (imageFlag) imageBytes = decoded;
   } else if (imageFlag) {
     // Client claimed image=true but sent no image_b64.
     return null;
