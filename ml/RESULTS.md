@@ -2085,3 +2085,10 @@ PC re-score of the stored crop at each model's thresholds (f19 0.049/0.323, f21 
   Backbone LR 1e-3 instead of 1e-4 destroyed the model (94-100% from epoch 1).
 - Reading: "the backbone learns too slowly" is refuted. The student CAN fit these images when they are not diluted, but mostly memorizes them. f20 (phone rows at 25%)
   also gave no gain on the locked test. The open problem is generalization, which f22s (keep ImageNet features) does address.
+
+## f22s: keep the ImageNet object knowledge (23 Dec 2026): remembered, no fewer covers -> hypothesis rejected
+f19's exact recipe + `--preserve 1.0`; 77 min T4, best_ema; `compare_students.py f22s --also f21`, locked v5.
+- Object probe AUC 0.874 (f19 0.818, ImageNet 0.897): about 70% of the loss recovered. Preserve loss 0.78 -> 0.53.
+- Phone4 test, strong head, at 90/95/97/98% recall: 6.3/10.5/16.3/21.1 vs f19 5.4/11.6/18.1/23.3, all inside the CI.
+- App rule, thresholds from dev (nude 0.022, strong 0.350), test: L1 98.7% (98.2), L2 93.2% (92.3), false covers **15.7% vs 13.9% [+0.8, +2.7]**.
+  No person: phone 2.7 -> 3.2%, other 5.5 -> 5.6%, world views 1.6 -> 2.0%. Phone men 21.5 -> 44.8% (n=163), probably the low nude threshold.

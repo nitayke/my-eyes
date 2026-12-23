@@ -7,7 +7,7 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 ## Current state (23 Dec 2026)
 - App model: **f19_ema** (`mv4s`, 320, FP16, GPU; spike phone and Play internal 0.5.0-beta5). Thresholds nude 0.049, strong 0.323, person gate 0.5.
   Rollback: `ml/out/f18_ema_modesty_320.*`. Teacher: **ft8**. Cell map in the app: `cellmap_ph2b_d4`; candidate `cellmap_ph5` @0.25 (user's OK needed).
-- Running: **f22s** (Kaggle, pushed 23 Dec evening, `-t 8400`; user's OK after the f20 / f21 misses). Quota before it 8.98 h, refresh 26 Dec 00:00 UTC.
+- Nothing running. f20, f21 and f22s all missed their target: no new GPU run without the user's OK. Quota 7.70 h, refresh 26 Dec 00:00 UTC.
 - Locked test **v5** decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
 
 | spec 2.3.4 paid-launch target | target | f19 | teacher ft8 |
@@ -24,7 +24,8 @@ The equal-recall numbers pick the threshold on the same test rows, so they are s
    7,396 more regions with a full 30-epoch run (f21 = f19 within noise): more ft8-labeled phone regions of this kind are not the next lever.
 3. **Who is wrong depends on the content** (same thresholds, f19 / ft8): feed no-person 4.9 / 1.6% and phone men 24.0 / 10.0% are mostly student
    errors; phone modest women 19.8 / 14.8% are mostly the teacher's.
-4. **Training erases object knowledge** (object probe AUC 0.897 -> 0.818 in f19, 0.826 in f21). That it causes the object covers is a hypothesis; f22 tests it.
+4. **Training erases object knowledge, but that is not why it over-covers.** f22s recovered most of it (probe 0.818 -> 0.874, ImageNet 0.897) and covers
+   did not fall. The student can fit phone images when they are not diluted, but mostly memorizes them (`ml/fit_gap.py`): the gap is generalization.
 5. **Hard-negative packs per error type are whack-a-mole** (f14 icons, f16 phone views: one slice better, recall or other slices worse).
    OI photos are too easy to close the gap (f15).
 6. **The Teacher Assistant adds nothing on phone regions** (f16 ~ f18). EMA: save raw and ema, pick on dev.
@@ -34,15 +35,7 @@ The equal-recall numbers pick the threshold on the same test rows, so they are s
 
 ## Next steps, in order
 1. **f21: done, no gain over f19** (RESULTS.md). f19 stays in the app. f21 is the baseline for f22 (same recipe, one change).
-2. **f22s (running): the short test.** f19's exact recipe (f17 start, 8 epochs, phone_pack) + ONE change, `--preserve 1.0`; `ml/kaggle_f22s`. Compare with f19.
-   Expected: object-probe AUC rises from 0.818 clearly towards ImageNet's 0.897 and no-person covers fall. Kill: L1 or L2 recall drops beyond the CI.
-   Probe up, covers same = forgetting is not the cause. Probe not up = inconclusive (it starts from f17, which already forgot): only then consider the full f22.
-   **f22 (full, on hold): keep the ImageNet object knowledge.** One change vs the better of f19 / f21's recipe: a frozen copy of the ImageNet backbone
-   beside the student and a feature-preservation loss (`train_student.py --preserve 1.0`, class `Preserve`). Phone size and speed unchanged.
-   Code, CPU dry run and kernel are ready (`ml/kaggle_f22` = f21 + this one change, dataset `nitayke/modesty-f22-inputs`); not pushed (needs the user's OK; ~4.6 h).
-   Expected: probe AUC recovers most of the loss and off-phone no-person covers (4.0% at 90% recall) fall towards ft8's 1.5%. Kill: L1 or L2 recall
-   drops beyond the CI. If the probe recovers and covers do not, forgetting is not the cause: next lever is many more varied everyday-object
-   photos labeled by ft8 (now ~36k of 206k rows have no person, much of them synthetic).
+2. **f22s: done, hypothesis rejected** (RESULTS.md). The full f22 (`ml/kaggle_f22`) is dropped. f19 stays in the app.
 3. **Teacher ft10, prepared in parallel:** modest women + leggings/tights without a skirt -> level 3 (guide v6 field `leggings_no_skirt`, in
    `levels.L3_ZONES`; any trousers stay level 4; user, 22 Dec).
    - Labels: `ml/out/gemini_v6/ORCHESTRATOR.md` (656 of 10,490 done, no new label since 23 Dec 15:24, cause unknown; built by `ml/build_gemini_v6.py`, priority A, B, C, D); the user started it on 23 Dec.
@@ -97,6 +90,7 @@ Numbers in different rows come from different test sets: do not compare across r
 | **f19** | 22 Dec | mv4s | ft8 | f17 warm start, 8 epochs, + 9,903 real phone regions | **In the app.** Modest, real gain on phone regions |
 | f20 | 23 Dec | mv4s | ft8 | f19 with the same phone pack at 25% of samples | No proven gain; not shipped |
 | f21 | 23 Dec | mv4s | ft8 | 30 epochs from ImageNet, 17,299 phone regions | No gain over f19 (272 min) |
+| f22s | 23 Dec | mv4s | ft8 | f19's recipe + `--preserve 1.0` | Objects remembered, covers not better (77 min) |
 
 ## Tried and not helpful: don't repeat without a new reason
 - **A medium or a cascade on the phone:** `mv4m` janks scrolling (GPU) or takes 240-280 ms per region (CPU). Parked; reconsider only if the student-teacher
