@@ -1,7 +1,7 @@
 """Labeling batches for Gemini with guide v6 (23 Dec 2026).
 
-Part A (ids a####): the person regions of locked v5 phone4, relabeled blind by a strong model. They had one Sonnet
-vote, and they lack `leggings_no_skirt`; the result becomes locked v6.
+Part A (ids a####): the 150 leggings-likeliest person regions of locked v5 phone4, for locked v6. The user keeps the
+one Sonnet vote (23 Dec): the merge takes ONLY `leggings_no_skirt` from these labels.
 Part B (ids b####): training regions (ml/data/phone_train) with a modestly dressed woman, the leggings-likely ones
 first (SigLIP text ranking), for teacher ft10.
 
@@ -21,8 +21,27 @@ os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = "ml/out/gemini_v6"
 PART = 150
 N_LEG, N_RANDOM = 1200, 300
+N_TEST = 150
 PROMPTS = ["a photo of a woman wearing leggings", "a photo of a woman wearing yoga pants",
            "a photo of a woman wearing tights without a skirt", "a woman in tight sportswear leggings at the gym"]
+
+
+def leggings_order(paths):
+    """Indices of `paths`, the likeliest leggings first (cached SigLIP vectors vs text prompts)."""
+    import torch
+    from transformers import AutoModel, AutoProcessor
+    c = np.load("ml/out/emb_siglip.npz", allow_pickle=False)
+    emb = c["emb"]
+    ix = {p.replace("\\", "/"): i for i, p in enumerate(c["paths"])}
+    name = "google/siglip-base-patch16-224"
+    model, proc = AutoModel.from_pretrained(name, use_safetensors=True).eval(), AutoProcessor.from_pretrained(name)
+    with torch.no_grad():
+        t = model.get_text_features(**proc(text=PROMPTS, padding="max_length", max_length=64, return_tensors="pt"))
+        t = getattr(t, "pooler_output", t)
+        t = (t / t.norm(dim=-1, keepdim=True)).numpy()
+    x = emb[[ix[p] for p in paths]].astype(np.float32)
+    x /= np.linalg.norm(x, axis=1, keepdims=True)
+    return np.argsort(-(x @ t.T).max(1))
 
 
 def part_a():
@@ -36,37 +55,22 @@ def part_a():
         if r["cat"] == "no_person" and p_person.get(rid, 0) <= 0.5:
             continue
         rows.append(r)
-    random.Random(0).shuffle(rows)
-    rows.sort(key=lambda r: r["part"] != "dev")  # dev first: it decides which model ships
+    order = leggings_order([r["path"] for r in rows])
+    rows = [rows[i] for i in order[:N_TEST]]
     return [dict(src=r["path"], sha1=r["sha1"], part=r["part"]) for r in rows]
 
 
 def part_b():
-    import torch
-    from transformers import AutoModel, AutoProcessor
     pack = json.load(open("ml/data/phone_train/pack.json", encoding="utf-8"))
     pool = [r for r in pack
             if r["soft_t_woman"] >= 0.5 and r["soft_t_nude"] < 0.2 and r["soft_t_strong"] < 0.5
             and not os.path.basename(r["path"]).startswith(("wa_", "fb_", "d_wa_", "d_fb_"))
             and os.path.exists(r["path"])]
-    c = np.load("ml/out/emb_siglip.npz", allow_pickle=False)
-    emb = c["emb"]
-    ix = {p.replace("\\", "/"): i for i, p in enumerate(c["paths"])}
-    missing = sum(r["path"] not in ix for r in pool)
-    pool = [r for r in pool if r["path"] in ix]
-    name = "google/siglip-base-patch16-224"
-    model, proc = AutoModel.from_pretrained(name, use_safetensors=True).eval(), AutoProcessor.from_pretrained(name)
-    with torch.no_grad():
-        t = model.get_text_features(**proc(text=PROMPTS, padding="max_length", max_length=64, return_tensors="pt"))
-        t = getattr(t, "pooler_output", t)
-        t = (t / t.norm(dim=-1, keepdim=True)).numpy()
-    x = emb[[ix[r["path"]] for r in pool]].astype(np.float32)
-    x /= np.linalg.norm(x, axis=1, keepdims=True)
-    order = np.argsort(-(x @ t.T).max(1))
+    order = leggings_order([r["path"] for r in pool])
     pick = [pool[i] for i in order[:N_LEG]]
     rest = [pool[i] for i in order[N_LEG:]]
     pick += random.Random(0).sample(rest, min(N_RANDOM, len(rest)))
-    print(f"part B pool {len(pool)} women regions ({missing} without a cached vector), picked {len(pick)}")
+    print(f"part B pool {len(pool)} women regions, picked {len(pick)}")
     return [dict(src=r["path"]) for r in pick]
 
 
