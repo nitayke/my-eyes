@@ -2118,12 +2118,16 @@ false covers 16.7%, L1 95.8%. So training noise explains only about a fifth of t
 - `train_student.py --fast-data` (branch `fast-data`): same views and labels, worker time 20 -> 8 ms per image on the PC. Not measured on Kaggle.
 
 ## How reliable are the Gemini v6 labels? (23 Dec 2026, 14 complete B/C parts, 1,402 readable rows, picked with ft8 strong < 0.5)
-One reviewer (Claude) on small thumbnails, 24 random rows per direction.
+One reviewer (Claude): 24 random rows for "not strong", 48 for "strong" (24 on small thumbnails, then 24 on larger ones).
 - Gemini "not strong", ft8 at or above its threshold (56 rows): Gemini right on 23 of 24 (long skirts, trousers, leggings, knees).
-- Gemini "strong", ft8 below it (129 of Gemini's 168 strong rows): right on 8 of 24, wrong on 8 (a cape, a bolero, a square neckline, tights), unclear on 8
-  (tiny dancers, strapless tops). Training on these as they are would teach the teacher to cover more.
+- Gemini "strong", ft8 below it (129 of Gemini's 168 strong rows): right on 23 of 48, wrong on 10 (a cape, a bolero, a square neckline, tights), unclear on 15
+  (tiny dancers, strapless tops). The small thumbnails gave 8 / 8 / 8, the larger ones 15 / 2 / 7, so the first sample alone was too harsh.
+  Estimate: about 2% of all rows are wrong, nearly all of them toward "exposed", and they sit in the 9% of disputed rows.
 - The same 150 locked regions (sportswear-heavy), Sonnet (the test's vote) vs Gemini, agreement when either says yes: swimwear 87%, knee 87, upper arm 86,
   shoulder 84, belly 84, upper thigh 75, open back 57, chest below the collarbones 57, cleavage 40. Gemini moved 15 regions from level 3-4 to level 2, and 1 the other way.
+  Looking at those 16: Gemini is clearly right on 8 (bikini bottoms, sports bras, open backs that Sonnet missed), wrong on 1 at most, the rest unclear. So the
+  locked test misses some exposure on sportswear, and part of the measured "false covers" there are right.
+- Flash and Flash-Lite were never run on the same images here, so how much better Flash would be is unknown.
 
 ## Levels and men (23 Dec 2026): what the user's two changes give, and which level-2 rules are hard
 User: no level 4 (every woman); shirtless men are never covered, male nudity still is.
@@ -2134,3 +2138,6 @@ User: no level 4 (every woman); shirtless men are never covered, male nudity sti
   cleavage 85 / 56 (34), swimwear or underwear 77 / 79 (39), open back 64 / 68 (25).
 - Annoying phone covers at 95% level-2 recall if one group moves to level 3, f19 / ft8: as today 13.8 / 6.2%, open back 11.9 / 5.1, cleavage 14.0 / 5.0,
   belly 13.8 / 6.4, upper thigh 13.8 / 6.2. Thresholds come from the same rows and the groups are small: a hint, not a proof.
+- **Level 3 without ordinary short sleeves** (user, 23 Dec). Share of phone regions f19 covers at level 3 (locked v5, dev + test; Sonnet's zone answers), today's rule ->
+  the same model without the `t_casual` output: short sleeve only 64 -> 40% (n=58), tank tops 86 -> 85% (239), knee or neckline 78 -> 73% (45), modest women 27 -> 24% (391),
+  level 2 94 -> 94%. Adding the unread knee and neckline outputs gives back 3 points on those (76%). The rest needs training.
