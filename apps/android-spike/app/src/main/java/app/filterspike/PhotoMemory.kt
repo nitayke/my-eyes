@@ -32,15 +32,19 @@ class PhotoMemory(private val capacity: Int = 48) {
 
     /**
      * The remembered photo that contains [region] (bitmap coordinates) of [bmp], whose page position is [content]
-     * (same size, shifted by window offset and scroll), when its pixels still match; null otherwise.
+     * (same size, shifted by window offset and scroll), when its pixels still match; null otherwise. The whole part of
+     * the photo inside [view] (page coordinates) must match, not only the region: a still strip of a video (its edge, the
+     * app's buttons) used to bring back the cover of an earlier frame over the whole video (23 Dec 2026).
      */
-    fun get(pkg: String, bmp: Bitmap, raw: IntArray, region: Rect, content: Rect): Hit? {
+    fun get(pkg: String, bmp: Bitmap, raw: IntArray, region: Rect, content: Rect, view: Rect): Hit? {
         val dx = region.left - content.left; val dy = region.top - content.top   // page -> bitmap
         val it = entries.iterator()
         while (it.hasNext()) {
             val e = it.next()
             if (e.pkg != pkg || !inside(content, e.rect)) continue
             if (!samePixels(e, bmp, raw, content, dx, dy)) continue
+            val shown = Rect(e.rect)
+            if (shown.intersect(view) && !samePixels(e, bmp, raw, shown, dx, dy)) continue
             it.remove(); entries.addFirst(e)
             hits++
             return Hit(e.rect, e.scores)
@@ -82,8 +86,9 @@ class PhotoMemory(private val capacity: Int = 48) {
     }
 
     fun put(pkg: String, bmp: Bitmap, raw: IntArray, region: Rect, content: Rect, scores: Modesty.Scores, baseArea: Long = 0L) {
-        // A photo seen whole replaces the slices of it remembered before.
-        entries.removeAll { it.pkg == pkg && inside(it.rect, content) }
+        // A photo seen whole replaces the slices of it remembered before. A new score for most of a larger remembered photo
+        // means its pixels changed (a video): the old score must not come back when a later frame looks like it again.
+        entries.removeAll { it.pkg == pkg && (inside(it.rect, content) || coversMost(content, it.rect)) }
         val gw = max(1, region.width() / STEP); val gh = max(1, region.height() / STEP)
         val luma = ByteArray(gw * gh)
         for (y in 0 until gh) for (x in 0 until gw) {
@@ -94,6 +99,12 @@ class PhotoMemory(private val capacity: Int = 48) {
     }
 
     fun clear() { entries.clear() }
+
+    /** [a] covers at least half of [b]. */
+    private fun coversMost(a: Rect, b: Rect): Boolean {
+        val o = Rect(a)
+        return o.intersect(b) && 2L * o.width() * o.height() >= b.width().toLong() * b.height()
+    }
 
     /** [a] lies inside [b], give or take [TOL] px per side (region edges move with the cell grid and growing). */
     private fun inside(a: Rect, b: Rect) =

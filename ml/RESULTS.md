@@ -2071,3 +2071,5 @@ PC re-score of the stored crop at each model's thresholds (f19 0.049/0.323, f21 
   woman in jacket and jeans with a guitar). Total of 10 images: **f19 7, f21 4, ft8 2**. Biased against f19: these are reports of f19's own covers.
 - The guitar video was covered although its reported scores are far below the thresholds (strong 0.07, nude 0.00), and the PC agrees. With the coffee
   glass, 2 of 10 covers are not explained by the model on the reported crop: check the app's score reuse / cover hold on video.
+  Found the same day: page memory could restore an old cover, and the report named the wrong region (`apps/android-spike/CLAUDE.md`). It fits the guitar
+  report; the coffee glass fits the by-design reuse of a whole photo's score on its visible slice. Neither is confirmed on the phone.

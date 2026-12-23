@@ -975,7 +975,7 @@ class FilterService : AccessibilityService() {
                 for (r in classifyAreas.sortedByDescending { it.width() * it.height() }) {
                     if (isAvatarSized(r)) { skippedSmall++; continue }
                     val tMem = System.nanoTime()
-                    val remembered = photoMemory.get(currentPkg, bmp, raw, r, pageRect(r))
+                    val remembered = photoMemory.get(currentPkg, bmp, raw, r, pageRect(r), pageRect(local))
                     memNs += System.nanoTime() - tMem
                     if (remembered != null) {
                         memoryHits++
@@ -1097,7 +1097,7 @@ class FilterService : AccessibilityService() {
                 // Collector: the frame as the user saw it, for an error report. Boxes in bitmap coordinates.
                 val coverBoxes = plainRects.map { Rect(it.rect).apply { offset(-off.left, -off.top) } }
                 fun covered(r: Rect) = coverBoxes.any { it.contains(r.centerX(), r.centerY()) }
-                val known = modScores.map { (r, s) -> FrameRegion(Rect(r), s, covered(r)) } +
+                val known = modScores.map { (r, s) -> FrameRegion(Rect(r), s, covered(r), cause = why(s, r) != null) } +
                     unclassified.map { FrameRegion(Rect(it), null, false) }
                 val rest = regions.filter { r -> known.none { Rect.intersects(it.rect, r) } }
                     .map { FrameRegion(Rect(it), null, covered(it)) }

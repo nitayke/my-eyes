@@ -236,6 +236,11 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
   shows `N grown`. Facebook down/up 12 swipes: classified 58 -> 49 and 48 -> 46 (6 and 4 grown reuses). A pHash check of the
   classified regions found only 7 of 106 similar to an earlier one: most "repeats" are different photos of a grid row, so
   the saving is small. Diagnostic `classified:` log line (size, edge cut, aHash, woman score) stays in the spike build.
+- **Stale cover from page memory (23 Dec 2026, reproduced on the JVM, fixed, not yet seen on the phone):** after a video changed and was classified clean,
+  a still strip of it matched the earlier frame's `PhotoMemory` entry and brought back that entry's cover over the whole video. `get` now checks all
+  the visible part of the remembered photo, and a new score for at least half of a remembered photo evicts it. Test: `tools/test_photo_memory.py`.
+  FP reports picked the SMALLEST covered region under the finger, so a report could carry the low score of a region lying under another
+  region's cover; the picker now prefers the region that caused the cover (`FrameRegion.cause`).
 - Classifier speed (6 Dec 2026): the invoke is the cost (Large ~32 ms on the GPU), input prep only ~6 ms per region.
   `Modesty` runs a batch-4 interpreter on the GPU (`resizeInput` on the b1 model, 22 ms per image) and caches the
   GPU kernels in `codeCacheDir` (`setSerializationParams`: start 1.8 s -> 0.3 s). One GpuDelegate per interpreter.

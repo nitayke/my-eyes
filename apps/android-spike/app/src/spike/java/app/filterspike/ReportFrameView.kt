@@ -100,10 +100,10 @@ class ReportFrameView(context: Context, private val frame: ReportFrame, private 
                     if (r.width() >= 24 && r.height() >= 24) { drawn = r; picked = -1; peek = false; onPick?.invoke() }
                 } else {
                     val p = floatArrayOf(e.x, e.y); inv.mapPoints(p)
-                    // The smallest pickable photo under the finger.
+                    // The smallest pickable photo under the finger; under a cover, first the photo that caused it.
                     val hit = frame.regions.withIndex()
                         .filter { (_, r) -> pickable(r) && r.rect.contains(p[0].toInt(), p[1].toInt()) }
-                        .minByOrNull { (_, r) -> r.rect.width() * r.rect.height() }
+                        .minWithOrNull(compareBy({ (_, r) -> !missMode && !r.cause }, { (_, r) -> r.rect.width() * r.rect.height() }))
                     if (hit != null) { picked = hit.index; peek = false; onPick?.invoke() }
                 }
                 invalidate()
