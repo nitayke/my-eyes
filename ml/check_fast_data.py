@@ -6,6 +6,7 @@
 4. Two training steps of main() with a tiny stand-in teacher (the real one needs ~1 GB of RAM).
 5. Image mixing (--mix): same partner and weight in the student's and the teacher's view, everything else untouched, labels only from the teacher.
 6. Several teachers (--teacher a,b --teacher-w 1:1,1:2): the weighted mean of the logits; and the loop with --mix, clean last epoch.
+7. train_tpu.py on an ordinary device: its blend against the reference, trusted labels on clean views only, a few steps, a checkpoint that loads.
 
     ml/.venv/Scripts/python ml/check_fast_data.py
 """
@@ -183,3 +184,40 @@ with tempfile.TemporaryDirectory() as tmp:
 n = np.array(Two.asked).reshape(3, 3, 2)[:, :, 0].sum(1)  # 3 epochs x 3 batches x 2 teachers
 print("6. teacher average matches; views the teacher labeled per epoch (of 48, everything blended in the first two):", n.tolist())
 assert n[0] == n[1] == 48 and n[2] < 48
+
+# 7. the TPU trainer, with an ordinary device in place of the chips
+import train_tpu as tt  # noqa: E402
+
+torch.manual_seed(7)
+dl = torch.utils.data.DataLoader(mix, batch_size=24)
+raw = list(dl)
+for (x0, y0, hard0, xt0, _, wh0), (x, y, hard, xt, wh, partner, lam) in zip(raw, tt.Feed([[v.clone() for v in b] for b in raw], 0.6)):
+    m = lam < 1
+    assert torch.equal(partner[~m], torch.arange(24)[~m]) and torch.equal(partner[partner], torch.arange(24)) and 0 < int(m.sum()) < 24
+    assert float(hard[m].abs().sum()) == 0 and torch.equal(hard[~m], hard0[~m]) and float(lam.min()) >= 0.5
+    jit, ts.JITTER = ts.JITTER, (0, 0, 0, 0)
+    a, b = tt.views(x, xt, wh, partner, lam)
+    ts.JITTER = jit
+    ref = torch.stack([lam[k] * x0[k] / 255 + (1 - lam[k]) * x0[partner[k]] / 255 for k in range(24)])
+    reft = torch.stack([lam[k] * xt0[k] / 255 + (1 - lam[k]) * xt0[partner[k]] / 255 for k in range(24)])
+    assert float((a - ref).abs().max()) < 2e-2 and float((b - reft).abs().max()) < 1e-6, (float((a - ref).abs().max()), float((b - reft).abs().max()))
+big = [dict(path=f"ml/data/{'phone_train' if i < 100 else 'oi'}/{i}.jpg") for i in range(2000)]
+it = iter(tt.Endless(big, np.ones(2000), 0.3, 1))
+got = np.mean([next(it) < 100 for _ in range(20000)])
+with tempfile.TemporaryDirectory() as tmp:
+    json.dump(rows, open(f"{tmp}/l.json", "w"))
+    json.dump([dict(path=r["path"], part=p, t_woman=i % 2, t_reveal=i % 2, t_nude=i % 2, t_casual=i % 2, t_manpart=i % 2)
+               for p in ("dev", "test") for i, r in enumerate(rows[:4])], open(f"{tmp}/t.json", "w"))
+    Two.asked.clear()
+    a = tt.parser().parse_args(["--plain", "--labels", f"{tmp}/l.json", "--test-json", f"{tmp}/t.json", "--teacher", "2,-3", "--teacher-w", "1:1,1:2", "--out", tmp,
+                                "--bs", "16", "--workers", "0", "--steps", "6", "--warm", "2", "--saves", "2", "--log-every", "3", "--mix-off", "0.34"])
+    tt.work(0, a)
+    log = json.load(open(f"{tmp}/log.json"))
+    net = ts.load_net(f"{tmp}/last_ema.pt")
+    assert sorted(f for f in os.listdir(tmp) if f.endswith(".pt")) == ["ema_3.pt", "last_ema.pt"] and Two.asked == [16] * 12
+    assert log["log"][-1]["step"] == 6 and log["log"][-1]["mix"] == 0.0 and all(np.isfinite(v["loss"]) for v in log["log"])
+    assert all(torch.isfinite(v).all() for v in net.state_dict().values())
+lr = [tt.lr_at(k, 1000, 100) for k in range(1000)]
+assert abs(lr[0] - 0.01) < 1e-9 and max(lr) == 1.0 and lr[-1] < 1e-5
+print(f"7. TPU trainer: blends match, phone share asked 0.30, got {got:.3f}, 6 steps ran, checkpoint loads")
+assert abs(got - 0.3) < 0.02

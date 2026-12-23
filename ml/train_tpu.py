@@ -1,0 +1,319 @@
+"""Long distillation of the phone model on Kaggle's free TPU (v5e-8: 8 chips; 20 h a week, separate from the 30 GPU hours).
+
+Views, labels, sampling weights and loss are those of train_student.py --fast-data. What the TPU needs or allows:
+- one process per chip, gradients averaged over the chips, batch-norm statistics averaged before every save;
+- the teachers score EVERY view (trusted labels still win), so the label file's soft_* values only steer the sampler;
+- a constant graph: every batch has the same shapes and operations (fixed orders of the colour operations per slice of the
+  batch; a sample that is not blended is "blended" with weight 1), otherwise XLA compiles again and again;
+- the length comes from a time budget: the speed is measured after the compilation, then the cosine schedule is fixed.
+Every saved checkpoint is scored by a separate CPU process (--score), so the chips never wait.
+
+    python train_tpu.py --labels l.json --test-json t.json --teacher a.pt,b.pt --teacher-w 1:1,1:2 --init s.pt --minutes 120 --out out
+"""
+import argparse
+import copy
+import json
+import math
+import os
+import subprocess
+import sys
+import time
+
+os.environ.setdefault("OUTPUTS", "zones")
+import numpy as np  # noqa: E402
+import torch  # noqa: E402
+
+import train_student as ts  # noqa: E402
+
+# 8 of the 24 orders of brightness (0), contrast (1), saturation (2), hue (3); each operation comes first twice and last twice
+ORDERS = [[0, 1, 2, 3], [0, 3, 2, 1], [1, 2, 3, 0], [1, 0, 3, 2], [2, 3, 0, 1], [2, 1, 0, 3], [3, 0, 1, 2], [3, 2, 1, 0]]
+
+
+class Plain:
+    """One ordinary device: the checks on the PC."""
+    rank, world = 0, 1
+
+    def __init__(self):
+        self.dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    def loader(self, feed):
+        for batch in feed:
+            yield [v.to(self.dev) for v in batch]
+
+    def step(self, opt):
+        opt.step()
+
+    def sync(self):
+        pass
+
+    def average(self, tensors):
+        pass
+
+    def least(self, v):
+        return v
+
+
+class Tpu:
+    def __init__(self):
+        import torch_xla.core.xla_model as xm
+        import torch_xla.distributed.parallel_loader as pl
+        import torch_xla.runtime as xr
+        self.xm, self.pl, self.dev, self.rank, self.world = xm, pl, xm.xla_device(), xr.global_ordinal(), xr.world_size()
+
+    def loader(self, feed):  # moves the batches ahead of time and closes the graph of every step
+        return iter(self.pl.MpDeviceLoader(feed, self.dev, loader_prefetch_size=8, device_prefetch_size=4))
+
+    def step(self, opt):
+        self.xm.optimizer_step(opt)  # averages the gradients over the chips
+
+    def sync(self):
+        self.xm.mark_step()
+        self.xm.wait_device_ops()
+
+    def average(self, tensors):
+        self.xm.all_reduce("sum", tensors, scale=1.0 / self.world)
+
+    def least(self, v):
+        return self.xm.mesh_reduce("least", v, min)
+
+
+class Endless(torch.utils.data.Sampler):
+    """Rows by weight, for ever. `share` of the samples are real phone regions."""
+
+    def __init__(self, rows, w, share, seed):
+        self.phone = torch.tensor(["/phone_train/" in r["path"].replace("\\", "/") for r in rows])
+        self.w, self.share = torch.as_tensor(w, dtype=torch.double), share
+        self.g = torch.Generator()
+        self.g.manual_seed(seed)
+
+    def weights(self):
+        w = self.w.clone()
+        if self.share > 0 and self.phone.any() and not self.phone.all():
+            w[self.phone] *= self.share / (1 - self.share) * float(w[~self.phone].sum() / w[self.phone].sum())
+        return w
+
+    def __iter__(self):
+        while True:
+            yield from torch.multinomial(self.weights(), 20000, True, generator=self.g).tolist()
+
+
+class Feed:
+    """Adds to every batch who is blended with whom: x = lam * x + (1 - lam) * x[partner]. Partners have a similar shape (ts.blend's rule);
+    a sample that is not blended has weight 1. Blended samples are labeled by the teachers only."""
+
+    def __init__(self, dl, share):
+        self.dl, self.share = dl, share
+
+    def __iter__(self):
+        for x, y, hard, xt, use_t, wh in self.dl:
+            n = len(x)
+            partner, lam = torch.arange(n), torch.ones(n)
+            pairs = torch.argsort(wh[:, 0] / wh[:, 1])[:n // 2 * 2].view(-1, 2)
+            i, j = pairs[torch.rand(len(pairs)) < self.share].T
+            partner[i], partner[j] = j, i
+            lam[i], lam[j] = 0.5 + 0.5 * torch.rand(len(i)), 0.5 + 0.5 * torch.rand(len(j))
+            hard[i], hard[j] = 0.0, 0.0
+            yield x, y, hard, xt, wh, partner, lam
+
+
+def views(x, xt, wh, partner, lam):
+    """On the device: colour jitter of the student's view, then the same blend in the student's and in the teachers' clean view."""
+    x = ts.gpu_jitter(x, wh, orders=ORDERS)
+    xt = xt.float() / 255
+    k = lam.view(-1, 1, 1, 1)
+    return k * x + (1 - k) * x[partner], k * xt + (1 - k) * xt[partner]
+
+
+def lr_at(step, total, warm):
+    return (step + 1) / warm if step < warm else 0.5 * (1 + math.cos(math.pi * min(1.0, (step - warm) / max(1, total - warm))))
+
+
+def cpu_state(net):
+    return {k: v.detach().cpu().clone() for k, v in net.state_dict().items() if not k.startswith("feat_proj.")}
+
+
+def work(index, a):
+    t_start = time.time()
+    hw = Plain() if a.plain else Tpu()
+    master = hw.rank == 0
+
+    def say(*v):
+        if master:
+            print(f"[{(time.time() - t_start) / 60:5.1f} min]", *v, flush=True)
+    torch.manual_seed(1000 + hw.rank)
+    torch.set_num_threads(2)
+    rows = json.load(open(a.labels, encoding="utf-8"))
+    sampler = Endless(rows, ts.sample_weights(rows, a.boost_ids, a.boost), a.phone_share, 77 + hw.rank)
+    w = sampler.weights()
+    say(f"{hw.world} chips, {len(rows)} rows, {int(sampler.phone.sum())} real phone regions = {float(w[sampler.phone].sum() / w.sum()):.0%} of the samples")
+    ds = ts.DS(rows, True, zoom_p=a.zoom_p, online=True, online_crops=True, fast=True, clean_all=True)
+    dl = torch.utils.data.DataLoader(ds, batch_size=a.bs, sampler=sampler, num_workers=a.workers, drop_last=True,
+                                     persistent_workers=a.workers > 0, prefetch_factor=2 if a.workers else None)
+    feed = Feed(dl, a.mix)
+    dev = hw.dev
+    teacher = ts.load_teachers(a.teacher, a.teacher_w, dev, dev)
+    for p in teacher.parameters():
+        p.requires_grad_(False)
+    net = ts.Net("mv4s", pretrained=False)
+    if a.init:
+        say("init:", net.load_state_dict(torch.load(a.init, map_location="cpu"), strict=False))
+    net = net.to(dev)
+    ema = copy.deepcopy(net).eval()
+    for p in ema.parameters():
+        p.requires_grad_(False)
+    pw, out_w = ts.loss_weights(a.pos_weight, 1.0, dev)
+    bb = {id(p) for p in net.backbone.parameters()}
+    base = [a.lr * a.backbone_lr_mult, a.lr]
+    opt = torch.optim.AdamW([dict(params=list(net.backbone.parameters()), lr=base[0]),
+                             dict(params=[p for p in net.parameters() if id(p) not in bb], lr=base[1])], weight_decay=a.wd)
+    pairs = list(zip(ema.parameters(), net.parameters()))
+    amp = dict(device_type=dev.type, dtype=torch.bfloat16, enabled=not a.plain)
+    total, saves, scorers, log = a.steps or 10 ** 9, [], [], []
+    t_cal, t_mark, run, late = None, time.time(), torch.zeros((), device=dev), 0
+    net.train()
+
+    def save(name, step):
+        """EMA weights with the batch-norm statistics averaged over the chips; scored by a CPU process next to the training."""
+        hw.average([b for b in net.buffers() if b.dtype.is_floating_point and b.dim()])
+        hw.sync()
+        if not master:
+            return
+        sd, names = cpu_state(net), {k for k, _ in ema.named_parameters()}
+        sd.update({k: v for k, v in cpu_state(ema).items() if k in names})
+        path = os.path.join(a.out, name)
+        torch.save(sd, path)
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("TPU_", "XLA_", "PJRT_"))}
+        scorers.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), "--score", path, "--test-json", a.test_json, "--step", str(step)], env=env))
+
+    for step, (x, y, hard, xt, wh, partner, lam) in enumerate(hw.loader(feed)):
+        f = lr_at(step, total, a.warm)
+        for g, b in zip(opt.param_groups, base):
+            g["lr"] = b * f
+        with torch.no_grad():
+            x, xt = views(x, xt, wh, partner, lam)
+            with torch.autocast(**amp):
+                p = torch.sigmoid(teacher((xt - 0.5) / 0.5).float())
+            y = torch.where(hard > 0.5, y, p)
+        with torch.autocast(**amp):
+            z = net(x, logits=True)
+        loss = ts.distill_loss(z.float(), y, (hard > 0.5).float(), pw, out_w, a.distill_temp)
+        opt.zero_grad()
+        loss.backward()
+        hw.step(opt)
+        with torch.no_grad():
+            for e, q in pairs:
+                e.mul_(a.ema).add_(q, alpha=1 - a.ema)
+            run = run + loss.detach()
+        done = step + 1
+        if done == a.warm // 4 and not a.steps:  # compiled long ago: measure the speed from here to a.warm
+            hw.sync()
+            t_cal = time.time()
+        if done == a.warm and not a.steps:
+            hw.sync()
+            per_step = (time.time() - t_cal) / (a.warm - a.warm // 4)
+            total = done + int(hw.least((a.minutes * 60 - (time.time() - t_start)) / per_step))
+            say(f"{1000 * per_step:.0f} ms a step = {a.bs * hw.world / per_step:.0f} views per s; {total} steps = {total * a.bs * hw.world / 1e6:.1f}M views fit in {a.minutes} min")
+            if total < a.min_steps:
+                raise SystemExit(f"fewer than {a.min_steps} steps fit: too slow, stopping to save the quota")
+        if total < 10 ** 9:
+            if not saves:
+                saves = [round(total * k / a.saves) for k in range(1, a.saves + 1)]
+            if done >= total * (1 - a.mix_off):
+                feed.share = 0.0
+        if done % a.log_every == 0 or done == total:
+            hw.sync()
+            line = dict(step=done, loss=round(float(run) / a.log_every, 4), lr=round(base[1] * f, 6), ms=round(1000 * (time.time() - t_mark) / a.log_every, 1),
+                        minutes=round((time.time() - t_start) / 60, 1), mix=feed.share)
+            run, t_mark = torch.zeros((), device=dev), time.time()
+            log.append(line)
+            say(json.dumps(line))
+            late = -hw.least(-int(time.time() - t_start > (a.minutes + a.grace) * 60))  # the chips must stop at the same step
+        if done in saves:
+            save("last_ema.pt" if done == total else f"ema_{done}.pt", done)
+        if done >= total:
+            break
+        if late:
+            say("time limit reached before the end of the schedule")
+            save("cut_ema.pt", done)
+            break
+    if master:
+        for s in scorers:
+            s.wait(900)
+        with open(os.path.join(a.out, "log.tmp"), "w") as f:
+            json.dump(dict(args=vars(a), log=log, total=total), f, indent=1)
+        os.replace(os.path.join(a.out, "log.tmp"), os.path.join(a.out, "log.json"))
+        say("done")
+    if not a.plain:
+        # The endless image workers and the loader threads would keep the process alive, so it leaves the hard way. The first process that does
+        # makes the pool stop all the others: nobody leaves before the master wrote log.json, which marks success (not the exit code).
+        t = time.time()
+        while not os.path.exists(os.path.join(a.out, "log.json")) and time.time() - t < 1200:
+            time.sleep(1)
+        time.sleep(3)
+        sys.stdout.flush()
+        os._exit(0)
+
+
+def score(a):
+    """CPU process: the dev and test lines of train_student.py for one checkpoint."""
+    ts.DEV = "cpu"
+    torch.set_num_threads(8)
+    rows = json.load(open(a.test_json, encoding="utf-8"))
+    net = ts.load_net(a.score)
+    line = dict(ckpt=os.path.basename(a.score), step=a.step)
+    for part in ("dev", "test"):
+        part_rows = ts._in_part(list(rows), part)
+        res, p = ts.evaluate(net, part_rows)
+        s, rule = ts.pick_score(res, p, part_rows)
+        line[part] = dict(score=round(s, 4), l2_rule=round(float(rule), 4), **{k: round(float(res[k]), 4) for k in ("t_woman", "t_reveal", "t_nude", "t_casual") if k in res})
+    print(json.dumps(line), flush=True)
+
+
+def parser():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--labels", help="rows as in train_student.py")
+    ap.add_argument("--test-json")
+    ap.add_argument("--teacher", help="a.pt,b.pt")
+    ap.add_argument("--teacher-w", default="", help="weight:weight of level 3 for each teacher, e.g. 1:1,1:2")
+    ap.add_argument("--init", default="")
+    ap.add_argument("--out", default="out")
+    ap.add_argument("--bs", type=int, default=128, help="views per chip and step")
+    ap.add_argument("--workers", type=int, default=20, help="image workers per chip")
+    ap.add_argument("--lr", type=float, default=3e-3)
+    ap.add_argument("--backbone-lr-mult", type=float, default=0.1)
+    ap.add_argument("--wd", type=float, default=1e-4)
+    ap.add_argument("--ema", type=float, default=0.999)
+    ap.add_argument("--warm", type=int, default=800, help="steps of LR warm-up; the speed is measured in their last three quarters")
+    ap.add_argument("--minutes", type=float, default=60, help="time budget of the training, from the start of the process")
+    ap.add_argument("--grace", type=float, default=10, help="stop at the latest this many minutes after the budget")
+    ap.add_argument("--steps", type=int, default=0, help="fixed length instead of a time budget")
+    ap.add_argument("--min-steps", type=int, default=3000)
+    ap.add_argument("--saves", type=int, default=6)
+    ap.add_argument("--log-every", type=int, default=100)
+    ap.add_argument("--mix", type=float, default=0.5, help="share of the samples that are blended in pairs")
+    ap.add_argument("--mix-off", type=float, default=0.12, help="no blending in this last part of the steps")
+    ap.add_argument("--phone-share", type=float, default=0.0, help="share of real phone regions among the samples (0 = by the weights)")
+    ap.add_argument("--zoom-p", type=float, default=0.15)
+    ap.add_argument("--pos-weight", default="1,1.5,3,2,4,3")
+    ap.add_argument("--distill-temp", type=float, default=2.0)
+    ap.add_argument("--boost-ids", default="")
+    ap.add_argument("--boost", type=float, default=3.0)
+    ap.add_argument("--plain", action="store_true", help="one ordinary device instead of the TPU (checks)")
+    ap.add_argument("--score", default="", help="score this checkpoint on the CPU and exit")
+    ap.add_argument("--step", type=int, default=0)
+    return ap
+
+
+if __name__ == "__main__":
+    args = parser().parse_args()
+    if args.score:
+        score(args)
+    else:
+        os.makedirs(args.out, exist_ok=True)
+        if os.path.exists(os.path.join(args.out, "log.json")):
+            os.remove(os.path.join(args.out, "log.json"))
+        if args.plain:
+            work(0, args)
+        else:
+            import torch_xla.distributed.xla_multiprocessing as xmp
+            xmp.spawn(work, args=(args,))

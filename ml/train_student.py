@@ -218,17 +218,19 @@ def color_ops(x, f, order, mask):
     return x * mask
 
 
-def gpu_jitter(x, wh, groups=6):
+def gpu_jitter(x, wh, groups=6, orders=None):
     """ColorJitter(*JITTER) for a uint8 letterboxed batch, on its device (--fast-data). In PIL it took half of the worker
     time, and the 4 Kaggle CPUs were the bottleneck of every run. Factors are per image; the random order of the four
-    operations is per group of images. wh = photo size inside the black canvas, so the padding stays black."""
+    operations is per group of images (`orders` = fixed ones, one per group). wh = photo size inside the black canvas, so the padding stays black."""
+    orders = orders or [torch.randperm(4).tolist() for _ in range(groups)]
+    groups = len(orders)
     x = x.float() / 255
     ax = torch.arange(x.shape[-1], device=x.device)
     mask = ((ax[None, None, :] < wh[:, 0, None, None]) & (ax[None, :, None] < wh[:, 1, None, None]))[:, None].float()
     span = torch.tensor(JITTER, device=x.device)
     f = (torch.rand(len(x), 4, device=x.device) * 2 - 1) * span + torch.tensor([1.0, 1.0, 1.0, 0.0], device=x.device)
-    return torch.cat([color_ops(a, b, torch.randperm(4).tolist(), c)
-                      for a, b, c in zip(x.chunk(groups), f.chunk(groups), mask.chunk(groups))])
+    return torch.cat([color_ops(a, b, o, c)
+                      for a, b, c, o in zip(x.chunk(groups), f.chunk(groups), mask.chunk(groups), orders)])
 
 
 def blend(x, xt, wh, share):
@@ -598,6 +600,67 @@ def human_crops():
     return out
 
 
+def sample_weights(rows, boost_ids="", boost=5.0):
+    # Rebalance: oversample rare positives and phone-layout nudity.
+    w = np.ones(len(rows))
+    for i, r in enumerate(rows):
+        if r.get("t_reveal") == 1 or r.get("soft_t_reveal", 0) > 0.7:
+            w[i] = max(w[i], 2.0)
+        if r.get("t_manpart") == 1 or r.get("soft_t_manpart", 0) > 0.7:
+            w[i] = max(w[i], 3.0)
+        if r.get("t_nude") == 1 or r.get("soft_t_nude", 0) > 0.7:
+            w[i] = max(w[i], 6.0 if is_layout_row(r) else 5.0)
+        elif "ext_nude_synth" in r.get("path", "").replace("\\", "/"):
+            w[i] = max(w[i], 3.0)   # nude-vs-bikini hard negatives in phone layouts
+        pth = r.get("path", "").replace("\\", "/")
+        if "synth_misalign/" in pth or "ext_web4/" in pth or "zones_claude2/" in pth:
+            w[i] = max(w[i], 2.0)   # what the app really classifies: cut / misaligned / phone-layout crops
+        elif "synth_neg/" in pth:
+            w[i] = max(w[i], 1.0)   # v8: lowered from 1.5 to prevent over-learning "UI => 0"
+        if r.get("sample_w"):
+            w[i] = max(w[i], float(r["sample_w"]))   # per-row weight set by a pack (f15 disagreement pack)
+        # (v7_err hard-example re-weighting removed 20 Dec 2026: soft_labels_ft8.json has no v7_err, so it was dead code)
+    if boost_ids:  # hard-case packs (15 Dec 2026), matched by file name so Kaggle paths need not match the PC's
+        ids = set(json.load(open(boost_ids)))
+        hit = [i for i, r in enumerate(rows)
+               if r.get("trusted") and os.path.basename(r.get("path", "").replace("\\", "/")) in ids]
+        for i in hit:
+            w[i] = max(w[i], boost)
+        print(f"boost: {len(hit)} trusted rows x{boost} ({len(ids)} ids)", flush=True)
+    return w
+
+
+def loss_weights(pos_weight, zone_weight, dev):
+    """Per output: extra weight on hard positives, and the weight of its loss (zone outputs: --zone-weight)."""
+    pw = [float(v) for v in pos_weight.split(",")]
+    pw += [2.0] * (len(TARGETS) - len(pw))  # zone outputs (OUTPUTS=zones): rarer positives, weight 2
+    # Per-output loss weight: the 6 level outputs 1.0, zone outputs --zone-weight (the app reads only the first 6).
+    out_w = torch.ones(len(TARGETS))
+    out_w[len(BASE_TARGETS):] = zone_weight
+    return torch.tensor(pw[:len(TARGETS)]).to(dev), out_w.to(dev)
+
+
+def distill_loss(z, y, hard, pw, out_w, T=2.0, soft_weight=1.0):
+    """z logits, y targets, hard: 1 = trusted label, 0 = teacher's soft label, -1 = no loss."""
+    bce = F.binary_cross_entropy_with_logits
+    is_hard = (hard > 0.5)
+    is_soft = (hard >= -0.5) & ~is_hard
+    # Hard labels: standard recall-weighted BCE.
+    l_hard = bce(z, y, reduction="none") * (1 + (pw - 1) * y)
+    # Soft labels: temperature-scaled distillation on logits preserves dark knowledge
+    # (e.g. 0.001 modest vs 0.05 bikini) without pos_weight distortion.
+    if T > 1.0:
+        yt = torch.sigmoid(torch.logit(y.clamp(1e-5, 1.0 - 1e-5)) / T)
+        l_soft = bce(z / T, yt, reduction="none") * (T * T)
+    else:
+        l_soft = bce(z, y, reduction="none")
+    w_mask = torch.where(is_hard, torch.ones_like(hard),
+                         torch.where(is_soft, torch.full_like(hard, soft_weight), torch.zeros_like(hard)))
+    w_mask = w_mask * out_w
+    l = torch.where(is_hard, l_hard, l_soft) * w_mask
+    return l.sum() / w_mask.sum().clamp(min=1.0)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--arch", default="small", choices=["small", "large", "mv4_small", "mv4s", "mv4m"])
@@ -681,32 +744,7 @@ def main():
     # The checkpoint is picked on the dev part only; the locked test part is logged, never used to choose.
     dev, test = _in_part(list(test), "dev"), _in_part(list(test), "test")
     crops = human_crops()
-    # Rebalance: oversample rare positives and phone-layout nudity.
-    w = np.ones(len(rows))
-    for i, r in enumerate(rows):
-        if r.get("t_reveal") == 1 or r.get("soft_t_reveal", 0) > 0.7:
-            w[i] = max(w[i], 2.0)
-        if r.get("t_manpart") == 1 or r.get("soft_t_manpart", 0) > 0.7:
-            w[i] = max(w[i], 3.0)
-        if r.get("t_nude") == 1 or r.get("soft_t_nude", 0) > 0.7:
-            w[i] = max(w[i], 6.0 if is_layout_row(r) else 5.0)
-        elif "ext_nude_synth" in r.get("path", "").replace("\\", "/"):
-            w[i] = max(w[i], 3.0)   # nude-vs-bikini hard negatives in phone layouts
-        pth = r.get("path", "").replace("\\", "/")
-        if "synth_misalign/" in pth or "ext_web4/" in pth or "zones_claude2/" in pth:
-            w[i] = max(w[i], 2.0)   # what the app really classifies: cut / misaligned / phone-layout crops
-        elif "synth_neg/" in pth:
-            w[i] = max(w[i], 1.0)   # v8: lowered from 1.5 to prevent over-learning "UI => 0"
-        if r.get("sample_w"):
-            w[i] = max(w[i], float(r["sample_w"]))   # per-row weight set by a pack (f15 disagreement pack)
-        # (v7_err hard-example re-weighting removed 20 Dec 2026: soft_labels_ft8.json has no v7_err, so it was dead code)
-    if args.boost_ids:  # hard-case packs (15 Dec 2026), matched by file name so Kaggle paths need not match the PC's
-        ids = set(json.load(open(args.boost_ids)))
-        hit = [i for i, r in enumerate(rows)
-               if r.get("trusted") and os.path.basename(r.get("path", "").replace("\\", "/")) in ids]
-        for i in hit:
-            w[i] = max(w[i], args.boost)
-        print(f"boost: {len(hit)} trusted rows x{args.boost} ({len(ids)} ids)", flush=True)
+    w = sample_weights(rows, args.boost_ids, args.boost)
     n = args.max_per_epoch or len(rows)
     sampler = torch.utils.data.WeightedRandomSampler(w, n, replacement=True)
     teacher = None
@@ -764,12 +802,7 @@ def main():
         y, pure_t = teacher_targets(teacher, tdev, xt, y, hard, use_t)
         return x, y, hard, pure_t
     ema_net = copy.deepcopy(net).eval() if args.ema > 0 else None
-    pw = [float(v) for v in args.pos_weight.split(",")]
-    pw += [2.0] * (len(TARGETS) - len(pw))  # zone outputs (OUTPUTS=zones): rarer positives, weight 2
-    pw = torch.tensor(pw[:len(TARGETS)]).to(DEV)
-    # Per-output loss weight: the 6 level outputs 1.0, zone outputs --zone-weight (the app reads only the first 6).
-    out_w = torch.ones(len(TARGETS), device=DEV)
-    out_w[len(BASE_TARGETS):] = args.zone_weight
+    pw, out_w = loss_weights(args.pos_weight, args.zone_weight, DEV)
     if len(TARGETS) > len(BASE_TARGETS):
         print(f"zone outputs: {len(TARGETS) - len(BASE_TARGETS)}, loss weight {args.zone_weight}", flush=True)
     bb = net.backbone if net.backbone is not None else net.features
@@ -783,7 +816,6 @@ def main():
                                                 total_steps=args.epochs * len(dl), pct_start=0.1)
     use_amp = (DEV == "cuda")
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
-    bce = nn.BCEWithLogitsLoss(reduction="none")
     T = max(1.0, float(args.distill_temp))
     best, best_raw, best_ema, log = -1, -1, -1, []
 
@@ -843,22 +875,7 @@ def main():
                 t_teach += time.time() - t_ta
             with torch.amp.autocast("cuda", enabled=use_amp):
                 z, h = net(x, logits=True, return_feat=True)
-                is_hard = (hard > 0.5)
-                is_soft = (hard >= -0.5) & ~is_hard
-                # Hard labels: standard recall-weighted BCE.
-                l_hard = bce(z, y) * (1 + (pw - 1) * y)
-                # Soft labels: temperature-scaled distillation on logits preserves dark knowledge
-                # (e.g. 0.001 modest vs 0.05 bikini) without pos_weight distortion.
-                if T > 1.0:
-                    yt = torch.sigmoid(torch.logit(y.clamp(1e-5, 1.0 - 1e-5)) / T)
-                    l_soft = bce(z / T, yt) * (T * T)
-                else:
-                    l_soft = bce(z, y)
-                w_mask = torch.where(is_hard, torch.ones_like(hard),
-                                     torch.where(is_soft, torch.full_like(hard, args.soft_weight), torch.zeros_like(hard)))
-                w_mask = w_mask * out_w
-                l = torch.where(is_hard, l_hard, l_soft) * w_mask
-                loss = l.sum() / w_mask.sum().clamp(min=1.0)
+                loss = distill_loss(z, y, hard, pw, out_w, T, args.soft_weight)
                 fw = args.ta_feat_weight if ta_net is not None else args.feat_weight
                 if net.feat_proj is not None and t_emb is not None and emb_ok.sum() > 0 and fw > 0:
                     p_emb = F.normalize(net.feat_proj(h).float(), dim=-1)
