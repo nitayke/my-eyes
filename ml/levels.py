@@ -3,7 +3,8 @@ picks a level; this does. Used for the human/agent test labels from 4 Dec 2026 o
 
 L2_ZONES = ("swimwear_or_underwear", "breast_skin", "belly_skin", "back_skin", "shoulder_skin", "upper_thigh_skin")
 STRONG_ZONES = tuple(z for z in L2_ZONES if z != "shoulder_skin")
-L3_ZONES = ("upper_arm_skin", "knee_or_thigh", "chest_below_collarbone", "leggings_no_skirt")  # leggings: guide v6
+L3_ZONES = ("knee_or_thigh", "chest_below_collarbone", "leggings_no_skirt")  # leggings: guide v6
+NO_LEVEL_ZONES = ("upper_arm_skin",)  # sleeves: still asked and learned (z_upper_arm), covered at no level since 23 Dec 2026 (user)
 DRAWN_ZONES = ("swimwear_or_underwear", "breast_skin")  # guide v5: the only zones a drawing can trigger
 
 

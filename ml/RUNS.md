@@ -44,16 +44,18 @@ The equal-recall numbers pick the threshold on the same test rows, so they are s
    `levels.L3_ZONES`; trousers are not covered at any level since level 4 was cancelled; user, 22-23 Dec).
    - Labels: `ml/out/gemini_v6/ORCHESTRATOR.md` (running again: ~2,000 of 10,490 on 23 Dec, ~400 per hour; built by `ml/build_gemini_v6.py`, priority A, B, C, D); the user started it on 23 Dec.
      A01 = 150 locked-v5 regions: merge ONLY `leggings_no_skirt` -> locked v6. B/C = modest women, D = ft8 unsure or strong exposure.
+   - **Do not wait for all 10,490 (23 Dec 23:45).** The quota may end first, so the parts that had not started (C06-D36) were refilled in place, same images:
+     1. ft8 strong 0.42-0.95 (1,936 regions from 189 searches, one per search in every round), with 150 random clear-exposure rows (>= 0.95) spread over the first 900;
+     2. 0.15-0.42 (1,091); 3. the rest, >= 0.95 last. **A part's letter no longer tells its kind:** use the id's letter or the ft8 score. Originals:
+     `ml/out/gemini_v6/batches_before_reorder/`. Train when group 1 is labeled (up to C19) or when the quota ends. Why: RESULTS.md, 23 Dec.
    - Check / merge: `ml/merge_gemini_v6.py` (`--write` when parts are complete; the `teacher_rows.json` / `leggings_test.json` of 23 Dec 20:20 hold only the first 8 parts, so run it again before any training). Spot check 23 Dec: `seen` matched 16 of 16 images. Check more parts later. Gate before any GPU: a linear head on SigLIP vectors reaches AUC >= 0.9 on the
      v6 dev leggings positives. Level-2 numbers must not move; report leggings recall separately.
    - **Disputed "strong" labels need a second look before training** (Gemini strong, ft8 below its threshold, ~9% of the rows: of 48 checked, 23 right, 10 wrong,
      15 unclear). Gemini's "not strong" labels are reliable (23 of 24) and are what lowers the teacher's covers on modest women.
-     Both numbers come from B and C only (ft8 strong < 0.5). **Before D is used:** after its first two parts, check 24 random rows per direction, above all Gemini "not strong"
-     where ft8 strong >= 0.5 (an error there costs recall). Then decide whether the rest of D stays on the current Gemini model or moves to Flash.
-   - **Sleeves (user, 23 Dec):** ordinary short sleeves are never covered. When ft10's rows are built, `upper_arm_skin` alone must become *unknown* for `t_casual`
-     (`levels.targets`), and those rows (~5%) need one more answer: is the sleeve very short? Do it after the batch ends, not in the running task.
-     No big relabel: only 641 of the 39,491 older labels need that answer too (Fashionpedia already marks it: attribute 207 "cap (sleeve)" vs 157 "short (length)").
-     So ~1,250 images get one question. Everything else is recomputed from the existing answers. Counts and the teacher's gaps: RESULTS.md, 23 Dec.
+     Both numbers come from B and C only (ft8 strong < 0.5). **Before training:** check 24 random rows per direction from C06-C11, above all Gemini "not strong"
+     where ft8 strong >= 0.5 (an error there costs recall). Then decide whether the rest stays on the current Gemini model or moves to Flash.
+   - **Sleeves (user, 23 Dec):** covered at no level, however short. `levels.L3_ZONES` and `dataset.py` follow; `z_upper_arm` stays as an output. The packs already on Kaggle
+     still hold `t_casual` = 1 for 2,489 sleeve-only rows: override them to unknown in ft10's pack. Locked v6 recomputes `t_casual` as well.
    - **Men (user, 23 Dec):** shirtless men are never covered, so `man_partial` rows are negatives for nudity and strong. `t_manpart` stays only as the person gate.
 5. **Final student** = the better recipe + ft10 labels, then calibrate to the spec 2.3.4 operating point and re-check phone speed.
 

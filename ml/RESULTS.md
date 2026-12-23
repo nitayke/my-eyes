@@ -2146,7 +2146,8 @@ User: no level 4 (every woman); shirtless men are never covered, male nudity sti
   level 2 94 -> 94%. Adding the unread knee and neckline outputs gives back 3 points on those (76%). The rest needs training.
 
 ## What the new levels need from the labels and the teacher (23 Dec 2026)
-Labels store answers about what is visible, not levels, so most of them follow the new definitions by recomputing.
+Labels store answers about what is visible, not levels, so most of them follow the new definitions by recomputing. (The "very short sleeve" question below was dropped
+the same evening: sleeves are covered at no level, so nothing needs another answer.)
 - Older label sets (39,491 rows): 2,489 (6%) are covered only because of a short sleeve. 1,890 of them are Fashionpedia, where people already marked the sleeve:
   245 "cap (sleeve)" (very short), 1,645 "short (length)". Left to ask: 599 + 42 rows with an unknown level-3 reason = 641. Open back only: 125, recomputed.
 - Gemini v6 (parts B, C so far): 96 of 1,757 readable women are short sleeve only (5%), so about 600 of the 10,490 images.
@@ -2155,3 +2156,31 @@ Labels store answers about what is visible, not levels, so most of them follow t
   One Gemini vote as the truth, and rows picked with ft8 strong < 0.5, so read them as a ranking: leggings are the real hole, then neckline and knee.
 - ft8 never trained on a labeled region of a real app screen: its rows are public photos, web-page crops and synthetic phone layouts. The Gemini v6 labels are the first.
   Its training took 44 min on a T4.
+
+## Which labels help the teacher most, and how many (23 Dec 2026)
+The Gemini quota may end before all 10,490 regions are labeled.
+- **Where ft8 errs at level 2** (locked phone4 regions, Sonnet's vote; "not strong" = must not be covered at level 2):
+
+| ft8 strong | strong | not strong | share not strong |
+|---|---|---|---|
+| < 0.15 | 21 | 1,768 | 99% |
+| 0.15-0.42 | 40 | 207 | 84% |
+| 0.42-0.50 | 13 | 44 | 77% |
+| 0.50-0.70 | 37 | 61 | 62% |
+| 0.70-0.85 | 35 | 38 | 52% |
+| 0.85-0.95 | 54 | 29 | 35% |
+| >= 0.95 | 513 | 20 | 4% |
+
+  At ft8's threshold (0.42), 172 of its 192 level-2 false covers (90%) sit in 0.42-0.95. Gemini had labeled only the 0.42-0.50 slice of that band (the parts ran from the easy side),
+  so the remaining 1,936 regions of the band were moved to the front.
+- **How many labels** (linear head on frozen SigLIP vectors + ft8's scores, 1,802 labeled women, AUC on searches it never saw, mean of 6 splits):
+
+| question | ft8 alone | 200 labels | 400 | 800 | 1,200 |
+|---|---|---|---|---|---|
+| leggings without a skirt | 0.54 | 0.90 | 0.92 | 0.93 | 0.93 |
+| above the knee | 0.82 | 0.81 | 0.82 | 0.83 | 0.85 |
+| low neckline | 0.77 | 0.78 | 0.79 | 0.80 | 0.80 |
+| bare shoulder | 0.91 | 0.90 | 0.91 | 0.91 | 0.92 |
+| level 2 (ft8 strong < 0.5 only) | 0.74 | 0.80 | 0.80 | 0.82 | 0.82 |
+
+  Leggings are learned from a few hundred labels; the rest grows slowly. A head is a rough stand-in for fine-tuning, and it says nothing yet about the 0.42-0.95 band.

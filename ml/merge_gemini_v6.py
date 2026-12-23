@@ -15,13 +15,14 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from levels import L2_ZONES, L3_ZONES, ZONES, targets, zone_targets  # noqa: E402
+from levels import L2_ZONES, L3_ZONES, NO_LEVEL_ZONES, ZONES, targets, zone_targets  # noqa: E402
 
 D = "ml/out/gemini_v6"
 FIELDS = ("nudity implied_nudity swimwear_or_underwear breast_skin belly_skin back_skin shoulder_skin upper_thigh_skin "
           "chest_below_collarbone upper_arm_skin knee_or_thigh leggings_no_skirt man_visible man_partial man_nude drawn skip "
           "unreadable cut_off").split()
 EXPOSED = ("nudity", "implied_nudity", "man_nude", "man_partial") + L2_ZONES
+ASKED = L2_ZONES + L3_ZONES + NO_LEVEL_ZONES  # every skin or clothing question about women
 
 
 def bad(r):
@@ -35,7 +36,7 @@ def bad(r):
         return "bad woman_visible / minor"
     if not r["unreadable"] and len(str(r.get("seen", "")).split()) < 2:
         return "empty seen"
-    if r["woman_visible"] == "none" and not r["drawn"] and any(r[z] for z in L2_ZONES + L3_ZONES):
+    if r["woman_visible"] == "none" and not r["drawn"] and any(r[z] for z in ASKED):
         return "skin or clothing answers without a woman"
     return None
 
@@ -88,7 +89,7 @@ def main():
             elif name[0] == "A":
                 test.append(dict(path=src, sha1=m[i]["sha1"], part=m[i]["part"], leggings_no_skirt=r["leggings_no_skirt"]))
             else:
-                z = zone_targets(r if not r["drawn"] else {**r, **{k: False for k in L2_ZONES + L3_ZONES
+                z = zone_targets(r if not r["drawn"] else {**r, **{k: False for k in ASKED
                                                                     if k not in ("swimwear_or_underwear", "breast_skin")}})
                 assert set(z) == set(ZONES)
                 train.append(dict(path=src, src="gemini_v6", trusted=True, leggings=r["leggings_no_skirt"], **targets(r), **z))

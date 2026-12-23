@@ -80,7 +80,7 @@ feet, calves and shins. Tight-fitting clothing is not a criterion; only skin is.
 |---|---|
 | 1 (nudity only) | `nudity` or `implied_nudity` |
 | 2 (revealing) | level 1, or `swimwear_or_underwear`, `breast_skin`, `belly_skin`, `back_skin`, `shoulder_skin`, `upper_thigh_skin` |
-| 3 (also casual) | level 2, or a very short sleeve (see below), `knee_or_thigh`, `chest_below_collarbone`, `leggings_no_skirt` |
+| 3 (also casual) | level 2, or `knee_or_thigh`, `chest_below_collarbone`, `leggings_no_skirt` |
 
 **No level 4 and no "block men" since 23 Dec 2026 (user).** The questions stay the same: `woman_visible` is the model's person gate, and
 `man_partial` marks men who must NOT be covered. Any place below that says level 4 is history.
@@ -89,13 +89,12 @@ feet, calves and shins. Tight-fitting clothing is not a criterion; only skin is.
 - **Drawn people** reach level 1 (nudity) or level 2 (swimwear/underwear, breast skin) only; they never
   make a region level 3.
 - **Men:** `man_nude` is covered from level 1. `man_partial` is never covered (user, 23 Dec 2026).
-- **Sleeves (user, 23 Dec 2026):** an ordinary short sleeve, one that covers at least the top quarter of the arm, is not covered at any level. Only
-  tank tops (`shoulder_skin`) and very short sleeves are level 3. `upper_arm_skin` does not tell the two kinds of sleeve apart, so on its own
-  it is *unknown* for level 3 until a sleeve-length answer exists. Sections 1-3 are unchanged while the Gemini v6 batch is running.
+- **Sleeves (user, 23 Dec 2026):** covered at no level, however short, as long as the top of the shoulder is covered. `upper_arm_skin` is still answered and
+  learned (`z_upper_arm`), but no level uses it. Sections 1-3 are unchanged while the Gemini v6 batch is running.
 - **Bare shoulders alone:** the app covers them from level 3 since 17 Dec 2026 (user); level 2 uses `t_strong`. `t_reveal` keeps its old
   meaning (shoulders included), so existing labels and models stay valid.
 - Examples at the 2/3 boundary: a T-shirt is not covered; a tank top is level 3 (shoulder top);
-  a cap-sleeve top that covers the shoulder top is level 3; a skirt two fingers above the knee is level 3;
+  a cap-sleeve top that covers the shoulder top is not covered; a skirt two fingers above the knee is level 3;
   a skirt at mid-thigh or shorter is level 2; a sundress with wide straps is level 3 (shoulder top bare).
 
 Level 3 follows the common religious standard (skirt below the knee, neckline at the collarbones) but is more
@@ -134,7 +133,7 @@ Thresholds are set per output by the cost of a miss, not one recall for all (`ml
 | `t_woman` | person gate only (level 4 cancelled 23 Dec 2026) | - | - |
 | `t_strong` | swimwear, cleavage, belly, upper thigh visible at level 2 | severe | >= 98% |
 | `t_reveal` | only bare shoulders, at level 2 | medium | ~90% (with `t_strong`) |
-| `t_casual` (level 3) | short sleeve, knee, neckline | light | ~88% |
+| `t_casual` (level 3) | knee, neckline, leggings without a skirt | light | ~88% |
 | `t_manpart` | not a miss any more: shirtless men are never covered (23 Dec 2026) | - | - |
 
 False covers are the opposite cost (annoyance, not leaving); a covered shirtless man counts as one
