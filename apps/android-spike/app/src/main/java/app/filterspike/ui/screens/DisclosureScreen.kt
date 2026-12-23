@@ -2,6 +2,12 @@ package app.filterspike.ui.screens
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -11,12 +17,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,10 +36,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -39,34 +50,30 @@ import androidx.compose.ui.unit.sp
 import app.filterspike.R
 import app.filterspike.ui.components.NiBulletText
 import app.filterspike.ui.components.NiCard
+import app.filterspike.ui.components.NiDivider
 import app.filterspike.ui.components.NiIconChip
 import app.filterspike.ui.components.NiPrimaryButton
 import app.filterspike.ui.components.NiSecondaryButton
 import app.filterspike.ui.components.NiToggleRow
-import app.filterspike.ui.components.NiDivider
+import app.filterspike.ui.components.tactileClick
 import app.filterspike.ui.theme.NiColors
 import app.filterspike.ui.theme.NiDimens
+import app.filterspike.ui.theme.NiMotion
 import app.filterspike.ui.theme.NiType
 import app.filterspike.ui.theme.noOrphan
 
-private class Section(@StringRes val title: Int, @StringRes val body: Int, @DrawableRes val icon: Int)
-
-private val sections = listOf(
-    Section(R.string.disclosure_collect_title, R.string.disclosure_collect_body, R.drawable.ic_phone),
-    Section(R.string.disclosure_use_title, R.string.disclosure_use_body, R.drawable.ic_chip),
-    Section(R.string.disclosure_not_title, R.string.disclosure_not_body, R.drawable.ic_lock),
-    Section(R.string.disclosure_off_title, R.string.disclosure_off_body, R.drawable.ic_power),
-)
-
 /**
- * Prominent disclosure (Play User Data policy for the AccessibilityService API, spec 8.4.2): the full
- * `disclosure_*` text, then an explicit agree. The buttons stay pinned under the scrolling text.
+ * Prominent disclosure (Play User Data policy for the AccessibilityService API, spec 8.4.2): what the
+ * service sees and why, what leaves the phone (the one place setup explains it), and the rest, then an
+ * explicit agree. The buttons stay pinned under the scrolling text.
  * [showMetrics]: the separate choice for aggregated metrics (spec 6.2.8), on by default (user, 17 Dec 2026), the user may turn it off;
- * [onAgree] gets that choice.
+ * [onAgree] gets that choice. It sits in the "what leaves the phone" card, as the only exception to it; its
+ * summary is always visible and only the field-by-field details are folded.
  */
 @Composable
 fun DisclosureScreen(showMetrics: Boolean, onAgree: (metrics: Boolean) -> Unit, onDecline: () -> Unit) {
     var metrics by rememberSaveable { mutableStateOf(true) }
+    var details by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Column(
             Modifier
@@ -77,8 +84,8 @@ fun DisclosureScreen(showMetrics: Boolean, onAgree: (metrics: Boolean) -> Unit, 
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                stringResource(R.string.disclosure_chip),
-                style = NiType.Label.copy(color = NiColors.StatusWarning),
+                stringResource(R.string.guide_step_of, 1, 3),
+                style = NiType.Label.copy(color = NiColors.TecheletLight),
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(NiColors.BgSurfaceElevated)
@@ -92,43 +99,16 @@ fun DisclosureScreen(showMetrics: Boolean, onAgree: (metrics: Boolean) -> Unit, 
             )
             Text(stringResource(R.string.disclosure_intro).noOrphan(), style = NiType.Body.copy(fontSize = 16.sp, lineHeight = 25.sp))
             Spacer(Modifier.height(8.dp))
-            sections.forEach { s ->
-                // "What does not happen" is the promise: the one card with the techelet border.
-                val promise = s.title == R.string.disclosure_not_title
-                NiCard(isActive = promise, modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        NiIconChip(s.icon, accent = promise)
-                        Spacer(Modifier.width(16.dp))
-                        Text(
-                            stringResource(s.title),
-                            style = NiType.Subheading,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                    }
+            DisclosureCard(R.drawable.ic_phone, R.string.disclosure_collect_title, R.string.disclosure_collect_body)
+            // What leaves the phone is the promise: the one card with the techelet border.
+            DisclosureCard(
+                R.drawable.ic_lock, R.string.disclosure_leaves_title, R.string.disclosure_leaves_body, promise = true,
+            ) {
+                if (showMetrics) {
                     Spacer(Modifier.height(16.dp))
-                    // The "•" lines of the text become list rows; the words stay exactly the string's.
-                    NiBulletText(
-                        stringResource(s.body),
-                        style = NiType.Body,
-                        dotColor = if (promise) NiColors.TecheletLight else NiColors.TextTertiary,
-                    )
-                }
-            }
-            if (showMetrics) {
-                NiCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        NiIconChip(R.drawable.ic_chip)
-                        Spacer(Modifier.width(16.dp))
-                        Text(
-                            stringResource(R.string.disclosure_metrics_title),
-                            style = NiType.Subheading,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    NiBulletText(stringResource(R.string.disclosure_metrics_body), style = NiType.Body)
-                    Spacer(Modifier.height(8.dp))
                     NiDivider()
+                    Spacer(Modifier.height(16.dp))
+                    Text(stringResource(R.string.disclosure_metrics_summary).noOrphan(), style = NiType.Body)
                     NiToggleRow(
                         R.drawable.ic_sliders,
                         stringResource(R.string.disclosure_metrics_toggle),
@@ -136,8 +116,21 @@ fun DisclosureScreen(showMetrics: Boolean, onAgree: (metrics: Boolean) -> Unit, 
                         metrics,
                         { metrics = it },
                     )
+                    DetailsRow(details) { details = !details }
+                    AnimatedVisibility(
+                        visible = details,
+                        enter = fadeIn(NiMotion.default()) + expandVertically(NiMotion.default()),
+                        exit = fadeOut(NiMotion.default()) + shrinkVertically(NiMotion.default()),
+                    ) {
+                        NiBulletText(
+                            stringResource(R.string.disclosure_metrics_body),
+                            style = NiType.Supporting,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                 }
             }
+            DisclosureCard(R.drawable.ic_power, R.string.disclosure_control_title, R.string.disclosure_control_body)
         }
         Column(
             Modifier
@@ -158,5 +151,44 @@ fun DisclosureScreen(showMetrics: Boolean, onAgree: (metrics: Boolean) -> Unit, 
             NiPrimaryButton(stringResource(R.string.disclosure_agree), onClick = { onAgree(showMetrics && metrics) }, strongHaptic = true)
             NiSecondaryButton(stringResource(R.string.disclosure_decline), onClick = onDecline)
         }
+    }
+}
+
+@Composable
+private fun DisclosureCard(
+    @DrawableRes icon: Int,
+    @StringRes title: Int,
+    @StringRes body: Int,
+    promise: Boolean = false,
+    extra: @Composable () -> Unit = {},
+) {
+    NiCard(isActive = promise, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            NiIconChip(icon, accent = promise)
+            Spacer(Modifier.width(16.dp))
+            Text(stringResource(title), style = NiType.Subheading, modifier = Modifier.semantics { heading() })
+        }
+        Spacer(Modifier.height(16.dp))
+        // The "•" lines of the text become list rows; the words stay exactly the string's.
+        NiBulletText(stringResource(body), style = NiType.Body)
+        extra()
+    }
+}
+
+/** One quiet line with a chevron that folds and unfolds the statistics details. */
+@Composable
+private fun DetailsRow(open: Boolean, onClick: () -> Unit) {
+    val turn by animateFloatAsState(if (open) 180f else 0f, NiMotion.default(), label = "detailsChevron")
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).tactileClick(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.disclosure_metrics_details), style = NiType.Supporting, modifier = Modifier.weight(1f))
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron_down),
+            contentDescription = null,
+            tint = NiColors.TextTertiary,
+            modifier = Modifier.size(20.dp).rotate(turn),
+        )
     }
 }

@@ -20,6 +20,9 @@ Commons; apps/android-spike/tools/collect_v4.sh + ml/v4_prep.py, split by query,
 and the domain-gap test split (ml/data/domain_gap: Sonnet labels where people are possible, else no_person).
 v5 (22 Dec 2026) = v4 + ml/locked_test_fixes_v5.jsonl: a blind second Sonnet vote on the 173 phone4 test rows where
 ft8 disagreed with the label; 17 relabeled where vote 2 sided with ft8, 1 dropped (possible minor). Pick the version with --version (default: the newest).
+v6 (24 Dec 2026) = v5 + ml/locked_test_fixes_v6.jsonl: the level-3 definition of 23 Dec 2026 on the phone4 regions. Only `t_casual` changes, on 68 rows:
+55 short-sleeve-only women are no longer level 3, 13 in leggings or tights without a skirt are (asked on 148 sportswear regions only). Level 1 and
+level 2 labels are v5's; the 55 count as modest women now. The older sets (feed, phone) keep the old level-3 label: their answers do not separate sleeves.
 
 Two numbers, each on its own rows (the set is not balanced, and need not be):
   - recall: share of positives covered (L1 nude rows for the nude rule, L2 strong rows for the level-2 rule);
@@ -40,11 +43,11 @@ os.environ.setdefault("LETTERBOX", "stretch")
 os.environ.setdefault("OUTPUTS", "zones")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSIONS = ("v1", "v2", "v3", "v4", "v5")
+VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6")
 VERSION = os.environ.get("LOCKED_VERSION", VERSIONS[-1])
 MANIFEST = f"ml/locked_test_{VERSION}.jsonl"
 FIXES = {"v2": ("v1", "ml/locked_test_fixes_v2.jsonl"), "v3": ("v2", "ml/locked_test_fixes_v3.jsonl"),
-         "v5": ("v4", "ml/locked_test_fixes_v5.jsonl")}  # version -> (base version, fixes file)
+         "v5": ("v4", "ml/locked_test_fixes_v5.jsonl"), "v6": ("v5", "ml/locked_test_fixes_v6.jsonl")}  # version -> (base version, fixes file)
 NEG_CATS = ("no_person", "man", "modest_woman", "level3_only", "drawing", "other_neg")
 TW = 0.40  # the app's level-2 woman gate (assets/modesty_320.json rule)
 

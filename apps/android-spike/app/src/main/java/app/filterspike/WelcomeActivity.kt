@@ -10,8 +10,8 @@ import app.filterspike.ui.screens.WelcomeScreen
 import app.filterspike.ui.theme.NiTheme
 
 /**
- * First launch only (then [Prefs.welcomeSeen]): a short animated opening ([WelcomeScreen]).
- * Skippable at any moment; with the phone's animations off, or after a rotation, it shows at once.
+ * First launch only (then [Prefs.welcomeSeen]): a short opening ([WelcomeScreen]). "Start" goes straight to
+ * the disclosure (setup step 1), or home where no consent is needed (spike); "back" goes home.
  */
 class WelcomeActivity : AppCompatActivity() {
 
@@ -25,16 +25,18 @@ class WelcomeActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             NiTheme {
-                BackHandler { done() }
-                WelcomeScreen(onDone = ::done)
+                BackHandler { done(next = false) }
+                WelcomeScreen(onStart = { done(next = true) })
             }
         }
     }
 
-    private fun done() {
+    private fun done(next: Boolean) {
         if (finished) return
         finished = true
-        Prefs(this).welcomeSeen = true
+        val prefs = Prefs(this)
+        prefs.welcomeSeen = true
+        if (next && !prefs.consented) DisclosureActivity.open(this)
         finish()
         @Suppress("DEPRECATION")
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)

@@ -1,13 +1,10 @@
 package app.filterspike.ui.screens
 
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,9 +30,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.filterspike.R
-import app.filterspike.ui.components.NiCard
-import app.filterspike.ui.components.NiDivider
-import app.filterspike.ui.components.NiIconChip
 import app.filterspike.ui.components.NiPrimaryButton
 import app.filterspike.ui.theme.NiColors
 import app.filterspike.ui.theme.NiDimens
@@ -44,11 +38,12 @@ import app.filterspike.ui.theme.balanced
 import app.filterspike.ui.theme.noOrphan
 
 /**
- * First launch only: a calm, static OLED welcome screen with the active sapphire lens,
- * a clear value statement, three privacy/control highlights, and a single primary CTA.
+ * First launch only: a calm, static OLED welcome screen with the active sapphire lens, what the app
+ * does in one sentence, and a single primary CTA. Privacy is explained once, on the next screen
+ * ([DisclosureScreen]), not here.
  */
 @Composable
-fun WelcomeScreen(onDone: () -> Unit) {
+fun WelcomeScreen(onStart: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
@@ -66,7 +61,7 @@ fun WelcomeScreen(onDone: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            StaticHeroLens(size = 188.dp)
+            StaticHeroLens(size = 220.dp)
             Spacer(Modifier.height(20.dp))
             Text(
                 text = stringResource(R.string.welcome_title),
@@ -83,29 +78,6 @@ fun WelcomeScreen(onDone: () -> Unit) {
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp),
             )
-            Spacer(Modifier.height(28.dp))
-            NiCard(
-                modifier = Modifier.fillMaxWidth(),
-                isActive = true,
-            ) {
-                WelcomePointRow(
-                    iconRes = R.drawable.ic_chip,
-                    titleRes = R.string.welcome_point_local_title,
-                    subRes = R.string.welcome_point_local_sub,
-                )
-                NiDivider(startIndent = 52.dp)
-                WelcomePointRow(
-                    iconRes = R.drawable.ic_lock,
-                    titleRes = R.string.welcome_point_privacy_title,
-                    subRes = R.string.welcome_point_privacy_sub,
-                )
-                NiDivider(startIndent = 52.dp)
-                WelcomePointRow(
-                    iconRes = R.drawable.ic_sliders,
-                    titleRes = R.string.welcome_point_control_title,
-                    subRes = R.string.welcome_point_control_sub,
-                )
-            }
             Spacer(Modifier.height(20.dp))
             Text(
                 text = stringResource(R.string.welcome_setup_note).noOrphan(),
@@ -122,7 +94,7 @@ fun WelcomeScreen(onDone: () -> Unit) {
         ) {
             NiPrimaryButton(
                 text = stringResource(R.string.welcome_start),
-                onClick = onDone,
+                onClick = onStart,
                 strongHaptic = true,
             )
         }
@@ -162,35 +134,5 @@ private fun StaticHeroLens(size: Dp) {
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
         )
-    }
-}
-
-@Composable
-private fun WelcomePointRow(
-    @DrawableRes iconRes: Int,
-    @StringRes titleRes: Int,
-    @StringRes subRes: Int,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        NiIconChip(icon = iconRes, accent = true)
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = stringResource(titleRes),
-                style = NiType.BodyStrong,
-            )
-            Text(
-                text = stringResource(subRes).noOrphan(),
-                style = NiType.Caption,
-            )
-        }
     }
 }

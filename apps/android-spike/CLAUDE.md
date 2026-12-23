@@ -51,7 +51,9 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
 - Setup (16 Dec 2026): three steps on Home (consent, accessibility, battery). `GuideActivity`/`GuideScreen` shows a gentle
   "what to tap and why" page before the accessibility and battery settings; the accessibility guide opens only after the
   disclosure's agree. Step 3 shows while the service runs and `Ui.backgroundRestricted` is true, until "later"
-  (`Prefs.batteryStepLater`). HyperOS battery "No restrictions" does flip `isIgnoringBatteryOptimizations` (17 Dec 2026).
+  (`Prefs.batteryStepLater`). Since 23 Dec 2026 the welcome's button opens the disclosure directly (`play`; spike has no consent
+  gate and goes home), and privacy is explained only on the disclosure: do not repeat it on the welcome, home steps or guides.
+  HyperOS battery "No restrictions" does flip `isIgnoringBatteryOptimizations` (17 Dec 2026).
 - **Xiaomi Autostart (phone, 17 Dec 2026):** clearing Recents (swiping our card = `SwipeUpClean`, "clear all" =
   `OneKeyClean` in `dumpsys activity exit-info`) kills our process even with battery unrestricted and even with
   `excludeFromRecents` (tried, reverted). Android then lists the service under "Crashed services" and, with MIUI op

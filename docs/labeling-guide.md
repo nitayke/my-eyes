@@ -80,20 +80,25 @@ feet, calves and shins. Tight-fitting clothing is not a criterion; only skin is.
 |---|---|
 | 1 (nudity only) | `nudity` or `implied_nudity` |
 | 2 (revealing) | level 1, or `swimwear_or_underwear`, `breast_skin`, `belly_skin`, `back_skin`, `shoulder_skin`, `upper_thigh_skin` |
-| 3 (also casual) | level 2, or `upper_arm_skin`, `knee_or_thigh`, `chest_below_collarbone`, `leggings_no_skirt` |
-| 4 (every woman) | level 3, or `woman_visible` is `face_only` or `yes` |
+| 3 (also casual) | level 2, or `knee_or_thigh`, `chest_below_collarbone`, `leggings_no_skirt` |
+
+**No level 4 and no "block men" since 23 Dec 2026 (user).** The questions stay the same: `woman_visible` is the model's person gate, and
+`man_partial` marks men who must NOT be covered. Any place below that says level 4 is history.
 
 - **Strong revealing** (`t_strong`, the sixth output): level 2 without the case "only `shoulder_skin`".
 - **Drawn people** reach level 1 (nudity) or level 2 (swimwear/underwear, breast skin) only; they never
-  make a region level 3 or 4.
-- **Men:** `man_nude` is covered from level 1. `man_partial` is covered only when the user turns on
-  "block men in partial dress".
-- Examples at the 2/3 boundary: a T-shirt is level 3 (upper arm); a tank top is level 2 (shoulder top);
-  a cap-sleeve top that covers the shoulder top is level 3; a skirt two fingers above the knee is level 3;
-  a skirt at mid-thigh or shorter is level 2; a sundress with wide straps is level 2 (shoulder top bare).
+  make a region level 3.
+- **Men:** `man_nude` is covered from level 1. `man_partial` is never covered (user, 23 Dec 2026).
+- **Sleeves (user, 23 Dec 2026):** covered at no level, however short, as long as the top of the shoulder is covered. `upper_arm_skin` is still answered and
+  learned (`z_upper_arm`), but no level uses it. Sections 1-3 are unchanged while the Gemini v6 batch is running.
+- **Bare shoulders alone:** the app covers them from level 3 since 17 Dec 2026 (user); level 2 uses `t_strong`. `t_reveal` keeps its old
+  meaning (shoulders included), so existing labels and models stay valid.
+- Examples at the 2/3 boundary: a T-shirt is not covered; a tank top is level 3 (shoulder top);
+  a cap-sleeve top that covers the shoulder top is not covered; a skirt two fingers above the knee is level 3;
+  a skirt at mid-thigh or shorter is level 2; a sundress with wide straps is level 3 (shoulder top bare).
 
-Level 3 is the common religious standard (sleeves to the elbow, skirt below the knee, neckline at the
-collarbones); level 2 is "revealing" in the everyday sense.
+Level 3 follows the common religious standard (skirt below the knee, neckline at the collarbones) but is more
+lenient on sleeves since 23 Dec 2026; level 2 is "revealing" in the everyday sense.
 
 - **Reporting L2 recall:** always split it into *strong* (`t_strong`: every L2 zone except bare shoulders)
   and *shoulders only*. The paid-launch target (spec 2.3.4) applies to strong + nudity; shoulders-only
@@ -110,8 +115,8 @@ v4 (4 Dec, review of the classes): `chest_below_collarbone` (level 3; v2 has no 
 unknown in old labels); `unreadable` narrowed and `cut_off` added (v3 dropped 78 of 299 phone regions as
 unreadable, mostly photos cut at the screen edge); L2 recall reported as strong / shoulders-only.
 
-v6 (22 Dec, user): `leggings_no_skirt` (level 3): leggings or tights without a skirt over them; trousers stay
-level 4. Unknown (false) in older labels: the model learns it only from v6 labels (teacher round after f19).
+v6 (22 Dec, user): `leggings_no_skirt` (level 3): leggings or tights without a skirt over them; trousers are
+not covered at any level (level 4 was cancelled on 23 Dec). Unknown (false) in older labels: the model learns it only from v6 labels (teacher round after f19).
 
 v5 (5 Dec, review of the classes by severity): the size bar for `woman_visible` / nudity lowered to
 "clearly recognizable" (~1/10); `implied_nudity` (level 1); girls of 12+ count for `woman_visible`; `drawn`
@@ -125,14 +130,14 @@ Thresholds are set per output by the cost of a miss, not one recall for all (`ml
 | output | a miss means | severity | target recall |
 |---|---|---|---|
 | `t_nude` | nudity visible | catastrophic | >= 99.5% |
-| `t_woman` (level 4) | a level-4 user sees a woman | severe, users leave | >= 99% |
+| `t_woman` | person gate only (level 4 cancelled 23 Dec 2026) | - | - |
 | `t_strong` | swimwear, cleavage, belly, upper thigh visible at level 2 | severe | >= 98% |
 | `t_reveal` | only bare shoulders, at level 2 | medium | ~90% (with `t_strong`) |
-| `t_casual` (level 3) | short sleeve, knee, neckline | light | ~88% |
-| `t_manpart` | a shirtless man | light | ~90% |
+| `t_casual` (level 3) | knee, neckline, leggings without a skirt | light | ~88% |
+| `t_manpart` | not a miss any more: shirtless men are never covered (23 Dec 2026) | - | - |
 
-False covers are the opposite cost (annoyance, not leaving); a few extra covers at level 4 (a man covered)
-cost almost nothing.
+False covers are the opposite cost (annoyance, not leaving); a covered shirtless man counts as one
+since 23 Dec 2026.
 
 ## 8. Agent labeling protocol
 

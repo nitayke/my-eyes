@@ -2104,3 +2104,210 @@ f19's exact recipe + `--preserve 1.0`; 77 min T4, best_ema; `compare_students.py
 Locked v5 test, app rule with dev thresholds: averaging the three models' scores gives false covers 12.6% vs f19 13.9% [-2.1, -0.6] at the same recall
 (L1 97.9 vs 98.2, L2 92.1 vs 92.3); phone modest women 18.4 -> 14.9%. Costs 3x inference; ft8 is 7.6%. Averaging the WEIGHTS (free on the phone) is worse:
 false covers 16.7%, L1 95.8%. So training noise explains only about a fifth of the gap to the teacher.
+
+## Is the student under-trained? Cheap checks on cached scores (23 Dec 2026)
+- **Two different "false covers".** `compare_students.py` counts every image that is not level 1 or strong level 2, tank tops and short sleeves included
+  (f19 13.9%, ft8 7.6%). On images that must not be covered (no person, modest woman, man; locked v5 test, app rule): **f19 8.7%, ft8 4.2%** (phone 8.5 / 4.8%).
+- **For:** the loss was still falling when f21 stopped (1.608 after epoch 3, 1.520 after 12, 1.437 at the end; its floor, the label entropy, is ~1.32, approximate),
+  and a full run shows each image only ~8 times. On 480 regions of pack_r2, which only f21 trained on, the strong output's AUC against ft8 is
+  f17 0.897, f19 0.918, f21 0.950 (f21 - f19 +0.032 [+0.012, +0.058]).
+- **Against:** that gain did not reach the locked test, and f20's 8 extra epochs gave nothing. Plausible, not proven: f23 tests it.
+- 57% of f19's annoying phone covers are large crops (short side 260-500 px): f19 11.3%, ft8 3.7% there. Not a resolution problem.
+- No real lever: nudity gate retuned (false covers -0.6, L1 -0.8), a logistic rule on the six outputs (-1.4, L1 -0.8, L2 -0.5), averaging with the mirrored
+  image (half of the phone regions: 6.3 -> 5.9% at 92% recall [-2.0, +1.9], no change at 95%).
+- `train_student.py --fast-data` (branch `fast-data`): same views and labels, worker time 20 -> 8 ms per image on the PC. Not measured on Kaggle.
+
+## How reliable are the Gemini v6 labels? (23 Dec 2026, 14 complete B/C parts, 1,402 readable rows, picked with ft8 strong < 0.5)
+One reviewer (Claude): 24 random rows for "not strong", 48 for "strong" (24 on small thumbnails, then 24 on larger ones).
+- Gemini "not strong", ft8 at or above its threshold (56 rows): Gemini right on 23 of 24 (long skirts, trousers, leggings, knees).
+- Gemini "strong", ft8 below it (129 of Gemini's 168 strong rows): right on 23 of 48, wrong on 10 (a cape, a bolero, a square neckline, tights), unclear on 15
+  (tiny dancers, strapless tops). The small thumbnails gave 8 / 8 / 8, the larger ones 15 / 2 / 7, so the first sample alone was too harsh.
+  Estimate: about 2% of all rows are wrong, nearly all of them toward "exposed", and they sit in the 9% of disputed rows.
+  **This holds only for parts B and C, which were picked with ft8 strong < 0.5.** Part D (5,384 of the 10,490 rows, 64% with ft8 strong >= 0.5) is not labeled or checked
+  yet. There the harmful error is "not strong" on a truly exposed region (it costs recall). Only hint so far: on the A01 regions Gemini missed 1 of the 78 that Sonnet
+  calls strong (sportswear-heavy set).
+- The same 150 locked regions (sportswear-heavy), Sonnet (the test's vote) vs Gemini, agreement when either says yes: swimwear 87%, knee 87, upper arm 86,
+  shoulder 84, belly 84, upper thigh 75, open back 57, chest below the collarbones 57, cleavage 40. Gemini moved 15 regions from level 3-4 to level 2, and 1 the other way.
+  Looking at those 16: Gemini is clearly right on 8 (bikini bottoms, sports bras, open backs that Sonnet missed), wrong on 1 at most, the rest unclear. So the
+  locked test misses some exposure on sportswear, and part of the measured "false covers" there are right.
+- Flash and Flash-Lite were never run on the same images here, so how much better Flash would be is unknown.
+
+## Levels and men (23 Dec 2026): what the user's two changes give, and which level-2 rules are hard
+User: no level 4 (every woman); shirtless men are never covered, male nudity still is.
+- f19 covers 44 of the 168 men in the locked v5 test (26%, almost all shirtless), ft8 6%. 31 of the 44 come only from the low nudity threshold.
+- A separate nudity threshold for men (woman output < 0.5), picked on dev: 0.10 keeps dev L1 at 97.0%. Test: men 26 -> 18%, all must-not-cover images 8.7 -> 7.9%,
+  L1 98.2 -> 97.9% (1 image). 0.3 gives 12% / 7.4% but loses 5 of 334 nudity images on dev.
+- Phone level-2 images by their only reason, caught by f19 / ft8: several reasons 95 / 96% (n=422), belly 93 / 94 (54), upper thigh 92 / 92 (50),
+  cleavage 85 / 56 (34), swimwear or underwear 77 / 79 (39), open back 64 / 68 (25).
+- Annoying phone covers at 95% level-2 recall if one group moves to level 3, f19 / ft8: as today 13.8 / 6.2%, open back 11.9 / 5.1, cleavage 14.0 / 5.0,
+  belly 13.8 / 6.4, upper thigh 13.8 / 6.2. Thresholds come from the same rows and the groups are small: a hint, not a proof.
+- **Level 3 without ordinary short sleeves** (user, 23 Dec). Share of phone regions f19 covers at level 3 (locked v5, dev + test; Sonnet's zone answers), today's rule ->
+  the same model without the `t_casual` output: short sleeve only 64 -> 40% (n=58), tank tops 86 -> 85% (239), knee or neckline 78 -> 73% (45), modest women 27 -> 24% (391),
+  level 2 94 -> 94%. Adding the unread knee and neckline outputs gives back 3 points on those (76%). The rest needs training.
+
+## What the new levels need from the labels and the teacher (23 Dec 2026)
+Labels store answers about what is visible, not levels, so most of them follow the new definitions by recomputing. (The "very short sleeve" question below was dropped
+the same evening: sleeves are covered at no level, so nothing needs another answer.)
+- Older label sets (39,491 rows): 2,489 (6%) are covered only because of a short sleeve. 1,890 of them are Fashionpedia, where people already marked the sleeve:
+  245 "cap (sleeve)" (very short), 1,645 "short (length)". Left to ask: 599 + 42 rows with an unknown level-3 reason = 641. Open back only: 125, recomputed.
+- Gemini v6 (parts B, C so far): 96 of 1,757 readable women are short sleeve only (5%), so about 600 of the 10,490 images.
+- ft8 on those rows, each question against its own output, vs 925 plainly modest women (AUC, 95% range): bare shoulder 0.92 [0.90-0.94], short sleeve 0.90 [0.88-0.92],
+  above the knee 0.86 [0.81-0.90], low neckline 0.83 [0.80-0.86], leggings without a skirt 0.70 [0.65-0.75] (no output of its own; `t_casual` used).
+  One Gemini vote as the truth, and rows picked with ft8 strong < 0.5, so read them as a ranking: leggings are the real hole, then neckline and knee.
+- ft8 never trained on a labeled region of a real app screen: its rows are public photos, web-page crops and synthetic phone layouts. The Gemini v6 labels are the first.
+  Its training took 44 min on a T4.
+
+## Which labels help the teacher most, and how many (23 Dec 2026)
+The Gemini quota may end before all 10,490 regions are labeled.
+- **Where ft8 errs at level 2** (locked phone4 regions, Sonnet's vote; "not strong" = must not be covered at level 2):
+
+| ft8 strong | strong | not strong | share not strong |
+|---|---|---|---|
+| < 0.15 | 21 | 1,768 | 99% |
+| 0.15-0.42 | 40 | 207 | 84% |
+| 0.42-0.50 | 13 | 44 | 77% |
+| 0.50-0.70 | 37 | 61 | 62% |
+| 0.70-0.85 | 35 | 38 | 52% |
+| 0.85-0.95 | 54 | 29 | 35% |
+| >= 0.95 | 513 | 20 | 4% |
+
+  At ft8's threshold (0.42), 172 of its 192 level-2 false covers (90%) sit in 0.42-0.95. Gemini had labeled only the 0.42-0.50 slice of that band (the parts ran from the easy side),
+  so the remaining 1,936 regions of the band were moved to the front.
+- **How many labels** (linear head on frozen SigLIP vectors + ft8's scores, 1,802 labeled women, AUC on searches it never saw, mean of 6 splits):
+
+| question | ft8 alone | 200 labels | 400 | 800 | 1,200 |
+|---|---|---|---|---|---|
+| leggings without a skirt | 0.54 | 0.90 | 0.92 | 0.93 | 0.93 |
+| above the knee | 0.82 | 0.81 | 0.82 | 0.83 | 0.85 |
+| low neckline | 0.77 | 0.78 | 0.79 | 0.80 | 0.80 |
+| bare shoulder | 0.91 | 0.90 | 0.91 | 0.91 | 0.92 |
+| level 2 (ft8 strong < 0.5 only) | 0.74 | 0.80 | 0.80 | 0.82 | 0.82 |
+
+  Leggings are learned from a few hundred labels; the rest grows slowly. A head is a rough stand-in for fine-tuning, and it says nothing yet about the 0.42-0.95 band.
+
+## Haiku as a labeler of the guide-v6 regions (24 Dec 2026)
+Why: Gemini gives ~380 labels per hour and its quota may end; Haiku subagents give ~2,000 per hour (4 to 8 in parallel, no faster with 8).
+- **Clear cases are fine.** Images where Sonnet and Gemini agree: exposed 20 of 23 found, not exposed 25 of 25 kept (first instructions). Later, as images hidden inside the real
+  parts: 36 of 39 and 11 of 12.
+- **Small exposures are missed.** 38 images where ft8 is unsure: Haiku agrees with Gemini on 5 of 24 "exposed" and 13 of 14 "not exposed"; naming the missed cases in the
+  instructions did not change that (6 of 24). A blind check of the 20 disputed ones by the guide: 7 exposed, 4 not, 9 unclear. Gemini called all 11 clear ones exposed, Haiku one.
+  So Haiku misses a strip of lower back or belly, a V-back, a slight cleft; Gemini over-calls a low neckline (`breast_skin`) and `back_skin`.
+- By teacher band (0.42-0.70 / 0.70-0.85 / 0.85-0.95), share exposed: Haiku 26 / 38 / 50%, Gemini 31 / 47 / 56%, Sonnet on the locked regions 33 / 48 / 65%.
+- The second fix of the instructions raised the low neckline on bare-shoulder tops from 35% to 54% (Gemini: 69%).
+- **Decision (user, 24 Dec): Haiku's level is good enough for the teacher.** No second look by a stronger model. `ml/build_ft10.py` only leaves the known weak answers unknown:
+  Haiku "not exposed" where ft8 >= 0.85, Haiku "no low neckline" on a bare-shoulder top, and "exposed" only by a cleft or back where ft8 < 0.42.
+- **Gemini subagents sometimes write lines without looking** ("phone screen crop showing web content", 100 to 150 of 150 lines): 4 files in one night. Its own check caught all four,
+  and `ml/merge_gemini_v6.py` now refuses such a part. No accepted part has such lines.
+- ft8's 44,618 training rows, rebuilt from the packs: 3,888 of its 17,863 level-3 labels have no reason except a short sleeve (they become unknown in ft10), and it had only
+  ~4,700 women labeled "not level 3", half of them synthetic layouts. That is the likely cause of its covers on modest women.
+
+## Will a better teacher help the phone model? (24 Dec 2026, cached locked v6 scores, app rule, f19 vs ft8)
+Share of f19's false covers by how sure the teacher is (ft8 strong < 0.05 = sure the image is fine). Phone regions / other test sets:
+- **Modest women: 7% where ft8 is sure, 34% where it is not** (22 of 314, 81 of 238 regions). Other sets 10% and 29%. So 4 of 5 of f19's covers on modest women on the phone
+  are images on which ft8 hesitates or errs. Best case with a teacher that is always sure: 18.7 -> 7%. It is an upper bound: hard images are hard for both.
+- **No person: 0.8% where ft8 is sure, 17% where it is not** (187 of 1,512 regions, 3 of 4 of the covers). Other sets 2.5% and 18%. So objects may gain too, less than women.
+- **Men: 21% where ft8 is sure too** (30 of 35 covers). A new teacher does not fix them. 31 of the 35 come from the nude output; the planned separate nude threshold for men
+  (0.10, app change) leaves 17 of the 31.
+- ft8 itself covers only 24% of what f19 wrongly covers: the student turns the teacher's hesitation into a cover.
+- History: ft7 -> ft8 (f10) lifted nudity a lot (shirtless men 33 -> 18% at 95% recall; 833 explicit rows were added in the same run). ft8 -> ft9 (f12) gave nothing.
+  So check the teacher on the locked test first, and do not assume that the gain passes on.
+
+## Does more varied phone data help on unseen searches? (24 Dec 2026, `ml/learning_curve.py`): leans yes, not proven
+f19 fine-tuned on phone regions only (pack_r2, ft8 soft labels), 400 steps x 24 for every size, tested on 24 held-out searches (324 sure-modest, 317 sure-strong).
+Share of sure-modest women at or above the threshold that keeps 90% of sure-strong (lower is better):
+
+| training searches | seed 0 | seed 1 | mean |
+|---|---|---|---|
+| none (f19) | 45.4 [30.6-58.6] | - | 45.4 |
+| 9 (712-815 regions) | 39.2 [24.4-54.6] | 34.9 [25.3-43.2] | 37.1 |
+| 27 (~2,030) | 33.3 [24.4-46.6] | 35.2 [22.2-42.9] | 34.3 |
+| 72 (5,586) | 27.8 [17.6-41.4] | 31.2 [19.4-42.0] | 29.5 |
+
+- Direction: more searches = fewer covers, in both seeds from 9 to 72. The intervals overlap heavily (no paired test was saved). Size and variety grow together here,
+  so they are not separated. Truth = ft8, so this measures closeness to the teacher only.
+- About half of the drop came from 9 searches of phone-only training. f21 had all of pack_r2 inside its 228k rows and did not beat f19 on the locked test.
+  Hypothesis, untested: phone data works when training ends on it, not when diluted. A phone-focused last stage needs replay of nude/strong/no-person rows
+  and must pass L1/L2 recall on the locked dev, which this test did not look at.
+
+## Teacher ft10, and the average of two teachers (24 Dec 2026, locked v6, `ml/compare_teachers.py`): ft10 alone no, the average yes
+ft10 = ft8's recipe + 4,339 labeled phone regions (sampled x3) + the new level 3. Kaggle T4, 63 min including the new scores of all 228,160 student rows.
+The go rule was written into the script before any ft10 score was seen (DEV decides). Average = mean of the two logits. * = the 95% interval of the difference excludes 0.
+
+| strong head, annoying covers at equal L2-strong recall | ft8 | ft10 | average |
+|---|---|---|---|
+| DEV phone, mean over 90 / 95 / 97 / 98% recall (the rule) | 8.3 | 13.8 | **7.3** |
+| TEST phone4, the same mean | 8.2 | 8.0 | **5.0** [-5.0, -1.1]* |
+| TEST phone4 at 97% recall | 10.8 | 10.3 | **5.9** [-7.1, -0.7]* |
+| - no person / modest women / men | 5.6 / 25.8 / 8.3 | 8.1 / 16.5 / 9.7 | 2.5* / 14.8* / 6.9 |
+| TEST feed at the same threshold: no person / modest women | 3.5 / 15.0 | 2.4 / 13.1 | 1.0 / 4.7 |
+| Nude head, false covers, mean over 98 / 99 / 99.5% recall: DEV / TEST | 8.2 / 28.8 | 7.0 / 26.7 | 5.4* / 16.6 |
+| Level 3 on TEST phone4, modest women covered at 95% recall | 42.6 | 24.6* | 27.3* |
+
+- **ft10 alone fails the rule.** It is better exactly where its labels are (modest women) and worse on objects and men: 84% of its new rows were women.
+- **The average passes all of it.** It was a second look with one hypothesis, after ft10 alone had failed. The two teachers make partly different errors (r = 0.69 on modest women).
+  Teachers never run on the phone, so averaging them is free there. (Averaging students on the phone was another question, tried without gain.)
+- **Level 3:** ft8 learned that sleeves count. At 95% level-3 recall it covers 75% of the 52 women with only a short sleeve, ft10 35%, the plain average 58%. So f24's average weighs
+  ft10 double for `t_casual` and `t_reveal`.
+- Teacher numbers only: how much passes to the phone model is what f24 measures. The gap to the teacher was 9 points for f19 (19.6 against 10.8 at 97%).
+
+Labels, final count of the night: 6,153 new rows (3,366 Gemini, 2,787 Haiku; 1,460 without a woman, against 691 in ft10's pack). Hidden controls over all Haiku parts:
+exposed found 114 of 122, not exposed kept 50 of 54. Teacher ft11 (SigLIP 2 base) trains on all of them as a third voice for the average.
+
+## f24: the averaged teacher (24 Dec 2026): a small, significant gain, but only a fifth of the way to the teacher
+f19's exact recipe, teacher = average of ft8 and ft10, warm start from f19_ema, 79 min on T4. f24p = f24 + two short epochs with 60% real phone regions (6 min).
+Locked v6, app rule, thresholds from dev (`compare_students.py f24 --ref f19 --also f24p`):
+
+| model | L1 / L2 recall, test | false covers, test | dev | phone modest women | phone no person | phone men |
+|---|---|---|---|---|---|---|
+| f19 (in the app) | 98.2 / 92.3 | 13.9% | 13.8% | 18.7% | 2.7% | 21.5% |
+| f24 | 98.2 / 91.9 | **12.5% [-2.2, -0.5]*** | 12.2%* | 16.1% | 2.4% | 22.7% |
+| f24p | 98.2 / 91.9 | **12.2% [-2.6, -0.7]*** | 11.7%* | 14.3% | 2.6% | 22.1% |
+| ft8 (teacher) | 96.6 / 91.3 | 7.6% | 7.1% | 9.8% | 1.8% | 4.3% |
+
+- At the paid launch's 97% L2 recall the strong head gives 19.6 (f19), 16.4 (f24), 17.0 (f24p), all inside the noise; 98-99.5% nudity recall is as far as before (~50% covers).
+- **The user's 41 reports did not move:** at 92% recall f19 covers 20 of them, f24 21, f24p 21, the averaged teacher 8. (The reports were picked by f17-f19's own errors, and f24 starts
+  from f19, so they are the hardest test for it.) What the teacher knows about such images does not reach the student: the gap is the student's generalization, not the teacher.
+- f24p against f24: fewer modest women, nothing else, not significant. Keep the idea (more weight on real phone regions), not the model.
+
+## What is in the images the two teachers hesitate on? (24 Dec 2026, 1,091 phone regions, Haiku, parts H62-H83)
+Picked from all of `phone_train` (nothing private, not labeled before): the average of ft8 and ft10 is at 0.05-0.90 for strong, or it is below 0.05 but the two differ by
+more than 2 logits. 979 usable answers; hidden controls: exposed found 37 of 44, not exposed kept 20 of 20.
+
+| group | images | exposed | no woman at all | exposed among those |
+|---|---|---|---|---|
+| average 0.05-0.42 | 378 | 15 (4%) | 305 | 0 |
+| average 0.42-0.90 (covered) | 83 | 24 (29%) | 19 | 0 |
+| average < 0.05, the teachers disagree | 518 | 2 | 477 | 0 |
+
+- **Hesitation is almost always a false cover**, and on images without a woman always: 0 of 801 exposed.
+- Where only one teacher covers (> 0.42), it is wrong 9 times in 10 (ft8 right in 4 of 53, ft10 in 14 of 101). AUC of "exposed" here: ft8 0.790, ft10 0.832, average 0.889.
+- Of 214 images marked `unreadable`, 73 show no trace of a person (black video frames, strips of UI). They now train as "nothing exposed": the app must not cover what it
+  cannot recognize. Pack for the next teachers: 8,038 rows (4,218 Gemini, 3,820 Haiku), 2,482 of them without a woman (ft10 had 691).
+- 358 regions may show a minor by their label. The teachers never trained on them; the students f19-f24 did (soft labels). From the next run on they are out (`drop`).
+
+## How far are the models from the paid-launch targets of spec 2.3.4? (24 Dec 2026, `ml/calibrate_paid.py`, locked v6)
+The app's rule with both thresholds set for the targets (L1 recall 99.5%, L2 strong recall 97% on phone regions). Thresholds picked on four folds, reported on the fifth.
+
+| model | L1 recall / covers of what is not nude (target 99.5 / 25) | L2 strong recall / annoying covers, phone (target 97 / 20) | no person / modest woman / man |
+|---|---|---|---|
+| f19 (in the app) | 98.2 / 48.4 | 97.0 / **30.0** | 10.2 / 65.6 / 93.9 |
+| ft8 | 99.6 / 30.3 | 96.3 / 17.7 | 10.3 / 24.6 / 63.2 |
+| average ft8 + ft10 | 99.4 / 21.8 | 96.7 / **13.3** | 4.4 / 21.0 / 69.3 |
+
+- **The averaged teacher is at the targets within noise; the phone model is not.** So the targets are reachable with these labels, and the work is on the student.
+- **The nudity target is what hurts f19 at level 2 too:** 99.5% needs a nude threshold of ~0, which covers every man and most modest women (level 2 alone, strong head: 19.6%).
+  Nude head alone, covers at 98 / 99 / 99.5% recall: f19 26.5 / 44.6 / 80.7%, ft8 9.5 / 19.4 / 22.5%, average 5.9 / 17.4 / 22.8%.
+- **The last percent is mostly thongs.** In 10 of the 713 nude rows all three models say < 0.05, and in 9 of the 10 they are sure of level 2: thong bikinis from behind, nudity by the
+  guide (v5) but not by what the models learned. They are covered at level 2 anyway. 99.5% cannot be proven before those labels are checked.
+- At 97% recall the app's gate `woman >= 0.40` hurts (f19 on TEST: 29.1% annoying with it, 19.6% without): the paid operating point needs a lower gate.
+
+## Batch-norm statistics re-estimated on real phone regions (24 Dec 2026, f19, PC): rejected
+Idea: only ~7% of the student's training images are phone regions, so its stored batch-norm statistics might fit web photos better. They were re-estimated on 1,500
+regions of `phone_train` and mixed in (0 = as shipped, 1 = phone only). Strong head, annoying covers, mean over 90 / 95 / 97 / 98% L2-strong recall:
+
+| share of phone statistics | 0 | 0.25 | 0.5 | 1 |
+|---|---|---|---|---|
+| DEV phone | 13.2 | 13.2 | 14.0 | 19.7* |
+| TEST phone4 | 15.5 | 16.7 | 18.7 | 23.2* |
+
+The stored statistics already fit phone regions (median shift of the means 0.012 std, variance ratio 0.99), so there is nothing to correct. Don't repeat.

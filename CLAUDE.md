@@ -68,8 +68,9 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   9 thumbnails must be classified in < 1 s on the Redmi 13 (the user's phone, Android 14, HyperOS).
 - **Paid-launch targets:** spec 2.3.4 (since 5 Dec 2026: L1 nudity recall >= 99.5% with <= 25% false covers; L2 strong recall >= 97%
   with <= 20% annoying covers). Main open problem: false covers at high recall.
-- Modesty levels 0-4 (0 off, 1 nudity, 2 revealing/swimwear, 3 also short sleeves/above knee/neckline below the
-  collarbones, 4 every woman) + a "block men" toggle. Definitions: `docs/labeling-guide.md`, `ml/levels.py`.
+- Modesty levels 0-3 (0 off, 1 nudity, 2 revealing/swimwear, 3 also tank tops/above knee/neckline below the
+  collarbones/leggings without a skirt). Sleeves are never covered, however short, if the shoulder top is (user, 23 Dec 2026). **No level 4 (every woman) and no "block men" toggle (user, 23 Dec 2026):** men count only for nudity, shirtless men are
+  never covered. The app still has both until its UI is changed (`docs/TODO.md`). Definitions: `docs/labeling-guide.md`, `ml/levels.py`.
 - **Current state, training runs and the ordered next steps: `ml/RUNS.md`** (read it before planning work).
   Measured results: `ml/RESULTS.md`. App open items: `apps/android-spike/CLAUDE.md`.
 
@@ -110,6 +111,8 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   (referenced via `R.string.*` / `@string/*`), so adding English, Arabic, or any other language is
   strictly a `res/values-xx/strings.xml` folder. (Internal `spike`-only debug panels are the sole
   exception, not user-facing screens.)
+- **Texts for users (app, FAQ, store page) describe the levels in general words only (user, 23 Dec 2026):** no body parts, no lists of
+  clothes, nothing that judges people. The exact definitions are internal (labeling guide).
 - No overlay at all in banking, payment, HMO and government apps (spec 3.2.4).
 - No veil by default (user, 5 Dec 2026): covers ride along with scroll deltas (`ScrollTracker`) and the
   screen is rescanned while scrolling slowly; new photos are covered after classification. Untracked

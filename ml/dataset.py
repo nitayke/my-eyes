@@ -61,6 +61,8 @@ def from_classes(women, men, a=None):
         t.update(zone_targets(a))
         if w == 2:                               # casual: no level-2 zone
             t.update({z: 0 for z in ("z_swim", "z_breast", "z_belly", "z_back", "z_shoulder", "z_thigh_up")})
+    if w == 2 and not (a and a.get("above_knee")):
+        t["t_casual"] = None  # a short sleeve alone (no level since 23 Dec 2026) or an unknown reason; the neckline was not asked
     return t
 
 
@@ -71,8 +73,10 @@ def from_positives(r):
         t.update(t_woman=1, t_casual=1, t_reveal=1)
         if any(r.get(k) for k in STRONG):
             t["t_strong"] = 1
-    elif r.get("upper_arm_skin") or r.get("above_knee"):
+    elif r.get("above_knee"):
         t.update(t_woman=1, t_casual=1)
+    elif r.get("upper_arm_skin"):
+        t["t_woman"] = 1  # a short sleeve alone is covered at no level (user, 23 Dec 2026)
     if r.get("man_partial"):
         t["t_manpart"] = 1
     return t
@@ -226,7 +230,7 @@ def zone_votes(d="ml/data/zones_claude"):
     """Two independent Claude votes per image (ml/pick_zones.py pool, docs/labeling-guide.md v4) ->
     {path: targets}. A field counts only where both votes agree; a level target is known only when every
     zone it depends on is agreed or one agreed zone already makes it 1. None = drop (minor, skip)."""
-    from levels import L2_ZONES, L3_ZONES, STRONG_ZONES
+    from levels import L2_ZONES, L3_ZONES, NO_LEVEL_ZONES, STRONG_ZONES
     pool = {r["id"]: r["path"] for r in _jsonl(f"{d}/pool.jsonl")}
     A, B = {}, {}
     for v, D in (("A", A), ("B", B)):
@@ -248,7 +252,7 @@ def zone_votes(d="ml/data/zones_claude"):
         agreed = {k: bool(a.get(k)) for k in a if k in b and not isinstance(a.get(k), str) and bool(a.get(k)) == bool(b.get(k))}
         drawn = bool(agreed.get("drawn"))
         if drawn:  # guide v5: a drawing counts only for nudity and the strong zones below
-            agreed.update({z: False for z in L2_ZONES + L3_ZONES if z not in ("swimwear_or_underwear", "breast_skin")})
+            agreed.update({z: False for z in L2_ZONES + L3_ZONES + NO_LEVEL_ZONES if z not in ("swimwear_or_underwear", "breast_skin")})
         t = zone_targets(agreed)
         notes = f"{a.get('note', '')} {b.get('note', '')}".lower()
         if t["z_chest"] == 0 and any(w in notes for w in ("strapless", "sweetheart", "tube", "off-the-shoulder", "off shoulder", "bandeau")):
