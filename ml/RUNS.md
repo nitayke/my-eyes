@@ -748,7 +748,10 @@ HF cache, `app/build`.
 - **Cell-map result:** `cellmap_ph5` @0.25 is the candidate (RESULTS.md): 36 missed photos as shipped, less extra area on all four
   tests. Gate 1 failed as written (the teacher missed 5 phonetest photos, nearly all edge strips) and I went on anyway; gate 2
   is not strictly met either (1 phonetest miss, a text-only slide). Redmi speed 7.3 ms vs 4.7 ms (budget < 10). Not in the app.
-- **f21 card (proposed, not pushed):** f19 recipe (warm start, 8 epochs, ~75 min T4), one change: phone_pack grows from 9,903 to
-  17,299 rows at the f19 per-row weight. Expected: false covers at 95-97% recall below f19 on locked v5 phone dev, then test.
-  Kill: L1 or L2 recall on another locked set drops beyond the CI. The new pack must be uploaded first.
-  Kaggle quota: ~13.4 h left, ~12 h after it (refresh 26 Dec 00:00 UTC).
+- **f21 card (user approved 23 Dec: full training, not a warm start; pushed 23 Dec 09:56, `-t 20700`; `ml/kaggle_f21`, `nitayke/modesty-student-f21`):** f17's
+  recipe (30 epochs, lr 0.003, ImageNet start, no TA, ~4.6 h T4) + phone_pack (9,903) + phone_pack2 (7,396 new regions, private
+  dataset `nitayke/modesty-f21-inputs`). Why full: warm starts (f8, f20) gave no proven gain, and at 8 epochs each phone region
+  is seen only ~2 times (~7 at 30). Compare with f19 on locked v5: dev decides, then test. Expected: false covers at 95-97%
+  recall on phone regions below f19. Kill: L1 or L2 recall on another locked set drops beyond the CI.
+  Caveat: two things differ from f19 (schedule and new images); if it wins, the 8-epoch version tells them apart.
+  Quota: ~13.4 h left, ~9 h after it, below the 12 h reserve; the user approved this (refresh 26 Dec 00:00 UTC).
