@@ -7,9 +7,12 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 ## Current state (24 Dec 2026)
 - App model: **f19_ema** (`mv4s`, 320, FP16, GPU; spike phone and Play internal 0.5.0-beta6). Thresholds nude 0.049, strong 0.323, person gate 0.5.
   Rollback: `ml/out/f18_ema_modesty_320.*`. Teacher: **ft8**. Cell map in the app: `cellmap_ph2b_d4`; candidate `cellmap_ph5` @0.25 (user's OK needed).
-- **Running since 24 Dec 01:21 PC time (user's OK of 24 Dec: teacher, then the phone model if the teacher wins): `modesty-teacher-ft10` version 1**, 4,339 new rows, cap 150 min.
-  Status log `ml/out/ft10_status.log`. It is also the test of the kernel; a second run with all of Haiku's labels may follow, then f24. f23 is prepared, not approved.
-  Quota 7.70 h before it, refresh 26 Dec 00:00 UTC (08:00 PC time).
+- **ft10 is done: alone it did not beat ft8, the average of ft8 and ft10 did, clearly** (RESULTS.md, 24 Dec). The teacher from now on is that average.
+- **Running on Kaggle (user's OK of 24 Dec), PC time:** `modesty-student-f24` since 03:29, ~100 min (log `ml/out/f24_status.log`); `modesty-teacher-ft11` since ~03:33, ~65 min
+  (log `ml/out/ft11_status.log`). Quota 7.70 h before ft10 (1.06 h), refresh 26 Dec 00:00 UTC (08:00 PC time). f23 is prepared, not approved.
+- **When f24 ends:** its kernel holds two models: `out/best_ema.pt` = f24 (only the teacher changed) and `out_phone/last_ema.pt` = f24p (plus a short last stage, 60% real phone
+  regions). Score both on the locked test, `ml/compare_students.py f24 --ref f19 --also f24p`: thresholds on dev, test reports.
+- **When ft11 ends:** `ml/score_teacher.py ft11 ...` (~35 min on this PC), then `ml/compare_teachers.py ft8+ft10+ft11 ft8+ft10`. It joins the average only if DEV improves.
 - Locked test **v6** (24 Dec; v5 with the new level 3 on the phone regions) decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
 
 | spec 2.3.4 paid-launch target | target | f19 | teacher ft8 |
@@ -59,14 +62,14 @@ The equal-recall numbers pick the threshold on the same test rows, so they are s
      where ft8 is unsure (0.42-0.95). Gemini goes on labeling: run steps 1 and 2 again (one minute) right before the upload.
    - **Do not wait for all of Gemini's queue** (6,500 left at ~380 an hour, more than half of them images ft8 is already sure about). What still matters is where ft8 hesitates at
      0.05-0.42: half of f19's covers on modest phone women and nearly half of those on objects are there. 1,806 such images moved from Gemini's queue to Haiku: H25-H37 (0.15-0.95, 643,
-     done 01:22 PC time on 24 Dec), H38-H61 (0.05-0.15, 1,163, running). The first ft10 run uses what was labeled at 01:16; build the pack again when they end.
+     done 01:22 PC time on 24 Dec), H38-H61 (0.05-0.15, 1,163, done 03:27). ft10 used what was labeled at 01:16 (4,339 rows), ft11 all of it (6,153).
    - **Order of work:** 1. `merge_gemini_v6.py --write --partial`; 2. `build_ft10.py --write`; 3. upload `ml/out/ft10_inputs` (dataset `modesty-ft10-inputs`: labels + f19_best_ema.pt,
      no images); 4. push `ml/kaggle_ft10` (T4, ~45 min of training + ~20 min re-scoring of the student's images); 5. `locked_test.py eval` + compare with ft8 on locked v6;
-     6. only if ft10 wins (what to expect from the student: RESULTS.md, "Will a better teacher help"): push `ml/kaggle_f24` (f19's recipe with ft10, ~1.5 h). **3 and later need the user's OK (GPU).** Kaggle's unused quota expires on 26 Dec 00:00 UTC.
+     6. `ml/kaggle_f24` (f19's recipe, teacher = average of ft8 and ft10, ~100 min). Steps 1-6 were done on 24 Dec (user's OK for 3 and later).
    - **Sleeves (user, 23 Dec):** covered at no level, however short. `levels.L3_ZONES` and `dataset.py` follow; `z_upper_arm` stays as an output. The packs already on Kaggle
      still hold `t_casual` = 1 for them: `ml/kaggle_ft10` turns the 3,888 such rows to unknown. Locked v6 (24 Dec, now the default) recomputes `t_casual` as well.
    - **Men (user, 23 Dec):** shirtless men are never covered, so `man_partial` rows are negatives for nudity and strong. `t_manpart` stays only as the person gate.
-5. **Final student** = the better recipe + ft10 labels, then calibrate to the spec 2.3.4 operating point and re-check phone speed.
+5. **Final student** = the better recipe + the averaged teacher, then calibrate to the spec 2.3.4 operating point and re-check phone speed.
 
 Also open:
 - `ml/data/domain_gap` train rows (~1,600) are not wired into training. Use ft8 soft labels but leave `t_woman` unlabeled (its recall there is 66%).

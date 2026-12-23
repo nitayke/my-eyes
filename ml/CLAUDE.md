@@ -66,6 +66,9 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   (instructions, the label schema from `docs/labeling-guide.md`, the exact output file name and jsonl format, which
   images to cover). The labeling agent writes the labels file; scripts then merge and check them.
   Keep each batch folder under `ml/out/` or `apps/android-spike/tools/build/` (gitignored), never in git.
+- **Haiku subagents as labelers (user, 24 Dec 2026):** ~50 images per agent, ~4 minutes, at most 5 at once (this PC runs out of memory). Hide a few images with known answers in every
+  part and compare the yes-rates with the teacher's score: made-up answers show there (some Gemini parts were made up). Ask only for facts: a "note your hardest call" field got one
+  agent stopped by the model's reasoning-extraction safeguard. Task text: `ml/out/gemini_v6/haiku/TASK.md`.
 - Fast-loop check after each batch; stop a source when it stops helping. **Never generate images with Gemini for data** (design art for the app is allowed, root `CLAUDE.md`).
   Gemini may refuse nude images: nudity labels come from Commons categories. Don't spend on more plain web crops.
 - Gemini API prices (older batches): Flash ~$0.0017/image, Flash-Lite ~$0.0008/image. Two models disagree ~2% with the
@@ -149,6 +152,7 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - A dataset version with ~33k loose files (`--dir-mode zip`) was only partly unpacked (half the files missing, upload
   reported success). **Kaggle auto-extracts uploaded `.tar` files** back into loose files (a 1.6 GB tar version sat in
   processing for 9 h, 3-4 Dec): hence the `.shard` names. A new private dataset of .shard files was ready in ~5 min.
+- `kaggle datasets version -p a/b` fails on Windows for files it has not uploaded yet ("No such file" on its resume file): `cd` to the parent and pass the bare folder name.
 - Always run a watchdog (Monitor) on dataset/kernel status with a heartbeat; never assume a push happened.
 - **Never build a set (or reload a JSON) inside a list comprehension over ~190k rows** (`[r for r in keep if r['path'] not in set(json.load(...)['drop'])]`):
   the v8 stage 2 froze before `train args:` and burned 12 GPU hours with 0 epochs. Hoist it out of the loop (`kaggle_v8_all/run.py`).

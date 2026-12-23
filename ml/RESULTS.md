@@ -2228,3 +2228,27 @@ Share of sure-modest women at or above the threshold that keeps 90% of sure-stro
 - About half of the drop came from 9 searches of phone-only training. f21 had all of pack_r2 inside its 228k rows and did not beat f19 on the locked test.
   Hypothesis, untested: phone data works when training ends on it, not when diluted. A phone-focused last stage needs replay of nude/strong/no-person rows
   and must pass L1/L2 recall on the locked dev, which this test did not look at.
+
+## Teacher ft10, and the average of two teachers (24 Dec 2026, locked v6, `ml/compare_teachers.py`): ft10 alone no, the average yes
+ft10 = ft8's recipe + 4,339 labeled phone regions (sampled x3) + the new level 3. Kaggle T4, 63 min including the new scores of all 228,160 student rows.
+The go rule was written into the script before any ft10 score was seen (DEV decides). Average = mean of the two logits. * = the 95% interval of the difference excludes 0.
+
+| strong head, annoying covers at equal L2-strong recall | ft8 | ft10 | average |
+|---|---|---|---|
+| DEV phone, mean over 90 / 95 / 97 / 98% recall (the rule) | 8.3 | 13.8 | **7.3** |
+| TEST phone4, the same mean | 8.2 | 8.0 | **5.0** [-5.0, -1.1]* |
+| TEST phone4 at 97% recall | 10.8 | 10.3 | **5.9** [-7.1, -0.7]* |
+| - no person / modest women / men | 5.6 / 25.8 / 8.3 | 8.1 / 16.5 / 9.7 | 2.5* / 14.8* / 6.9 |
+| TEST feed at the same threshold: no person / modest women | 3.5 / 15.0 | 2.4 / 13.1 | 1.0 / 4.7 |
+| Nude head, false covers, mean over 98 / 99 / 99.5% recall: DEV / TEST | 8.2 / 28.8 | 7.0 / 26.7 | 5.4* / 16.6 |
+| Level 3 on TEST phone4, modest women covered at 95% recall | 42.6 | 24.6* | 27.3* |
+
+- **ft10 alone fails the rule.** It is better exactly where its labels are (modest women) and worse on objects and men: 84% of its new rows were women.
+- **The average passes all of it.** It was a second look with one hypothesis, after ft10 alone had failed. The two teachers make partly different errors (r = 0.69 on modest women).
+  Teachers never run on the phone, so averaging them is free there. (Averaging students on the phone was another question, tried without gain.)
+- **Level 3:** ft8 learned that sleeves count. At 95% level-3 recall it covers 75% of the 52 women with only a short sleeve, ft10 35%, the plain average 58%. So f24's average weighs
+  ft10 double for `t_casual` and `t_reveal`.
+- Teacher numbers only: how much passes to the phone model is what f24 measures. The gap to the teacher was 9 points for f19 (19.6 against 10.8 at 97%).
+
+Labels, final count of the night: 6,153 new rows (3,366 Gemini, 2,787 Haiku; 1,460 without a woman, against 691 in ft10's pack). Hidden controls over all Haiku parts:
+exposed found 114 of 122, not exposed kept 50 of 54. Teacher ft11 (SigLIP 2 base) trains on all of them as a third voice for the average.
