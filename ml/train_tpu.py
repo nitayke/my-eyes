@@ -183,7 +183,7 @@ def work(index, a):
     pairs = list(zip(ema.parameters(), net.parameters()))
     amp = dict(device_type=dev.type, dtype=torch.bfloat16, enabled=not a.plain)
     total, saves, scorers, log = a.steps or 10 ** 9, [], [], []
-    t_cal, t_mark, run, late = None, time.time(), torch.zeros((), device=dev), 0
+    t_cal, t_mark, run, late = None, time.time(), torch.zeros(2, device=dev), 0
     net.train()
 
     def save(name, step):
@@ -217,7 +217,9 @@ def work(index, a):
         with torch.no_grad():
             for e, q in pairs:
                 e.mul_(a.ema).add_(q, alpha=1 - a.ema)
-            run = run + loss.detach()
+            # the loss of a perfect copy of the teachers: what is above it is the student's distance from them
+            floor = ts.distill_loss(torch.logit(y.clamp(1e-5, 1 - 1e-5)), y, (hard > 0.5).float(), pw, out_w, a.distill_temp)
+            run = run + torch.stack([loss.detach(), floor])
         done = step + 1
         if done == a.warm // 4 and not a.steps:  # compiled long ago: measure the speed from here to a.warm
             hw.sync()
@@ -236,9 +238,11 @@ def work(index, a):
                 feed.share = 0.0
         if done % a.log_every == 0 or done == total:
             hw.sync()
-            line = dict(step=done, loss=round(float(run) / a.log_every, 4), lr=round(base[1] * f, 6), ms=round(1000 * (time.time() - t_mark) / a.log_every, 1),
+            n_run = done % a.log_every or a.log_every
+            mean, low = (run / n_run).tolist()
+            line = dict(step=done, loss=round(mean, 4), gap=round(mean - low, 4), lr=round(base[1] * f, 6), ms=round(1000 * (time.time() - t_mark) / n_run, 1),
                         minutes=round((time.time() - t_start) / 60, 1), mix=feed.share, compiled=hw.compiled())
-            run, t_mark = torch.zeros((), device=dev), time.time()
+            run, t_mark = torch.zeros(2, device=dev), time.time()
             log.append(line)
             say(json.dumps(line))
             late = -hw.least(-int(time.time() - t_start > (a.minutes + a.grace) * 60))  # the chips must stop at the same step
