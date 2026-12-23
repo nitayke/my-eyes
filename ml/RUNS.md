@@ -7,7 +7,7 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 ## Current state (23 Dec 2026)
 - App model: **f19_ema** (`mv4s`, 320, FP16, GPU; spike phone and Play internal 0.5.0-beta5). Thresholds nude 0.049, strong 0.323, person gate 0.5.
   Rollback: `ml/out/f18_ema_modesty_320.*`. Teacher: **ft8**. Cell map in the app: `cellmap_ph2b_d4`; candidate `cellmap_ph5` @0.25 (user's OK needed).
-- Running: **f21** (Kaggle, pushed 23 Dec 09:56, `-t 20700`). Quota ~9 h after it; refresh 26 Dec 00:00 UTC.
+- Nothing running. f20 and f21 both missed their target, so the `ml/OVERNIGHT.md` stop rule applies: **f22 waits for the user's OK**. Quota 8.98 h, refresh 26 Dec 00:00 UTC.
 - Locked test **v5** decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
 
 | spec 2.3.4 paid-launch target | target | f19 | teacher ft8 |
@@ -20,10 +20,11 @@ The equal-recall numbers pick the threshold on the same test rows, so they are s
 
 ## Conclusions that hold
 1. **Capacity is not the limit.** `mv4m` (f11) is no closer to ft8 on phone regions, and it is too slow on the Redmi. Stay on `mv4s`.
-2. **The gap is data domain.** Real phone regions soft-labeled by ft8 helped (f19). Repeating the same images did not (f20): it takes new images.
+2. **The gap is data domain.** Real phone regions soft-labeled by ft8 helped (f19). Repeating the same images did not (f20), and neither did
+   7,396 more regions with a full 30-epoch run (f21 = f19 within noise): more ft8-labeled phone regions of this kind are not the next lever.
 3. **Who is wrong depends on the content** (same thresholds, f19 / ft8): feed no-person 4.9 / 1.6% and phone men 24.0 / 10.0% are mostly student
    errors; phone modest women 19.8 / 14.8% are mostly the teacher's.
-4. **Training erases object knowledge** (object probe AUC 0.897 -> 0.818). That it causes the object covers is a hypothesis; f22 tests it.
+4. **Training erases object knowledge** (object probe AUC 0.897 -> 0.818 in f19, 0.826 in f21). That it causes the object covers is a hypothesis; f22 tests it.
 5. **Hard-negative packs per error type are whack-a-mole** (f14 icons, f16 phone views: one slice better, recall or other slices worse).
    OI photos are too easy to close the gap (f15).
 6. **The Teacher Assistant adds nothing on phone regions** (f16 ~ f18). EMA: save raw and ema, pick on dev.
@@ -32,20 +33,16 @@ The equal-recall numbers pick the threshold on the same test rows, so they are s
 9. **Test sets:** L2 strong is now usable (602 test positives). L1 is not (378, mostly Commons photos, few screens): ~1,450 are needed to prove the target.
 
 ## Next steps, in order
-1. **f21 result.** Expected: false covers at 95-97% L2 recall on phone regions below f19. Kill: L1 or L2 recall on another locked set drops beyond
-   the CI. Score vs f19 and ft8 (phone regions by category, feed / world no-person, object probe). Do not install without the user's OK.
-   Compare with `ml/compare_students.py f21` (thresholds from dev, report on test; reproduces the f19 / f20 numbers).
-   Card: f17's recipe (30 epochs, lr 0.003, ImageNet start, no TA) + phone_pack (9,903) + phone_pack2 (7,396); `ml/kaggle_f21`. Caveat: schedule
-   and images both differ from f19.
+1. **f21: done, no gain over f19** (RESULTS.md). f19 stays in the app. f21 is the baseline for f22 (same recipe, one change).
 2. **f22 (proposed): keep the ImageNet object knowledge.** One change vs the better of f19 / f21's recipe: a frozen copy of the ImageNet backbone
    beside the student and a feature-preservation loss (`train_student.py --preserve 1.0`, class `Preserve`). Phone size and speed unchanged.
-   Code, CPU dry run and kernel are ready (`ml/kaggle_f22` = f21 + this one change, dataset `nitayke/modesty-f22-inputs`); not pushed yet.
+   Code, CPU dry run and kernel are ready (`ml/kaggle_f22` = f21 + this one change, dataset `nitayke/modesty-f22-inputs`); not pushed (needs the user's OK; ~4.6 h).
    Expected: probe AUC recovers most of the loss and off-phone no-person covers (4.0% at 90% recall) fall towards ft8's 1.5%. Kill: L1 or L2 recall
    drops beyond the CI. If the probe recovers and covers do not, forgetting is not the cause: next lever is many more varied everyday-object
    photos labeled by ft8 (now ~36k of 206k rows have no person, much of them synthetic).
 3. **Teacher ft10, prepared in parallel:** modest women + leggings/tights without a skirt -> level 3 (guide v6 field `leggings_no_skirt`, in
    `levels.L3_ZONES`; any trousers stay level 4; user, 22 Dec).
-   - Labels: `ml/out/gemini_v6/ORCHESTRATOR.md` (10,490 images, built by `ml/build_gemini_v6.py`, priority A, B, C, D); the user started it on 23 Dec.
+   - Labels: `ml/out/gemini_v6/ORCHESTRATOR.md` (656 of 10,490 done, no new label since 23 Dec 15:24, cause unknown; built by `ml/build_gemini_v6.py`, priority A, B, C, D); the user started it on 23 Dec.
      A01 = 150 locked-v5 regions: merge ONLY `leggings_no_skirt` -> locked v6. B/C = modest women, D = ft8 unsure or strong exposure.
    - Check / merge: `ml/merge_gemini_v6.py` (`--write` when parts are complete). Spot check 23 Dec: `seen` matched 16 of 16 images. Check more parts later. Gate before any GPU: a linear head on SigLIP vectors reaches AUC >= 0.9 on the
      v6 dev leggings positives. Level-2 numbers must not move; report leggings recall separately.
@@ -96,7 +93,7 @@ Numbers in different rows come from different test sets: do not compare across r
 | f18 | 20 Dec | mv4s | ft8 + TA | f16 + TA back | App model until f19 |
 | **f19** | 22 Dec | mv4s | ft8 | f17 warm start, 8 epochs, + 9,903 real phone regions | **In the app.** Modest, real gain on phone regions |
 | f20 | 23 Dec | mv4s | ft8 | f19 with the same phone pack at 25% of samples | No proven gain; not shipped |
-| f21 | 23 Dec | mv4s | ft8 | 30 epochs from ImageNet, 17,299 phone regions | Running |
+| f21 | 23 Dec | mv4s | ft8 | 30 epochs from ImageNet, 17,299 phone regions | No gain over f19 (272 min) |
 
 ## Tried and not helpful: don't repeat without a new reason
 - **A medium or a cascade on the phone:** `mv4m` janks scrolling (GPU) or takes 240-280 ms per region (CPU). Parked; reconsider only if the student-teacher

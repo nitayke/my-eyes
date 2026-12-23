@@ -2049,3 +2049,13 @@ Wilson 95%, model assumed at an optimistic true rate (L1 99.5%, L2 98.5%, false 
 - **Object knowledge is lost in training:** linear probe (5-fold) for 24 object labels on the 500 `world_test` images, pooled backbone
   features: ImageNet start AUC 0.897 / mAP 0.574, f17 0.809 / 0.376, f19 0.818 / 0.406 (f19 vs start -0.079 [-0.111, -0.053]), although the
   weights moved only ~7.5%. That this loss CAUSES the false covers is not shown yet; a run that preserves it (RUNS.md f22) tests it.
+
+## f21: full 30-epoch run with both phone packs (23 Dec 2026): no gain over f19
+f17's recipe from ImageNet + phone_pack 9,903 + phone_pack2 7,396; 272 min T4, best_ema. `ml/compare_students.py f21 --also f17`, locked v5, 5,849 rows.
+- Phone4 test, strong head, annoying covers at 90/95/97/98% L2 recall: f19 5.4/11.6/18.1/23.3, **f21 5.8/13.9/19.6/27.9**, f17 6.7/13.2/21.7/36.5,
+  ft8 3.7/6.1/10.6/11.8. f21 - f19: +2.3 at 95% [-2.1, +6.3]; no point differs beyond the CI.
+- App rule, thresholds from dev (nude 0.035, strong 0.330), test: L1 97.9% (f19 98.2), L2 92.0% (92.3), false covers 13.7% (13.9) [-1.3, +0.8].
+  Per group, f19 -> f21: phone no-person 2.7 -> 3.0%, phone modest woman 18.4 -> 17.8, phone men 21.5 -> 27.6 (n=163), other no-person 5.5 -> 4.8.
+- `world_views_eval.py` at f19's thresholds (not matched for f21): all phone views 5.1 -> 6.3% [+0.3, +2.2]; world with f21's own thresholds 1.5 vs 1.6%.
+- Object probe AUC: ImageNet 0.897, f17 0.809, f19 0.818, f21 0.826: a full run forgets as much as the warm start.
+- Small samples in f21's favour (thresholds from dev): field FP reports still covered 13 -> 8 of 22; the notebook-sketch screen (1 image) is no longer covered.
