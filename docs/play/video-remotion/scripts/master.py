@@ -1,4 +1,4 @@
-"""Master out/raw.mp4 into out/promo_v2.mp4 (video stream copied untouched).
+"""Master out/raw.mp4 into out/promo_v3.mp4 (video stream copied untouched).
 
 Measured, then a plain gain to -14 LUFS with a true-peak limiter at about -1.5 dBTP (social platforms' level), after a light limiter for stray SFX peaks.
 No compressor: the quiet moment under the ad and the drop when the cover lands are the point of the soundtrack.
@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "out"
-SRC, DST = (Path(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (OUT / "raw.mp4", OUT / "promo_v2.mp4")
+SRC, DST = (Path(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (OUT / "raw.mp4", OUT / "promo_v3.mp4")
 TARGET = "I=-14:TP=-1:LRA=20"
 LIMIT = "alimiter=limit=0.7:attack=2:release=60:level=false"
 

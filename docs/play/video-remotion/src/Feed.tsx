@@ -1,7 +1,7 @@
 import React from "react";
 import { Img, staticFile, useCurrentFrame } from "remotion";
 import { C, fontFamily, lerp, sp } from "./theme";
-import { FEED } from "./timeline";
+import { FEED, T } from "./timeline";
 
 // ---------- stylized post images (illustrations only, never real photos) ----------
 const Birthday = () => (
@@ -88,7 +88,40 @@ const Mountains = () => (
   </svg>
 );
 
-// Immodest pictures are only hinted at (blurred glow, hearts, an 18+ badge). Never draw a figure here, not even a silhouette.
+// Immodest pictures are only hinted at. The one figure allowed is this: a flat, blurred, single-colour head-and-shoulders
+// shape (no skin, clothes, face or body), moving gently, with a chat bubble that tells what the ad is.
+const AdFigure: React.FC = () => {
+  const f = useCurrentFrame();
+  const sway = Math.sin(f / 17);
+  const hair = Math.sin(f / 17 - 0.7);
+  return (
+    <g filter="url(#figblur)" transform={`translate(${366 + 9 * sway} 0)`} fill="#4a1259" opacity="0.9">
+      <path d="M-190 500 C-185 385 -120 345 0 340 C120 345 185 385 190 500 Z" />
+      <g transform={`rotate(${4 * sway} 0 330)`}>
+        <rect x="-34" y="250" width="68" height="110" rx="26" />
+        <ellipse cx="0" cy="190" rx="74" ry="90" />
+        <path d={`M-84 190 C-100 60 100 60 84 190 C92 260 ${112 + 12 * hair} 300 ${98 + 18 * hair} 372 L44 350 L-44 350 L${-98 + 18 * hair} 372 C${-112 + 12 * hair} 300 -92 260 -84 190 Z`} />
+      </g>
+    </g>
+  );
+};
+
+const AdBubble: React.FC = () => {
+  const f = useCurrentFrame();
+  const s = sp(f, T.ad + 2, 13, 0.7, 150);
+  return (
+    <g transform={`translate(196 92) scale(${s})`}>
+      <path d="M-120 -44 h240 a34 34 0 0 1 34 34 v20 a34 34 0 0 1 -34 34 h-24 l22 32 l-62 -32 h-176 a34 34 0 0 1 -34 -34 v-20 a34 34 0 0 1 34 -34 Z" fill="#fff" />
+      <text x="118" y="13" direction="rtl" textAnchor="start" fontFamily={fontFamily} fontWeight="700" fontSize="37" fill="#8a1c63">
+        מקלידה
+      </text>
+      {[0, 1, 2].map((i) => (
+        <circle key={i} cx={-108 + i * 26} cy={2 - 9 * Math.max(0, Math.sin(f / 4 - i * 0.9))} r="8" fill="#e0479a" />
+      ))}
+    </g>
+  );
+};
+
 const AdArt = () => (
   <svg viewBox="0 0 732 470" width="100%" height="100%">
     <defs>
@@ -100,6 +133,9 @@ const AdArt = () => (
       <filter id="adblur" x="-50%" y="-50%" width="200%" height="200%">
         <feGaussianBlur stdDeviation="46" />
       </filter>
+      <filter id="figblur" x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur stdDeviation="9" />
+      </filter>
     </defs>
     <rect width="732" height="470" fill="url(#ad)" />
     <g filter="url(#adblur)">
@@ -107,11 +143,12 @@ const AdArt = () => (
       <circle cx="560" cy="380" r="90" fill="#8b2be0" />
       <circle cx="150" cy="90" r="80" fill="#ff5fa8" />
     </g>
+    <AdFigure />
     {[
-      [600, 90, 40],
-      [120, 170, 32],
-      [590, 300, 26],
-      [210, 350, 38],
+      [560, 250, 30],
+      [650, 330, 40],
+      [100, 260, 26],
+      [90, 370, 38],
     ].map(([x, y, r], i) => (
       <path
         key={i}
@@ -121,8 +158,9 @@ const AdArt = () => (
         opacity="0.9"
       />
     ))}
-    <circle cx="366" cy="235" r="82" fill="rgba(60,8,50,.55)" stroke="#fff" strokeWidth="7" />
-    <text x="366" y="257" textAnchor="middle" fontFamily={fontFamily} fontWeight="700" fontSize="62" fill="#fff">
+    <circle cx="640" cy="92" r="58" fill="rgba(60,8,50,.6)" stroke="#fff" strokeWidth="6" />
+    <AdBubble />
+    <text x="640" y="108" textAnchor="middle" fontFamily={fontFamily} fontWeight="700" fontSize="44" fill="#fff">
       18+
     </text>
   </svg>
