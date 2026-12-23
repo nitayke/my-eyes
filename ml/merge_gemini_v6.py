@@ -1,12 +1,18 @@
-"""Check and merge the guide-v6 labels of ml/out/gemini_v6 (built by ml/build_gemini_v6.py, labeled by Gemini subagents).
+"""Check and merge the guide-v6 labels of ml/out/gemini_v6 (built by ml/build_gemini_v6.py, labeled by Gemini subagents
+and, since 24 Dec 2026, by Haiku subagents in its haiku/ folder).
 
     ml/.venv/Scripts/python ml/merge_gemini_v6.py            # progress + checks only
     ml/.venv/Scripts/python ml/merge_gemini_v6.py --write    # + ml/out/gemini_v6/{teacher_rows,leggings_test,drop}.json
+    ... --partial                                            # also the good lines of parts that are not finished yet
 
 - Parts B, C, D (training regions): hard labels for teacher ft10 (levels.targets + zone_targets), one vote.
 - Part A (locked v5 regions): only `leggings_no_skirt`, for locked v6. The user keeps the one Sonnet vote for the rest.
 - May show a minor (`minor` yes / `skip`, or `unclear` with exposed skin): the path goes to drop.json and never trains.
-A part counts only when it is complete and well formed; files named *.bad.jsonl are ignored.
+A part counts only when every id of it is answered; a malformed line is left out alone. Files named *.bad*.jsonl are ignored.
+- Filler: on 24 Dec four Gemini parts were lines written without looking ("phone screen crop showing web content", 145 of
+  150). A part where one description repeats more than MAX_REPEAT times never counts.
+- Haiku parts (haiku/batch_H*.txt) hide 4 images with a known answer each (ids a....): they are scored here, never trained.
+  An image that both labeled keeps the Gemini answer.
 """
 import collections
 import glob
@@ -23,6 +29,7 @@ FIELDS = ("nudity implied_nudity swimwear_or_underwear breast_skin belly_skin ba
           "unreadable cut_off").split()
 EXPOSED = ("nudity", "implied_nudity", "man_nude", "man_partial") + L2_ZONES
 ASKED = L2_ZONES + L3_ZONES + NO_LEVEL_ZONES  # every skin or clothing question about women
+MAX_REPEAT = 4  # real descriptions repeat at most twice in 150 images
 
 
 def bad(r):
@@ -41,9 +48,9 @@ def bad(r):
     return None
 
 
-def load_part(name):
-    want = [line.split("\t")[0] for line in open(f"{D}/batch_{name}.txt", encoding="utf-8") if line.strip()]
-    path, rows, errs = f"{D}/labels_{name}.jsonl", {}, []
+def load_part(name, folder=D):
+    want = [line.split("\t")[0] for line in open(f"{folder}/batch_{name}.txt", encoding="utf-8") if line.strip()]
+    path, rows, errs = f"{folder}/labels_{name}.jsonl", {}, []
     for n, line in enumerate(open(path, encoding="utf-8") if os.path.exists(path) else [], 1):
         if not line.strip():
             continue
@@ -57,6 +64,10 @@ def load_part(name):
             errs.append((r.get("id", n), why))
         else:
             rows[r["id"]] = r
+    seen = collections.Counter(str(r.get("seen", "")).strip().lower() for r in rows.values() if not r.get("skip")).most_common(1)
+    if seen and seen[0][1] > MAX_REPEAT:
+        errs.append((name, f"FILLER: {seen[0][1]} rows say '{seen[0][0][:50]}', the whole part is refused"))
+        rows = {}
     return want, rows, errs
 
 
@@ -66,21 +77,32 @@ def maybe_minor(r):
 
 def main():
     m = json.load(open(f"{D}/map.json", encoding="utf-8"))
+    H = f"{D}/haiku"
     names = sorted(os.path.basename(p)[6:-4] for p in glob.glob(f"{D}/batch_*.txt"))
+    haiku = sorted(os.path.basename(p)[6:-4] for p in glob.glob(f"{H}/batch_H*.txt"))
     train, test, drop, stat = [], [], [], collections.Counter()
-    done = []
-    for name in names:
-        want, rows, errs = load_part(name)
-        full = len(rows) == len(want)
+    done, by_gemini, known = [], set(), load_part("A01")[1]
+    for name in names + haiku:
+        want, rows, errs = load_part(name, H if name in haiku else D)
+        full = bool(rows) and set(rows) | {e[0] for e in errs} >= set(want)
         if rows or errs:
             c = collections.Counter(k for r in rows.values() for k in ("unreadable", "skip", "leggings_no_skirt") if r.get(k))
-            print(f"{name}: {len(rows)}/{len(want)}{' DONE' if full else ''} {dict(c)}" + (f" ERRORS {len(errs)} {errs[:3]}" if errs else ""))
+            print(f"{name}: {len(rows)}/{len(want)}{' DONE' if full else ''} {dict(c)}"
+                  + (f" ERRORS {len(errs)} {errs[:3]}" if errs else ""))
         stat["rows"] += len(rows)
         stat["errors"] += len(errs)
-        if not full:
+        if not full and not ("--partial" in sys.argv and rows):
             continue
-        done.append(name)
+        done += [name] if full else []
+        if name not in haiku:
+            by_gemini |= set(rows)
         for i, r in rows.items():
+            if name in haiku and (i[0] == "a" or i in by_gemini):
+                if i[0] == "a" and not (maybe_minor(r) or r["unreadable"]):
+                    truth = targets(known[i])["t_strong"]
+                    stat[f"control {truth:.0f} ok"] += targets(r)["t_strong"] == truth
+                    stat[f"control {truth:.0f}"] += 1
+                continue
             src = m[i]["src"]
             if maybe_minor(r):
                 drop.append(src)
@@ -92,8 +114,11 @@ def main():
                 z = zone_targets(r if not r["drawn"] else {**r, **{k: False for k in ASKED
                                                                     if k not in ("swimwear_or_underwear", "breast_skin")}})
                 assert set(z) == set(ZONES)
-                train.append(dict(path=src, src="gemini_v6", trusted=True, leggings=r["leggings_no_skirt"], **targets(r), **z))
-    print(f"total {stat['rows']} of {len(m)}; complete parts {len(done)} of {len(names)}; errors {stat['errors']}")
+                train.append(dict(path=src, src="haiku_v6" if name in haiku else "gemini_v6", trusted=True, leggings=r["leggings_no_skirt"], **targets(r), **z))
+    print(f"total {stat['rows']} of {len(m)}; complete parts {len(done)} of {len(names) + len(haiku)}; errors {stat['errors']}")
+    if haiku:
+        print(f"Haiku: {sum(r['src'] == 'haiku_v6' for r in train)} teacher rows; hidden controls: exposed found "
+              f"{stat['control 1 ok']} of {stat['control 1']}, not exposed kept {stat['control 0 ok']} of {stat['control 0']}")
     print("complete parts ->", len(train), "teacher rows,", len(test), "test rows,", len(drop), "dropped (maybe a minor),",
           stat["unreadable"], "unreadable; positives:",
           {t: sum(r[t] == 1 for r in train) for t in ("t_woman", "t_casual", "t_reveal", "t_strong", "t_nude", "t_manpart")},
