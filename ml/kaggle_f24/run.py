@@ -1,14 +1,16 @@
-"""Kaggle T4 job: student f24 = f19's recipe (warm start, 8 epochs, lr 0.001, no Teacher Assistant) with one change: teacher ft10.
-Every label comes from ft10: soft_labels_ft10.json (all student rows and both phone packs, scored by ml/kaggle_ft10/run.py) and ft10
-itself on the cropped views. It starts from f19_ema, the model in the app (f19 started from f17). Push only after ft10 beat ft8 on
-the locked phone regions (ml/RUNS.md). Same data assembly, watchdog and `-t` backstop as ml/kaggle_f19/run.py.
+"""Kaggle T4 job: student f24 = f19's recipe (warm start, 8 epochs, lr 0.001, no Teacher Assistant) with one change: the teacher is
+the average of ft8 and ft10 (mean of their logits). ft10 alone did not beat ft8 on the locked phone regions; the average did: 10.8 -> 5.9%
+annoying covers at 97% L2-strong recall (24 Dec, ml/RESULTS.md). Level-3 outputs weigh ft10 double, because ft8 learned the old level 3
+(sleeves counted). The average labels every student row (soft_labels_ft8.json + soft_labels_ft10.json) and the cropped views online.
+It starts from f19_ema, the model in the app (f19 started from f17). Same data assembly, watchdog and `-t` backstop as ml/kaggle_f19/run.py.
 Then a separate second model, f24p (out_phone/): two short epochs from the finished f24_ema that end on real phone regions (60% of the
 samples, the rest is replay with every nude row). Why: ml/learning_curve.py, phone-only fine-tuning cut covers on unseen searches, while
 the same rows diluted in f21 did nothing. f24 itself is untouched by it, so each model still tests one change.
-Inputs: the datasets of f21 for the images, `nitayke/modesty-ft10-inputs` (f19_best_ema.pt), and the output of kernel modesty-teacher-ft10.
+Inputs: the datasets of f21 for the images, `nitayke/modesty-ft10-inputs` (f19_best_ema.pt), and the outputs of kernels modesty-teacher-ft8 and -ft10.
 """
 import glob
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -19,7 +21,7 @@ import time
 
 # ---- run config (edited per push; one change per run) ----
 CONFIG = dict(
-    run_name="f24_mv4s_f19init_ft10_8ep",
+    run_name="f24_mv4s_f19init_ft8x10_8ep",
     epochs=8,
     stop_epoch=0,          # >0 = smoke test: stop after this many epochs (schedule still defined for `epochs`)
     wall_min=120,          # watchdog: stop training after this many minutes of kernel time
@@ -27,6 +29,8 @@ CONFIG = dict(
     use_ta=False,          # user 19 Dec: no f11_ema Teacher Assistant
     pack_w=1.0,            # None = the pack's own sample_w (2.0); a number overrides it for every pack row
     lr=0.001,              # warm start, as f19
+    ft10_w=0.5,            # weight of ft10 in the average of the two teachers' logits
+    ft10_w_l3=0.667,       # the same for t_casual and t_reveal: ft8 learned the old level 3
     phone_epochs=2,        # f24p: 0 = skip the phone stage
     phone_samples=24000,   # samples per epoch of the phone stage
     phone_share=0.6,       # share of real phone regions among them
@@ -85,8 +89,35 @@ for t in sorted(glob.glob("/kaggle/input/**/oi*_*.tar", recursive=True)):
         tf.extractall(oi_tmp)
 log("unpacked oi tars")
 
-# 4. labels: everything scored by ft10 in one file; f16_pack keeps f17's weight
+# 4. labels: every row scored by ft10 (one file) and by ft8 (the files f21 used), averaged; f16_pack keeps f17's weight
 rows = json.load(open(find("soft_labels_ft10.json"), encoding="utf-8"))
+old = {}
+for f in (os.path.join(inp, "soft_labels_ft8.json"), os.path.join(inp, "explicit_extra.json"), os.path.join(inp, "pack.json"),
+          find("phone_pack.json"), find("phone_pack2.json")):
+    for r in json.load(open(f, encoding="utf-8")):
+        old[r["path"]] = {k: v for k, v in r.items() if k.startswith("soft_") and v is not None}
+
+
+def logit(p):
+    p = min(max(p, 5e-4), 1 - 5e-4)
+    return math.log(p / (1 - p))
+
+
+both, moved, only_new = 0, 0.0, 0
+for r in rows:
+    o = old.get(r["path"], {})
+    for k in [k for k in r if k.startswith("soft_")]:
+        if k not in o:
+            only_new += 1
+            continue
+        w = CONFIG["ft10_w_l3"] if k in ("soft_t_casual", "soft_t_reveal") else CONFIG["ft10_w"]
+        m = 1 / (1 + math.exp(-((1 - w) * logit(o[k]) + w * logit(r[k]))))
+        both, moved = both + 1, moved + abs(m - o[k])
+        r[k] = round(m, 4)
+del old
+log(f"averaged {both} soft labels of the two teachers (mean change against ft8 {moved / max(both, 1):.4f}); {only_new} have ft10 only")
+if only_new > 0.02 * both:
+    raise SystemExit("too many rows without an ft8 label")
 ex = json.load(open(find("ft8_extra.json"), encoding="utf-8"))
 boost_ids = [os.path.basename(p) for p in ex.get("boost", {}).keys()]
 f16 = {r["path"] for r in json.load(open(os.path.join(inp, "pack.json"), encoding="utf-8"))}
@@ -113,16 +144,42 @@ json.dump(boost_ids, open(boost_path, "w", encoding="utf-8"))
 
 teachers = glob.glob("/kaggle/input/**/ft_last.pt", recursive=True)
 log("teacher:", teachers)
-if len(teachers) != 1 or "ft10" not in teachers[0]:  # an older teacher under the same name would train a different experiment
-    raise SystemExit("expected exactly one teacher checkpoint, from kernel modesty-teacher-ft10")
+teachers = [t for n in ("teacher-ft8/", "teacher-ft10/") for t in teachers if n in t]  # the order the weights below expect
+if len(teachers) != 2:
+    raise SystemExit("expected the checkpoints of kernels modesty-teacher-ft8 and modesty-teacher-ft10")
+# train_student.py takes one teacher: this wrapper gives it the same average, online on the cropped views
+with open(f"{app}/two_teachers.py", "w", encoding="utf-8") as f:
+    f.write(f'''import torch
+import train_student as t
+
+one = t.load_teacher
+
+
+class Mean(torch.nn.Module):
+    def __init__(self, nets):
+        super().__init__()
+        self.nets = torch.nn.ModuleList(nets)
+        w = [{CONFIG["ft10_w_l3"]} if k in ("t_casual", "t_reveal") else {CONFIG["ft10_w"]} for k in t.TARGETS]
+        self.register_buffer("w", torch.tensor(w))
+
+    def forward(self, x):
+        a, b = (n(x).float().clamp(-7.6, 7.6) for n in self.nets)
+        return (1 - self.w) * a + self.w * b
+
+
+t.load_teacher = lambda paths: Mean([one(p) for p in paths.split(",")]).eval()
+if __name__ == "__main__":
+    print("teachers averaged:", {teachers}, flush=True)
+    t.main()
+''')
 
 out_dir = "/kaggle/working/out"
 os.makedirs(out_dir, exist_ok=True)
 args = [
-    sys.executable, f"{app}/train_student.py",
+    sys.executable, f"{app}/two_teachers.py",
     "--arch", "mv4s", "--epochs", str(CONFIG["epochs"]), "--bs", "96", "--workers", "4",
     "--lr", str(CONFIG["lr"]), "--backbone-lr-mult", "0.1", "--max-per-epoch", "60000", "--soft-weight", "1.0",
-    "--ema", "0.998", "--teacher", teachers[0], "--labels", labels_path,
+    "--ema", "0.998", "--teacher", ",".join(teachers), "--labels", labels_path,
     "--test-json", f"{tb}/test_public.json", "--out", out_dir,
     "--online-crops-only", "--boost-ids", boost_path, "--boost", "3.0",
     "--init", find("f19_best_ema.pt"),

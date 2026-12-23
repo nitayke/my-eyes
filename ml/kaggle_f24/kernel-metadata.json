@@ -22,6 +22,7 @@
   "kernel_sources": [
     "nitayke/modesty-oi-fetch",
     "nitayke/modesty-oi-fetch2",
+    "nitayke/modesty-teacher-ft8",
     "nitayke/modesty-teacher-ft10"
   ]
 }
