@@ -7,7 +7,9 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 ## Current state (24 Dec 2026)
 - App model: **f19_ema** (`mv4s`, 320, FP16, GPU; spike phone and Play internal 0.5.0-beta6). Thresholds nude 0.049, strong 0.323, person gate 0.5.
   Rollback: `ml/out/f18_ema_modesty_320.*`. Teacher: **ft8**. Cell map in the app: `cellmap_ph2b_d4`; candidate `cellmap_ph5` @0.25 (user's OK needed).
-- Nothing running. f20, f21 and f22s all missed their target: no new GPU run without the user's OK; f23 is prepared and waits for it (next steps, 3). Quota 7.70 h, refresh 26 Dec 00:00 UTC.
+- **Running since 24 Dec 01:21 PC time (user's OK of 24 Dec: teacher, then the phone model if the teacher wins): `modesty-teacher-ft10` version 1**, 4,339 new rows, cap 150 min.
+  Status log `ml/out/ft10_status.log`. It is also the test of the kernel; a second run with all of Haiku's labels may follow, then f24. f23 is prepared, not approved.
+  Quota 7.70 h before it, refresh 26 Dec 00:00 UTC (08:00 PC time).
 - Locked test **v6** (24 Dec; v5 with the new level 3 on the phone regions) decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
 
 | spec 2.3.4 paid-launch target | target | f19 | teacher ft8 |
@@ -56,8 +58,8 @@ The equal-recall numbers pick the threshold on the same test rows, so they are s
    - **Pack built on 24 Dec, 00:59 PC time:** 3,544 new rows (2,446 Gemini, 1,098 Haiku): 1,289 modest women, 692 exposed, 404 without a woman, 327 leggings, 60 men; 1,471 of them
      where ft8 is unsure (0.42-0.95). Gemini goes on labeling: run steps 1 and 2 again (one minute) right before the upload.
    - **Do not wait for all of Gemini's queue** (6,500 left at ~380 an hour, more than half of them images ft8 is already sure about). What still matters is where ft8 hesitates at
-     0.05-0.42: half of f19's covers on modest phone women and nearly half of those on objects are there. 1,853 such images move from Gemini's queue to Haiku: H25-H37 (0.15-0.95, 643,
-     running since 01:05 PC time on 24 Dec), then 0.05-0.15 (1,210, `haiku_split3.py` in the session scratchpad). Then build the pack again and train.
+     0.05-0.42: half of f19's covers on modest phone women and nearly half of those on objects are there. 1,806 such images moved from Gemini's queue to Haiku: H25-H37 (0.15-0.95, 643,
+     done 01:22 PC time on 24 Dec), H38-H61 (0.05-0.15, 1,163, running). The first ft10 run uses what was labeled at 01:16; build the pack again when they end.
    - **Order of work:** 1. `merge_gemini_v6.py --write --partial`; 2. `build_ft10.py --write`; 3. upload `ml/out/ft10_inputs` (dataset `modesty-ft10-inputs`: labels + f19_best_ema.pt,
      no images); 4. push `ml/kaggle_ft10` (T4, ~45 min of training + ~20 min re-scoring of the student's images); 5. `locked_test.py eval` + compare with ft8 on locked v6;
      6. only if ft10 wins (what to expect from the student: RESULTS.md, "Will a better teacher help"): push `ml/kaggle_f24` (f19's recipe with ft10, ~1.5 h). **3 and later need the user's OK (GPU).** Kaggle's unused quota expires on 26 Dec 00:00 UTC.
