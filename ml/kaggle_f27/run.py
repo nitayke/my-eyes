@@ -27,6 +27,7 @@ BASE = dict(
     mix=0.5, mix_off=0.12,  # share of blended samples; none in the last part
     phone_share=0.3,       # share of real phone regions (7% by the weights)
     saves=2,
+    feat=0.0,              # weight of the loss on the teachers' pooled features
     init="imagenet",       # or a checkpoint of the attached datasets
 )
 RUNS = [dict(name="trial")]  # one after the other in this session; each overrides BASE and writes /kaggle/working/<name>
@@ -142,7 +143,7 @@ for run in RUNS:
             "--teacher", ",".join(teachers), "--teacher-w", ",".join(f"{w}:{w3}" for _, w, w3 in TEACHERS),
             "--init", c["init"] if c["init"] == "imagenet" else find(c["init"]),
             "--boost-ids", "/tmp/boost_ids.json", "--workers", str(max(4, cpus // 8 - 2))]
-    for name in ("minutes", "min_steps", "bs", "lr", "backbone_lr_mult", "wd", "ema", "warm", "mix", "mix_off", "phone_share", "saves"):
+    for name in ("minutes", "min_steps", "bs", "lr", "backbone_lr_mult", "wd", "ema", "warm", "mix", "mix_off", "phone_share", "saves", "feat"):
         args += ["--" + name.replace("_", "-"), str(c[name])]
     log(f"run {c['name']}:", " ".join(args))
     with open(f"{out}/run.log", "w", encoding="utf-8") as f:

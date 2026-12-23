@@ -6,7 +6,7 @@
 4. Two training steps of main() with a tiny stand-in teacher (the real one needs ~1 GB of RAM).
 5. Image mixing (--mix): same partner and weight in the student's and the teacher's view, everything else untouched, labels only from the teacher.
 6. Several teachers (--teacher a,b --teacher-w 1:1,1:2): the weighted mean of the logits; and the loop with --mix, clean last epoch.
-7. train_tpu.py on an ordinary device: its blend against the reference, trusted labels on clean views only, a few steps, a checkpoint that loads.
+7.-8. train_tpu.py on an ordinary device: its blend against the reference, trusted labels on clean views only, a few steps, a checkpoint that loads.
 
     ml/.venv/Scripts/python ml/check_fast_data.py
 """
@@ -15,6 +15,7 @@ import os
 import random
 import sys
 import tempfile
+import types
 import time
 
 os.environ["OUTPUTS"] = "zones"
@@ -228,6 +229,37 @@ with tempfile.TemporaryDirectory() as tmp:
     assert sorted(f for f in os.listdir(tmp) if f.endswith(".pt")) == ["ema_3.pt", "i.pt", "last_ema.pt"] and Two.asked == [16] * 12
     assert log["log"][-1]["step"] == 6 and log["log"][-1]["mix"] == 0.0 and all(np.isfinite(v["loss"]) for v in log["log"])
     assert all(torch.isfinite(v).all() for v in net.state_dict().values())
+
+class Eye(torch.nn.Module):  # a teacher with an encoder: --feat
+    def __init__(self, k):
+        super().__init__()
+        self.k, self.head = k, torch.nn.Linear(768, len(ts.TARGETS))
+
+    def enc(self, pixel_values):
+        return types.SimpleNamespace(pooler_output=torch.nn.functional.adaptive_avg_pool2d(pixel_values, 16).flatten(1) * self.k)
+
+    def forward(self, x):
+        return self.head(self.enc(x).pooler_output)
+
+
+ts.load_teacher = lambda c: Eye(float(c))
+two = ts.load_teachers("2,-3", "1:1,1:2", "cpu", "cpu")
+z, e = tt.teach(two, v)
+assert torch.allclose(z, two(v), atol=1e-6) and e.shape == (4, 1536)
+f = tt.Features(1920, 1536, momentum=0.5)
+for _ in range(30):
+    f(torch.zeros(4, 1920), e)
+assert torch.allclose(f.mu, e.mean(0), atol=1e-4) and torch.allclose(f.var, e.var(0, unbiased=False), atol=1e-4)
+with tempfile.TemporaryDirectory() as tmp:
+    json.dump(rows, open(f"{tmp}/l.json", "w"))
+    json.dump([dict(path=r["path"], part=p, t_woman=i % 2, t_reveal=i % 2, t_nude=i % 2, t_casual=i % 2, t_manpart=i % 2)
+               for p in ("dev", "test") for i, r in enumerate(rows[:4])], open(f"{tmp}/t.json", "w"))
+    torch.save(ts.Net("mv4s", pretrained=False).state_dict(), f"{tmp}/i.pt")
+    tt.work(0, tt.parser().parse_args(["--plain", "--labels", f"{tmp}/l.json", "--test-json", f"{tmp}/t.json", "--teacher", "2,-3", "--teacher-w", "1:1,1:2", "--out", tmp,
+                                       "--init", f"{tmp}/i.pt", "--bs", "16", "--workers", "0", "--steps", "3", "--warm", "1", "--saves", "1", "--log-every", "3", "--feat", "1"]))
+    log = json.load(open(f"{tmp}/log.json"))["log"]
+    assert log[-1]["feat"] > 0 and set(torch.load(f"{tmp}/last_ema.pt")) == set(torch.load(f"{tmp}/i.pt"))
+print("8. --feat: same averaged answer, running statistics converge, 3 steps ran, nothing extra is saved")
 lr = [tt.lr_at(k, 1000, 100) for k in range(1000)]
 assert abs(lr[0] - 0.01) < 1e-9 and max(lr) == 1.0 and lr[-1] < 1e-5
 print(f"7. TPU trainer: blends match, phone share asked 0.30, got {got:.3f}, 6 steps ran, checkpoint loads")

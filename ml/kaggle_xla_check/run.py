@@ -62,7 +62,7 @@ print("test data ready")
 open("/tmp/make.py", "w").write(MAKE)
 log(sh(f"cd {root} && {sys.executable} /tmp/make.py {app} 2>&1 | tail -3"))
 env = dict(os.environ, PYTHONPATH=app, OUTPUTS="zones", PJRT_DEVICE="CPU", CPU_NUM_DEVICES="1", PYTHONUNBUFFERED="1")
-for name, extra in (("steps", "--steps 24 --init imagenet"), ("budget", f"--minutes 6 --min-steps 1 --init {find('f24_best_ema.pt')}")):
+for name, extra in (("feat", "--steps 24 --init imagenet --feat 1"), ("budget", f"--minutes 6 --min-steps 1 --init {find('f24_best_ema.pt')}")):
     out = f"/kaggle/working/{name}"
     os.makedirs(out, exist_ok=True)
     c = (f"cd {root} && timeout 700 {sys.executable} {app}/train_tpu.py --labels /tmp/labels.json --test-json /tmp/test.json --teacher /tmp/t1.pt,/tmp/t2.pt --teacher-w 1:1,1:2 "

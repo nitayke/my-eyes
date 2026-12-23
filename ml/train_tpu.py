@@ -55,6 +55,9 @@ class Plain:
     def compiled(self):
         return 0
 
+    def drift(self, net):
+        return 0.0
+
 
 class Tpu:
     def __init__(self):
@@ -85,6 +88,12 @@ class Tpu:
         import torch_xla.debug.metrics as met
         d = met.metric_data("CompileTime")
         return d[0] if d else 0
+
+    def drift(self, net):
+        """Relative difference between the weights of the chips: must be 0."""
+        v = float(torch.stack([p.detach().float().abs().sum() for p in net.parameters()]).sum())
+        lo, hi = self.least(v), -self.least(-v)
+        return (hi - lo) / hi
 
 
 class Endless(torch.utils.data.Sampler):
@@ -147,6 +156,32 @@ def views(x, xt, wh, partner, lam):
     return k * x + (1 - k) * x[partner], k * xt + (1 - k) * xt[partner]
 
 
+class Features(torch.nn.Module):
+    """--feat: a linear map of the student's pooled features must also predict what every teacher sees in the same view, its 768 pooled numbers
+    (standardized with running statistics). 15 outputs say little about a picture, and the teachers' generalization comes from their representation.
+    Only for the training: it is not saved."""
+
+    def __init__(self, dim_in, dim, momentum=0.99):
+        super().__init__()
+        self.proj, self.m = torch.nn.Linear(dim_in, dim), momentum
+        self.register_buffer("mu", torch.zeros(dim))
+        self.register_buffer("var", torch.ones(dim))
+
+    def forward(self, h, t):
+        with torch.no_grad():
+            self.mu.mul_(self.m).add_(t.mean(0), alpha=1 - self.m)
+            self.var.mul_(self.m).add_((t - self.mu).pow(2).mean(0), alpha=1 - self.m)
+            t = (t - self.mu) / self.var.clamp(min=1e-6).sqrt()
+        return torch.nn.functional.mse_loss(self.proj(h.float()), t)
+
+
+def teach(teacher, x):
+    """Averaged logits of the teachers (as ts.MeanTeacher) and their pooled features side by side."""
+    nets, w = (teacher.nets, teacher.w) if hasattr(teacher, "nets") else ([teacher], torch.ones(1, len(ts.TARGETS), device=x.device))
+    e = [n.enc(pixel_values=x).pooler_output for n in nets]
+    return sum(k * n.head(v).float().clamp(-7.6, 7.6) for k, n, v in zip(w, nets, e)), torch.cat([v.float() for v in e], 1)
+
+
 def lr_at(step, total, warm):
     return (step + 1) / warm if step < warm else 0.5 * (1 + math.cos(math.pi * min(1.0, (step - warm) / max(1, total - warm))))
 
@@ -177,10 +212,15 @@ def work(index, a):
     teacher = ts.load_teachers(a.teacher, a.teacher_w, dev, dev)
     for p in teacher.parameters():
         p.requires_grad_(False)
+    torch.manual_seed(7)  # the same new layers on every chip: only the gradients are averaged, never the weights
     net = ts.Net("mv4s", pretrained=a.init == "imagenet")
+    feat = Features(net.head[0].in_features, 768 * len(a.teacher.split(","))) if a.feat > 0 else None
+    torch.manual_seed(1000 + hw.rank)
     if a.init != "imagenet":
         say("init:", a.init, net.load_state_dict(torch.load(a.init, map_location="cpu"), strict=False))
     net = net.to(dev)
+    if feat is not None:
+        feat = feat.to(dev)
     ema = copy.deepcopy(net).eval()
     for p in ema.parameters():
         p.requires_grad_(False)
@@ -191,12 +231,14 @@ def work(index, a):
     for lr, inside in zip(base, (True, False)):
         mine = [p for p in net.parameters() if (id(p) in bb) == inside]
         groups += [dict(params=[p for p in mine if p.dim() > 1], lr=lr, weight_decay=a.wd), dict(params=[p for p in mine if p.dim() <= 1], lr=lr, weight_decay=0.0)]
+    if feat is not None:
+        groups.append(dict(params=list(feat.proj.parameters()), lr=a.lr, weight_decay=a.wd))
     opt = torch.optim.AdamW(groups)
     peak = [g["lr"] for g in groups]
     pairs = list(zip(ema.parameters(), net.parameters()))
     amp = dict(device_type=dev.type, dtype=torch.bfloat16, enabled=not a.plain)
     total, saves, scorers, log = a.steps or 10 ** 9, [], [], []
-    t_cal, t_mark, run, late, waited = None, time.time(), torch.zeros(2, device=dev), 0, [0.0]
+    t_cal, t_mark, run, late, waited = None, time.time(), torch.zeros(3, device=dev), 0, [0.0]
     net.train()
 
     def save(name, step):
@@ -219,11 +261,14 @@ def work(index, a):
         with torch.no_grad():
             x, xt = views(x, xt, wh, partner, lam)
             with torch.autocast(**amp):
-                p = torch.sigmoid(teacher((xt - 0.5) / 0.5).float())
+                z, seen = (teacher((xt - 0.5) / 0.5), None) if feat is None else teach(teacher, (xt - 0.5) / 0.5)
+                p = torch.sigmoid(z.float())
             y = torch.where(hard > 0.5, y, p)
         with torch.autocast(**amp):
-            z = net(x, logits=True)
-        loss = ts.distill_loss(z.float(), y, (hard > 0.5).float(), pw, out_w, a.distill_temp)
+            z, h = net(x, logits=True, return_feat=True)
+        l_out = ts.distill_loss(z.float(), y, (hard > 0.5).float(), pw, out_w, a.distill_temp)
+        l_feat = torch.zeros((), device=dev) if feat is None else feat(h, seen)
+        loss = l_out + a.feat * l_feat
         opt.zero_grad()
         loss.backward()
         hw.step(opt)
@@ -232,7 +277,7 @@ def work(index, a):
                 e.mul_(a.ema).add_(q, alpha=1 - a.ema)
             # the loss of a perfect copy of the teachers: what is above it is the student's distance from them
             floor = ts.distill_loss(torch.logit(y.clamp(1e-5, 1 - 1e-5)), y, (hard > 0.5).float(), pw, out_w, a.distill_temp)
-            run = run + torch.stack([loss.detach(), floor])
+            run = run + torch.stack([l_out.detach(), floor, l_feat.detach()])
         done = step + 1
         if done == a.warm // 4 and not a.steps:  # compiled long ago: measure the speed from here to a.warm
             hw.sync()
@@ -252,11 +297,13 @@ def work(index, a):
         if done % a.log_every == 0 or done == total:
             hw.sync()
             n_run = done % a.log_every or a.log_every
-            mean, low = (run / n_run).tolist()
-            line = dict(step=done, loss=round(mean, 4), gap=round(mean - low, 4), lr=round(base[1] * f, 6), ms=round(1000 * (time.time() - t_mark) / n_run, 1),
+            mean, low, mean_feat = (run / n_run).tolist()
+            line = dict(step=done, loss=round(mean, 4), gap=round(mean - low, 4), feat=round(mean_feat, 4), lr=round(base[1] * f, 6), ms=round(1000 * (time.time() - t_mark) / n_run, 1),
                         wait=round(1000 * waited[0] / n_run, 1),
                         minutes=round((time.time() - t_start) / 60, 1), mix=feed.share, compiled=hw.compiled())
-            run, t_mark, waited[0] = torch.zeros(2, device=dev), time.time(), 0.0
+            if done in saves or len(log) < 2:
+                line["drift"] = hw.drift(net)
+            run, t_mark, waited[0] = torch.zeros(3, device=dev), time.time(), 0.0
             log.append(line)
             say(json.dumps(line))
             late = -hw.least(-int(time.time() - t_start > (a.minutes + a.grace) * 60))  # the chips must stop at the same step
@@ -325,6 +372,7 @@ def parser():
     ap.add_argument("--mix", type=float, default=0.5, help="share of the samples that are blended in pairs")
     ap.add_argument("--mix-off", type=float, default=0.12, help="no blending in this last part of the steps")
     ap.add_argument("--phone-share", type=float, default=0.0, help="share of real phone regions among the samples (0 = by the weights)")
+    ap.add_argument("--feat", type=float, default=0.0, help="weight of the loss on the teachers' pooled features (0 = off)")
     ap.add_argument("--zoom-p", type=float, default=0.15)
     ap.add_argument("--pos-weight", default="1,1.5,3,2,4,3")
     ap.add_argument("--distill-temp", type=float, default=2.0)

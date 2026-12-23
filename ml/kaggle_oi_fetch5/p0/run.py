@@ -4,6 +4,7 @@ Why: a long training shows every image hundreds of times, so it needs many diffe
 The student covers three times as much as its teachers on ordinary dressed women (30% against 11% at the same recall) and on pictures without a person
 (5.6% against 2.1%; drawings, crowds), so that is what is picked. The human-verified women of Open Images are used up (fetch3).
 Child rule as in fetch4: out on any child label, human-verified or machine conf >= 0.3; ml/kaggle_oi5_gate drops whatever still may show a minor.
+Only the 1.74M photos of the "boxable" list are hosted (version 1, 24 Dec 2026: 81% of the picks were 404), so the picks come from that list.
 Every part (PART of NPARTS) reads all the labels, makes the same list and downloads its share. Skips the ids of fetch1-4.
 Output: oi5p<part>_*.tar (images under oi/, max side 448), oi5p<part>_meta.jsonl.
 Written per part by ml/kaggle_oi_fetch5/make_parts.py.
@@ -25,6 +26,7 @@ from PIL import Image
 
 PART, NPARTS = 0, 4
 BASE = "https://storage.googleapis.com/openimages/v7/"
+HOSTED = "https://storage.googleapis.com/openimages/2018_04/train/train-images-boxable-with-rotation.csv"
 URL = "https://open-images-dataset.s3.amazonaws.com/train/{}.jpg"
 OUT, TMP = "/kaggle/working", "/kaggle/tmp_oi"
 MIN_CONF, ANY_CONF = 0.7, 0.3
@@ -38,7 +40,7 @@ GROUPS = [  # (group, needs a person label, label names, count), filled in order
     ("dressed", True, {"dress", "gown", "wedding dress", "bridal clothing", "bride", "formal wear", "cocktail dress", "day dress", "evening gown", "skirt", "blouse",
                        "hijab", "abaya", "sari", "kimono", "hanbok", "lady", "woman", "long hair", "beauty", "fashion", "street fashion", "fashion design",
                        "photo shoot", "haute couture", "bridal party dress", "outerwear", "sweater", "cardigan", "coat", "scarf", "jeans", "denim", "tights",
-                       "leggings", "costume", "folk costume", "tradition", "blond", "brown hair", "black hair", "red hair", "eyewear"}, 95000),
+                       "leggings", "costume", "folk costume", "tradition", "blond", "brown hair", "black hair", "red hair", "eyewear"}, 100000),
     ("people", True, {"crowd", "party", "concert", "festival", "ceremony", "wedding reception", "wedding", "event", "audience", "tourism", "market", "street",
                       "marathon", "running", "jogging", "exercise", "team", "dance", "performance", "selfie", "gentleman", "suit", "beard", "man", "facial hair",
                       "singer", "musician", "public event", "social group", "vacation", "recreation", "leisure", "sitting", "conversation", "nail", "hand", "leg",
@@ -87,14 +89,16 @@ def main():
             elif mid in people:
                 somebody.add(iid)
     print("human child images", len(bad), "human people images", len(somebody), flush=True)
+    hosted = {line.split(",", 1)[0] for line in lines(HOSTED)}
+    print("hosted photos", len(hosted), f"{time.time() - t0:.0f} s", flush=True)
     core = mids({"person", "woman", "man", "human body", "human", "human face", "human head", "lady", "model", "fashion model", "gentleman", "bride", "people"})
     want = set().union(*(m for _, _, m, _ in gmids))
     has_person, tags, sample = set(), defaultdict(set), set()
-    few = {f"{k:02x}" for k in range(6)}  # ids are random hex numbers: 6 of 256 endings = 2% of the 9M images, enough for the group without labels
+    few = {f"{k:02x}" for k in range(16)}  # ids are random hex numbers: 16 of 256 endings = 6% of the hosted photos, enough for the group without labels
     for k, line in enumerate(lines(BASE + "oidv7-train-annotations-machine-imagelabels.csv")):
         iid, _, mid, conf = line.rstrip("\n").split(",")
         c = float(conf)
-        if c < ANY_CONF:
+        if c < ANY_CONF or iid not in hosted:
             continue
         if iid[-2:] in few:
             sample.add(iid)
