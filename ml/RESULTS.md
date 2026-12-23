@@ -2067,3 +2067,7 @@ PC re-score of the stored crop at each model's thresholds (f19 0.049/0.323, f21 
 - Coffee glass: phone strong 0.88, PC f19 at most 0.16 over 30 jittered crops. Not explained. Candidate: `PhotoMemory.get` gives a cut photo the scores
   of the whole photo (by design, 7 Dec). Needs a log line saying whether a reported score was reused.
 - Two `no_person` reports came without an image (the installed build still drops them at the nude gate).
+- 4 more the same evening (Facebook, all with an image): covered f19 3, f21 1, ft8 0 (white modest gown; man in a tank top; woman in stripes and brown leggings;
+  woman in jacket and jeans with a guitar). Total of 10 images: **f19 7, f21 4, ft8 2**. Biased against f19: these are reports of f19's own covers.
+- The guitar video was covered although its reported scores are far below the thresholds (strong 0.07, nude 0.00), and the PC agrees. With the coffee
+  glass, 2 of 10 covers are not explained by the model on the reported crop: check the app's score reuse / cover hold on video.
