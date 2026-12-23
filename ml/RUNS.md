@@ -710,7 +710,7 @@ HF cache, `app/build`.
 - **23 Dec: steps 1-2 go to Gemini (user has free credits), not Haiku.** `ml/build_gemini_v6.py` -> `ml/out/gemini_v6/`:
   User: one Sonnet vote on locked v5 is enough, no full relabel. A01 = the 150 leggings-likeliest person regions of
   v5 phone4; merge ONLY `leggings_no_skirt` from it -> locked v6. B01-B10 = 1,500 modest-woman training regions, leggings-likely
-  first. `map.json` maps ids back. Merge script not written yet. Spot-check `seen` on ~20 rows before using labels.
+  first. `map.json` maps ids back. Extended the same day (Antigravity runs subagents): C01-C24 = the other 3,456 modest-woman regions, D01-D36 = 5,384 regions where ft8 is unsure or sees strong exposure (10,490 images in all; priority A, B, C, D; `ORCHESTRATOR.md` is the coordinator's task). Merge script not written yet. Spot-check `seen` on ~20 rows before using labels.
 - **f19 pushed 22 Dec 2026 ~21:55** (`ml/kaggle_f19`, `nitayke/modesty-student-f19`, `-t 8400`). phone_pack = 9,903 regions
   (gi 4,174, yt 2,271, tt 1,982, ae 1,064, cm 326, wa 76, pi 10; 2,228 teacher-positive) after gates: child 694+33,
   WhatsApp with people 254, locked-test near-copies 98, dups 788. Facebook dropped (deep link = personal feed), tt_cars

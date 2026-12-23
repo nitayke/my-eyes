@@ -4,10 +4,13 @@ Part A (ids a####): the 150 leggings-likeliest person regions of locked v5 phone
 one Sonnet vote (23 Dec): the merge takes ONLY `leggings_no_skirt` from these labels.
 Part B (ids b####): training regions (ml/data/phone_train) with a modestly dressed woman, the leggings-likely ones
 first (SigLIP text ranking), for teacher ft10.
+Part C: all the other modest-woman regions. Part D: other regions where teacher ft8 is unsure (a woman, strong or
+zone score in 0.15-0.85) or sees strong exposure, the unsurest first. Confident easy regions are not sent.
+ORCHESTRATOR.md tells an agent that can spawn subagents how to run all parts. Re-running adds only missing parts.
 
     ml/.venv/Scripts/python -I ml/build_gemini_v6.py
 
-Writes ml/out/gemini_v6/{TASK.md, batch_A*.txt, batch_B*.txt, img/, map.json}. Images get neutral names (the original
+Writes ml/out/gemini_v6/{TASK.md, ORCHESTRATOR.md, batch_*.txt, img/, map.json}. Images get neutral names (the original
 names carry the search query). Public search results only: no WhatsApp or Facebook regions, no nude rows.
 """
 import json
@@ -60,18 +63,41 @@ def part_a():
     return [dict(src=r["path"], sha1=r["sha1"], part=r["part"]) for r in rows]
 
 
-def part_b():
+def pool():
     pack = json.load(open("ml/data/phone_train/pack.json", encoding="utf-8"))
-    pool = [r for r in pack
-            if r["soft_t_woman"] >= 0.5 and r["soft_t_nude"] < 0.2 and r["soft_t_strong"] < 0.5
-            and not os.path.basename(r["path"]).startswith(("wa_", "fb_", "d_wa_", "d_fb_"))
-            and os.path.exists(r["path"])]
-    order = leggings_order([r["path"] for r in pool])
-    pick = [pool[i] for i in order[:N_LEG]]
-    rest = [pool[i] for i in order[N_LEG:]]
+    return [r for r in pack
+            if r["soft_t_nude"] < 0.2 and os.path.exists(r["path"])
+            and not os.path.basename(r["path"]).startswith(("wa_", "fb_", "d_wa_", "d_fb_"))]
+
+
+def modest_woman(r):
+    return r["soft_t_woman"] >= 0.5 and r["soft_t_strong"] < 0.5
+
+
+def part_b(taken):
+    rows = [r for r in pool() if modest_woman(r)]
+    order = leggings_order([r["path"] for r in rows])
+    pick = [rows[i] for i in order[:N_LEG]]
+    rest = [rows[i] for i in order[N_LEG:]]
     pick += random.Random(0).sample(rest, min(N_RANDOM, len(rest)))
-    print(f"part B pool {len(pool)} women regions, picked {len(pick)}")
     return [dict(src=r["path"]) for r in pick]
+
+
+def part_c(taken):
+    rows = [r for r in pool() if modest_woman(r) and r["path"] not in taken]
+    return [dict(src=rows[i]["path"]) for i in leggings_order([r["path"] for r in rows])]
+
+
+def part_d(taken):
+    keys = ["soft_t_woman", "soft_t_strong"] + [f"soft_z_{z}" for z in
+            ("shoulder", "upper_arm", "knee", "chest", "thigh_up", "belly")]
+
+    def doubt(r):  # 0.5 = the teacher has no idea, 0 = sure
+        return 0.5 - min(abs(r[k] - 0.5) for k in keys)
+
+    rows = [r for r in pool() if not modest_woman(r) and r["path"] not in taken
+            and (doubt(r) > 0.15 or r["soft_t_strong"] >= 0.85)]
+    return [dict(src=r["path"]) for r in sorted(rows, key=doubt, reverse=True)]
 
 
 TASK = """# Task: label phone-screen regions (guide v6) for an image-modesty filter
@@ -156,12 +182,34 @@ Report: lines written, `unreadable` (and how many "could not open"/"refused"), `
 """
 
 
+ORCHESTRATOR = """# Task: run the labeling with subagents (you coordinate, you do not label)
+
+Folder: `{root}`. Every part is `batch_<NAME>.txt` -> `labels_<NAME>.jsonl`. The labeling rules are in `TASK.md` there.
+
+Run the parts in this order (most valuable first): {names}.
+
+1. Skip a part whose labels file already has every id of its batch file exactly once.
+2. Give each remaining part to its own new subagent, with a fresh context, up to 5 at a time. Its whole prompt:
+   `Read {root}\\TASK.md and follow it exactly. Your part is <NAME>.`
+   Use a model that really views images. Never give one subagent two parts.
+3. When a subagent ends with lines missing (image limit, error), start a new one with the same prompt: it continues.
+4. Check every finished part: valid JSON, all ids exactly once, the exact keys. Then give a separate new subagent
+   5 random ids of the part: it views only those images and says, for each, whether `seen` describes it. If any does
+   not match, rename the file to `labels_<NAME>.bad.jsonl` and run the part again. If two parts fail this way, STOP.
+5. Never write or edit label lines yourself, and never let a subagent label with a script.
+6. When the quota runs low, stop starting new parts, let the running ones finish, and report.
+
+Report: parts done, parts left, lines written, `unreadable`, `skip`, `leggings_no_skirt` true, failed parts.
+"""
+
+
 def main():
-    if os.path.exists(f"{OUT}/map.json"):
-        raise SystemExit(f"{OUT} already built")
     os.makedirs(f"{OUT}/img", exist_ok=True)
-    mapping, names = {}, []
-    for letter, rows in (("A", part_a()), ("B", part_b())):
+    mapping = json.load(open(f"{OUT}/map.json", encoding="utf-8")) if os.path.exists(f"{OUT}/map.json") else {}
+    for letter, make in (("A", lambda taken: part_a()), ("B", part_b), ("C", part_c), ("D", part_d)):
+        if f"{letter.lower()}0001" in mapping:
+            continue
+        rows = make({r["src"] for r in mapping.values()})
         items = []
         for i, r in enumerate(rows, 1):
             rid = f"{letter.lower()}{i:04d}"
@@ -170,15 +218,19 @@ def main():
             mapping[rid] = r
             items.append(f"{rid}\t{os.path.abspath(dst)}")
         for n, k in enumerate(range(0, len(items), PART), 1):
-            names.append(f"{letter}{n:02d}")
-            with open(f"{OUT}/batch_{names[-1]}.txt", "w", encoding="utf-8", newline="\n") as f:
+            with open(f"{OUT}/batch_{letter}{n:02d}.txt", "w", encoding="utf-8", newline="\n") as f:
                 f.write("\n".join(items[k:k + PART]) + "\n")
         print(f"part {letter}: {len(items)} images")
+    names = sorted((f[6:-4] for f in os.listdir(OUT) if f.startswith("batch_")),
+                   key=lambda n: ("ABCD".index(n[0]), int(n[1:])))
+    names = ", ".join(names)
+    root = os.path.abspath(OUT)
     with open(f"{OUT}/TASK.md", "w", encoding="utf-8", newline="\n") as f:
-        f.write(TASK.format(root=os.path.abspath(OUT), guide=os.path.abspath("docs/labeling-guide.md"),
-                            names=", ".join(names)))
+        f.write(TASK.format(root=root, guide=os.path.abspath("docs/labeling-guide.md"), names=names))
+    with open(f"{OUT}/ORCHESTRATOR.md", "w", encoding="utf-8", newline="\n") as f:
+        f.write(ORCHESTRATOR.format(root=root, names=names))
     json.dump(mapping, open(f"{OUT}/map.json", "w", encoding="utf-8"))
-    print("parts:", " ".join(names))
+    print("images:", len(mapping), "parts:", names)
 
 
 if __name__ == "__main__":
