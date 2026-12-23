@@ -44,10 +44,12 @@ The equal-recall numbers pick the threshold on the same test rows, so they are s
    `levels.L3_ZONES`; trousers are not covered at any level since level 4 was cancelled; user, 22-23 Dec).
    - Labels: `ml/out/gemini_v6/ORCHESTRATOR.md` (running again: ~2,000 of 10,490 on 23 Dec, ~400 per hour; built by `ml/build_gemini_v6.py`, priority A, B, C, D); the user started it on 23 Dec.
      A01 = 150 locked-v5 regions: merge ONLY `leggings_no_skirt` -> locked v6. B/C = modest women, D = ft8 unsure or strong exposure.
-   - Check / merge: `ml/merge_gemini_v6.py` (`--write` when parts are complete). Spot check 23 Dec: `seen` matched 16 of 16 images. Check more parts later. Gate before any GPU: a linear head on SigLIP vectors reaches AUC >= 0.9 on the
+   - Check / merge: `ml/merge_gemini_v6.py` (`--write` when parts are complete; the `teacher_rows.json` / `leggings_test.json` of 23 Dec 20:20 hold only the first 8 parts, so run it again before any training). Spot check 23 Dec: `seen` matched 16 of 16 images. Check more parts later. Gate before any GPU: a linear head on SigLIP vectors reaches AUC >= 0.9 on the
      v6 dev leggings positives. Level-2 numbers must not move; report leggings recall separately.
    - **Disputed "strong" labels need a second look before training** (Gemini strong, ft8 below its threshold, ~9% of the rows: of 48 checked, 23 right, 10 wrong,
-     15 unclear). Gemini's "not strong" labels are reliable (23 of 24) and are what lowers the teacher's covers on modest women. Keep the current Gemini model.
+     15 unclear). Gemini's "not strong" labels are reliable (23 of 24) and are what lowers the teacher's covers on modest women.
+     Both numbers come from B and C only (ft8 strong < 0.5). **Before D is used:** after its first two parts, check 24 random rows per direction, above all Gemini "not strong"
+     where ft8 strong >= 0.5 (an error there costs recall). Then decide whether the rest of D stays on the current Gemini model or moves to Flash.
    - **Sleeves (user, 23 Dec):** ordinary short sleeves are never covered. When ft10's rows are built, `upper_arm_skin` alone must become *unknown* for `t_casual`
      (`levels.targets`), and those rows (~5%) need one more answer: is the sleeve very short? Do it after the batch ends, not in the running task.
    - **Men (user, 23 Dec):** shirtless men are never covered, so `man_partial` rows are negatives for nudity and strong. `t_manpart` stays only as the person gate.

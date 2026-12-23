@@ -2123,6 +2123,9 @@ One reviewer (Claude): 24 random rows for "not strong", 48 for "strong" (24 on s
 - Gemini "strong", ft8 below it (129 of Gemini's 168 strong rows): right on 23 of 48, wrong on 10 (a cape, a bolero, a square neckline, tights), unclear on 15
   (tiny dancers, strapless tops). The small thumbnails gave 8 / 8 / 8, the larger ones 15 / 2 / 7, so the first sample alone was too harsh.
   Estimate: about 2% of all rows are wrong, nearly all of them toward "exposed", and they sit in the 9% of disputed rows.
+  **This holds only for parts B and C, which were picked with ft8 strong < 0.5.** Part D (5,384 of the 10,490 rows, 64% with ft8 strong >= 0.5) is not labeled or checked
+  yet. There the harmful error is "not strong" on a truly exposed region (it costs recall). Only hint so far: on the A01 regions Gemini missed 1 of the 78 that Sonnet
+  calls strong (sportswear-heavy set).
 - The same 150 locked regions (sportswear-heavy), Sonnet (the test's vote) vs Gemini, agreement when either says yes: swimwear 87%, knee 87, upper arm 86,
   shoulder 84, belly 84, upper thigh 75, open back 57, chest below the collarbones 57, cleavage 40. Gemini moved 15 regions from level 3-4 to level 2, and 1 the other way.
   Looking at those 16: Gemini is clearly right on 8 (bikini bottoms, sports bras, open backs that Sonnet missed), wrong on 1 at most, the rest unclear. So the
