@@ -13,8 +13,10 @@ import copy
 import io
 import json
 import os
+import queue
 import random
 import sys
+import threading
 import time
 
 import numpy as np
@@ -173,14 +175,119 @@ def to_tensor(im):
     return x
 
 
+def to_u8(im):
+    return torch.from_numpy(np.array(im, dtype=np.uint8)).permute(2, 0, 1)
+
+
+JITTER = (0.3, 0.3, 0.3, 0.03)  # brightness, contrast, saturation, hue: the ColorJitter of every run so far
+
+
+def _gray(x):
+    return (0.299 * x[:, 0] + 0.587 * x[:, 1] + 0.114 * x[:, 2])[:, None]
+
+
+def _hue(x, d):
+    """Shift the hue of RGB 0..1 images [B,3,H,W] by d [B,1,1,1] turns (through HSV, as PIL)."""
+    mx, i = x.max(1)
+    c = mx - x.min(1).values
+    r, g, b = x[:, 0], x[:, 1], x[:, 2]
+    cc = torch.where(c == 0, torch.ones_like(c), c)
+    h = torch.where(i == 0, ((g - b) / cc) % 6, torch.where(i == 1, (b - r) / cc + 2, (r - g) / cc + 4)) / 6
+    h = ((torch.where(c == 0, torch.zeros_like(h), h) + d[:, 0]) % 1.0) * 6
+    k = (torch.tensor([5.0, 3.0, 1.0], device=x.device).view(1, 3, 1, 1) + h[:, None]) % 6
+    return mx[:, None] - c[:, None] * torch.minimum(k, 4 - k).clamp(0, 1)
+
+
+def color_ops(x, f, order, mask):
+    """x RGB 0..1; f [B,4] = brightness, contrast, saturation factors and hue shift; mask [B,1,H,W] = 1 on the photo."""
+    f = f.view(len(x), 4, 1, 1)
+    for op in order:
+        if op == 0:
+            x = x * f[:, 0:1]
+        elif op == 1:
+            m = (_gray(x) * mask).sum((2, 3), keepdim=True) / mask.sum((2, 3), keepdim=True).clamp(min=1)
+            x = m + (x - m) * f[:, 1:2]
+        elif op == 2:
+            g = _gray(x)
+            x = g + (x - g) * f[:, 2:3]
+        else:
+            x = _hue(x, f[:, 3:4])
+        x = x.clamp(0, 1)
+    return x * mask
+
+
+def gpu_jitter(x, wh, groups=6):
+    """ColorJitter(*JITTER) for a uint8 letterboxed batch, on its device (--fast-data). In PIL it took half of the worker
+    time, and the 4 Kaggle CPUs were the bottleneck of every run. Factors are per image; the random order of the four
+    operations is per group of images. wh = photo size inside the black canvas, so the padding stays black."""
+    x = x.float() / 255
+    ax = torch.arange(x.shape[-1], device=x.device)
+    mask = ((ax[None, None, :] < wh[:, 0, None, None]) & (ax[None, :, None] < wh[:, 1, None, None]))[:, None].float()
+    span = torch.tensor(JITTER, device=x.device)
+    f = (torch.rand(len(x), 4, device=x.device) * 2 - 1) * span + torch.tensor([1.0, 1.0, 1.0, 0.0], device=x.device)
+    return torch.cat([color_ops(a, b, torch.randperm(4).tolist(), c)
+                      for a, b, c in zip(x.chunk(groups), f.chunk(groups), mask.chunk(groups))])
+
+
+class Ahead:
+    """Prepares the next batches with fn in a background thread (--fast-data), so jitter and teacher run while the student trains."""
+
+    def __init__(self, it, fn, n=3):
+        self.q, self.stop = queue.Queue(n), threading.Event()
+
+        def put(v):
+            while not self.stop.is_set():
+                try:
+                    return self.q.put(v, timeout=1)
+                except queue.Full:
+                    pass
+
+        def work():
+            try:
+                for b in it:
+                    if self.stop.is_set():
+                        return
+                    put(fn(b))
+                put(None)
+            except BaseException as e:  # noqa: BLE001 - raised again in the training loop
+                put(e)
+        self.th = threading.Thread(target=work, daemon=True)
+        self.th.start()
+
+    def __iter__(self):
+        try:
+            while (b := self.q.get()) is not None:
+                if isinstance(b, BaseException):
+                    raise b
+                yield b
+        finally:
+            self.stop.set()
+
+
+def teacher_targets(teacher, tdev, xt, y, hard, use_t):
+    """--fast-data: the teacher (maybe on a second GPU) scores the uint8 views flagged in use_t; trusted labels win.
+    Same rule as the crops-only branch of the training loop. Returns y, pure_t on y's device."""
+    k = use_t % 2 > 0.5
+    use, dev = k.to(y.device), y.device
+    if k.any():
+        v = (xt[k].to(tdev, non_blocking=True).float() / 255 - 0.5) / 0.5
+        with torch.amp.autocast("cuda", enabled=tdev != "cpu"):
+            p = torch.sigmoid(teacher(v).float())
+        y_t = y.clone()
+        y_t[use] = p.to(dev)
+        y = torch.where((hard > 0.5) | ~use[:, None], y, y_t)
+    return y, (use_t > 1.5).to(dev)
+
+
 class DS(torch.utils.data.Dataset):
-    def __init__(self, rows, train, zoom_p=0.15, emb=None, online=False, online_crops=False):
+    def __init__(self, rows, train, zoom_p=0.15, emb=None, online=False, online_crops=False, fast=False):
         self.rows, self.train, self.zoom_p, self.emb, self.online = rows, train, zoom_p, emb, online
         # online_crops: the teacher labels only views whose CONTENT changed (tile crop, deep zoom), and sees the
         # crop before fake screen/UI, downscale, JPEG, blur and jitter: ft7 misses ~2x the positives on those
         # degraded views (ml/teacher_aug_check.py). Other views keep the precomputed clean-image labels.
         self.online_crops = online_crops
         self.emb_dim = emb.shape[1] if emb is not None else 0
+        self.fast = fast  # --fast-data: uint8 views; colour jitter and normalisation run on the GPU
 
     def __len__(self):
         return len(self.rows)
@@ -210,18 +317,28 @@ class DS(torch.utils.data.Dataset):
                 hard = torch.where(keep_neg, hard, torch.full_like(hard, -1.0))
             else:
                 im = augment(im, rng, is_layout=layout, info=info)
-            from torchvision.transforms import ColorJitter
-            im = ColorJitter(0.3, 0.3, 0.3, 0.03)(im)
-        x = to_tensor(letterbox(im))
+            if not self.fast:
+                from torchvision.transforms import ColorJitter
+                im = ColorJitter(*JITTER)(im)
+        extra = ()
+        if self.fast:
+            box = letterbox(im)
+            f = min(1.0, SIZE / max(im.size))  # photo size inside the canvas
+            extra = (torch.tensor([max(1, round(im.width * f)), max(1, round(im.height * f))]),)
+            x = to_u8(box)
+        else:
+            x = to_tensor(letterbox(im))
         if self.online and self.online_crops:
             # use_t: 1 = the online teacher scores this view; +2 = `pure_teacher` row (f15 pack): no TA blending
             pure = 2.0 if r.get("pure_teacher") else 0.0
             if not (zoomed or info.get("cropped")):  # content unchanged: precomputed labels, no teacher
-                return x, y, hard, torch.zeros(3, 224, 224), torch.tensor(pure)
+                empty = torch.zeros(3, 224, 224, dtype=torch.uint8 if self.fast else torch.float32)
+                return (x, y, hard, empty, torch.tensor(pure)) + extra
             orig_hard = torch.tensor([1.0 if r.get(t) is not None else 0.0 for t in TARGETS])
             hard = torch.where((orig_hard == 1.0) & (y == 0.0), torch.ones_like(hard), torch.zeros_like(hard))
-            xt = (to_tensor(info["clean"].resize((224, 224), Image.BICUBIC)) - 0.5) / 0.5
-            return x, y, hard, xt, torch.tensor(1.0 + pure)
+            xt = info["clean"].resize((224, 224), Image.BICUBIC)
+            xt = to_u8(xt) if self.fast else (to_tensor(xt) - 0.5) / 0.5
+            return (x, y, hard, xt, torch.tensor(1.0 + pure)) + extra
         if self.online:
             # Consistent teacher: the teacher scores exactly this view (after crop, fake screen, JPEG, jitter),
             # resized to 224 as it was trained (kaggle_ft EVAL_TF). Every target without a trusted hard label
@@ -476,6 +593,9 @@ def main():
     ap.add_argument("--labels", default="ml/out/soft_labels.jsonl", help=".jsonl or .json list of rows")
     ap.add_argument("--test-json", default="", help="test rows as json (remote runs); default: dataset.feed_test()")
     ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--eval-every", type=int, default=1, help="score dev and save checkpoints every N epochs (and at the end)")
+    ap.add_argument("--fast-data", action="store_true", help="colour jitter, normalisation and float conversion on the GPU, "
+                    "channels_last, batched EMA: same views and labels, less CPU per image. Needs --teacher --online-crops-only")
     ap.add_argument("--drop", default="", help="ml/data_prune.py list (data_drop.json): training rows whose path ends with "
                     "a listed ml/data/... path are removed (21 Dec 2026, ~18% fewer rows, nothing measurable lost on dev)")
     args = ap.parse_args()
@@ -484,6 +604,8 @@ def main():
         SIZE = args.size
         os.environ["SIZE"] = str(SIZE)  # spawned (non-fork) DataLoader workers re-import the module
         print("input size", SIZE, flush=True)
+    if args.fast_data and not (args.teacher and args.online_crops_only):
+        raise SystemExit("--fast-data supports only --teacher with --online-crops-only")
     torch.set_num_threads(8)
     os.makedirs(args.out, exist_ok=True)
     rows = (json.load(open(args.labels)) if args.labels.endswith(".json")
@@ -532,13 +654,14 @@ def main():
     n = args.max_per_epoch or len(rows)
     sampler = torch.utils.data.WeightedRandomSampler(w, n, replacement=True)
     teacher = None
+    tdev = "cuda:1" if args.fast_data and torch.cuda.device_count() > 1 else DEV  # Kaggle's T4 x2: the second GPU sat idle
     if args.teacher:
         if emb is not None:
             raise SystemExit("--teacher and --feat-emb together are not supported")
-        teacher = load_teacher(args.teacher).to(DEV)
+        teacher = load_teacher(args.teacher).to(tdev)
         for p_ in teacher.parameters():
             p_.requires_grad_(False)
-        print("online teacher:", args.teacher, flush=True)
+        print("online teacher:", args.teacher, "on", tdev, flush=True)
     ta_net = None
     ta_feat_dim = 0
     if args.ta_ckpt:
@@ -555,9 +678,10 @@ def main():
         print(f"teacher-assistant: {args.ta_ckpt} (arch={ta_net.arch}, feat_dim={ta_feat_dim}, "
               f"alpha={args.ta_alpha}, feat_weight={args.ta_feat_weight})", flush=True)
     dl = torch.utils.data.DataLoader(DS(rows, True, zoom_p=args.zoom_p, emb=emb, online=teacher is not None,
-                                        online_crops=args.online_crops_only),
+                                        online_crops=args.online_crops_only, fast=args.fast_data),
                                      batch_size=args.bs, sampler=sampler,
-                                     num_workers=args.workers, persistent_workers=True, drop_last=True)
+                                     num_workers=args.workers, persistent_workers=args.workers > 0, drop_last=True,
+                                     pin_memory=args.fast_data and DEV == "cuda")
     feat_dim = ta_feat_dim if (ta_net is not None and args.ta_feat_weight > 0) else (int(emb.shape[1]) if emb is not None else 0)
     net = Net(args.arch, attn_pool=args.attn_pool, feat_dim=feat_dim, timm_tag=args.timm_tag).to(DEV)
     keep = Preserve(net).to(DEV) if args.preserve > 0 else None  # before --init: the reference is the ImageNet start
@@ -565,6 +689,17 @@ def main():
         print(f"feature preservation: frozen ImageNet {args.arch}, {keep.dim} features, weight {args.preserve}", flush=True)
     if args.init:
         net.load_state_dict(torch.load(args.init, map_location="cpu"), strict=False)
+    if args.fast_data:
+        net = net.to(memory_format=torch.channels_last)
+        torch.backends.cudnn.benchmark = True
+
+    @torch.no_grad()
+    def prepare(batch):
+        x, y, hard, xt, use_t, wh = batch
+        x = gpu_jitter(x.to(DEV, non_blocking=True), wh.to(DEV)).contiguous(memory_format=torch.channels_last)
+        y, hard = y.to(DEV), hard.to(DEV)
+        y, pure_t = teacher_targets(teacher, tdev, xt, y, hard, use_t)
+        return x, y, hard, pure_t
     ema_net = copy.deepcopy(net).eval() if args.ema > 0 else None
     pw = [float(v) for v in args.pos_weight.split(",")]
     pw += [2.0] * (len(TARGETS) - len(pw))  # zone outputs (OUTPUTS=zones): rarer positives, weight 2
@@ -599,9 +734,12 @@ def main():
         # data_wait: seconds the loop sat waiting for the DataLoader (decode/crop on CPU workers). loss.item()
         # below syncs the GPU every step, so the rest of the epoch time is GPU compute + teacher.
         t_data, t_mark = 0.0, time.time()
-        for batch in dl:
+        for batch in (Ahead(dl, prepare) if args.fast_data else dl):
             t_data += time.time() - t_mark
-            if teacher is not None:
+            if args.fast_data:
+                x, y, hard, pure_t = batch
+                t_emb = emb_ok = None
+            elif teacher is not None:
                 x, y, hard, xt, use_t = batch
                 t1 = time.time()
                 use_t = use_t.to(DEV)
@@ -675,8 +813,13 @@ def main():
             if ema_net is not None:
                 with torch.no_grad():
                     d = args.ema
-                    for ep_p, p in zip(ema_net.parameters(), net.parameters()):
-                        ep_p.mul_(d).add_(p, alpha=1.0 - d)
+                    if args.fast_data:
+                        pe = list(ema_net.parameters())
+                        torch._foreach_mul_(pe, d)
+                        torch._foreach_add_(pe, list(net.parameters()), alpha=1.0 - d)
+                    else:
+                        for ep_p, p in zip(ema_net.parameters(), net.parameters()):
+                            ep_p.mul_(d).add_(p, alpha=1.0 - d)
                     for ep_b, b in zip(ema_net.buffers(), net.buffers()):
                         ep_b.copy_(b)
             tot += loss.item()
@@ -688,6 +831,11 @@ def main():
                 break
             t_mark = time.time()
         t_train = time.time() - t0
+        if (ep + 1) % args.eval_every and ep + 1 < args.epochs and ep + 1 != args.stop_epoch:
+            line = dict(epoch=ep, loss=round(tot / len(dl), 4), sec=int(t_train), train_sec=int(t_train), data_wait=int(t_data))
+            print(json.dumps(line), flush=True)
+            log.append(line)
+            continue
         res, p_dev = evaluate(net, dev)
         score_raw, rule_raw = pick_score(res, p_dev, dev)
         score = score_raw
