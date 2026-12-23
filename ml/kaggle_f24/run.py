@@ -105,13 +105,18 @@ json.dump(keep, open(labels_path, "w", encoding="utf-8"))
 boost_path = "/kaggle/working/boost_ids.json"
 json.dump(boost_ids, open(boost_path, "w", encoding="utf-8"))
 
+teachers = glob.glob("/kaggle/input/**/ft_last.pt", recursive=True)
+log("teacher:", teachers)
+if len(teachers) != 1 or "ft10" not in teachers[0]:  # an older teacher under the same name would train a different experiment
+    raise SystemExit("expected exactly one teacher checkpoint, from kernel modesty-teacher-ft10")
+
 out_dir = "/kaggle/working/out"
 os.makedirs(out_dir, exist_ok=True)
 args = [
     sys.executable, f"{app}/train_student.py",
     "--arch", "mv4s", "--epochs", str(CONFIG["epochs"]), "--bs", "96", "--workers", "4",
     "--lr", str(CONFIG["lr"]), "--backbone-lr-mult", "0.1", "--max-per-epoch", "60000", "--soft-weight", "1.0",
-    "--ema", "0.998", "--teacher", find("ft_last.pt"), "--labels", labels_path,
+    "--ema", "0.998", "--teacher", teachers[0], "--labels", labels_path,
     "--test-json", f"{tb}/test_public.json", "--out", out_dir,
     "--online-crops-only", "--boost-ids", boost_path, "--boost", "3.0",
     "--init", find("f19_best_ema.pt"),
