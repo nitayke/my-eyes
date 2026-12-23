@@ -147,12 +147,7 @@ class HomeActivity : AppCompatActivity() {
 
     private fun mainAction() {
         when (status()) {
-            FilterStatus.NoConsent -> {
-                startActivity(Intent(this, DisclosureActivity::class.java))
-                // A soft cross-fade (like the welcome's exit) instead of the system's slide.
-                @Suppress("DEPRECATION")
-                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
-            }
+            FilterStatus.NoConsent -> DisclosureActivity.open(this)
             FilterStatus.ServiceOff -> GuideActivity.open(this, GuideKind.Accessibility)
             FilterStatus.ServiceKilled -> Ui.openAccessibilitySettings(this)
             FilterStatus.Running, FilterStatus.BetaExpired -> {}
