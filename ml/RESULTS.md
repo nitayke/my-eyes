@@ -2037,4 +2037,4 @@ Wilson 95%, model assumed at an optimistic true rate (L1 99.5%, L2 98.5%, false 
 - ph5's one phonetest miss is a YouTube slide with text only; a second one at 0.30 is an ad where the map boxes the person tightly instead of
   the black background. ph5 @0.25 vs shipped: -2.6 [-3.8, -1.5] pts extra on phonetest, -5.2 on WhatsApp, -0.7 on web, -1.3 on mvtest.
 - **Verdict:** ph5 @0.25 is the candidate (same misses, less extra area everywhere), a modest gain except in WhatsApp. Exported
-  (`ml/out/cellmap_export_ph5/tflite_all/cellmap.tflite`, 119 KB, max diff to torch 0.00001). 87M vs 47M MACs. Not in the app yet.
+  (`ml/out/cellmap_export_ph5/tflite_all/cellmap.tflite`, 119 KB, max diff to torch 0.00001). 87M vs 47M MACs, 7.28 vs 4.74 ms on the Redmi (XNNPACK). Not in the app yet.

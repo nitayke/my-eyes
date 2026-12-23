@@ -93,12 +93,15 @@ def gate(rows, old=()):
     c = np.load("ml/out/emb_siglip.npz", allow_pickle=False)
     lp, _ = locked_paths_and_hashes()
     m = np.array([q.replace("\\", "/") in lp for q in c["paths"]])
-    lock = c["emb"][m].astype(np.float32)
+    emb = c["emb"]  # once: every c["emb"] reads the whole file again
+    lock = emb[m].astype(np.float32)
     print(f"leak check against {m.sum()} locked-test vectors (of {len(lp)} locked paths)")
     ix = {q.replace("\\", "/"): i for i, q in enumerate(c["paths"])}
-    old_x = [c["emb"][ix[r["path"]]].astype(np.float32) for r in old if r["path"] in ix]  # copies of earlier rounds
+    old_x = [emb[ix[r["path"]]].astype(np.float32) for r in old if r["path"] in ix]  # copies of earlier rounds
     print(f"copy check against {len(old_x)} of {len(old)} earlier rows")
-    keep, kept_x, stats = [], old_x, dict(child=0, wa_people=0, leak=0, dup=0)
+    kept_x = np.zeros((len(old_x) + len(rows), x.shape[1]), np.float32)  # filled up to nk
+    kept_x[:len(old_x)] = np.array(old_x).reshape(-1, x.shape[1]); nk = len(old_x)
+    keep, stats = [], dict(child=0, wa_people=0, leak=0, dup=0)
     for r, v, q in zip(rows, x, p):
         thr = CHILD_THR_NUDE if r["query"].lstrip("d_").startswith("cm_") else CHILD_THR
         if q[0] > thr and q[2] < 0.5:  # may show a minor: delete unviewed
@@ -107,10 +110,10 @@ def gate(rows, old=()):
             os.remove(r["path"]); stats["wa_people"] += 1; continue
         if float((lock @ v).max()) >= LEAK_COS:
             os.remove(r["path"]); stats["leak"] += 1; continue
-        if kept_x and float((np.array(kept_x) @ v).max()) >= LEAK_COS:
+        if nk and float((kept_x[:nk] @ v).max()) >= LEAK_COS:
             stats["dup"] += 1; continue
-        keep.append(r); kept_x.append(v)
-    print(f"dropped {stats}; kept {len(keep)}")
+        keep.append(r); kept_x[nk] = v; nk += 1
+    print(f"dropped {stats}; kept {len(keep)}", flush=True)
     return keep
 
 

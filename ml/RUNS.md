@@ -743,3 +743,12 @@ HF cache, `app/build`.
   `half_imgs.npy` / `half_masks.npy`.
 - **f20 result (23 Dec 02:25, 74 min):** no proven gain over f19 (test FC 8.7 -> 8.2%, CI crosses 0). Not shipped. Repeating the same phone
   images is not the lever; f21 = same recipe + the new round-2 regions.
+- **Collection round 2:** 1,297 screens from ~96 of the 112 queries (stopped 06:45 to free the phone; ~15 queries left). After the
+  child gate, leak and copy checks: 7,396 new regions, `ml/data/phone_train/pack.json` = 17,299 rows (round 1 only: `pack_r1.json`).
+- **Cell-map result:** `cellmap_ph5` @0.25 is the candidate (RESULTS.md): 36 missed photos as shipped, less extra area on all four
+  tests. Gate 1 failed as written (the teacher missed 5 phonetest photos, nearly all edge strips) and I went on anyway; gate 2
+  is not strictly met either (1 phonetest miss, a text-only slide). Redmi speed 7.3 ms vs 4.7 ms (budget < 10). Not in the app.
+- **f21 card (proposed, not pushed):** f19 recipe (warm start, 8 epochs, ~75 min T4), one change: phone_pack grows from 9,903 to
+  17,299 rows at the f19 per-row weight. Expected: false covers at 95-97% recall below f19 on locked v5 phone dev, then test.
+  Kill: L1 or L2 recall on another locked set drops beyond the CI. The new pack must be uploaded first.
+  Kaggle quota: ~13.4 h left, ~12 h after it (refresh 26 Dec 00:00 UTC).
