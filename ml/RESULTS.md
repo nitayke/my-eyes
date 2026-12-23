@@ -2059,3 +2059,11 @@ f17's recipe from ImageNet + phone_pack 9,903 + phone_pack2 7,396; 272 min T4, b
 - `world_views_eval.py` at f19's thresholds (not matched for f21): all phone views 5.1 -> 6.3% [+0.3, +2.2]; world with f21's own thresholds 1.5 vs 1.6%.
 - Object probe AUC: ImageNet 0.897, f17 0.809, f19 0.818, f21 0.826: a full run forgets as much as the warm start.
 - Small samples in f21's favour (thresholds from dev): field FP reports still covered 13 -> 8 of 22; the notebook-sketch screen (1 image) is no longer covered.
+
+## Developer FP reports of 23 Dec 2026 on f19 (install 7b7e2664, 8 new, 6 with an image; test only)
+PC re-score of the stored crop at each model's thresholds (f19 0.049/0.323, f21 0.035/0.330, ft8 0.151/0.420): covered f19 4, f21 3, ft8 2 of 6.
+- Teacher also covers: two small WhatsApp avatars (a couple, a woman). Student only: a shop page of shoes and bare feet (f19 and f21), a woman
+  from behind in long trousers (f19 only). Not covered on the PC by any model: a forearm in the camera preview, a coffee glass in a chat.
+- Coffee glass: phone strong 0.88, PC f19 at most 0.16 over 30 jittered crops. Not explained. Candidate: `PhotoMemory.get` gives a cut photo the scores
+  of the whole photo (by design, 7 Dec). Needs a log line saying whether a reported score was reused.
+- Two `no_person` reports came without an image (the installed build still drops them at the nude gate).
