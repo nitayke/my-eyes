@@ -2038,3 +2038,14 @@ Wilson 95%, model assumed at an optimistic true rate (L1 99.5%, L2 98.5%, false 
   the black background. ph5 @0.25 vs shipped: -2.6 [-3.8, -1.5] pts extra on phonetest, -5.2 on WhatsApp, -0.7 on web, -1.3 on mvtest.
 - **Verdict:** ph5 @0.25 is the candidate (same misses, less extra area everywhere), a modest gain except in WhatsApp. Exported
   (`ml/out/cellmap_export_ph5/tflite_all/cellmap.tflite`, 119 KB, max diff to torch 0.00001). 87M vs 47M MACs, 7.28 vs 4.74 ms on the Redmi (XNNPACK). Not in the app yet.
+
+## Why f19 still covers plain objects: student vs teacher, and lost object knowledge (23 Dec 2026)
+- **Field case (the user's report + own screenshot, PC only, never train on it):** pencil sketches on a wooden desk, full-screen
+  photo in f19. Covered by the app rule (0.049 / 0.323) in the reported box + 20 jittered crops: f19 18/21, f17 10, f20 8, f13 3, f18 2,
+  f11 medium 13, **teacher ft8 0/21** (woman 0.03, strong 0.02). One image: an example, not a ranking of students.
+- **No-person covers at equal L2-strong recall (strong rule only, threshold per model at 90% on locked v5 dev; counts on dev + test):**
+  phone f17 2.6 / f18 3.1 / f19 2.2 / f20 2.5 / ft8 1.8%; web, feed, domain_gap 4.6 / 3.0 / 4.0 / 4.3 / **1.5%**; world (1,500 views)
+  1.1 / 0.9 / 1.0 / - / **0.2%**. f18 ~ f19, so no regression; the students' gap to the teacher is largest off the phone domain.
+- **Object knowledge is lost in training:** linear probe (5-fold) for 24 object labels on the 500 `world_test` images, pooled backbone
+  features: ImageNet start AUC 0.897 / mAP 0.574, f17 0.809 / 0.376, f19 0.818 / 0.406 (f19 vs start -0.079 [-0.111, -0.053]), although the
+  weights moved only ~7.5%. That this loss CAUSES the false covers is not shown yet; a run that preserves it (RUNS.md f22) tests it.

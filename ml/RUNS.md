@@ -755,3 +755,13 @@ HF cache, `app/build`.
   recall on phone regions below f19. Kill: L1 or L2 recall on another locked set drops beyond the CI.
   Caveat: two things differ from f19 (schedule and new images); if it wins, the 8-epoch version tells them apart.
   Quota: ~13.4 h left, ~9 h after it, below the 12 h reserve; the user approved this (refresh 26 Dec 00:00 UTC).
+
+## 23 Dec 2026: f22 card (proposed, after f21's result): keep the ImageNet object knowledge
+- Why: RESULTS.md 23 Dec "Why f19 still covers plain objects": the teacher is right where the students fail, and the backbone loses
+  object features (probe AUC 0.897 -> 0.818). User's hypothesis (forgetting).
+- One change vs the better of f19 / f21's recipe: a frozen copy of the ImageNet backbone runs beside the student and a small loss keeps
+  the student's features predictive of it. Needs code in `train_student.py` and a smoke test. Training only: phone size and speed unchanged.
+- Expected: probe AUC recovers most of the loss, and no-person covers off the phone (4.0% at 90% recall) fall towards ft8's 1.5%.
+  Kill: L1 or L2 recall drops beyond the CI. If the probe recovers and covers do not, forgetting is not the cause: next lever is many more
+  varied everyday-object photos labeled by ft8 (now ~36k of 206k rows have no person, much of them synthetic).
+- Error reports with nude >= gate (0.049 since f19) arrive without an image, so object false covers like this one are invisible.
