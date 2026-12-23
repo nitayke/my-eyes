@@ -52,6 +52,9 @@ class Plain:
     def least(self, v):
         return v
 
+    def compiled(self):
+        return 0
+
 
 class Tpu:
     def __init__(self):
@@ -76,6 +79,12 @@ class Tpu:
 
     def least(self, v):
         return self.xm.mesh_reduce("least", v, min)
+
+    def compiled(self):
+        """How many graphs were compiled so far: must stop growing after the first steps."""
+        import torch_xla.debug.metrics as met
+        d = met.metric_data("CompileTime")
+        return d[0] if d else 0
 
 
 class Endless(torch.utils.data.Sampler):
@@ -228,7 +237,7 @@ def work(index, a):
         if done % a.log_every == 0 or done == total:
             hw.sync()
             line = dict(step=done, loss=round(float(run) / a.log_every, 4), lr=round(base[1] * f, 6), ms=round(1000 * (time.time() - t_mark) / a.log_every, 1),
-                        minutes=round((time.time() - t_start) / 60, 1), mix=feed.share)
+                        minutes=round((time.time() - t_start) / 60, 1), mix=feed.share, compiled=hw.compiled())
             run, t_mark = torch.zeros((), device=dev), time.time()
             log.append(line)
             say(json.dumps(line))

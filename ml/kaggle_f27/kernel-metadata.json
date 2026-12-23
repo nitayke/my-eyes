@@ -18,7 +18,8 @@
     "nitayke/modesty-f19-inputs",
     "nitayke/modesty-f21-inputs",
     "nitayke/modesty-ft10-inputs",
-    "nitayke/modesty-f27-inputs"
+    "nitayke/modesty-f27-inputs",
+    "nitayke/modesty-oi34-labels"
   ],
   "competition_sources": [],
   "kernel_sources": [
@@ -26,6 +27,8 @@
     "nitayke/modesty-oi-fetch2",
     "nitayke/modesty-teacher-ft8",
     "nitayke/modesty-teacher-ft10",
-    "nitayke/modesty-teacher-ft11"
+    "nitayke/modesty-teacher-ft11",
+    "nitayke/modesty-oi-fetch3",
+    "nitayke/modesty-oi-fetch4"
   ]
 }

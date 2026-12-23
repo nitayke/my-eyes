@@ -1,7 +1,8 @@
 """Kaggle TPU job (v5e-8, 8 chips): student f27, the long ("patient") distillation. f24 saw 0.5M views in 75 minutes; here ml/train_tpu.py shows the same
 network tens of millions of views, all labeled online by the average of the teachers, half of them blends of two images that are never seen twice.
 Why: the student fits the real phone regions but memorizes them (ml/fit_gap.py); its gap to the teachers is generalization, not size.
-Same rows, sampling weights and augmentation as f24 (the code of branch fast-data, dataset modesty-f27-inputs); images that may show a minor are out.
+Rows, sampling weights and augmentation as in f24 (the code of branch fast-data, dataset modesty-f27-inputs), plus 45k Open Images photos that a short
+training could not use (f8); images that may show a minor are out.
 The TPU hours (20 a week) are separate from the GPU hours. `kaggle kernels push -t` is the backstop, train_tpu.py stops by itself.
 """
 import glob
@@ -94,10 +95,19 @@ f16 = {r["path"] for r in json.load(open(os.path.join(inp, "pack.json"), encodin
 for r in rows:
     if r["path"] in f16:
         r["sample_w"] = 1.0
+have, base_n = {r["path"] for r in rows}, len(rows)
+for f in sorted(glob.glob("/kaggle/input/**/soft_labels_oi[34]_p*.json", recursive=True)):  # 45k more photos (31k dressed women, 10k men), child gate done
+    for r in json.load(open(f, encoding="utf-8")):
+        if r["path"] not in have:
+            have.add(r["path"])
+            rows.append(r)
+log(f"{base_n} rows of f24 + {len(rows) - base_n} more Open Images photos")
+if len(rows) - base_n < 40000:
+    raise SystemExit("the extra photos' labels are missing")
 os.chdir(root)
 n = len(rows)
 rows = [r for r in rows if os.path.exists(r["path"])]
-if len(rows) < max(220000, 0.98 * n):
+if len(rows) < max(260000, 0.98 * n):
     raise SystemExit(f"only {len(rows)} of {n} images are here")
 gone = set(json.load(open(find("zone_labels.json"), encoding="utf-8"))["drop"])
 minor = set(json.load(open(find("ft10_extra.json"), encoding="utf-8"))["drop"])  # guide v6: may show a minor
