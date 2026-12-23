@@ -2311,3 +2311,37 @@ regions of `phone_train` and mixed in (0 = as shipped, 1 = phone only). Strong h
 | TEST phone4 | 15.5 | 16.7 | 18.7 | 23.2* |
 
 The stored statistics already fit phone regions (median shift of the means 0.012 std, variance ratio 0.99), so there is nothing to correct. Don't repeat.
+
+## More teachers in the average: ft11 and ft12 (24 Dec 2026, locked v6)
+ft11 = SigLIP 2 backbone, ft10's labels. ft12 = SigLIP with all 8,038 new phone labels (incl. the 1,091 images the first two teachers disagreed on). Alone each is at the level of
+ft8 / ft10. In the average (mean of the logits; level 3: ft8 has half the weight):
+
+| average of | annoying covers on phone regions, mean over 90-98% recall, DEV / TEST | nude head, covers at 98-99.5% recall, TEST | level 3, DEV / TEST | paid targets: L1 recall / covers, L2 recall / annoying |
+|---|---|---|---|---|
+| ft8 | 8.3 / 8.2 | 29.8 | 26.8 / 41.8 | 99.6 / 30.3, 96.3 / 17.7 |
+| ft8, ft10 | 7.3 / 5.0 | 17.5 | 25.3 / 25.8 | 99.4 / 21.8, 96.7 / 13.3 |
+| ft8, ft10, ft11 | 5.1 / 4.9 | 11.9* | 21.6 / 25.0 | 99.6 / 20.3, 96.3 / 12.4 |
+| ft8, ft10, ft11, ft12 | 4.9 / 4.7 | 11.5 | 20.9 / 24.6 | 99.6 / 18.2, 96.4 / 10.9 |
+
+- Every teacher helps a little and never hurts; the second gave the most (`*` = significant against the row above). The teachers are no longer the limit: the phone model covers 2-3 times as much.
+- On the user's 41 false-cover reports, at 92 / 95 / 97% recall: average of two 8 / 11 / 12, of three 8 / 10 / 11, f19 20 / 29 / 30.
+
+## Image mixing in a short training: no gain (f26, 24 Dec 2026)
+f26 = f24 + half of the samples are blends of two images, scored by the teachers on the same blend (8 epochs of 60k, the last one clean); f26p = with the phone stage of f24p.
+- App rule, thresholds from dev: test false covers f24 12.5%, f26 14.1%*, f26p 14.0%* at the same recall. Equal L2 recall 90 / 95 / 97 / 98%: f24 5.0 / 12.0 / 16.4 / 26.4, f26 5.8 / 11.9 / 19.8 / 22.7.
+- The user's reports: f24 21 / 28 / 31, f26 24 / 28 / 32, f26p 21 / 26 / 33.
+- So blending does not help 480k views. Whether it helps a training 50 times longer is open (f27).
+
+**New measure: `ml/teacher_distance.py`**, the distance from the teachers' average on locked images the student never saw (KL, 1/1000 nat). Every image counts, not only those near a
+threshold, so it separates two trainings that recall / false covers cannot (interval about ±3). Phone regions, 3,389 images:
+
+| | f19 | f24 | f26 | f24p | f26p | another teacher (ft12) |
+|---|---|---|---|---|---|---|
+| all phone regions | 109.0* | 83.0 | 83.0 | 77.3* | 77.5* | 36.5* |
+| ordinary dressed women | 162.7* | 122.1 | 119.3 | 94.3* | 92.4* | 46.7* |
+
+- **More weight on real phone regions (the phone stage: 60% of the samples, 7% before) is what brings the student closer to the teachers on new phone images.** Blending changes nothing.
+- There is a long way to go: another teacher is at 36.5, the best student at 77.
+
+**Where the student covers and the teachers do not** (95% recall, all locked phone regions): 118 of 552 ordinary dressed women, 68 of 1,512 without a person, 11 of 163 men; the other way round 13, 15 and 3.
+Mostly outfits on TikTok and Google Images, crowded beaches, drawings, men in swimwear, evening and wedding dresses. That is what `ml/kaggle_oi_fetch5` (225k Open Images photos, no human labels) adds.

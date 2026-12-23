@@ -14,7 +14,7 @@ import os
 import numpy as np
 
 WOMAN, MANP, NUDE, STRONG = 0, 3, 4, 5
-SHIPPED = dict(f19=(0.049, 0.323))
+SHIPPED = dict(f19=(0.049, 0.323), f24=(0.048, 0.320), f24p=(0.088, 0.240))
 ANNOY = ("no_person", "modest_woman", "man")
 
 
