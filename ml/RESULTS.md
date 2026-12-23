@@ -2184,3 +2184,19 @@ The Gemini quota may end before all 10,490 regions are labeled.
 | level 2 (ft8 strong < 0.5 only) | 0.74 | 0.80 | 0.80 | 0.82 | 0.82 |
 
   Leggings are learned from a few hundred labels; the rest grows slowly. A head is a rough stand-in for fine-tuning, and it says nothing yet about the 0.42-0.95 band.
+
+## Haiku as a labeler of the guide-v6 regions (24 Dec 2026)
+Why: Gemini gives ~380 labels per hour and its quota may end; Haiku subagents give ~2,000 per hour (4 to 8 in parallel, no faster with 8).
+- **Clear cases are fine.** Images where Sonnet and Gemini agree: exposed 20 of 23 found, not exposed 25 of 25 kept (first instructions). Later, as images hidden inside the real
+  parts: 36 of 39 and 11 of 12.
+- **Small exposures are missed.** 38 images where ft8 is unsure: Haiku agrees with Gemini on 5 of 24 "exposed" and 13 of 14 "not exposed"; naming the missed cases in the
+  instructions did not change that (6 of 24). A blind check of the 20 disputed ones by the guide: 7 exposed, 4 not, 9 unclear. Gemini called all 11 clear ones exposed, Haiku one.
+  So Haiku misses a strip of lower back or belly, a V-back, a slight cleft; Gemini over-calls a low neckline (`breast_skin`) and `back_skin`.
+- By teacher band (0.42-0.70 / 0.70-0.85 / 0.85-0.95), share exposed: Haiku 26 / 38 / 50%, Gemini 31 / 47 / 56%, Sonnet on the locked regions 33 / 48 / 65%.
+- The second fix of the instructions raised the low neckline on bare-shoulder tops from 35% to 54% (Gemini: 69%).
+- **Decision (user, 24 Dec): Haiku's level is good enough for the teacher.** No second look by a stronger model. `ml/build_ft10.py` only leaves the known weak answers unknown:
+  Haiku "not exposed" where ft8 >= 0.85, Haiku "no low neckline" on a bare-shoulder top, and "exposed" only by a cleft or back where ft8 < 0.42.
+- **Gemini subagents sometimes write lines without looking** ("phone screen crop showing web content", 100 to 150 of 150 lines): 4 files in one night. Its own check caught all four,
+  and `ml/merge_gemini_v6.py` now refuses such a part. No accepted part has such lines.
+- ft8's 44,618 training rows, rebuilt from the packs: 3,888 of its 17,863 level-3 labels have no reason except a short sleeve (they become unknown in ft10), and it had only
+  ~4,700 women labeled "not level 3", half of them synthetic layouts. That is the likely cause of its covers on modest women.

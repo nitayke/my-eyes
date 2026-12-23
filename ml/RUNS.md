@@ -50,12 +50,14 @@ The equal-recall numbers pick the threshold on the same test rows, so they are s
      `ml/out/gemini_v6/batches_before_reorder/`. Train when group 1 is labeled (up to C19) or when the quota ends. Why: RESULTS.md, 23 Dec.
    - Check / merge: `ml/merge_gemini_v6.py` (`--write` when parts are complete; the `teacher_rows.json` / `leggings_test.json` of 23 Dec 20:20 hold only the first 8 parts, so run it again before any training). Spot check 23 Dec: `seen` matched 16 of 16 images. Check more parts later. Gate before any GPU: a linear head on SigLIP vectors reaches AUC >= 0.9 on the
      v6 dev leggings positives. Level-2 numbers must not move; report leggings recall separately.
-   - **Disputed "strong" labels need a second look before training** (Gemini strong, ft8 below its threshold, ~9% of the rows: of 48 checked, 23 right, 10 wrong,
-     15 unclear). Gemini's "not strong" labels are reliable (23 of 24) and are what lowers the teacher's covers on modest women.
-     Both numbers come from B and C only (ft8 strong < 0.5). **Before training:** check 24 random rows per direction from C06-C11, above all Gemini "not strong"
-     where ft8 strong >= 0.5 (an error there costs recall). Then decide whether the rest stays on the current Gemini model or moves to Flash.
+   - **Haiku labels too (user, 24 Dec), one vote, its level is good enough** (what it misses: RESULTS.md, 24 Dec). Its parts: `ml/out/gemini_v6/haiku/batch_H01-H24` (1,184 border
+     regions; H01-H18 hide 4 control images each); instructions `haiku/TASK.md`. The same images were moved to the end of Gemini's queue (now C06, C13 and later hold other images;
+     originals in `batches_before_haiku*/`), and where both answer, Gemini's counts. No second look: `ml/build_ft10.py` leaves the weak answers unknown.
+   - **Order of work:** 1. `merge_gemini_v6.py --write --partial`; 2. `build_ft10.py --write`; 3. upload `ml/out/ft10_inputs` (dataset `modesty-ft10-inputs`: labels + f19_best_ema.pt,
+     no images); 4. push `ml/kaggle_ft10` (T4, ~45 min of training + ~20 min re-scoring of the student's images); 5. `locked_test.py eval` + compare with ft8 on locked v6;
+     6. only if ft10 wins: push `ml/kaggle_f24` (f19's recipe with ft10, ~1.5 h). **3 and later need the user's OK (GPU).** Kaggle's unused quota expires on 26 Dec 00:00 UTC.
    - **Sleeves (user, 23 Dec):** covered at no level, however short. `levels.L3_ZONES` and `dataset.py` follow; `z_upper_arm` stays as an output. The packs already on Kaggle
-     still hold `t_casual` = 1 for 2,489 sleeve-only rows: override them to unknown in ft10's pack. Locked v6 recomputes `t_casual` as well.
+     still hold `t_casual` = 1 for them: `ml/kaggle_ft10` turns the 3,888 such rows to unknown. Locked v6 (24 Dec, now the default) recomputes `t_casual` as well.
    - **Men (user, 23 Dec):** shirtless men are never covered, so `man_partial` rows are negatives for nudity and strong. `t_manpart` stays only as the person gate.
 5. **Final student** = the better recipe + ft10 labels, then calibrate to the spec 2.3.4 operating point and re-check phone speed.
 
