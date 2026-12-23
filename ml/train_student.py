@@ -305,6 +305,37 @@ class Net(nn.Module):
         return (out, h) if return_feat else out
 
 
+class Preserve(nn.Module):
+    """Keeps the ImageNet object knowledge while the student learns modesty (f22). The target is the frozen start backbone's
+    mean + max pooled features, standardized per channel, so the loss is the share of their variance that a linear map of
+    the student's pooled features cannot predict. The student may add features; it may not erase these."""
+
+    def __init__(self, net):
+        super().__init__()
+        if net.backbone is None or net.arch not in MV4_V7HEAD:
+            raise SystemExit("--preserve supports the mv4s / mv4m archs only")
+        self.ref = copy.deepcopy(net.backbone).eval()
+        for p in self.ref.parameters():
+            p.requires_grad_(False)
+        self.register_buffer("mean", net.mean.clone())
+        self.register_buffer("std", net.std.clone())
+        self.dim = 2 * net.backbone.num_features
+        self.norm_t = nn.BatchNorm1d(self.dim, affine=False)
+        self.proj = nn.Linear(net.head[0].in_features, self.dim)
+
+    def train(self, mode=True):
+        super().train(mode)
+        self.ref.eval()  # the reference never updates its batch-norm statistics
+        return self
+
+    def forward(self, x, h):
+        with torch.no_grad():
+            f = self.ref.forward_features((x - self.mean) / self.std).float()
+            t = self.norm_t(torch.cat([f.mean((2, 3)), f.amax((2, 3))], 1))
+        with torch.amp.autocast(x.device.type, enabled=False):
+            return F.mse_loss(self.proj(h.float()), t)
+
+
 def load_teacher(ckpt):
     """Fine-tuned SigLIP-base teacher (ml/kaggle_ft Net): 15 outputs in TARGETS order with OUTPUTS=zones."""
     from transformers import SiglipVisionConfig, SiglipVisionModel
@@ -414,6 +445,8 @@ def main():
     ap.add_argument("--ta-ckpt", default="", help="optional CNN teacher-assistant checkpoint (e.g. mv4m f11_ema) for soft-label blending + online feature distillation")
     ap.add_argument("--ta-alpha", type=float, default=0.5, help="blend weight of TA soft probs with teacher soft labels (0..1)")
     ap.add_argument("--ta-feat-weight", type=float, default=0.5, help="cosine feature distillation weight against TA pooled features (0 = disabled)")
+    ap.add_argument("--preserve", type=float, default=0.0, help="f22: weight of the feature-preservation loss. A linear map of the "
+                    "student's pooled features must predict those of a frozen ImageNet copy of its backbone on the same view (0 = off)")
     ap.add_argument("--ema", type=float, default=0.998, help="EMA decay (0 = disabled)")
     ap.add_argument("--zoom-p", type=float, default=0.15,
                     help="deep-zoom probability on non-layout photos (cures face/hand false covers)")
@@ -527,6 +560,9 @@ def main():
                                      num_workers=args.workers, persistent_workers=True, drop_last=True)
     feat_dim = ta_feat_dim if (ta_net is not None and args.ta_feat_weight > 0) else (int(emb.shape[1]) if emb is not None else 0)
     net = Net(args.arch, attn_pool=args.attn_pool, feat_dim=feat_dim, timm_tag=args.timm_tag).to(DEV)
+    keep = Preserve(net).to(DEV) if args.preserve > 0 else None  # before --init: the reference is the ImageNet start
+    if keep is not None:
+        print(f"feature preservation: frozen ImageNet {args.arch}, {keep.dim} features, weight {args.preserve}", flush=True)
     if args.init:
         net.load_state_dict(torch.load(args.init, map_location="cpu"), strict=False)
     ema_net = copy.deepcopy(net).eval() if args.ema > 0 else None
@@ -542,6 +578,8 @@ def main():
     bb_ids = {id(p) for p in bb.parameters()}
     groups = [dict(params=list(bb.parameters()), lr=args.lr * args.backbone_lr_mult),
               dict(params=[p for p in net.parameters() if id(p) not in bb_ids], lr=args.lr)]
+    if keep is not None:
+        groups[1]["params"] += list(keep.proj.parameters())
     opt = torch.optim.AdamW(groups, lr=args.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, [g["lr"] for g in groups],
                                                 total_steps=args.epochs * len(dl), pct_start=0.1)
@@ -556,7 +594,7 @@ def main():
 
     for ep in range(args.epochs):
         net.train()
-        t0, tot, tot_f = time.time(), 0.0, 0.0
+        t0, tot, tot_f, tot_k = time.time(), 0.0, 0.0, 0.0
         t_teach, nb = 0.0, 0
         # data_wait: seconds the loop sat waiting for the DataLoader (decode/crop on CPU workers). loss.item()
         # below syncs the GPU every step, so the rest of the epoch time is GPU compute + teacher.
@@ -625,6 +663,10 @@ def main():
                     l_feat = ((1.0 - (p_emb * t_emb).sum(-1)) * emb_ok).sum() / emb_ok.sum().clamp(min=1.0)
                     loss = loss + fw * l_feat
                     tot_f += l_feat.item()
+                if keep is not None:
+                    l_keep = keep(x, h)
+                    loss = loss + args.preserve * l_keep
+                    tot_k += l_keep.item()
             opt.zero_grad()
             scaler.scale(loss).backward()
             scaler.step(opt)
@@ -663,6 +705,8 @@ def main():
                     old_score=round(old_score(pick_res), 4),
                     **{k: round(v, 3) for k, v in pick_res.items()},
                     **{"test_" + k: round(v, 3) for k, v in res_test.items()})
+        if keep is not None:
+            line["preserve"] = round(tot_k / max(nb, 1), 4)  # 1 = the ImageNet features are gone, 0 = fully predictable
         if ema_net is not None:
             line["raw_score"] = round(score_raw, 4)
             line["ema_score"] = round(score_ema, 4)
