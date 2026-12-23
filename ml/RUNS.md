@@ -34,10 +34,12 @@ The equal-recall numbers pick the threshold on the same test rows, so they are s
 ## Next steps, in order
 1. **f21 result.** Expected: false covers at 95-97% L2 recall on phone regions below f19. Kill: L1 or L2 recall on another locked set drops beyond
    the CI. Score vs f19 and ft8 (phone regions by category, feed / world no-person, object probe). Do not install without the user's OK.
+   Compare with `ml/compare_students.py f21` (thresholds from dev, report on test; reproduces the f19 / f20 numbers).
    Card: f17's recipe (30 epochs, lr 0.003, ImageNet start, no TA) + phone_pack (9,903) + phone_pack2 (7,396); `ml/kaggle_f21`. Caveat: schedule
    and images both differ from f19.
 2. **f22 (proposed): keep the ImageNet object knowledge.** One change vs the better of f19 / f21's recipe: a frozen copy of the ImageNet backbone
-   beside the student and a small feature-preservation loss. Needs code in `train_student.py` and a smoke test; phone size and speed unchanged.
+   beside the student and a feature-preservation loss (`train_student.py --preserve 1.0`, class `Preserve`). Phone size and speed unchanged.
+   Code, CPU dry run and kernel are ready (`ml/kaggle_f22` = f21 + this one change, dataset `nitayke/modesty-f22-inputs`); not pushed yet.
    Expected: probe AUC recovers most of the loss and off-phone no-person covers (4.0% at 90% recall) fall towards ft8's 1.5%. Kill: L1 or L2 recall
    drops beyond the CI. If the probe recovers and covers do not, forgetting is not the cause: next lever is many more varied everyday-object
    photos labeled by ft8 (now ~36k of 206k rows have no person, much of them synthetic).
@@ -45,7 +47,7 @@ The equal-recall numbers pick the threshold on the same test rows, so they are s
    `levels.L3_ZONES`; any trousers stay level 4; user, 22 Dec).
    - Labels: `ml/out/gemini_v6/ORCHESTRATOR.md` (10,490 images, built by `ml/build_gemini_v6.py`, priority A, B, C, D); the user started it on 23 Dec.
      A01 = 150 locked-v5 regions: merge ONLY `leggings_no_skirt` -> locked v6. B/C = modest women, D = ft8 unsure or strong exposure.
-   - Merge script not written. Spot-check `seen` on ~20 rows first. Gate before any GPU: a linear head on SigLIP vectors reaches AUC >= 0.9 on the
+   - Check / merge: `ml/merge_gemini_v6.py` (`--write` when parts are complete). Spot check 23 Dec: `seen` matched 16 of 16 images. Check more parts later. Gate before any GPU: a linear head on SigLIP vectors reaches AUC >= 0.9 on the
      v6 dev leggings positives. Level-2 numbers must not move; report leggings recall separately.
 4. **Final student** = the better recipe + ft10 labels, then calibrate to the spec 2.3.4 operating point and re-check phone speed.
 
