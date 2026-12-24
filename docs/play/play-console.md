@@ -170,6 +170,7 @@ No (אין שימוש). אם Play שואל על `AD_ID`: האפליקציה לא
 - "Do you collect and/or share personal or sensitive data using the accessibility capabilities?" → **Yes**, כמו ב-Data safety:
   App interactions, Installed apps, Diagnostics, Other app performance data. לא Photos ולא Messages: הם נבדקים בטלפון ולא יוצאים ממנו.
 - קישור לסרטון: חובה.
+- **מולא ונשמר במסוף ב-24 בדצמבר 2026** עם התשובות האלה. בטופס אין שדה לתיאור חופשי, ולכן הטקסטים שלמעלה לא נשלחו; הם מוכנים לתשובה אם גוגל תשאל. הביקורת מתחילה רק כששולחים גרסה בבדיקה סגורה או ב-Production.
 
 **Prominent disclosure:** in-app, shown before the user is sent to accessibility settings; the
 service stays idle until the user taps "I agree" (`DisclosureActivity`). It stands alone: Google does not allow it to be combined
