@@ -2748,3 +2748,12 @@ So at level 2 our labels are used up for the features that the phone model has: 
 ## The free searches of 25 Dec: app screens and more women
 - 135,677 regions of 14,118 Android apps (MobileViews): the phone model is suspicious of 2.7% and covers 1.4%; 349 of these 1,887 are needless for the merged teacher (strong < .15), and it is unsure about 2,281. 1,010 are to be labeled.
 - 40,000 more Open Images women that nobody had looked at: of the 8,000 most suspicious the merged teacher is unsure or probably wrong about 5,776; 1,600 are to be labeled.
+- **App screens, the first 1,010 regions looked at by Haiku** (973 usable; hidden known pictures: 33 of 42 exposed ones found, 39 of 42 harmless ones kept): the merged teacher would cover 519 at level 2, needless 331 (64%), 177 of
+  them without a woman; the phone model 433, needless 252 (58%), 144 without a woman: drawings, icons, game art, dark screens, legs behind a login form, product pictures. **On app screens the teachers are far too sure of themselves:**
+  strong .6-.8 is exposed in 13%, .8-.95 in 60%, .95-1 in 86% of the cases; woman .6-.8 in 32%. They have hardly any app screens in their training rows, so this is where new labels teach the most. The other 1,700 regions that they are
+  unsure about, and 100 that only the phone model covers, are being labeled too (`ml/kaggle_hard_apps2`).
+- The label against a nearly sure teacher (strong >= .8 and "not exposed", 72 regions), looked at by the main session: 4 labels wrong (a bare midriff behind a line of text, thighs under a login form), 14 unclear, 54 right.
+  `checked.json` next to the round's labels holds these answers and wins over the masks of `ml/build_hard.py`.
+- **More women, 1,561 of 1,600 usable** (39 may show a minor; known pictures: 49 of 65 and 61 of 64): the merged teacher would cover 688 at level 2, needless 635 (92%), and misses 8 of 61 exposed ones; the phone model 653, needless 602.
+  They were picked where the teacher is unsure (strong .3-.85) or covers at level 3 only: strong .37-.6 is exposed in 3%, .6-.95 in 14%. Of the 786 that it would cover at level 3 only, 73% are modest. 824 modest women with labels, against
+  2,452 in all of the teachers' older rows. Of 138 disputed ones (strong >= .74) seen by the main session, 17 are unclear, the others modest.
