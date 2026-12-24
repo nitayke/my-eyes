@@ -107,6 +107,7 @@ data class HomeUiState(
     val showPrivacyPolicy: Boolean,
     val showSpikePanel: Boolean,
     val blurCovers: Boolean,
+    val revealButton: Boolean,
     val autoSkip: Boolean,
     /** Some protected-screen answers are remembered: offer "ask again". */
     val hasSecureAnswers: Boolean,
@@ -130,6 +131,7 @@ class HomeActions(
     val onBatteryLater: () -> Unit = {},
     val onLevel: (Int) -> Unit,
     val onBlurCovers: (Boolean) -> Unit,
+    val onRevealButton: (Boolean) -> Unit,
     val onAutoSkip: (Boolean) -> Unit,
     val onSecureReset: () -> Unit,
     val onVeilMode: (Int) -> Unit,
@@ -613,6 +615,9 @@ private fun SettingsPage(
                 NiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
                     NiToggleRow(R.drawable.ic_drop, stringResource(R.string.home_blur_covers),
                         stringResource(R.string.home_blur_covers_sub), state.blurCovers, actions.onBlurCovers)
+                    NiDivider(startIndent = 56.dp)
+                    NiToggleRow(R.drawable.ic_eye, stringResource(R.string.home_reveal_button),
+                        stringResource(R.string.home_reveal_button_sub), state.revealButton, actions.onRevealButton)
                     NiDivider(startIndent = 56.dp)
                     NiToggleRow(R.drawable.ic_skip, stringResource(R.string.home_auto_skip),
                         stringResource(R.string.home_auto_skip_sub), state.autoSkip, actions.onAutoSkip)
