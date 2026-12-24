@@ -25,8 +25,11 @@ from concurrent.futures import ThreadPoolExecutor
 # ---- run config (edited per push) ----
 # name, weight in the average of the logits, weight for t_casual and t_reveal (ft8 learned the old level 3)
 TEACHERS = [("ft8", 1, 1), ("ft10", 1, 2), ("ft11", 1, 2), ("ft12", 1, 2), ("ft13", 1, 2)]
+# those that were fine-tuned from the same weights (0, 1, 3: SigLIP; 2, 4: SigLIP 2) become one network each, the average of their weights: as good as the average
+# of their outputs (ml/RESULTS.md, 24 Dec) with 2.5 times fewer operations per view. "" = off
+SOUPS = "0+1+3,2+4"
 BASE = dict(
-    minutes=35,            # training time from the start of the trainer, compilation included; sets the number of steps
+    minutes=28,            # training time from the start of the trainer, compilation included; sets the number of steps
     min_steps=500,         # fewer steps than this in the time budget = something is broken, stop
     bs=128,                # views per chip and step (x8 chips)
     lr=0.002, backbone_lr_mult=0.5, wd=0.02, ema=0.999, warm=400,
@@ -34,11 +37,11 @@ BASE = dict(
     looks=0.6,             # share of the public photos that are put into an imitated phone screen (ml/phone_look.py)
     phone_share=0.3,       # share of real phone regions (7% by the weights)
     saves=1,
-    feat=0.0,              # weight of the loss on the teachers' pooled features
+    feat=10.0,             # weight of the loss on the teachers' pooled features (f29: helps)
     init="imagenet",       # or a checkpoint of the attached datasets
 )
 # one after the other, without the held-out searches; each changes one thing in the best recipe so far
-TRIALS = [dict(name="t1_looks"), dict(name="t2_old", looks=0.0), dict(name="t3_phone", phone_share=0.5), dict(name="t4_mix", mix=0.5), dict(name="t5_lr", lr=0.004)]
+TRIALS = [dict(name="t1_looks"), dict(name="t2_old", looks=0.0), dict(name="t3_feat", feat=30.0), dict(name="t4_phone", phone_share=0.5), dict(name="t5_mix", mix=0.5), dict(name="t6_lr", lr=0.004)]
 FINAL = dict(name="final", saves=7)  # overrides the best trial's recipe; starts from its weights, all the rows, until SESSION_MIN
 SESSION_MIN = 522          # from the start of the kernel to the end of the last training; Kaggle stops a TPU session at 540
 HOLD = 20                  # searches (of 235) that the trials do not see
@@ -160,8 +163,18 @@ for v in ("TPU_PROCESS_ADDRESSES", "CLOUD_TPU_TASK_ID"):  # Kaggle sets them for
     env.pop(v, None)
 teach = ["--teacher", ",".join(teachers), "--teacher-w", ",".join(f"{w}:{w3}" for _, w, w3 in TEACHERS)]
 cpu_env = {k: v for k, v in env.items() if not k.startswith(("TPU_", "XLA_", "PJRT_"))}
-p = subprocess.run([sys.executable, f"{app}/train_tpu.py", "--teach-held", "--held", "/tmp/held.json"] + teach, cwd=root, env=cpu_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-log("held-out regions:", p.stdout.strip()[-600:])
+os.makedirs("/tmp/soups", exist_ok=True)
+some = [r for r in rows if search.get(r["path"]) not in held]
+json.dump(random.Random(5).sample([r for r in some if r["path"] in search], 600) + random.Random(6).sample(some, 900), open("/tmp/calib.json", "w", encoding="utf-8"))
+p = subprocess.run([sys.executable, f"{app}/train_tpu.py", "--teach-held", "--held", "/tmp/held.json", "--brew", SOUPS, "--calib", "/tmp/calib.json", "--out", "/tmp/soups"] + teach,
+                   cwd=root, env=cpu_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+log("held-out regions:", p.stdout.strip()[-1500:])
+if SOUPS:
+    far = json.load(open("/tmp/soups/soup.json"))["distance"] if os.path.exists("/tmp/soups/soup.json") else 999
+    if far < 20:  # a single teacher is at 20-40
+        n = len(SOUPS.split(","))
+        teach = ["--teacher", ",".join(f"/tmp/soups/soup{k + 1}.pt" for k in range(n)), "--teacher-w", ",".join(["1:1"] * n)]
+    log("teachers of the trainings:", teach, "| distance of the merged networks from the average of all:", far)
 status = {}
 
 

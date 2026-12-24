@@ -30,11 +30,12 @@ ORDERS = [[0, 1, 2, 3], [0, 3, 2, 1], [1, 2, 3, 0], [1, 0, 3, 2], [2, 3, 0, 1], 
 
 
 class Plain:
-    """One ordinary device: a GPU (ml/kaggle_f29), or the checks on the PC."""
+    """One ordinary device: a GPU (ml/kaggle_f29), or the checks on the PC. With a second GPU half of the teachers work there at the same time."""
     rank, world = 0, 1
 
     def __init__(self):
-        self.dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.dev = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+        self.tdev = torch.device("cuda:1") if torch.cuda.device_count() > 1 else self.dev
 
     def loader(self, feed):
         for batch in feed:
@@ -65,6 +66,7 @@ class Tpu:
         import torch_xla.distributed.parallel_loader as pl
         import torch_xla.runtime as xr
         self.xm, self.pl, self.dev, self.rank, self.world = xm, pl, xm.xla_device(), xr.global_ordinal(), xr.world_size()
+        self.tdev = self.dev
         xm.set_rng_state(1000 + self.rank)  # the chips must not draw the same colour jitter
 
     def loader(self, feed):  # moves the batches ahead of time and closes the graph of every step
@@ -178,8 +180,9 @@ class Features(torch.nn.Module):
 def teach(teacher, x):
     """Averaged logits of the teachers (as ts.MeanTeacher) and their pooled features side by side."""
     nets, w = (teacher.nets, teacher.w) if hasattr(teacher, "nets") else ([teacher], torch.ones(1, len(ts.TARGETS), device=x.device))
-    e = [n.enc(pixel_values=x).pooler_output for n in nets]
-    return sum(k * n.head(v).float().clamp(-7.6, 7.6) for k, n, v in zip(w, nets, e)), torch.cat([v.float() for v in e], 1)
+    e = [n.enc(pixel_values=x.to(n.head.weight.device, non_blocking=True)).pooler_output for n in nets]  # with two GPUs all of them start before the first one ends
+    z = [n.head(v).float().clamp(-7.6, 7.6) for n, v in zip(nets, e)]
+    return sum(k.to(x.device) * v.to(x.device) for k, v in zip(w, z)), torch.cat([v.float().to(x.device) for v in e], 1)
 
 
 def lr_at(step, total, warm):
@@ -209,7 +212,7 @@ def work(index, a):
                                      persistent_workers=a.workers > 0, prefetch_factor=2 if a.workers else None, pin_memory=hw.dev.type == "cuda")
     feed = Feed(dl, a.mix)
     dev = hw.dev
-    teacher = ts.load_teachers(a.teacher, a.teacher_w, dev, dev)
+    teacher = ts.load_teachers(a.teacher, a.teacher_w, hw.tdev, dev)
     for p in teacher.parameters():
         p.requires_grad_(False)
     torch.manual_seed(7)  # the same new layers on every chip: only the gradients are averaged, never the weights
@@ -263,7 +266,7 @@ def work(index, a):
             x, xt = views(x, xt, wh, partner, lam)
             with torch.autocast(**amp_t):
                 z, seen = (teacher((xt - 0.5) / 0.5), None) if feat is None else teach(teacher, (xt - 0.5) / 0.5)
-                p = torch.sigmoid(z.float())
+                p = torch.sigmoid(z.float().to(dev))
             y = torch.where(hard > 0.5, y, p)
         with torch.autocast(**amp):
             z, h = net(x, logits=True, return_feat=True)
@@ -334,19 +337,80 @@ def work(index, a):
         os._exit(0)
 
 
-def teach_held(a):
-    """CPU process, once before the trainings: what the averaged teachers say about the rows of --held (phone regions of searches that no training sees)."""
+def logits_of(nets, rows, dev):
+    """Logits of several teachers on the clean images of the rows: [teachers, rows, outputs]."""
+    from concurrent.futures import ThreadPoolExecutor
+
     from PIL import Image
-    torch.set_num_threads(os.cpu_count())
-    t0, rows = time.time(), json.load(open(a.held, encoding="utf-8"))
-    teacher = ts.load_teachers(a.teacher, a.teacher_w, "cpu", "cpu")
-    with torch.inference_mode():
+
+    def load(r):
+        return ts.to_tensor(Image.open(r["path"]).convert("RGB").resize((224, 224), Image.BICUBIC))
+    out = []
+    with torch.inference_mode(), ThreadPoolExecutor(8) as ex, torch.autocast("cuda", torch.float16, enabled=dev == "cuda"):
         for k in range(0, len(rows), 64):
-            x = torch.stack([ts.to_tensor(Image.open(r["path"]).convert("RGB").resize((224, 224), Image.BICUBIC)) for r in rows[k:k + 64]])
-            for r, z in zip(rows[k:k + 64], teacher((x - 0.5) / 0.5).tolist()):
-                r["teach"] = [round(v, 4) for v in z]
+            x = (torch.stack(list(ex.map(load, rows[k:k + 64]))).to(dev) - 0.5) / 0.5
+            out.append(torch.stack([n(x).float().clamp(-7.6, 7.6).cpu() for n in nets]))
+    return torch.cat(out, 1)
+
+
+def kl(z, p):
+    """Distance of the logits z from the probabilities p, 1/1000 nat; mean over the six main outputs."""
+    bce = torch.nn.functional.binary_cross_entropy_with_logits
+    p = p.clamp(1e-6, 1 - 1e-6)
+    v = 1000 * (bce(z, p, reduction="none") - bce(torch.logit(p), p, reduction="none"))
+    return float(v[:, :6].mean())
+
+
+def fit_scale(z, p, steps=30):
+    """a, b for every output, so that sigmoid(a z + b) is close to p (Newton steps, held a little near 1 and 0)."""
+    a, b = torch.ones(z.shape[1], dtype=torch.float64), torch.zeros(z.shape[1], dtype=torch.float64)
+    z, p, ridge = z.double(), p.double(), 1e-3 * len(z)
+    for _ in range(steps):
+        q = torch.sigmoid(a * z + b)
+        w = (q * (1 - q)).clamp(min=1e-6)
+        ga, gb = ((q - p) * z).sum(0) + ridge * (a - 1), (q - p).sum(0) + ridge * b
+        haa, hbb, hab = (w * z * z).sum(0) + ridge, w.sum(0) + ridge, (w * z).sum(0)
+        det = haa * hbb - hab * hab
+        a, b = a - (hbb * ga - hab * gb) / det, b - (haa * gb - hab * ga) / det
+    return a.float(), b.float()
+
+
+def teach_held(a):
+    """Once before the trainings. 1. What the averaged teachers say about the rows of --held (phone regions of searches that no training sees).
+    2. --brew "0+1+3,2+4": teachers fine-tuned from the same weights become one network, the average of their WEIGHTS: as good as the average of their outputs, for
+    the price of one (ml/RESULTS.md, 24 Dec). Its last layer is scaled to the average of all the teachers on the rows of --calib. Written to --out/soup<k>.pt."""
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    torch.set_num_threads(os.cpu_count())
+    t0, rows, paths = time.time(), json.load(open(a.held, encoding="utf-8")), a.teacher.split(",")
+    w = torch.tensor([[float(v) for v in t.split(":")] for t in a.teacher_w.split(",")] if a.teacher_w else [[1.0, 1.0]] * len(paths))
+    w = torch.stack([w[:, 1] if t in ("t_casual", "t_reveal") else w[:, 0] for t in ts.TARGETS], 1)
+    w = (w / w.sum(0))[:, None]
+    nets = [ts.load_teacher(q).to(dev) for q in paths]
+    z = logits_of(nets, rows, dev)
+    mean = (w * z).sum(0)
+    for r, v in zip(rows, mean.tolist()):
+        r["teach"] = [round(x, 4) for x in v]
     json.dump(rows, open(a.held, "w", encoding="utf-8"))
-    print(f"{len(rows)} held-out phone regions scored by the teachers, {time.time() - t0:.0f} s", flush=True)
+    print(f"{len(rows)} held-out phone regions scored by the teachers, {time.time() - t0:.0f} s; distance of every teacher from their average:", [round(kl(v, torch.sigmoid(mean)), 1) for v in z], flush=True)
+    if not a.brew:
+        return
+    calib = json.load(open(a.calib, encoding="utf-8"))
+    target, seen = torch.sigmoid((w * logits_of(nets, calib, dev)).sum(0)), []
+    for k, group in enumerate(a.brew.split(",")):
+        sds = [nets[int(i)].state_dict() for i in group.split("+")]
+        soup = ts.load_teacher(paths[int(group.split("+")[0])]).to(dev)
+        soup.load_state_dict({n: sum(sd[n].float() for sd in sds) / len(sds) if v.is_floating_point() else v for n, v in sds[0].items()})
+        raw = kl(logits_of([soup], rows, dev)[0], torch.sigmoid(mean))
+        sa, sb = fit_scale(logits_of([soup], calib, dev)[0], target)
+        with torch.no_grad():
+            soup.head.weight.mul_(sa.to(dev)[:, None])
+            soup.head.bias.mul_(sa.to(dev)).add_(sb.to(dev))
+        seen.append(logits_of([soup], rows, dev)[0])
+        torch.save({n: v.cpu() for n, v in soup.state_dict().items()}, os.path.join(a.out, f"soup{k + 1}.pt"))
+        print(f"soup{k + 1} = {[os.path.basename(os.path.dirname(paths[int(i)])) for i in group.split('+')]}: distance {raw:.1f}, scaled {kl(seen[-1], torch.sigmoid(mean)):.1f}; scale {[round(v, 2) for v in sa[:6].tolist()]}", flush=True)
+    far = kl(sum(seen) / len(seen), torch.sigmoid(mean))
+    print(f"average of the {len(seen)} networks: distance {far:.1f}, {time.time() - t0:.0f} s", flush=True)
+    json.dump(dict(distance=far), open(os.path.join(a.out, "soup.json"), "w"))
 
 
 def held_distance(net, rows):
@@ -354,9 +418,7 @@ def held_distance(net, rows):
     from PIL import Image
     with torch.inference_mode():
         z = torch.cat([net(torch.stack([ts.to_tensor(ts.letterbox(Image.open(r["path"]).convert("RGB"))) for r in rows[k:k + 64]]), logits=True) for k in range(0, len(rows), 64)])
-    p = torch.sigmoid(torch.tensor([r["teach"] for r in rows]))[:, :6]
-    bce = torch.nn.functional.binary_cross_entropy_with_logits
-    return 1000 * float(bce(z[:, :6].float(), p) - bce(torch.logit(p), p))
+    return kl(z.float(), torch.sigmoid(torch.tensor([r["teach"] for r in rows])))
 
 
 def score(a):
@@ -412,7 +474,9 @@ def parser():
     ap.add_argument("--score", default="", help="score this checkpoint on the CPU and exit")
     ap.add_argument("--step", type=int, default=0)
     ap.add_argument("--held", default="", help="rows that are not in --labels, for the distance from the teachers after every save")
-    ap.add_argument("--teach-held", action="store_true", help="let the teachers score the rows of --held (CPU) and exit")
+    ap.add_argument("--teach-held", action="store_true", help="let the teachers score the rows of --held and exit")
+    ap.add_argument("--brew", default="", help="with --teach-held: which teachers (0, 1, ...) are averaged into one network, e.g. 0+1+3,2+4")
+    ap.add_argument("--calib", default="", help="with --brew: rows for the scale of the averaged networks' outputs")
     return ap
 
 
