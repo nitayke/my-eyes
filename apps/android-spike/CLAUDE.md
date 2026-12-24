@@ -341,6 +341,7 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
   The upload goes in parts and continues after a dropped connection (24 Dec 2026).
   `tools/play_listing.py` puts the listing texts of `docs/play/play-console.md` and `docs/play/screenshots/*.png` on Play (dry run by default). On 24 Dec 2026
   it got as far as the validation and stopped with a 403: the account still needs the "Manage store presence" permission.
+  One Play edit at a time: opening a new one (even `--check`) deletes the open one, so never run two of these scripts together (24 Dec 2026).
   The account may only release to testing tracks of `app.enay`, never production. versionCode 2 was already on internal.
   Since 17 Dec 2026 it also has "Manage policy declarations": `tools/play_data_safety.py` submits Data safety from
   `docs/play/data_safety.csv` (exported from the console; the API has no read call and replaces the whole declaration).
