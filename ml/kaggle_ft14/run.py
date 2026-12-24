@@ -287,6 +287,9 @@ def main():
     rows += new["extra_rows"]
     boost.update(new["boost"])
     hard = hard_rows(root)
+    ids, n = {r["id"] for r in hard if not r["cut"]}, len(rows)  # the photo may be in the older rows too: the label of a look wins
+    rows = [r for r in rows if os.path.splitext(os.path.basename(r["path"]))[0] not in ids]
+    print("older rows of the same photos, taken out:", n - len(rows), flush=True)
     rows += hard
     boost.update({r["path"]: r["boost"] for r in hard})
     print("possible leggings, level 3 now unknown:", masked, "| new phone rows:", len(new["extra_rows"]), flush=True)

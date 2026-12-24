@@ -251,7 +251,8 @@ def needless(z, p):
 class Teachers:
     """Average of the logits and all the pooled features; half precision on a GPU."""
 
-    def __init__(self, paths, weights, dev, fast, patch=()):
+    def __init__(self, paths, weights, dev, fast, patch=(), nude_mix=0.0):
+        self.mix = nude_mix
         w = [[float(v) for v in t.split(":")] for t in weights.split(",")] if weights else [[1.0, 1.0]] * len(paths)
         w = torch.tensor([[b if t in ("t_casual", "t_reveal") else a for t in ts.TARGETS] for a, b in w])
         self.w, self.dtype = (w / w.sum(0)).to(dev), torch.float16 if dev.type == "cuda" else torch.float32
@@ -273,7 +274,11 @@ class Teachers:
             tok = sum(o[k].last_hidden_state.float() for k in self.patch) / len(self.patch)
             tok = torch.nn.functional.avg_pool2d(tok.transpose(1, 2).reshape(len(xt), -1, 14, 14), 2).flatten(2).transpose(1, 2).half()
         z = [n.head(v).float().clamp(-7.6, 7.6) for n, v in zip(self.nets, e)]
-        return torch.sigmoid(sum(k * v for k, v in zip(self.w, z))), torch.cat([v.float() for v in e], 1), tok
+        z = sum(k * v for k, v in zip(self.w, z))
+        if self.mix:  # nudity also asks whether anything is exposed at all: fewer needless covers at the same recall (ml/mix_head.py)
+            r = ts.TARGETS.index("t_reveal")
+            z[:, NUDE] = (z[:, NUDE] + self.mix * z[:, r]) / (1 + self.mix)
+        return torch.sigmoid(z), torch.cat([v.float() for v in e], 1), tok
 
 
 def main(a):
@@ -338,7 +343,7 @@ def main(a):
     paths = a.teacher.split(",")
     tdev = torch.device("cuda:1") if gpu and torch.cuda.device_count() > 1 and a.two else dev
     patch = [int(v) for v in a.patch_from.split(",")] if a.patch > 0 else ()
-    teachers = Teachers(paths, a.teacher_w, tdev, a.compile, patch)
+    teachers = Teachers(paths, a.teacher_w, tdev, a.compile, patch, a.nude_mix)
     for d in [data] + [d for d, _ in sets.values()]:
         d.view = teachers.view
     torch.manual_seed(7 + a.seed)
@@ -393,7 +398,7 @@ def main(a):
                     xs.append(torch.stack([ts.to_u8(ts.letterbox(im)) for im in ims]))
                     ps.append(teachers(torch.stack([ts.to_u8(im.resize((teachers.view,) * 2, Image.BICUBIC)) for im in ims]).to(tdev), True)[0].cpu())
         return torch.cat(xs), torch.cat(ps)
-    kept = os.path.join(a.tmp, f"exam_{abs(hash((a.rows, a.teacher, a.teacher_w, a.held, a.held_public, a.held_from, a.phone_min, ts.LETTERBOX, ts.SHAPE, a.exam_on_train, a.exam_cut, a.exam_sets))):x}.pt") if a.tmp else ""  # PYTHONHASHSEED=0
+    kept = os.path.join(a.tmp, f"exam_{abs(hash((a.rows, a.teacher, a.teacher_w, a.held, a.held_public, a.held_from, a.phone_min, ts.LETTERBOX, ts.SHAPE, a.exam_on_train, a.exam_cut, a.exam_sets, a.nude_mix))):x}.pt") if a.tmp else ""  # PYTHONHASHSEED=0
     if kept and os.path.exists(kept):
         exam = torch.load(kept)
     else:
@@ -616,6 +621,7 @@ def parser():
     ap.add_argument("--distill-temp", type=float, default=2.0)
     ap.add_argument("--boost-ids", default="")
     ap.add_argument("--boost", type=float, default=3.0)
+    ap.add_argument("--nude-mix", type=float, default=0.0, help="the teachers' nudity = (nude + this * reveal) / (1 + this), in log-odds")
     ap.add_argument("--more", default="", help="a.json: {file name: how many times as often it is drawn}")
     ap.add_argument("--held", type=int, default=20, help="searches of phone regions that are kept out")
     ap.add_argument("--held-public", type=int, default=6000, help="public photos that are kept out (scored as they are, and once more inside imitated screens)")
