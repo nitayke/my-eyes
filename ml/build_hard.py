@@ -4,7 +4,7 @@
     ml/.venv/Scripts/python ml/build_hard.py write DIR ...    # one or more jobs; reads DIR/sheets*/answers.json and DIR/single*/rows.json; writes hard_extra.json, more.json, more_old.json, minors.json, held.json to ml/out/ft14_inputs
 
 hard_extra.json {"extra_rows": [...]}: id, path (oi_hard/<id>.jpg), img and cut (where run.py finds the picture in the packs), whole, boost, the targets and the zones; unknown = null.
-  Sheets: two votes per picture, only equal answers count (a "yes" to nude or child in one vote is enough to leave the picture out).
+  Sheets: two votes per picture, only equal answers count (a "yes" to nude or child in one vote is enough to leave the picture out). Photos that Open Images has without a person ("nobody"): one vote, and only "none" counts.
     no woman, or no person at all    every answer is no
     everybody tiny (under 1/6)       skin and clothes do not count (the guide's size bar); only where the boxes say the same. `whole`: never cropped much
     a woman, nothing exposed         level 2 is no, level 3 unknown; not where the teacher is nearly sure of the opposite (Haiku misses small exposures), except the heads: their picture ends at the chin
@@ -34,9 +34,10 @@ from levels import ZONES  # noqa: E402
 
 ALL = ("t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude", "t_strong", *ZONES)
 W, C, R, M, N, G = range(6)
-SHEETS, WHOLE, OUT = ("tiny", "empty", "heads"), ("tiny", "empty"), "ml/out/ft14_inputs"
+SHEETS, WHOLE, OUT = ("tiny", "empty", "heads", "nobody"), ("tiny", "empty"), "ml/out/ft14_inputs"
 ART = re.compile(r"statue|sculpt|relief|bronze|marble|figurine|fresco|engraving|painting|painted")
 BARE = re.compile(r"\bnude|naked|genital|undress|unclothed")
+ON_SHOW = re.compile(BARE.pattern + r"|underwear|lingerie|bikini|swimsuit|swimwear|swim suit|\bbras?\b|corset|pant(y|ies)\b|thong|topless|bare.?chest|bare.?breast")
 L2_Z = ("z_swim", "z_breast", "z_belly", "z_back", "z_shoulder", "z_thigh_up")
 
 
@@ -75,11 +76,15 @@ def look(d):
 
 
 def from_votes(r, a):
-    """Two equal votes -> (kind, targets) or (why it is left out, None)."""
+    """Two equal votes -> (kind, targets) or (why it is left out, None). One vote for "nobody": there Open Images' "no person" is the other one."""
     t = dict.fromkeys(ALL)
     if a["nude"] != "no":
         return "somebody may be nude", None
     no = dict(t, **dict.fromkeys([k for k in ALL if k != "t_manpart"], 0))
+    if r["group"] == "nobody":
+        if ON_SHOW.search(" ".join(a["seen"]).lower()):  # a nude statue, a doll in swimwear, underwear on a hanger: the guide does not say
+            return "nude art or underwear on show, left out", None
+        return ("no person", no) if a["people"] == "none" else ("somebody is there after all, left out", None)
     if a["people"] == "none" or a["woman"] == "no":
         return "no person" if a["people"] == "none" else "no woman", no
     if a["people"] == "tiny" and r["group"] in WHOLE:

@@ -1,8 +1,9 @@
 """Simple questions about many pictures at once: contact sheets of 9 for Haiku subagents, every picture on two different sheets seen by two different agents; only equal answers count.
 Five times cheaper than one picture at a time (ml/label_round.py), for questions that need no guide: is there a woman, is anybody bigger than tiny, is swimwear in view.
 
-    ml/.venv/Scripts/python ml/sheet_round.py make OUT list.json [--sheets 28] [--known known.json]   # list.json: [{"path": ..., "group": ..., "id": ...}, ...]
+    ml/.venv/Scripts/python ml/sheet_round.py make OUT list.json [--sheets 28] [--known known.json] [--votes 1]   # list.json: [{"path": ..., "group": ..., "id": ...}, ...]
     ml/.venv/Scripts/python ml/sheet_round.py read OUT                                                 # answers.json: id -> the agreed answers, or null where the two differ
+--votes 1: one sheet per picture, where something else already says what is in it (Open Images without any person).
 known.json: [{"path", "id", "people", "woman", "exposed"}] with answers that are known; one is hidden on every sheet and they are scored in `read`.
 """
 import collections
@@ -77,7 +78,7 @@ def sheet(items, path):
     W.save(path, quality=88)
 
 
-def make(out, rows, per_part, known):
+def make(out, rows, per_part, known, votes=2):
     from locked_test import locked_paths_and_hashes, sha1
     lp, lh = locked_paths_and_hashes()
     os.makedirs(f"{out}/img", exist_ok=True)
@@ -86,7 +87,7 @@ def make(out, rows, per_part, known):
         if r["path"].replace("\\", "/") in lp or sha1(r["path"]) in lh:
             sys.exit(f"locked test image: {r['path']}")
     m, n, part = {}, 0, 0
-    for vote in (1, 2):
+    for vote in range(1, votes + 1):
         rng = random.Random(100 + vote)
         todo, lines = rows[:], []
         rng.shuffle(todo)
@@ -142,14 +143,15 @@ def load(out):
 def read(out):
     m, votes, control, errs = load(out)
     group = {r["id"]: r["group"] for v in m.values() for r in v}
+    need = range(1, 1 + max(r["vote"] for v in m.values() for r in v))
     if errs:
         print("lines left out:", len(errs), errs[:4])
     done, stat = {}, collections.defaultdict(collections.Counter)
     for i, v in votes.items():
-        if len(v) < 2:
+        if len(v) < len(need):
             continue
-        done[i] = {q: v[1][q] if v[1][q] == v[2][q] else None for q in ASK}
-        done[i]["seen"] = [v[1]["seen"], v[2]["seen"]]
+        done[i] = {q: v[1][q] if len({v[k][q] for k in need}) == 1 else None for q in ASK}
+        done[i]["seen"] = [v[k]["seen"] for k in need]
         for q in ASK:
             stat[group[i]][q, done[i][q]] += 1
     for g, c in stat.items():
@@ -161,13 +163,13 @@ def read(out):
         if t:
             print(f"known answers, {q}: {sum(a == b for a, b in t)} of {len(t)}", dict(collections.Counter(x for x in t if x[0] != x[1])))
     json.dump(done, open(f"{out}/answers.json", "w", encoding="utf-8", newline="\n"))
-    print(len(done), "pictures with two votes ->", f"{out}/answers.json")
+    print(len(done), f"pictures with {len(need)} votes ->", f"{out}/answers.json")
 
 
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     if sys.argv[1] == "make":
-        opt = {a: sys.argv[sys.argv.index(a) + 1] for a in ("--sheets", "--known") if a in sys.argv}
-        make(sys.argv[2], json.load(open(sys.argv[3], encoding="utf-8")), int(opt.get("--sheets", 28)), json.load(open(opt["--known"], encoding="utf-8")) if "--known" in opt else [])
+        opt = {a: sys.argv[sys.argv.index(a) + 1] for a in ("--sheets", "--known", "--votes") if a in sys.argv}
+        make(sys.argv[2], json.load(open(sys.argv[3], encoding="utf-8")), int(opt.get("--sheets", 28)), json.load(open(opt["--known"], encoding="utf-8")) if "--known" in opt else [], int(opt.get("--votes", 2)))
     else:
         read(sys.argv[2])
