@@ -12,9 +12,13 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 - **f29f is the best phone model:** 78 minutes from f24, three teachers score every view online and their pooled features are learned too. At both paid targets inside the noise; the paid
   operating point is the app's STRICT setting, the default (BALANCED) keeps f19's recall with fewer needless covers.
 - **Thong-type garments at level 2 instead of level 1** is still open (user); no longer urgent, f29f is under the level-1 limit without it.
-- **The next training waits for the user (24 Dec, 10:05 PC time: first the phone and Play, then answers, then we go on). Do not start it, nor new downloads for it, before that.** What is ready
-  (branch `fast-data`): `ml/train_tpu.py` (online teachers merged by their weights, features, `phone_look`), `ml/kaggle_f27` (TPU), `ml/kaggle_f28` (GPU, old recipe). Where: Modal (~$9 of this month's free
-  credit left; the data packs up to `ft9` are on its volume), Kaggle's GPU from 26 Dec 08:00 PC time, or the TPU.
+- **The long training runs now (user's OK of 24 Dec, 10:21 PC time: Modal, at most $8 of the free credit in all; then go on improving, with the user's false-cover reports first).** Branch `fast-data`:
+  `ml/train_long.py` (trainer), `ml/modal_long.py` (`sync`, `pack`, `train`, `check`; data on the volume under `/data/packs`, packed for training under `/data/long`, results under `/data/runs/<name>`).
+  - What is new against f29: every view is scored once by all five teachers, kept in a buffer on the GPU and used ~5 times (new jitter, mirror); 1,650-2,300 views a second on an A100-40GB = ~2.5M views per
+    dollar (f29f saw .36M in all); imitated phone screens as sharp as the phone's; held-out photos measured on the GPU (`needless`: covers of what the teachers leave alone at equal recall).
+  - Five trials first (`t_base`, `t_center`, `t_prio`, `t_quiet`, `t_feat`; 24 Dec 11:11), one change each, ~$1.
+  - After it: `ml/compare_students.py NEW --ref f29f`, `ml/teacher_distance.py` (locked v7), `ml/real_use.py` (834 regions of real use and the reports). Better: `ml/calibrate_app.py`, export, ask before the phone.
+  - Kaggle's GPU hours are back on 26 Dec 08:00 PC time: the same trainer on a T4 continues from the best checkpoint, for free.
 - **Still running on Kaggle (24 Dec, PC time):** `modesty-oi-fetch6-p0..p3` (free CPU, since 07:07): 250k more Open Images photos, child gate inside; `modesty-tpu-probe` (TPU, QUEUED since 05:25);
   `modesty-commons3` (stuck on the 10-requests-a-minute limit, ends by itself ~14:16; its replacement `ml/kaggle_commons3` = `modesty-commons3b` was not pushed yet).
 - **Judge students with** `ml/teacher_distance.py` (choose a recipe: far less noise) and `ml/compare_students.py NEW --ref f29f` (decide). Teachers: `ml/score_teacher.py`, `ml/compare_teachers.py`.

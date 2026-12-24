@@ -2442,3 +2442,26 @@ Open: the second one (ft11 + ft13), and whether the long training should use two
 ## Public photos inside an imitated phone screen (`ml/phone_look.py`, branch `fast-data`, 24 Dec 2026)
 How well f24's features tell a real phone region from a training view (AUC; 0.5 = cannot): the bare photo .977, the old grey frames .958, the new imitation .864. ~12 ms per view. Whether it helps the
 phone model is not tested yet.
+
+## Where the phone model still covers for nothing: reports, real use, sharpness (24 Dec 2026, PC only)
+**The user's reports** (63, 48 of them with an image; 9 new ones). Balanced thresholds of the app: f19 covers 23 of the 48, **f29f 16, the five teachers 6** (4 of them in common). In 12 of f29f's 16 the
+teachers are clearly right, so these are the phone model's own errors: dressed women (mirror, bride, white shirt before the sea, long skirt, striped shirt, red-carpet dress), men in a tank top and
+running, a cartoon woman, a page of shoes, a chat screenshot, a row of stories; and 3 tiny round pictures that the teachers cover too.
+
+**Real use: 834 regions of 118 full-size screens** (routine captures of the user's own phone, scored on this PC, nobody looked at them), the app's rule:
+
+| region's long side on the phone | regions | f29f covers | the teachers | both | f29f alone | the teachers alone |
+|---|---|---|---|---|---|---|
+| up to 302 px | 558 (67%) | 8 | 2 | 2 | 6 | 0 |
+| 302-640 | 119 | 22 | 18 | 18 | 4 | 0 |
+| more than 640 | 157 | 39 | 34 | 32 | 7 | 2 |
+| all | 834 | **69 (8.3%)** | **54 (6.5%)** | 52 | **17** | 2 |
+
+- So a quarter of what the app covers in real use is the phone model's own mistake (17 of 69), and it misses almost nothing that the teachers cover. All its scores are too high there:
+  +.4 to +1.0 log-odds over the teachers' (strong +1.0 on small regions).
+- **Two thirds of the regions in real use are small, most of them ~190 px, and the training never showed them as the phone sees them.** All our phone images (training and locked test) were cut from screens
+  recorded at half size with JPEG 85. The same region given to f29f as the phone cuts it, against cut from the half-size screen: small regions 8 against 2 covers (strong +.35 log-odds), larger ones the same.
+  **The locked test therefore understates the needless covers on small regions.** Bilinear shrinking on the phone against antialiased on the PC makes no difference (.08 log-odds).
+- Phone against PC for the same region and model (f18, 1,761 regions): the phone's scores are .2-.4 log-odds higher under 900 px, the same effect.
+- `ml/phone_look.py` now draws small regions sharp (65%) or half-size (35%), round pictures and lists included, in 30% of the imitated screens.
+- Next to a checkpoint's locked numbers, report the 48 reports and these 834 regions (`ml/real_use.py`).
