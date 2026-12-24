@@ -3,8 +3,10 @@
 2. the user's false-cover reports that have an image.
 Every model at the app's thresholds, and at its own thresholds that keep as many of the teachers' covers as the reference (one shift in log-odds for all thresholds).
 
-    python ml/real_use.py f30=ml/out/f30/last_ema.pt [--ref f29f]
+    python ml/real_use.py f30=ml/out/f30/last_ema.pt [--ref=f29f]
+    python ml/real_use.py --new-reports        # after ml/collector_ingest.py --pull: the five teachers score the new ones (~1 minute)
 """
+import glob
 import json
 import os
 import sys
@@ -23,6 +25,7 @@ OUT = "ml/out/real_use"
 REF = "ml/out/f29_kaggle/feat/last_ema.pt"
 T = ("ft8", "ft10", "ft11", "ft12", "ft13")
 W = np.array([[1, 1, 1, 1, 1, 1]] + [[1, 2, 2, 1, 1, 1]] * 4, float)
+ROWS, TEACH = "ml/out/reports_all_rows.json", "ml/out/reports_all_scores.json"
 
 
 def regions():
@@ -35,6 +38,32 @@ def regions():
         os.makedirs(OUT, exist_ok=True)
         json.dump([dict(file=where[r["id"]], box=r["box"], pkg=r["pkg"], teachers={n: z[n][k] for n in T}) for k, r in enumerate(rows)], open(f, "w"))
     return json.load(open(f))
+
+
+def new_reports():
+    """ROWS and TEACH: every report with an image, and the teachers' logits for it."""
+    rows = []
+    for d in ("dev_1648e67e", "dev_fp_test", "dev_7b7e2664"):
+        for r in map(json.loads, open(f"ml/data/collector/{d}/index.jsonl", encoding="utf-8")):
+            f = f"ml/data/{r['path']}" if r.get("path") else ""
+            f = f if os.path.exists(f) and f else f"ml/data/collector/{d}/{r['id']}.jpg"
+            if os.path.exists(f):
+                rows.append(dict(r, file=f))
+    kept = json.load(open(TEACH)) if os.path.exists(TEACH) else {}
+    for n in T:
+        todo = [r["file"] for r in rows if n not in kept.get(r["file"], {})]
+        if not todo:
+            continue
+        net = ts.load_teacher(sorted(glob.glob(f"ml/out/{n}*/**/ft_last.pt", recursive=True) + glob.glob(f"ml/out/**/{n}/ft_last.pt", recursive=True))[0])
+        with torch.inference_mode():
+            for f in todo:
+                x = ts.to_tensor(Image.open(f).convert("RGB").resize((224, 224), Image.BICUBIC))[None]
+                kept.setdefault(f, {})[n] = [round(float(v), 3) for v in net((x - 0.5) / 0.5)[0, :6]]
+        del net
+        print(f"{n}: {len(todo)} new reports", flush=True)
+    json.dump(kept, open(TEACH, "w"))
+    json.dump(rows, open(ROWS, "w"))
+    print(len(rows), "reports with an image")
 
 
 def mean_teacher(rows):
@@ -54,21 +83,25 @@ def as_the_phone(c):
 def scores(name, ckpt, rows, reports):
     """Six outputs on both sets, kept in OUT (delete the file to score again)."""
     f = f"{OUT}/{name}.json"
-    if not os.path.exists(f):
-        net, out, last, full = ts.load_net(ckpt).eval(), [], None, None
+    d = json.load(open(f)) if os.path.exists(f) else dict(ckpt=ckpt, regions=[], reports={})
+    if isinstance(d["reports"], list):  # the format until 24 Dec 2026
+        d["reports"] = {q["file"]: v for q, v in zip(reports, d["reports"])}
+    todo = [q["file"] for q in reports if q["file"] not in d["reports"]]
+    if todo or not d["regions"]:
+        net, last, full = ts.load_net(d["ckpt"] if d["regions"] else ckpt).eval(), None, None
         with torch.inference_mode():
-            for k in range(0, len(rows), 16):
+            for k in range(0, 0 if d["regions"] else len(rows), 16):
                 x = []
                 for r in rows[k:k + 16]:
                     if r["file"] != last:
                         full, last = ts.to_tensor(Image.open(r["file"]).convert("RGB")), r["file"]
                     x0, y0, x1, y1 = r["box"]
                     x.append(as_the_phone(full[:, y0:y1, x0:x1]))
-                out += net(torch.stack(x))[:, :6].tolist()
-            rep = [net(ts.to_tensor(ts.letterbox(Image.open(q["file"]).convert("RGB")))[None])[0, :6].tolist() for q in reports]
-        json.dump(dict(ckpt=ckpt, regions=out, reports=rep), open(f, "w"))
-    d = json.load(open(f))
-    return np.array(d["regions"]), np.array(d["reports"])
+                d["regions"] += net(torch.stack(x))[:, :6].tolist()
+            for q in todo:
+                d["reports"][q] = net(ts.to_tensor(ts.letterbox(Image.open(q).convert("RGB")))[None])[0, :6].tolist()
+        json.dump(d, open(f, "w"))
+    return np.array(d["regions"]), np.array([d["reports"][q["file"]] for q in reports])
 
 
 def rule(s, small, shift=0.0, th=(0.05, 0.15, 0.265, 0.6)):
@@ -80,6 +113,8 @@ def rule(s, small, shift=0.0, th=(0.05, 0.15, 0.265, 0.6)):
 def main():
     t0, ref, models = time.time(), "f29f", {"f29f": REF}
     torch.set_num_threads(4)
+    if "--new-reports" in sys.argv:
+        return new_reports()
     for v in sys.argv[1:]:
         if v.startswith("--ref="):
             ref = v[6:]
@@ -87,8 +122,7 @@ def main():
             n, c = v.split("=", 1)
             models[n] = c
     rows = regions()
-    reports = json.load(open("ml/out/reports_all_rows.json"))
-    kept = json.load(open("ml/out/reports_all_scores.json"))
+    reports, kept = json.load(open(ROWS)), json.load(open(TEACH))
     side = np.array([max(r["box"][2] - r["box"][0], r["box"][3] - r["box"][1]) for r in rows])
     small, small_r = side <= 302, np.array([max(q["box"][2] - q["box"][0], q["box"][3] - q["box"][1]) <= 302 for q in reports])  # in the phone's pixels; the files are half as large
     t, t_r = mean_teacher([r["teachers"] for r in rows]), mean_teacher([kept[q["file"]] for q in reports])

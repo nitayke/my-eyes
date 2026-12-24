@@ -2469,3 +2469,22 @@ running, a cartoon woman, a page of shoes, a chat screenshot, a row of stories; 
 - Phone against PC for the same region and model (f18, 1,761 regions): the phone's scores are .2-.4 log-odds higher under 900 px, the same effect.
 - `ml/phone_look.py` now draws small regions sharp (65%) or half-size (35%), round pictures and lists included, in 30% of the imitated screens.
 - Next to a checkpoint's locked numbers, report the 48 reports and these 834 regions (`ml/real_use.py`).
+
+## Short trials before the long training (24 Dec 2026, `ml/train_long.py`, Modal A100-40GB, 700 steps = .36M views and 74k scored views each, from f29f)
+Exam on the GPU, teachers as judges, photos that no trial trained on: distance from the teachers (KL, 1/1000 nat) / needless covers at 93-99% strong recall / at 96-99.5% nudity recall. f29f had seen the phone
+regions in its own training and the public photos about once, so its phone numbers flatter it.
+
+| | what is different | real phone regions (1,671) | public photos (6,000) | the same photos in imitated phone screens | real use (834 regions): distance small / larger, needless covers |
+|---|---|---|---|---|---|
+| f29f | the start | 51.5 / 4.0 | 62.6 / 10.6 / 7.8 | 66.5 / 14.5 | 26.6 / 45.7, 17 of 69 |
+| t_base | the new trainer | 65.6 / 8.8 | 66.8 / 12.5 / 8.9 | 55.8 / 17.7 | 21.3 / 35.9, 12 of 61 |
+| t_center | loss centred on the app's thresholds | 62.8 / 9.5 | 69.7 / 15.7 / 20.2 | 56.6 / 18.7 | |
+| t_prio | views with a large loss drawn more often | 60.8 / 9.1 | 70.1 / 11.8 / 13.0 | 57.0 / 16.8 | |
+| t_quiet | half the colour jitter, no dropout | 66.8 / 9.8 | 70.2 / 13.9 / 10.9 | 56.1 / 16.6 | |
+| t_feat | the features' weight falls to 10% | 63.1 / 7.5 | 69.3 / 13.6 / 15.3 | 56.0 / 12.3 | |
+| t2_new | the teachers see the student's damaged picture; 35% exposed + 20% unsure views in a batch; nudity and strong x3 where the teachers say yes; stretched like the app | 67.2 / 9.2 | 71.8 / 12.6 / 4.8 | 54.2 / 11.0 | 21.1 / 41.3, 15 of 67 |
+| t2_patch | t2_new + the teachers' patch tokens (7 x 7) | 67.8 / 9.1 | 70.6 / 11.9 / 9.0 | 52.4 / 13.2 | 23.2 / 42.1, 15 of 65 |
+
+- 700 steps heat the model up and do not cool it below f29f on public photos: the differences between recipes are small against that, and the needless covers swing by +-3 points between like recipes.
+- What repeats: imitated phone screens get closer in every trial (the new `phone_look.py`), and the teachers' view = the student's view helps exactly there. Centring the loss and drawing by loss do not help nudity.
+- **Speed: 235-250 ms per step of 512 views, a view used 5 times = 2,050-2,180 views a second, $3.02 an hour.**
