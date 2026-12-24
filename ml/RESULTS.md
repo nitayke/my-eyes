@@ -2390,3 +2390,29 @@ If they were level 2 (still covered there and at level 3), at 99.5% nudity recal
 
 - With that change the teacher is far below the target and the best small model is close to it. **Not decided (user).** `--strings2` computes it.
 - Clear nudity that the phone models still miss: sheer or open lingerie, close-ups of genitals, educational strips, black-and-white photos, topless women in street scenes, tiny thumbnails.
+
+## f29: the phone model reaches the paid targets inside the noise (24 Dec 2026)
+Two short trainings side by side on the two T4s, both from f24, 78 minutes, ~0.3M views each, three teachers (ft8 + ft10 + ft11) scoring **every** view online, 30% of the views real phone regions,
+396k rows (228k of f24 + 168k more Open Images photos without any label of their own). The only difference: `feat` must also predict the teachers' pooled representation (`--feat 10`,
+768 numbers per teacher, through a linear layer that is thrown away). It made 17% more steps in the same time (2,786 / 2,380), so part of its lead may be that.
+
+| distance from the teachers on unseen images (KL x1000) | f24 | f24p | f29 (base) | **f29f (feat)** |
+|---|---|---|---|---|
+| phone regions (3,380) | 82.0 | 76.5 | 68.9 | **64.2** [-8.1, -0.8]* against f29 |
+| of them modest women | 122.3 | 93.4 | 99.3 | 90.2* |
+| web photos (2,430) | 88.9 | 89.4 | 86.5 | **79.0*** |
+
+Paid targets, locked v7, 5 folds (recall / needless covers), the guide as it is today:
+
+| | target | f24 | f24p | f29 | **f29f** | five teachers |
+|---|---|---|---|---|---|---|
+| level 2, its own nudity threshold | 97 / 20 | 96.9 / 18.1 | 97.2 / 19.0 | 96.6 / 17.1 | **96.9 / 16.3** (no person 7.8, modest 34.5, man 34.6) | 96.6 / 4.2 |
+| level 1, one nudity threshold | 99.5 / 25 | 99.6 / 61.3 | 99.6 / 41.6 | 99.7 / 33.6 | **99.7 / 27.4** | 99.6 / 19.1 |
+| level 1, another threshold when no woman is seen | 99.5 / 25 | 99.1 / 41.3 | 99.3 / 33.3 | 99.4 / 25.4 | **99.4 / 20.3** | |
+
+- Thresholds chosen on dev alone, checked on test: f29f level 1 99.7 / 18.8 (two nudity thresholds), level 2 97.9 / 20.3. **So f29f is at both targets inside the noise, without changing any definition.**
+- At f24's recall its false covers on the test are 12.7 -> 11.3%*; modest women on phone regions 15.4 -> 12.3%, men 22.2 -> 11.1%.
+- The user's 41 reports at 95% recall: f19 29, f24 27, f29 26, **f29f 26**, average of three teachers 8. These are the hardest cases by construction (all of them fooled the shipped model); 18 of the 26 are modest women.
+- What the change says: every step toward "patient" distillation (every view scored online, more varied photos, more phone regions, the teachers' representation) helped, after months in which
+  recipes, packs and sizes did not. The run was tiny; the long one (f27 / f28) has 20-200 times more views.
+- **Averaging the weights of the phone models does not work:** f29 + f29f, batch-norm statistics measured again: distance 73.3, worse than either (68.9, 64.2). Do not repeat.
