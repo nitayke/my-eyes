@@ -3,11 +3,16 @@ network tens of millions of views, all labeled online by the average of the teac
 Why: the student fits the real phone regions but memorizes them (ml/fit_gap.py); its gap to the teachers is generalization, not size.
 Rows, sampling weights and augmentation as in f24 (the code of branch fast-data, dataset modesty-f27-inputs), plus 45k Open Images photos that a short
 training could not use (f8); images that may show a minor are out.
+A TPU session waits for hours in the queue, so this one decides by itself: short trainings from ImageNet weights compare the recipes on the phone regions of
+searches that none of them sees (distance from the teachers), each one changes one thing in the best so far; then the best recipe gets all the rows and the
+rest of the session.
 The TPU hours (20 a week) are separate from the GPU hours. `kaggle kernels push -t` is the backstop, train_tpu.py stops by itself.
 """
 import glob
 import json
 import os
+import random
+import re
 import resource
 import shutil
 import subprocess
@@ -18,19 +23,23 @@ from concurrent.futures import ThreadPoolExecutor
 
 # ---- run config (edited per push) ----
 # name, weight in the average of the logits, weight for t_casual and t_reveal (ft8 learned the old level 3)
-TEACHERS = [("ft8", 1, 1), ("ft10", 1, 2), ("ft11", 1, 2)]
+TEACHERS = [("ft8", 1, 1), ("ft10", 1, 2), ("ft11", 1, 2), ("ft12", 1, 2), ("ft13", 1, 2)]
 BASE = dict(
-    minutes=9,             # training time from the start of the trainer, compilation included; sets the number of steps
-    min_steps=0,           # fewer steps than this in the time budget = too slow, stop
+    minutes=35,            # training time from the start of the trainer, compilation included; sets the number of steps
+    min_steps=1500,        # fewer steps than this in the time budget = too slow, stop
     bs=128,                # views per chip and step (x8 chips)
     lr=0.002, backbone_lr_mult=0.5, wd=0.02, ema=0.999, warm=400,
     mix=0.5, mix_off=0.12,  # share of blended samples; none in the last part
     phone_share=0.3,       # share of real phone regions (7% by the weights)
-    saves=2,
+    saves=1,
     feat=0.0,              # weight of the loss on the teachers' pooled features
     init="imagenet",       # or a checkpoint of the attached datasets
 )
-RUNS = [dict(name="trial")]  # one after the other in this session; each overrides BASE and writes /kaggle/working/<name>
+# one after the other, without the held-out searches; each changes one thing in the best recipe so far
+TRIALS = [dict(name="t1_plain", mix=0.0), dict(name="t2_mix", mix=0.5), dict(name="t3_feat", feat=10.0), dict(name="t4_phone", phone_share=0.5), dict(name="t5_lr", lr=0.004)]
+FINAL = dict(name="final", saves=7)  # overrides the best trial's recipe; starts from its weights, all the rows, until SESSION_MIN
+SESSION_MIN = 522          # from the start of the kernel to the end of the last training; Kaggle stops a TPU session at 540
+HOLD = 20                  # searches (of 235) that the trials do not see
 T_START = time.time()
 
 
@@ -55,7 +64,7 @@ def works(code):
 
 
 cpus = len(os.sched_getaffinity(0))
-log("config:", json.dumps(dict(teachers=TEACHERS, base=BASE, runs=RUNS)), "| cpus", cpus)
+log("config:", json.dumps(dict(teachers=TEACHERS, base=BASE, trials=TRIALS, final=FINAL)), "| cpus", cpus)
 for mod in ("timm", "transformers"):
     if not works(f"import {mod}"):
         log(f"installing {mod}:", sh(f"{sys.executable} -m pip install -q {mod} 2>&1 | tail -2"))
@@ -122,6 +131,12 @@ log(f"{len(rows)} rows of {n}; {k} images that may show a minor are out; {sum('/
 if k < 200:
     raise SystemExit("the drop list did not match the student's paths")
 json.dump(rows, open("/tmp/labels.json", "w", encoding="utf-8"))
+search = {r["path"]: re.sub(r"(_\d+)+\.\w+$", "", os.path.basename(r["path"])) for r in rows if "/phone_train/" in r["path"]}
+held = set(random.Random(27).sample(sorted(set(search.values())), HOLD))
+held_rows = [r for r in rows if search.get(r["path"]) in held]
+log(f"held out of the trials: {len(held_rows)} phone regions of {HOLD} of {len(set(search.values()))} searches:", sorted(held))
+json.dump([r for r in rows if search.get(r["path"]) not in held], open("/tmp/labels_trial.json", "w", encoding="utf-8"))
+json.dump(held_rows, open("/tmp/held.json", "w", encoding="utf-8"))
 json.dump([os.path.basename(p) for p in json.load(open(find("ft8_extra.json"), encoding="utf-8")).get("boost", {})], open("/tmp/boost_ids.json", "w"))
 
 ck = glob.glob("/kaggle/input/**/ft_last.pt", recursive=True)
@@ -134,15 +149,20 @@ if len(teachers) != len(names):
 env = dict(os.environ, PYTHONPATH=app, OUTPUTS="zones", PJRT_DEVICE="TPU", PYTHONUNBUFFERED="1")
 for v in ("TPU_PROCESS_ADDRESSES", "CLOUD_TPU_TASK_ID"):  # Kaggle sets them for one process; with one process per chip they get in the way
     env.pop(v, None)
+teach = ["--teacher", ",".join(teachers), "--teacher-w", ",".join(f"{w}:{w3}" for _, w, w3 in TEACHERS)]
+cpu_env = {k: v for k, v in env.items() if not k.startswith(("TPU_", "XLA_", "PJRT_"))}
+p = subprocess.run([sys.executable, f"{app}/train_tpu.py", "--teach-held", "--held", "/tmp/held.json"] + teach, cwd=root, env=cpu_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+log("held-out regions:", p.stdout.strip()[-600:])
 status = {}
-for run in RUNS:
-    c = dict(BASE, **run)
+
+
+def train(c, labels):
+    """One training in its own processes. Returns its distance from the teachers on the held-out searches (None = it failed)."""
     t0, out = time.time(), f"/kaggle/working/{c['name']}"
     os.makedirs(out, exist_ok=True)
-    args = [sys.executable, f"{app}/train_tpu.py", "--labels", "/tmp/labels.json", "--test-json", find("test_public.json"), "--out", out,
-            "--teacher", ",".join(teachers), "--teacher-w", ",".join(f"{w}:{w3}" for _, w, w3 in TEACHERS),
-            "--init", c["init"] if c["init"] == "imagenet" else find(c["init"]),
-            "--boost-ids", "/tmp/boost_ids.json", "--workers", str(max(4, cpus // 8 - 2))]
+    args = [sys.executable, f"{app}/train_tpu.py", "--labels", labels, "--test-json", find("test_public.json"), "--out", out, "--held", "/tmp/held.json",
+            "--init", c["init"] if c["init"] == "imagenet" or os.path.exists(c["init"]) else find(c["init"]),
+            "--boost-ids", "/tmp/boost_ids.json", "--workers", str(max(4, cpus // 8 - 2))] + teach
     for name in ("minutes", "min_steps", "bs", "lr", "backbone_lr_mult", "wd", "ema", "warm", "mix", "mix_off", "phone_share", "saves", "feat"):
         args += ["--" + name.replace("_", "-"), str(c[name])]
     log(f"run {c['name']}:", " ".join(args))
@@ -154,11 +174,29 @@ for run in RUNS:
             print(line, end="", flush=True)
         p.wait()
     ok = os.path.exists(f"{out}/log.json")  # not the exit code: the processes leave the hard way (train_tpu.py)
-    status[c["name"]] = dict(c, exit=p.returncode, finished=ok, took=round((time.time() - t0) / 60, 1))
-    log(f"run {c['name']} ended, exit code {p.returncode}, finished: {ok}")
+    far = None
+    if ok and os.path.exists(f"{out}/last_ema.pt.json"):
+        far = json.load(open(f"{out}/last_ema.pt.json")).get("held")
+    status[c["name"]] = dict(c, exit=p.returncode, finished=ok, held=far, took=round((time.time() - t0) / 60, 1))
+    log(f"run {c['name']} ended, exit code {p.returncode}, finished: {ok}, distance on the held-out searches: {far}")
     json.dump(status, open("/kaggle/working/kernel_status.json", "w"), indent=1)
     subprocess.run("pkill -9 -f train_tpu.py", shell=True)  # nothing of this run may hold the chips when the next one starts
     time.sleep(10)
+    return far
+
+
+best, best_far = dict(BASE), None
+for t in TRIALS:
+    c = dict(best, **t)
+    far = train(c, "/tmp/labels_trial.json")
+    if far is not None and (best_far is None or far < best_far):
+        best, best_far = c, far
+        log(f"best recipe so far: {c['name']}, {far}")
+if best_far is None:
+    raise SystemExit("no trial finished: stopping to save the quota")
+left = SESSION_MIN - (time.time() - T_START) / 60
+if left > 40:
+    train(dict(best, init=f"/kaggle/working/{best['name']}/last_ema.pt", minutes=round(left), **FINAL), "/tmp/labels.json")
 shutil.rmtree(app, ignore_errors=True)
 if not all(v["finished"] for v in status.values()):
     raise SystemExit("not every training finished")

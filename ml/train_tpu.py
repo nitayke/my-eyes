@@ -253,7 +253,7 @@ def work(index, a):
         path = os.path.join(a.out, name)
         torch.save(sd, path)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("TPU_", "XLA_", "PJRT_"))}
-        scorers.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), "--score", path, "--test-json", a.test_json, "--step", str(step)], env=env))
+        scorers.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), "--score", path, "--test-json", a.test_json, "--step", str(step), "--held", a.held], env=env))
 
     for step, (x, y, hard, xt, wh, partner, lam) in enumerate(timed(hw.loader(feed), waited)):
         f = lr_at(step, total, a.warm)
@@ -334,8 +334,33 @@ def work(index, a):
         os._exit(0)
 
 
+def teach_held(a):
+    """CPU process, once before the trainings: what the averaged teachers say about the rows of --held (phone regions of searches that no training sees)."""
+    from PIL import Image
+    torch.set_num_threads(os.cpu_count())
+    t0, rows = time.time(), json.load(open(a.held, encoding="utf-8"))
+    teacher = ts.load_teachers(a.teacher, a.teacher_w, "cpu", "cpu")
+    with torch.inference_mode():
+        for k in range(0, len(rows), 64):
+            x = torch.stack([ts.to_tensor(Image.open(r["path"]).convert("RGB").resize((224, 224), Image.BICUBIC)) for r in rows[k:k + 64]])
+            for r, z in zip(rows[k:k + 64], teacher((x - 0.5) / 0.5).tolist()):
+                r["teach"] = [round(v, 4) for v in z]
+    json.dump(rows, open(a.held, "w", encoding="utf-8"))
+    print(f"{len(rows)} held-out phone regions scored by the teachers, {time.time() - t0:.0f} s", flush=True)
+
+
+def held_distance(net, rows):
+    """Distance from the teachers on phone regions the training never saw, as ml/teacher_distance.py: KL, 1/1000 nat, mean over the six main outputs."""
+    from PIL import Image
+    with torch.inference_mode():
+        z = torch.cat([net(torch.stack([ts.to_tensor(ts.letterbox(Image.open(r["path"]).convert("RGB"))) for r in rows[k:k + 64]]), logits=True) for k in range(0, len(rows), 64)])
+    p = torch.sigmoid(torch.tensor([r["teach"] for r in rows]))[:, :6]
+    bce = torch.nn.functional.binary_cross_entropy_with_logits
+    return 1000 * float(bce(z[:, :6].float(), p) - bce(torch.logit(p), p))
+
+
 def score(a):
-    """CPU process: the dev and test lines of train_student.py for one checkpoint."""
+    """CPU process: the dev and test lines of train_student.py for one checkpoint, and its distance from the teachers on --held. Written next to the checkpoint too."""
     ts.DEV = "cpu"
     torch.set_num_threads(8)
     rows = json.load(open(a.test_json, encoding="utf-8"))
@@ -346,6 +371,9 @@ def score(a):
         res, p = ts.evaluate(net, part_rows)
         s, rule = ts.pick_score(res, p, part_rows)
         line[part] = dict(score=round(s, 4), l2_rule=round(float(rule), 4), **{k: round(float(res[k]), 4) for k in ("t_woman", "t_reveal", "t_nude", "t_casual") if k in res})
+    if a.held:
+        line["held"] = round(held_distance(net.eval(), json.load(open(a.held, encoding="utf-8"))), 2)
+    json.dump(line, open(a.score + ".json", "w"))
     print(json.dumps(line), flush=True)
 
 
@@ -382,12 +410,16 @@ def parser():
     ap.add_argument("--plain", action="store_true", help="one ordinary device instead of the TPU (a GPU, or the checks on the PC)")
     ap.add_argument("--score", default="", help="score this checkpoint on the CPU and exit")
     ap.add_argument("--step", type=int, default=0)
+    ap.add_argument("--held", default="", help="rows that are not in --labels, for the distance from the teachers after every save")
+    ap.add_argument("--teach-held", action="store_true", help="let the teachers score the rows of --held (CPU) and exit")
     return ap
 
 
 if __name__ == "__main__":
     args = parser().parse_args()
-    if args.score:
+    if args.teach_held:
+        teach_held(args)
+    elif args.score:
         score(args)
     else:
         os.makedirs(args.out, exist_ok=True)
