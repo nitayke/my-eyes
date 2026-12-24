@@ -2685,3 +2685,22 @@ f30c = f30b with "nudity with a bit of reveal". Thresholds fitted together with 
 - Contact sheets of 9 instead of single pictures (180 known answers, 2 Haiku votes): "no woman" for 42 of 60 men and wrongly for 2 of 100 women; "not exposed" wrongly for 6 of 50. ~1,600 tokens a picture against 2,600 for the full questions, so
   only the beaches go on sheets.
 - App screens (MobileViews) against the test: 7,760 of 143,437 regions look like a test image, almost all of them blank; all are left out (`drop.json`).
+
+## Locked test v8: guide v7 on the regions that show only parts of a body (25 Dec 2026)
+245 phone regions whose old label may rest on a part of a body, two Haiku votes and a look by the main session at the 78 changes that both votes made (13 of the 27 that would have left level 2 were kept or put aside as
+borderline: Haiku pairs miss bare backs and bellies together). v8 has 31 level-2 regions less than v7 and 21 regions of the new kind "a limb without a clue to its owner" that must NOT be covered.
+The new rule makes every model look worse on v8 than on v7; compare on v8 only. Thresholds refitted so that the new version catches at least what the app catches today:
+
+| locked v8, all rows (five folds) | f30b, in the app | f30c + second view |
+|---|---|---|
+| level 1 balanced: nudity / covered of what is not nude / needless on phone regions | 98.1 / 8.5 / 2.3 | 98.1 / **6.1** / **0.6** (97.8 / 6.8 / 0.7) |
+| level 2 balanced: level-2 content / needless | 91.9 / 3.8 | 92.0 / **2.8** (92.2 / 3.0) |
+| level 3 balanced: level-3 content / needless | 88.2 / 9.1 | 88.2 / **8.1** (87.6 / 8.3) |
+| level 1 strict | 99.7 / 17.7 / 6.5 | 99.6 / 13.9 / 2.6 (99.6 / 14.5 / 2.8) |
+| level 2 strict | 97.2 / 9.4 | 97.1 / 6.9 (96.8 / 6.9) |
+| level 3 strict | 95.5 / 16.8 | 95.2 / 16.2 |
+
+- Limbs without a clue are covered at level 2 in 14 of 21 cases by the app's model, by the improved one and by the teachers alike: only labels fix this. Limbs that are clearly a woman's: 30, 29 and 30 of 37.
+- Real use with these thresholds (made on v8, a hair stricter fit): see `ml/real_use.py --app`; level 2 balanced 2 needless regions instead of 4, 11 of the 54 reports as before.
+- What is left at level 2 balanced on the dev half: 10 needless covers of 609 regions, and the teachers make only 2 of them, so there the phone model itself has to improve (f31); at strict and for men the teachers do.
+- First labels of the hard pictures (`ml/kaggle_hard_people`): of 207 men's photos that the merged teacher would cover at level 2, 164 (79%) should not be covered; of the limbs that it would cover, half have no clue to their owner.

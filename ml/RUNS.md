@@ -16,7 +16,7 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 - **No more GPU on Modal without a new OK** ($7.0 of the $8 that the user allowed are used; about $1.9 of free credit until 1 January).
 - **Judge students with** `ml/teacher_distance.py` (choose a recipe: far less noise) and `ml/compare_students.py NEW --ref f30b` (decide); real use and the reports: `ml/real_use.py`. Teachers: `ml/score_teacher.py`,
   `ml/compare_teachers.py`.
-- Locked test **v7** (24 Dec; v6 after a second look at the labels that the models dispute, RESULTS.md) decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
+- Locked test **v8** (25 Dec; v7 + guide v7 on parts of a body, RESULTS.md) decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
 - **Thong-type garments at level 2 instead of level 1** is still open (user); not urgent, the level-1 limit is met without it.
 
 | spec 2.3.4 paid-launch target (locked v7, 5 folds, level 2 with its own nudity threshold) | target | f19 | f24 | f24p | five teachers |
@@ -49,7 +49,10 @@ f29f on the same targets: L2 96.9 / 16.3, L1 99.4 / 20.3 (two nudity thresholds)
 1. **Labels for the teachers** (guide v7: a limb without a clue to its owner is not a woman). Done: 871 screen regions (`label_e`) and 319 regions of body parts (`label_f`) -> `ml/build_ft14.py` -> `ml/out/ft14_inputs/ft14_extra.json`,
    not uploaded yet. Next the pictures that two Kaggle jobs find among the packed Open Images photos: `ml/kaggle_hard_people` (men, beaches, unsure women, heads, arms) and `ml/kaggle_limbs` (legs, arms):
    `build_hard.py look DIR` -> `label_round.py` for `single.json`, `sheet_round.py` for `sheets.json` -> `build_hard.py write DIR DIR`. About 4,300 pictures; stop earlier if the quota is short (hot ones first).
-   The test needs the same: `ml/out/label_t8` parts 05 and 06, then a second vote on what changes -> locked v8, with the limbs as their own slice.
+   State of 25 Dec, 01:50: both jobs are downloaded (`ml/out/hard/hard-people2`, `ml/out/hard/limbs`). Rounds in work, one Haiku agent per part, 5 at a time: `hard-people2/single_men` (28 parts, 1-13 done), `limbs/single_limbs` (31 parts,
+   arms of both jobs; 1-5 done), then `hard-people2/sheets` (14 parts: beaches, empty beaches, heads), then the 800 women (`list_women.json`, not made yet). After them `label_round.py read`, `sheet_round.py read`,
+   `build_hard.py write ml/out/hard/hard-people2 ml/out/hard/limbs` (every eighth photo is held out: `held.json`). `ml/out/auto/wait_labels.sh SECONDS DIR:01:02 ...` waits for parts.
+   Commons: job `commons3b` ran out of its time with 910 photos; they came back as the dataset `modesty-commons3b-out` (no near-copies of test pictures) and are packed: `modesty-long-pack-oi7` is COMPLETE with 3,114 photos.
 2. **New teachers, 26 Dec 08:00 PC time (free T4 x2, ~4.5 hours):** `ml/kaggle_ft14`: ft14 (SigLIP 224) then ft16 (SigLIP 2, 224) on one GPU, ft15 (SigLIP 2 of 384 px at 320, for small people) on the other. Needs a new version of the
    dataset `modesty-f31-inputs` (f30b.pt, drop.json, ft14_extra.json, hard_extra.json, more.json). Score them on the PC (`ml/score_teacher.py` must learn 320 px and SigLIP 2; `ml/compare_teachers.py`, dev), choose the average.
 3. **f31, the phone model, after them:** `ml/kaggle_long` on T4 x2 from f30b, fixed `--steps` ~62k over two sessions (`--pause` + `--state`: one cosine), five or six teachers online.
