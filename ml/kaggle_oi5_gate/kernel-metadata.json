@@ -1,0 +1,21 @@
+{
+  "id": "nitayke/modesty-oi5-gate",
+  "title": "modesty-oi5-gate",
+  "code_file": "run.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": [
+    "nitayke/modesty-oi-fetch5-p0",
+    "nitayke/modesty-oi-fetch5-p1",
+    "nitayke/modesty-oi-fetch5-p2",
+    "nitayke/modesty-oi-fetch5-p3",
+    "nitayke/modesty-teacher-ft10"
+  ]
+}
