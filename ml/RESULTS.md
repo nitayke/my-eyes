@@ -2751,7 +2751,10 @@ So at level 2 our labels are used up for the features that the phone model has: 
 - **App screens, the first 1,010 regions looked at by Haiku** (973 usable; hidden known pictures: 33 of 42 exposed ones found, 39 of 42 harmless ones kept): the merged teacher would cover 519 at level 2, needless 331 (64%), 177 of
   them without a woman; the phone model 433, needless 252 (58%), 144 without a woman: drawings, icons, game art, dark screens, legs behind a login form, product pictures. **On app screens the teachers are far too sure of themselves:**
   strong .6-.8 is exposed in 13%, .8-.95 in 60%, .95-1 in 86% of the cases; woman .6-.8 in 32%. They have hardly any app screens in their training rows, so this is where new labels teach the most. The other 1,700 regions that they are
-  unsure about, and 100 that only the phone model covers, are being labeled too (`ml/kaggle_hard_apps2`).
+  unsure about, and 100 that only the phone model covers, came in a second round (`ml/kaggle_hard_apps2`).
+- **App screens, the other 1,800** (1,735 usable; known pictures: 56 of 74 exposed ones, 72 of 74 harmless ones): the merged teacher would cover 739 at level 2, needless 613 (83%), 373 of them without a woman; it misses 5 of 131. The phone model 624,
+  needless 515, 340 without a woman; it misses 22. Strong .6-.8 is exposed in 19%, .8-.95 in 43%, .95-1 in 87%. With the first round and the 349 that the teachers clear by themselves, at least 1,116 of the phone model's 1,887 covers on these screens
+  are needless (.8% of all regions). 43 disputed ones seen by the main session: 26 labels right, 15 unclear, 2 wrong.
 - The label against a nearly sure teacher (strong >= .8 and "not exposed", 72 regions), looked at by the main session: 4 labels wrong (a bare midriff behind a line of text, thighs under a login form), 14 unclear, 54 right.
   `checked.json` next to the round's labels holds these answers and wins over the masks of `ml/build_hard.py`.
 - **More women, 1,561 of 1,600 usable** (39 may show a minor; known pictures: 49 of 65 and 61 of 64): the merged teacher would cover 688 at level 2, needless 635 (92%), and misses 8 of 61 exposed ones; the phone model 653, needless 602.
