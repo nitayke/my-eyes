@@ -47,8 +47,8 @@ android {
         minSdk = 30          // takeScreenshot() requires API 30 (Android 11)
         targetSdk = 36       // Play: new apps and updates must target API 36 from 31 Aug 2026
         // Every upload to Play needs a higher versionCode. Bump both by hand per release.
-        versionCode = 8
-        versionName = "0.5.0-beta8"
+        versionCode = 9
+        versionName = "0.6.0"
         externalNativeBuild { cmake { abiFilters("arm64-v8a", "armeabi-v7a") } }
     }
 
@@ -65,7 +65,6 @@ android {
             versionNameSuffix = "-spike"
             buildConfigField("boolean", "DEBUG_TOOLS", "true")
             buildConfigField("boolean", "REQUIRE_CONSENT", "false")
-            buildConfigField("long", "BETA_EXPIRY_EPOCH_MS", "0L")
             buildConfigField("boolean", "METRICS_ENABLED", "true")
             buildConfigField("String", "METRICS_URL", quoted(metricsValue("metricsUrl")))
             buildConfigField("String", "METRICS_KEY", quoted(metricsValue("metricsKey")))
@@ -79,9 +78,6 @@ android {
             dimension = "dist"
             buildConfigField("boolean", "DEBUG_TOOLS", "false")
             buildConfigField("boolean", "REQUIRE_CONSENT", "true")
-            // Sideloaded beta expiry: 2027-02-15T00:00:00Z (moved a month on with beta7, 24 Dec 2026; the date is also in
-            // strings.xml, status_beta_expired_body). Set 0L for paid release.
-            buildConfigField("long", "BETA_EXPIRY_EPOCH_MS", "1802649600000L")
             // Opt-in aggregated daily metrics (spec 6.2.8): INTERNET only for this (src/play/AndroidManifest.xml).
             buildConfigField("boolean", "METRICS_ENABLED", "true")
             buildConfigField("String", "METRICS_URL", quoted(metricsValue("metricsUrl")))
