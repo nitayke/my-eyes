@@ -1,10 +1,9 @@
 """Render the Google Play pictures: src/shots.html -> docs/play/screenshots/<id>.png (1080x1920, no alpha).
 
   ml/.venv/Scripts/python docs/play/screenshots/src/render.py
-The words of the app's own screens come from strings.xml, so run it again when they change.
+The settings screen is a real capture (src/settings_phone.png): replace it when that screen changes.
 """
 import re
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -14,9 +13,7 @@ RES = HERE.parents[3] / "apps/android-spike/app/src/main/res"
 
 
 def main() -> None:
-    strings = {e.get("name"): (e.text or "").replace('\\"', '"').replace("\\'", "'") for e in ET.parse(RES / "values/strings.xml").iter("string")}
     html = (HERE / "shots.html").read_text(encoding="utf-8")
-    html = re.sub(r"\{\{s:(\w+)\}\}", lambda m: strings[m[1]], html)
     eye = re.search(r'pathData="([^"]+)"', (RES / "drawable/ic_eye.xml").read_text(encoding="utf-8"))[1]
     for k, v in ("font", (RES / "font").as_uri()), ("lens", (RES / "drawable-nodpi/hero_lens_active.png").as_uri()), ("eye", eye):
         html = html.replace("{{%s}}" % k, v)

@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<!-- The store pictures (Google Play, 1080x1920). render.py fills the s: fields from the app's strings.xml and photographs each .shot.
+<!-- The store pictures (Google Play, 1080x1920). render.py photographs each .shot. settings_phone.png is a real capture of 0.6.0 (24 Dec 2026).
      Rules: no figure of a person anywhere, no price or "download now" (Play's rules), nothing here that the app does not do. -->
 <style>
   @font-face { font-family: Plex; font-weight: 300; src: url({{font}}/ibm_plex_sans_hebrew_light.ttf); }
@@ -43,34 +43,6 @@
   .eye { position: absolute; left: 12px; bottom: 12px; width: 32px; height: 32px; border-radius: 50%; background: rgba(16,16,20,.49);
     border: 1px solid rgba(255,255,255,.31); display: grid; place-items: center; }
   .eye svg { width: 18px; height: 18px; fill: #fff; }
-
-  /* settings page of the app (HomeScreen.kt SettingsPage) */
-  .set { padding: 26px 24px 0; }
-  .top { display: flex; align-items: center; gap: 16px; font-size: 26px; font-weight: 300; letter-spacing: -.4px; margin-bottom: 26px; }
-  .top i { width: 44px; height: 44px; border-radius: 50%; background: #141416; border: 1px solid rgba(255,255,255,.09); display: grid; place-items: center; }
-  .sec { display: flex; justify-content: space-between; padding: 0 4px; font-size: 13px; font-weight: 500; color: #8b8a90; margin: 24px 0 12px; }
-  .card { background: #141416; border: 1px solid rgba(255,255,255,.09); border-radius: 26px; padding: 4px 20px; }
-  .lv { display: flex; gap: 16px; position: relative; padding: 16px 0 20px; }
-  .lv b { font-size: 15px; line-height: 22px; font-weight: 500; color: #bcbbc0; display: block; }
-  .lv span { font-size: 13px; line-height: 19px; color: #8b8a90; }
-  .lv em { font-style: normal; font-size: 12px; font-weight: 500; color: #bcbbc0; background: #1e1f24; border: 1px solid rgba(255,255,255,.18); border-radius: 20px; padding: 1px 10px; margin-inline-start: 10px; }
-  .n { flex: none; width: 28px; height: 28px; margin-top: -2px; border-radius: 50%; border: 1px solid rgba(255,255,255,.18); display: grid; place-items: center; font: 500 13px Num; color: #8b8a90; }
-  .lv.in .n { background: rgba(56,189,248,.16); border-color: rgba(56,189,248,.35); color: #38bdf8; }
-  .lv.on .n { background: #38bdf8; border-color: transparent; color: #000; }
-  .lv.on b { color: #fff; }
-  .lv:not(:last-child)::after { content: ""; position: absolute; right: 13px; top: 46px; bottom: -10px; width: 2px; background: rgba(255,255,255,.07); }
-  .lv.in::after { background: rgba(56,189,248,.55) !important; }
-  .seg { display: flex; background: #141416; border: 1px solid rgba(255,255,255,.09); border-radius: 24px; padding: 4px; }
-  .seg div { flex: 1; text-align: center; font-size: 15px; font-weight: 500; line-height: 36px; border-radius: 20px; color: #8b8a90; }
-  .seg .on { background: #2e3036; border: 1px solid rgba(255,255,255,.18); color: #fff; line-height: 34px; }
-  .note { font-size: 13px; line-height: 19px; color: #8b8a90; padding: 12px 4px 0; }
-  .row { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
-  .row p { flex: 1; font-size: 15px; font-weight: 500; line-height: 21px; }
-  .row small { display: block; font-size: 13px; font-weight: 400; color: #8b8a90; }
-  .chip { width: 40px; height: 40px; border-radius: 14px; background: #1e1f24; border: 1px solid rgba(255,255,255,.09); display: grid; place-items: center; color: #bcbbc0; }
-  .chip svg { width: 20px; height: 20px; }
-  .tg { width: 48px; height: 28px; border-radius: 14px; background: linear-gradient(90deg, #7dd3fc, #3b82f6); position: relative; }
-  .tg::after { content: ""; position: absolute; left: 4px; top: 4px; width: 20px; height: 20px; border-radius: 50%; background: #fff; }
 
   /* questions and answers */
   .faq { display: flex; flex-direction: column; padding-bottom: 72px; }
@@ -137,23 +109,7 @@
 <section class="shot" id="4_levels">
   <h1>אתם בוחרים כמה לסנן</h1>
   <p class="sub">שלוש רמות, ואפשר לשנות בכל רגע</p>
-  <div class="phone" style="top:366px"><div class="scr set">
-    <div class="top"><i><svg class="i" width="20" height="20" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></svg></i>{{s:nav_settings_title}}</div>
-    <div class="sec"><span>{{s:home_level_title}}</span><span>{{s:home_level_hint}}</span></div>
-    <div class="card">
-      <div class="lv in"><div class="n">1</div><div><b>{{s:level_1_title}}</b><span>{{s:level_1_desc}}</span></div></div>
-      <div class="lv on"><div class="n">2</div><div><b>{{s:level_2_title}}<em>{{s:level_recommended}}</em></b><span>{{s:level_2_desc}}</span></div></div>
-      <div class="lv"><div class="n">3</div><div><b>{{s:level_3_title}}</b><span>{{s:level_3_desc}}</span></div></div>
-    </div>
-    <div class="sec"><span>{{s:home_sensitivity_title}}</span></div>
-    <div class="seg"><div>{{s:home_sensitivity_relaxed}}</div><div class="on">{{s:home_sensitivity_balanced}}</div><div>{{s:home_sensitivity_strict}}</div></div>
-    <p class="note">{{s:sensitivity_note_balanced}}</p>
-    <div class="sec"><span>{{s:home_options_title}}</span></div>
-    <div class="card">
-      <div class="row"><div class="chip"><svg class="i" viewBox="0 0 24 24"><path d="M12 3C8 8 6 11 6 14a6 6 0 0 0 12 0c0-3-2-6-6-11z"/></svg></div><p>{{s:home_blur_covers}}<small>{{s:home_blur_covers_sub}}</small></p><div class="tg"></div></div>
-      <div class="row"><div class="chip"><svg viewBox="0 0 24 24" fill="currentColor"><path d="{{eye}}"/></svg></div><p>{{s:home_reveal_button}}<small>{{s:home_reveal_button_sub}}</small></p><div class="tg"></div></div>
-    </div>
-  </div></div>
+  <div class="phone" style="top:366px"><img src="settings_phone.png" style="display:block;width:100%;padding-top:24px"></div>
 </section>
 
 <section class="shot" id="5_privacy">
