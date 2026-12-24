@@ -35,8 +35,8 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **LOCKED TEST SET (user, 19 Dec 2026): `ml/locked_test_v1.jsonl` via `ml/locked_test.py`.** 2,643 frozen files with
   sha1 + labels (feed_test, nude_test, explicit_test, phone label_set regions, the developer's FP reports). Every model
   comparison reports `locked_test.py eval` (false covers at equal recall, Wilson CIs, paired bootstrap). Never edit
-  v1: label fixes or new sources make v2. **v7 (24 Dec 2026) is the default** (`ml/locked_test.py`: the newest) = v6 + a second look at the labels that the models dispute
-  (kinder to every model: never compare a v7 number with an older one); its 39 images that may show a minor were deleted (24 Dec), so v5 and v6 fail the sha1 check. v5 (22 Dec 2026):
+  v1: label fixes or new sources make v2. **v8 (25 Dec 2026) is the default** (`ml/locked_test.py`: the newest) = v7 + guide v7 on 245 regions that show only parts of a body
+  (slices `limb_unknown` = must not be covered, `limb_woman`; harder for every model than v7). v7 (24 Dec) = v6 + a second look at the labels that the models dispute (never compare numbers of two versions); its 39 images that may show a minor were deleted (24 Dec), so v5 and v6 fail the sha1 check. v5 (22 Dec 2026):
   v3 + 2,900 real phone regions + 340 domain-gap rows (v4), then second-vote fixes. v3 (20 Dec) = v1 + fixes v2 + fixes v3
   (`ml/locked_test_fixes_v*.jsonl`, Gemini Pro reviews; `--version v1|v2` for old numbers); thongs baring > half a buttock = nudity (guide v5).
   11 v1/v2 files that may show a minor were deleted (20 Dec), so v1/v2 fail the sha1 check: compare old models on v3. `dataset.build()` and `pack_extra.py` refuse locked files. v5 test part: 602 L2-strong
@@ -72,6 +72,8 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **Haiku subagents as labelers (user, 24 Dec 2026):** ~50 images per agent, ~4 minutes, at most 5 at once (this PC runs out of memory). Hide a few images with known answers in every
   part and compare the yes-rates with the teacher's score: made-up answers show there (some Gemini parts were made up). Ask only for facts: a "note your hardest call" field got one
   agent stopped by the model's reasoning-extraction safeguard. Task text: `ml/out/gemini_v6/haiku/TASK.md`.
+  **Two Haiku votes are not independent** (25 Dec): of 27 regions that both moved out of level 2, 6 were wrong (small bare backs and bellies that both missed) and 9 unclear. Before a TEST row changes, the main session looks at it (contact sheets).
+  Tiny people and faces go 9 to a contact sheet with one known picture (`ml/sheet_round.py`): a quarter of the tokens. Say in the prompt that a statue is not a person.
 - Fast-loop check after each batch; stop a source when it stops helping. **Never generate images with Gemini for data** (design art for the app is allowed, root `CLAUDE.md`).
   Gemini may refuse nude images: nudity labels come from Commons categories. Don't spend on more plain web crops.
 - Gemini API prices (older batches): Flash ~$0.0017/image, Flash-Lite ~$0.0008/image. Two models disagree ~2% with the

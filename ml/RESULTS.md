@@ -2687,8 +2687,8 @@ f30c = f30b with "nudity with a bit of reveal". Thresholds fitted together with 
 - App screens (MobileViews) against the test: 7,760 of 143,437 regions look like a test image, almost all of them blank; all are left out (`drop.json`).
 
 ## Locked test v8: guide v7 on the regions that show only parts of a body (25 Dec 2026)
-245 phone regions whose old label may rest on a part of a body, two Haiku votes and a look by the main session at the 78 changes that both votes made (13 of the 27 that would have left level 2 were kept or put aside as
-borderline: Haiku pairs miss bare backs and bellies together). v8 has 31 level-2 regions less than v7 and 21 regions of the new kind "a limb without a clue to its owner" that must NOT be covered.
+245 phone regions whose old label may rest on a part of a body, two Haiku votes and a look by the main session at the 78 changes that both votes made (of the 27 that would have left level 2, 6 were kept and 9 put
+aside as borderline: Haiku pairs miss bare backs and bellies together). v8 has 847 level-2 regions (v7: 873; 28 left, 2 came in) and 21 regions of the new kind "a limb without a clue to its owner" that must NOT be covered.
 The new rule makes every model look worse on v8 than on v7; compare on v8 only. Thresholds refitted so that the new version catches at least what the app catches today:
 
 | locked v8, all rows (five folds) | f30b, in the app | f30c + second view |
