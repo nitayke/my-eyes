@@ -13,6 +13,8 @@ hard_extra.json {"extra_rows": [...]}: id, path (oi_hard/<id>.jpg), img and cut 
   sees a woman, or the photo has the box of one: "no woman" on men, heads and limbs is what these pictures are for (guide v7: a limb without a clue to its owner is not covered).
 more.json {file name: factor}: photos that the phone model f30b judges differently from the teacher, both ways, and those that got a label here: drawn more often.
 minors.json: may show a minor in swimwear: out of every training.
+held.json: every eighth photo, with its label and the picture on this PC: never trained (minors.json holds their names too, so it is the whole list of photos to drop). It shows whether a new teacher or phone model
+  learned the subject (men, beaches, limbs without a clue); it says nothing about the old teachers, whose mistakes chose these pictures.
 """
 import collections
 import glob
@@ -33,6 +35,10 @@ SHEETS, WHOLE, OUT = ("tiny", "empty", "heads"), ("tiny", "empty"), "ml/out/ft14
 ART = re.compile(r"statue|sculpt|relief|bronze|marble|figurine|fresco|engraving|painting|painted")
 BARE = re.compile(r"\bnude|naked|genital|undress|unclothed")
 L2_Z = ("z_swim", "z_breast", "z_belly", "z_back", "z_shoulder", "z_thigh_up")
+
+
+def is_held(i):
+    return int(i[:6], 16) % 8 == 0
 
 
 def name(i):
@@ -74,11 +80,14 @@ def from_votes(r, a):
 
 
 def write(dirs):
-    out, minors, st, right, more = {}, set(), collections.defaultdict(collections.Counter), collections.Counter(), {}
+    out, held, minors, st, right, more = {}, [], set(), collections.defaultdict(collections.Counter), collections.Counter(), {}
     photo = lambda r: os.path.basename(r["path"].replace("\\", "/"))  # noqa: E731
     everyone = []
 
-    def add(r, t):
+    def add(r, t, d):
+        if is_held(r["id"]):
+            held.append(dict(id=r["id"], group=r["group"], look=r["look"], path=f"{d}/look/{name(r['id'])}.jpg", teacher=r["teacher"][:6], f30b=r["f30b"][:6], **{k: t.get(k) for k in ALL}))
+            return
         out.setdefault(r["id"], dict(id=r["id"], path=f"oi_hard/{name(r['id'])}.jpg", src="hard_" + r["group"], trusted=True, img=r["img"], cut=r["cut"], whole=r["group"] in WHOLE,
                                      boost=3.0 if r["look"] == "hot" else 1.0, **{k: t.get(k) for k in ALL}))
         if t["t_strong"] == 0:
@@ -99,7 +108,7 @@ def write(dirs):
             kind, t = from_votes(r, a)
             st[r["group"]][kind] += 1
             if t:
-                add(r, t)
+                add(r, t, d)
         for one in sorted(glob.glob(f"{d}/single*/rows.json")):
             by_path = {f"{q}/look/{name(i)}.jpg": r for q in dirs for i, r in jobs[q].items() if r.get("look")}  # the arms of one job were looked at together with the limbs of the other
             minors |= {photo(by_path[p]) for p in json.load(open(os.path.join(os.path.dirname(one), "drop.json"), encoding="utf-8"))}
@@ -112,7 +121,9 @@ def write(dirs):
                 if t["t_woman"] == 1 or r["group"] == "women":
                     t = masked(t, r["teacher"][G], st["masks"])
                 st[r["group"]]["no woman" if t["t_woman"] == 0 else f"a woman, strong {t['t_strong']}"] += 1
-                add(r, t)
+                add(r, t, os.path.dirname(os.path.dirname(t["path"])))
+    held = [r for r in held if r["id"][:16] + ".jpg" not in minors]
+    minors |= {r["id"][:16] + ".jpg" for r in held}
     out = [r for r in out.values() if r["id"][:16] + ".jpg" not in minors]
     for r in everyone:
         s, t = r["f30b"], r["teacher"]
@@ -129,11 +140,11 @@ def write(dirs):
     for g, c in st.items():
         print(f"{g}:", "; ".join(f"{k} {v}" for k, v in c.most_common()))
     print("not exposed by the label:", dict(right))
-    print(len(out), "rows for the teachers,", len(more), "photos drawn more often,", len(minors), "out (may show a minor)")
+    print(len(out), "rows for the teachers,", len(more), "photos drawn more often,", len(held), "held out", dict(collections.Counter(r["group"] for r in held)), len(minors) - len({r["id"][:16] for r in held}), "out (may show a minor)")
     print({t: dict(collections.Counter(str(r[t]) for r in out)) for t in ALL[:6]})
     assert all(re.fullmatch(r"[0-9a-f]{16}(#\w)?", r["id"]) for r in out)
     os.makedirs(OUT, exist_ok=True)
-    for k, v in dict(hard_extra=dict(extra_rows=out), more=more, minors=sorted(minors)).items():
+    for k, v in dict(hard_extra=dict(extra_rows=out), more=more, minors=sorted(minors), held=held).items():
         json.dump(v, open(f"{OUT}/{k}.json", "w", encoding="utf-8", newline="\n"))
 
 

@@ -12,7 +12,7 @@ The rule (FilterService.why; WG = "a woman is there" = woman >= 0.3):
   level 3    level 2, or woman >= 0.3 and (reveal >= t_reveal or casual >= t_casual).
 Three settings, each defined by the recalls it must keep on the locked test; the thresholds are the ones with the fewest needless covers among those:
   strict     the paid-launch targets of spec 2.3.4 (nudity 99.5%, level-2 content on phone regions 97%);
-  balanced   the default: at least what the app caught until 24 Dec 2026 (f19: 91.0 / 98.8 / level 1 94.8 / level 3 81.6), everything gained goes to fewer needless covers;
+  balanced   the default: what the app catches today (f30b in 0.5.0-beta8 on the locked test v8), so a new version never catches less and everything gained goes to fewer needless covers;
   relaxed    fewer covers still.
 The app never lets strict be looser than balanced, nor relaxed stricter (ModestyThresholds.load), so the fitted thresholds are clamped the same way before they are measured."""
 import argparse
@@ -32,9 +32,9 @@ GRID = np.round(np.concatenate([[1e-6], sg(np.arange(-7.5, 1.0, 0.3))]), 4)  # n
 WG, GW, SMALL_PX = 0.3, 0.4, 302
 KEYS = ("t_nude", "t_nude_no_woman", "t_nude_l2", "t_nude_no_woman_l2", "t_strong", "t_strong_small", "t_reveal", "t_casual")
 MODES = {  # recalls: nudity at level 1, nudity at level 2, level-2 content on phone regions, level-3 content on phone regions; the least `strong` of a small region
-    "strict": dict(nude1=0.995, nude2=0.995, strong=0.97, l3=0.93, small=0.0),
-    "balanced": dict(nude1=0.98, nude2=0.99, strong=0.91, l3=0.85, small=0.6),
-    "relaxed": dict(nude1=0.96, nude2=0.98, strong=0.86, l3=0.80, small=0.6),
+    "strict": dict(nude1=0.995, nude2=0.995, strong=0.97, l3=0.95, small=0.0),
+    "balanced": dict(nude1=0.98, nude2=0.99, strong=0.919, l3=0.88, small=0.6),
+    "relaxed": dict(nude1=0.96, nude2=0.98, strong=0.875, l3=0.83, small=0.6),
 }
 
 
