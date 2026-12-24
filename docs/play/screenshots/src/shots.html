@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<!-- The store pictures (Google Play, 1080x1920). render.py fills the s: fields from the app's strings.xml and photographs each .shot.
+     Rules: no figure of a person anywhere, no price or "download now" (Play's rules), nothing here that the app does not do. -->
+<style>
+  @font-face { font-family: Plex; font-weight: 300; src: url({{font}}/ibm_plex_sans_hebrew_light.ttf); }
+  @font-face { font-family: Plex; font-weight: 400; src: url({{font}}/ibm_plex_sans_hebrew_regular.ttf); }
+  @font-face { font-family: Plex; font-weight: 500; src: url({{font}}/ibm_plex_sans_hebrew_medium.ttf); }
+  @font-face { font-family: Plex; font-weight: 600; src: url({{font}}/ibm_plex_sans_hebrew_semibold.ttf); }
+  @font-face { font-family: Plex; font-weight: 700; src: url({{font}}/ibm_plex_sans_hebrew_bold.ttf); }
+  @font-face { font-family: Num; font-weight: 500; src: url({{font}}/inter_medium.ttf); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Plex; background: #333; color: #fff; }
+  .shot { width: 1080px; height: 1920px; position: relative; overflow: hidden; background: linear-gradient(#0b1a2e, #02050b 70%); }
+  h1 { font-size: 92px; line-height: 1.12; font-weight: 700; letter-spacing: -2px; text-align: center; padding: 84px 60px 0; text-wrap: balance; }
+  .sub { font-size: 44px; line-height: 1.35; color: #b4c8e4; text-align: center; padding: 22px 80px 0; text-wrap: balance; }
+  svg.i { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* phone: 360 dp wide app screen, zoomed */
+  .phone { position: absolute; left: 50%; transform: translateX(-50%); width: 844px; height: 1700px; border-radius: 84px;
+    border: 14px solid #1b2536; outline: 2px solid #3f5475; background: #000; overflow: hidden; }
+  .scr { width: 360px; zoom: 2.2667; }
+
+  /* feed */
+  .feed { background: #eceff3; color: #1c2230; min-height: 760px; }
+  .bar { height: 50px; background: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; font-size: 19px; font-weight: 700; border-bottom: 1px solid #dfe3ea; }
+  .post { background: #fff; margin-bottom: 7px; padding-bottom: 9px; }
+  .hd { display: flex; align-items: center; gap: 9px; padding: 9px 12px 6px; font-size: 14px; font-weight: 600; line-height: 1.25; }
+  .hd small { display: block; font-size: 11px; font-weight: 400; color: #6d7687; }
+  .av { width: 32px; height: 32px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-size: 15px; }
+  .tx { font-size: 14px; padding: 0 12px 7px; }
+  .pic { margin: 0 10px; height: 168px; border-radius: 14px; overflow: hidden; position: relative; }
+  .pic > svg { width: 100%; height: 100%; display: block; }
+  /* the cover as Overlay.kt draws it: muted blur, sheen, grain, hairline, eye button bottom left */
+  .cover { box-shadow: 0 2px 10px rgba(0,0,0,.27); }
+  .cover .b { position: absolute; inset: -40px; filter: blur(26px) saturate(.6) brightness(.88);
+    background: radial-gradient(circle at 34% 40%, #f0b48e 0 16%, transparent 40%), radial-gradient(circle at 66% 62%, #d97f86 0 14%, transparent 42%),
+      radial-gradient(circle at 82% 20%, #7fc3dc 0 12%, transparent 40%), linear-gradient(120deg, #74a9c6, #c9a28c 55%, #7b5f86); }
+  .cover .sh { position: absolute; inset: 0; border-radius: 14px; border: 1px solid rgba(255,255,255,.18);
+    background: linear-gradient(rgba(255,255,255,.1), rgba(255,255,255,0) 35%, rgba(0,0,0,.27)); }
+  .eye { position: absolute; left: 12px; bottom: 12px; width: 32px; height: 32px; border-radius: 50%; background: rgba(16,16,20,.49);
+    border: 1px solid rgba(255,255,255,.31); display: grid; place-items: center; }
+  .eye svg { width: 18px; height: 18px; fill: #fff; }
+
+  /* settings page of the app (HomeScreen.kt SettingsPage) */
+  .set { padding: 26px 24px 0; }
+  .top { display: flex; align-items: center; gap: 16px; font-size: 26px; font-weight: 300; letter-spacing: -.4px; margin-bottom: 26px; }
+  .top i { width: 44px; height: 44px; border-radius: 50%; background: #141416; border: 1px solid rgba(255,255,255,.09); display: grid; place-items: center; }
+  .sec { display: flex; justify-content: space-between; padding: 0 4px; font-size: 13px; font-weight: 500; color: #8b8a90; margin: 24px 0 12px; }
+  .card { background: #141416; border: 1px solid rgba(255,255,255,.09); border-radius: 26px; padding: 4px 20px; }
+  .lv { display: flex; gap: 16px; position: relative; padding: 16px 0 20px; }
+  .lv b { font-size: 15px; line-height: 22px; font-weight: 500; color: #bcbbc0; display: block; }
+  .lv span { font-size: 13px; line-height: 19px; color: #8b8a90; }
+  .lv em { font-style: normal; font-size: 12px; font-weight: 500; color: #bcbbc0; background: #1e1f24; border: 1px solid rgba(255,255,255,.18); border-radius: 20px; padding: 1px 10px; margin-inline-start: 10px; }
+  .n { flex: none; width: 28px; height: 28px; margin-top: -2px; border-radius: 50%; border: 1px solid rgba(255,255,255,.18); display: grid; place-items: center; font: 500 13px Num; color: #8b8a90; }
+  .lv.in .n { background: rgba(56,189,248,.16); border-color: rgba(56,189,248,.35); color: #38bdf8; }
+  .lv.on .n { background: #38bdf8; border-color: transparent; color: #000; }
+  .lv.on b { color: #fff; }
+  .lv:not(:last-child)::after { content: ""; position: absolute; right: 13px; top: 46px; bottom: -10px; width: 2px; background: rgba(255,255,255,.07); }
+  .lv.in::after { background: rgba(56,189,248,.55) !important; }
+  .seg { display: flex; background: #141416; border: 1px solid rgba(255,255,255,.09); border-radius: 24px; padding: 4px; }
+  .seg div { flex: 1; text-align: center; font-size: 15px; font-weight: 500; line-height: 36px; border-radius: 20px; color: #8b8a90; }
+  .seg .on { background: #2e3036; border: 1px solid rgba(255,255,255,.18); color: #fff; line-height: 34px; }
+  .note { font-size: 13px; line-height: 19px; color: #8b8a90; padding: 12px 4px 0; }
+  .row { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+  .row p { flex: 1; font-size: 15px; font-weight: 500; line-height: 21px; }
+  .row small { display: block; font-size: 13px; font-weight: 400; color: #8b8a90; }
+  .chip { width: 40px; height: 40px; border-radius: 14px; background: #1e1f24; border: 1px solid rgba(255,255,255,.09); display: grid; place-items: center; color: #bcbbc0; }
+  .chip svg { width: 20px; height: 20px; }
+  .tg { width: 48px; height: 28px; border-radius: 14px; background: linear-gradient(90deg, #7dd3fc, #3b82f6); position: relative; }
+  .tg::after { content: ""; position: absolute; left: 4px; top: 4px; width: 20px; height: 20px; border-radius: 50%; background: #fff; }
+
+  /* questions and answers */
+  .faq { display: flex; flex-direction: column; padding-bottom: 72px; }
+  .qs { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 26px; padding: 52px 56px 0; }
+  .q { flex: 1; display: flex; flex-direction: column; justify-content: center; background: #f4f8fd; color: #0c1a2c; border-radius: 40px; padding: 26px 46px; }
+  .q h2 { font-size: 58px; line-height: 1.2; font-weight: 700; letter-spacing: -.8px; color: #0a5aa6; text-wrap: balance; }
+  .q p { font-size: 46px; line-height: 1.36; margin-top: 12px; color: #23344a; text-wrap: pretty; }
+
+  /* privacy */
+  .lens { display: block; width: 820px; height: 820px; margin: -70px auto -110px; mix-blend-mode: screen; }
+  .facts { padding: 0 70px; }
+  .f { display: flex; gap: 40px; align-items: center; padding: 48px 0; border-top: 2px solid rgba(150,190,240,.2); }
+  .f svg { flex: none; width: 96px; height: 96px; color: #56c4fb; }
+  .f b { display: block; font-size: 58px; font-weight: 600; line-height: 1.2; }
+  .f span { font-size: 44px; line-height: 1.35; color: #b4c8e4; }
+</style>
+</head>
+<body>
+
+<section class="shot" id="1_cover">
+  <h1>תמונה לא צנועה? היא מתכסה</h1>
+  <p class="sub">כל השאר ממשיך לעבוד כרגיל</p>
+  <div class="phone" style="top:420px"><div class="scr feed">
+    <div class="bar"><span>הפיד</span><svg class="i" width="20" height="20" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg></div>
+    <div class="post">
+      <div class="hd"><div class="av" style="background:#d08a1d">מ</div><div>מתכונים בקלות<small>לפני שעה</small></div></div>
+      <div class="tx">שקשוקה ב-15 דקות</div>
+      <div class="pic"><svg viewBox="0 0 340 188" preserveAspectRatio="xMidYMid slice"><rect width="340" height="188" fill="#f3dfc0"/><rect x="240" y="86" width="110" height="16" rx="8" fill="#2b2b30"/><circle cx="170" cy="94" r="84" fill="#2b2b30"/><circle cx="170" cy="94" r="72" fill="#cf3f24"/><g fill="#fffaf0"><ellipse cx="142" cy="70" rx="23" ry="19"/><ellipse cx="202" cy="80" rx="22" ry="19"/><ellipse cx="162" cy="126" rx="24" ry="19"/></g><g fill="#ffb21f"><circle cx="143" cy="69" r="9"/><circle cx="203" cy="79" r="9"/><circle cx="163" cy="125" r="9"/></g><g fill="#3f9b4a"><circle cx="172" cy="52" r="3.5"/><circle cx="120" cy="100" r="3.5"/><circle cx="206" cy="112" r="3.5"/><circle cx="176" cy="96" r="3.5"/><circle cx="132" cy="142" r="3.5"/><circle cx="216" cy="56" r="3.5"/></g></svg></div>
+    </div>
+    <div class="post">
+      <div class="hd"><div class="av" style="background:#8c4a86">ק</div><div>קולקציית הקיץ<small>ממומן</small></div></div>
+      <div class="tx">הדגמים החדשים כבר כאן</div>
+      <div class="pic cover"><div class="b"></div><div class="sh"></div><div class="eye"><svg viewBox="0 0 24 24"><path d="{{eye}}"/></svg></div></div>
+    </div>
+    <div class="post">
+      <div class="hd"><div class="av" style="background:#2f7d5b">ט</div><div>טיולים בצפון<small>אתמול</small></div></div>
+      <div class="tx">הנוף מהבוקר</div>
+      <div class="pic"><svg viewBox="0 0 340 188" preserveAspectRatio="xMidYMin slice"><rect width="340" height="188" fill="#a9d3f7"/><circle cx="270" cy="40" r="18" fill="#fff4c2"/><path d="M-20 188L100 56 240 188z" fill="#5b7b9c"/><path d="M130 188L250 76 370 188z" fill="#3e5a78"/><rect y="160" width="340" height="28" fill="#4f8a5d"/></svg></div>
+    </div>
+  </div></div>
+</section>
+
+<section class="shot faq" id="2_faq">
+  <h1>שאלות נפוצות</h1>
+  <div class="qs">
+    <div class="q"><h2>התמונות שלי נשלחות לאנשהו?</h2><p>לא. הבדיקה נעשית בטלפון עצמו, וצילום המסך נמחק מיד אחריה.</p></div>
+    <div class="q"><h2>למה צריך הרשאת נגישות?</h2><p>רק כך אפשר באנדרואיד לראות מה מוצג על המסך ולכסות תמונה בזמן אמת. השירות לא קורא את מה שאתם מקלידים.</p></div>
+    <div class="q"><h2>זה חוסם לי אפליקציות?</h2><p>לא. רק התמונה עצמה מתכסה, והאפליקציה ממשיכה לעבוד.</p></div>
+    <div class="q"><h2>ומה עם הבנק?</h2><p>באפליקציות של בנקים, תשלומים, קופות חולים וממשלה אין שום כיסוי.</p></div>
+  </div>
+</section>
+
+<section class="shot" id="3_levels">
+  <h1>אתם בוחרים כמה לסנן</h1>
+  <p class="sub">שלוש רמות, ואפשר לשנות בכל רגע</p>
+  <div class="phone" style="top:366px"><div class="scr set">
+    <div class="top"><i><svg class="i" width="20" height="20" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></svg></i>{{s:nav_settings_title}}</div>
+    <div class="sec"><span>{{s:home_level_title}}</span><span>{{s:home_level_hint}}</span></div>
+    <div class="card">
+      <div class="lv in"><div class="n">1</div><div><b>{{s:level_1_title}}</b><span>{{s:level_1_desc}}</span></div></div>
+      <div class="lv on"><div class="n">2</div><div><b>{{s:level_2_title}}<em>{{s:level_recommended}}</em></b><span>{{s:level_2_desc}}</span></div></div>
+      <div class="lv"><div class="n">3</div><div><b>{{s:level_3_title}}</b><span>{{s:level_3_desc}}</span></div></div>
+    </div>
+    <div class="sec"><span>{{s:home_sensitivity_title}}</span></div>
+    <div class="seg"><div>{{s:home_sensitivity_relaxed}}</div><div class="on">{{s:home_sensitivity_balanced}}</div><div>{{s:home_sensitivity_strict}}</div></div>
+    <p class="note">{{s:sensitivity_note_balanced}}</p>
+    <div class="sec"><span>{{s:home_options_title}}</span></div>
+    <div class="card">
+      <div class="row"><div class="chip"><svg class="i" viewBox="0 0 24 24"><path d="M12 3C8 8 6 11 6 14a6 6 0 0 0 12 0c0-3-2-6-6-11z"/></svg></div><p>{{s:home_blur_covers}}<small>{{s:home_blur_covers_sub}}</small></p><div class="tg"></div></div>
+      <div class="row"><div class="chip"><svg viewBox="0 0 24 24" fill="currentColor"><path d="{{eye}}"/></svg></div><p>{{s:home_reveal_button}}<small>{{s:home_reveal_button_sub}}</small></p><div class="tg"></div></div>
+    </div>
+  </div></div>
+</section>
+
+<section class="shot" id="4_privacy">
+  <h1>מה שעל המסך נשאר בטלפון</h1>
+  <img class="lens" src="{{lens}}">
+  <div class="facts">
+    <div class="f"><svg class="i" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg><div><b>הבדיקה נעשית בטלפון</b><span>עובד גם בלי אינטרנט</span></div></div>
+    <div class="f"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 16l5-5 4 4 2-2 5 5M3 3l18 18"/></svg><div><b>שום תמונה לא נשמרת</b><span>צילום המסך נמחק מיד אחרי הבדיקה</span></div></div>
+    <div class="f"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 9l6 6M15 9l-6 6"/></svg><div><b>בלי VPN ובלי תעודת אבטחה</b><span>הגלישה לא עוברת דרך שום שרת שלנו</span></div></div>
+  </div>
+</section>
+
+<section class="shot faq" id="5_faq_more">
+  <h1>עוד שאלות ששואלים</h1>
+  <div class="qs">
+    <div class="q"><h2>זה תופס הכול?</h2><p>לא, אין סינון מושלם. לפעמים תמונה תתפספס, ולפעמים יהיה כיסוי מיותר. אפשר לבחור רגישות מקלה או מחמירה.</p></div>
+    <div class="q"><h2>כוסתה תמונה רגילה. מה עושים?</h2><p>לוחצים על כפתור העין שעל הכיסוי, והתמונה מופיעה.</p></div>
+    <div class="q"><h2>כבר יש לי סינון. זה מסתדר?</h2><p>כן. הסינון שלכם ממשיך לחסום אתרים, ועיניי מכסה תמונות שמופיעות על המסך.</p></div>
+    <div class="q"><h2>אפשר לכבות?</h2><p>כן, בכל רגע, בהגדרות הנגישות של הטלפון.</p></div>
+  </div>
+</section>
+</body>
+</html>
