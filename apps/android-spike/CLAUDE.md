@@ -260,6 +260,12 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
   `window`, `scrolled`, `left`) and two crops (raised / dropped). `flash` = yes when a scan of the same screen dropped it within 2 s, maybe when the screen moved in
   between; `blinks` = a motion took it down and the next scan raised it again. The life-cycle rules are in `CoverTracker.kt` (pure, `src/testSpike`). No network
   code reads that folder. Limits: 3 days, 500 records, 150 MB. View: `ml/cover_log_pull.py` -> `tools/build/cover_log/report.html`. Off: `exp.txt` `coverlog=0`.
+- **A playing video is looked at without events (24 Dec 2026, `VideoWatch.kt`, spike only, tested on the PC, not yet on the phone).** Scans came only from events, and a
+  full-screen video sends few: in the cover log wrong covers on a YouTube film stayed 1.7-1.8 s, until a touch. Now every finished scan plans the next look (scan reason `watch`): 1 s while the picture
+  moves, 0.5 s for the first 6 looks under a cover, a still screen twice more and then no more (every 4 s while `AudioManager.isMusicActive`). A look is a window capture plus the `frameSig` comparison;
+  the model runs when >= 50% of the photo's samples changed, under a cover, or 2 s after its last run (`worthModel`; the 50% is a guess, not calibrated). A cover that a `watch` / `content` scan finds clean stays until the next look
+  (~340 ms) agrees. Not on the home screen, with the keyboard up, or with display capture (API < 34: our covers are in the frame). Counters `Metrics.watchLooks` / `watchSkipped`, log lines `watch:`. Off: `exp.txt` `watch=0`.
+  `play` has it off until battery and YouTube jank are measured (`tools/battery_ab.sh`, watch scenario).
 - Classifier speed (6 Dec 2026): the invoke is the cost (Large ~32 ms on the GPU), input prep only ~6 ms per region.
   `Modesty` runs a batch-4 interpreter on the GPU (`resizeInput` on the b1 model, 22 ms per image) and caches the
   GPU kernels in `codeCacheDir` (`setSerializationParams`: start 1.8 s -> 0.3 s). One GpuDelegate per interpreter.

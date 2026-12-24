@@ -146,6 +146,17 @@ class FilterService : AccessibilityService() {
     private class Held(val gen: Int, val anchorY: Float, val covers: List<CoverRect>, val waiting: List<Rect>, val content: Rect, val fullScreenVideo: Boolean)
     private var held: Held? = null
 
+    /** Looks at a playing video without waiting for an event ([VideoWatch]); main thread. */
+    private val watch = VideoWatch()
+    private val watchRunnable = Runnable { lookAgain() }
+    /** The generation whose last look kept a cover it found clean ([VideoWatch.doubtful]): the next scan decides. */
+    private var doubtGen = -1
+    /** When the model last had its say about the screen (an applied scan). */
+    @Volatile private var lastModelAt = 0L
+    /** Until its battery cost is measured on the phone, `play` does without it (`exp.txt` `watch=0` turns it off in spike). */
+    private val watchOn by lazy { Exp.int("watch", if (BuildConfig.DEBUG_TOOLS) 1 else 0) == 1 }
+    private val homePkgs = HashMap<String, Boolean>()
+
     /** False until the user has accepted the prominent disclosure (spec 8.4.2): no capture before. */
     private var started = false
     private var screenOffRegistered = false
@@ -155,7 +166,7 @@ class FilterService : AccessibilityService() {
             if (intent?.action == Intent.ACTION_SCREEN_ON) { DailyMetrics.onScreen(this@FilterService, true); return }
             if (intent?.action != Intent.ACTION_SCREEN_OFF) return
             DailyMetrics.onScreen(this@FilterService, false)
-            main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable)
+            main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable); main.removeCallbacks(watchRunnable)
             generation++
             // Nothing from before the screen went off may carry over: scroll offsets, saved veil frames (they
             // hold screen pixels), and a pending protected-screen grace period.
@@ -373,7 +384,7 @@ class FilterService : AccessibilityService() {
             runCatching { unregisterReceiver(screenOffReceiver) }
             screenOffRegistered = false
         }
-        main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable)
+        main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable); main.removeCallbacks(watchRunnable)
         generation++
         overlay.detach()
         secureGate.hide()
@@ -478,7 +489,7 @@ class FilterService : AccessibilityService() {
         val wasExcluded = excluded
         excluded = isExcluded(pkg)
         if (excluded) {
-            main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable)
+            main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable); main.removeCallbacks(watchRunnable)
             generation++
             overlay.detach()
         } else if (wasExcluded) {
@@ -642,6 +653,41 @@ class FilterService : AccessibilityService() {
         main.postDelayed(scanRunnable, delayMs)
     }
 
+    /** No motion by the user behind this scan: the app's content changed, or the service looked by itself. */
+    private fun quiet(reason: String) = reason == "content" || reason == WATCH
+
+    /**
+     * Plans the next look at a screen that may be playing a video. [changed]: this scan saw another picture than the last one.
+     * Window captures only: a display capture has our own covers in it, so it can never find a covered video clean.
+     */
+    private fun scheduleWatch(reason: String, changed: Boolean) {
+        main.removeCallbacks(watchRunnable)
+        if (!watchOn || usesDisplayCapture() || excluded) return
+        if (changed && !quiet(reason)) watch.restart()
+        val playing = runCatching { getSystemService(android.media.AudioManager::class.java).isMusicActive }.getOrDefault(false)
+        if (lastRegions.isNullOrEmpty() && !playing) return   // text only: nothing to watch
+        val wait = watch.next(changed, overlay.currentRects.isNotEmpty(), playing) ?: return
+        main.postDelayed(watchRunnable, wait)
+    }
+
+    private fun lookAgain() {
+        if (!started || excluded || !overlay.isAttached) return
+        if (scanInFlight || main.hasCallbacks(scanRunnable)) return   // that scan plans the next look when it ends
+        if (homePkgs.getOrPut(currentPkg) { isHomeOrSystemPackage(currentPkg) } || keyboardShown()) return
+        Metrics.watchLooks++
+        lastContentScanAt = SystemClock.uptimeMillis()   // a content event now would only repeat this look
+        scanReason = WATCH
+        startScan()
+    }
+
+    /** What the last scan left open: a scan asked for meanwhile, a second look, a doubtful cover, or a video to watch. */
+    private fun afterScan(reason: String, changed: Boolean) {
+        if (scanPending) { scanPending = false; scheduleScan(captureWait(), "pending") }
+        else if (held?.gen == generation) scheduleScan(captureWait(), "second look")
+        else if (doubtGen == generation && !main.hasCallbacks(scanRunnable)) scheduleScan(captureWait(), WATCH)
+        else scheduleWatch(reason, changed)
+    }
+
     private fun startScan() {
         if (prefs.isBetaExpired()) return
         if (FlavorHooks.scanPaused) return   // a report screen is open (collector)
@@ -672,9 +718,9 @@ class FilterService : AccessibilityService() {
         main.postDelayed({ if (scanStuck()) overlay.hideVeil() }, SCAN_STUCK_MS + 50)
         val gen = generation
         val reason = scanReason
-        val trigger = if (reason == "content") "content" else lastMotionKind
-        val motionAt = lastMotionAt
+        val trigger = if (quiet(reason)) reason else lastMotionKind
         val scanStart = SystemClock.uptimeMillis()
+        val motionAt = if (reason == WATCH) scanStart else lastMotionAt   // no motion to measure the latency from
         lastScanStartAt = scanStart
 
         if (Build.VERSION.SDK_INT >= 34 && prefs.captureMode == CaptureMode.AUTO) {
@@ -784,6 +830,8 @@ class FilterService : AccessibilityService() {
                 Log.w(TAG, "capture failed ($kind): $err")
                 Metrics.lastError = err
                 releaseHeld("capture failed")   // no second look: the first one decides
+                doubtGen = -1
+                scheduleWatch(reason, changed = false)   // a video goes on; bounded, since a failure counts as a still look
                 overlay.hideVeil()
             }
             return
@@ -816,6 +864,9 @@ class FilterService : AccessibilityService() {
         val content = contentRect(display)
         // This capture is the second look at the covers the last scan held back.
         val second = held?.takeIf { it.gen == gen }
+        // ... or at covers the last look found clean but kept.
+        val confirm = doubtGen == gen
+        val coveredNow = overlay.currentRects.isNotEmpty()
         worker.execute {
             val t0 = SystemClock.uptimeMillis()
             // Same pixels as the last applied scan, nothing cleared or moved since (same generation, same scroll):
@@ -823,8 +874,9 @@ class FilterService : AccessibilityService() {
             // scans on a static screen).
             val sig = frameSig(bmp, content, windowBounds, gen, anchorY)
             val prev = lastSig
-            if (sig != null && prev != null && !veilAtCapture && prev.pkg == sig.pkg && prev.gen == sig.gen &&
-                prev.anchorY == sig.anchorY && prev.w == sig.w && prev.h == sig.h &&
+            val sameLayout = sig != null && prev != null && !veilAtCapture && prev.pkg == sig.pkg && prev.gen == sig.gen &&
+                prev.anchorY == sig.anchorY && prev.w == sig.w && prev.h == sig.h
+            if (sameLayout && sig != null && prev != null && !confirm &&
                 // Tiny tints (YouTube ambient mode) are not changes; for a second look they are (the end of a fade-in).
                 ContentChange.changedCount(prev.px, sig.px, if (second != null) SECOND_LOOK_TOL else ContentChange.TOLERANCE) == 0
             ) {
@@ -834,17 +886,30 @@ class FilterService : AccessibilityService() {
                     Metrics.unchanged++
                     if (second != null && held === second) releaseHeld("same screen")   // the first look was of the settled screen
                     Log.d(TAG, "scan: screen unchanged ($reason), ${SystemClock.uptimeMillis() - t0}ms")
-                    if (scanPending) { scanPending = false; scheduleScan(captureWait(), "pending") }
+                    afterScan(reason, changed = false)
                 }
                 return@execute
+            }
+            // The service's own look: the same scene of a video, classified a moment ago, does not need the model again.
+            if (reason == WATCH && sameLayout && sig != null && prev != null && second == null && !confirm) {
+                val share = ContentChange.changedShare(prev.px, sig.px, SIG_W, SIG_H, sig.area,
+                    lastRegions.orEmpty().map { intArrayOf(it.left, it.top, it.right, it.bottom) })
+                if (!VideoWatch.worthModel(share, t0 - lastModelAt, coveredNow)) {
+                    bmp.recycle()
+                    main.post {
+                        scanInFlight = false
+                        Metrics.watchSkipped++
+                        Log.d(TAG, "watch: same scene, %.2f changed, no model".format(java.util.Locale.US, share))
+                        afterScan(reason, changed = true)
+                    }
+                    return@execute
+                }
             }
             // Only pixels inside the last scan's regions changed (a playing video, an animated photo): the layout
             // is the same, so reuse those regions (no cell map / finder) and let the score cache skip the photos
             // that did not change. The next content scan then waits CONTENT_VIDEO_GAP_MS (battery, 18 Dec 2026).
             val prevRegions = lastRegions
-            val regionOnly = reason == "content" && second == null && sig != null && prev != null && prevRegions != null &&
-                !veilAtCapture && prev.pkg == sig.pkg && prev.gen == sig.gen && prev.anchorY == sig.anchorY &&
-                prev.w == sig.w && prev.h == sig.h &&
+            val regionOnly = quiet(reason) && second == null && sameLayout && sig != null && prev != null && prevRegions != null &&
                 ContentChange.confinedToRegions(prev.px, sig.px, SIG_W, SIG_H, sig.area,
                     prevRegions.map { intArrayOf(it.left, it.top, it.right, it.bottom) },
                     Overlay.dp(this, CONTENT_REGION_MARGIN_DP))
@@ -1140,6 +1205,14 @@ class FilterService : AccessibilityService() {
                         else rects.filter { CoverHold.hold(ints(it.rect), it.clear, covered) }
                     val shown = if (waiting.isEmpty()) rects else rects.filter { c -> waiting.none { it === c } }
                     held = null
+                    // A playing video: one clean frame does not uncover it, the next look has to agree.
+                    val onScreen = overlay.currentRects
+                    val kept = if (!watchOn || kind != "window" || !quiet(reason) || confirm) emptyList()
+                        else VideoWatch.doubtful(covered, rects.map { ints(it.rect) },
+                            regions.map { ints(Rect(it).apply { offset(off.left, off.top) }) })
+                            .map { i -> onScreen[i].copy(rect = Rect(covered[i][0], covered[i][1], covered[i][2], covered[i][3])) }
+                    doubtGen = if (kept.isEmpty()) -1 else gen
+                    if (kept.isNotEmpty()) Log.d(TAG, "watch: ${kept.size} covers look clean, one more look decides")
                     if (kind == "display" && (reason == "content" || second != null)) {
                         // Self-capture guard (spec 3.3.8): with no motion since the last scan the
                         // rects are still up, and a display capture sees them as plain matte
@@ -1147,19 +1220,20 @@ class FilterService : AccessibilityService() {
                         if (waiting.isNotEmpty()) held = Held(gen, anchorY, overlay.currentRects + rects, waiting.map { it.rect }, content, fullScreenVideo)
                         overlay.setRects(overlay.currentRects + shown)
                     } else {
-                        if (waiting.isNotEmpty()) held = Held(gen, anchorY, rects, waiting.map { it.rect }, content, fullScreenVideo)
-                        overlay.setRects(shown, anchorY)
+                        if (waiting.isNotEmpty()) held = Held(gen, anchorY, rects + kept, waiting.map { it.rect }, content, fullScreenVideo)
+                        overlay.setRects(shown + kept, anchorY)
                     }
                     if (waiting.isNotEmpty()) {
                         Metrics.heldScans++
                         Log.d(TAG, "second look: ${waiting.size} of ${rects.size} covers wait ($reason): " + waiting.joinToString { it.reason })
                     } else if (second != null) {
-                        val kept = second.waiting.count { w -> rects.any { CoverHold.samePhoto(ints(it.rect), ints(w)) } }
-                        Log.d(TAG, "second look: $kept of ${second.waiting.size} waiting covers confirmed")
+                        val confirmed = second.waiting.count { w -> rects.any { CoverHold.samePhoto(ints(it.rect), ints(w)) } }
+                        Log.d(TAG, "second look: $confirmed of ${second.waiting.size} waiting covers confirmed")
                     }
                     if (coverScan != null) FlavorHooks.onCovers(this, coverScan, coverPixels, overlay.coversAt(anchorY), waiting.map { ints(it.rect) })
                     lastSig = sig
                     lastRegions = regions.map { Rect(it) }
+                    lastModelAt = SystemClock.uptimeMillis()
                     contentGapMs = if (regionOnly) CONTENT_VIDEO_GAP_MS else CONTENT_MIN_GAP_MS
                     if (regionOnly) Metrics.regionOnly++
                     maybeSkip(shown, content, fullScreenVideo)
@@ -1192,8 +1266,7 @@ class FilterService : AccessibilityService() {
                     DailyMetrics.onScan(this, currentPkg, shownAt - motionAt, t2 - t1, newRegions)
                     DailyMetrics.send(this)
                 }
-                if (scanPending) { scanPending = false; scheduleScan(captureWait(), "pending") }
-                else if (held?.gen == generation) scheduleScan(captureWait(), "second look")
+                afterScan(reason, changed = true)
             }
         }
     }
@@ -1690,6 +1763,8 @@ class FilterService : AccessibilityService() {
         const val CONTENT_MIN_GAP_MS = 800L
         /** Content-scan gap while only known regions change (a playing video): about half the scans of before. */
         const val CONTENT_VIDEO_GAP_MS = 2000L
+        /** Scan reason: no event, the service looks by itself ([VideoWatch]). */
+        const val WATCH = "watch"
         /** A changed sample this close to a known region still counts as inside it (progress bar, caption). */
         const val CONTENT_REGION_MARGIN_DP = 24
         const val THROTTLE_RETRY_MS = 120L

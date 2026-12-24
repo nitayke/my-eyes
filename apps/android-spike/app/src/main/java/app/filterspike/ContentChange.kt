@@ -34,6 +34,30 @@ object ContentChange {
         if (prev.size != cur.size) -1 else prev.indices.count { changed(prev[it], cur[it], tol) }
 
     /**
+     * Share of samples that changed, 0..1: of the whole grid or of the samples inside [regions], whichever is larger (a
+     * video is a small part of a watch page). 1 when the grids cannot be compared.
+     */
+    fun changedShare(
+        prev: IntArray, cur: IntArray, sigW: Int, sigH: Int, area: IntArray, regions: List<IntArray>, tol: Int = TOLERANCE,
+    ): Float {
+        if (prev.size != sigW * sigH || cur.size != sigW * sigH) return 1f
+        val w = area[2] - area[0]
+        val h = area[3] - area[1]
+        var all = 0; var inside = 0; var insideChanged = 0
+        for (j in 0 until sigH) for (i in 0 until sigW) {
+            val k = j * sigW + i
+            val x = area[0] + (2 * i + 1) * w / (2 * sigW)
+            val y = area[1] + (2 * j + 1) * h / (2 * sigH)
+            val inRegion = regions.any { r -> x >= r[0] && x < r[2] && y >= r[1] && y < r[3] }
+            if (inRegion) inside++
+            if (!changed(prev[k], cur[k], tol)) continue
+            all++
+            if (inRegion) insideChanged++
+        }
+        return maxOf(all.toFloat() / cur.size, if (inside == 0) 0f else insideChanged.toFloat() / inside)
+    }
+
+    /**
      * True when at least one sample changed and every changed sample lies inside one of [regions], each grown by
      * [marginPx] on every side (a progress bar or a caption overlay at the player's edge still counts as inside).
      */

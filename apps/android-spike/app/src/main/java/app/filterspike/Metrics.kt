@@ -46,6 +46,9 @@ object Metrics {
     @Volatile var regionOnly = 0
     /** Scans that held a borderline cover back for a second look ([CoverHold]). */
     @Volatile var heldScans = 0
+    /** Looks the service took by itself ([VideoWatch]), and those of them that ended without the model. */
+    @Volatile var watchLooks = 0
+    @Volatile var watchSkipped = 0
     @Volatile var lastError: String? = null
 
     fun init(context: Context) {
