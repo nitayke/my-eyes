@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 TEACHERS = [("ft8", 1, 1), ("ft10", 1, 2), ("ft11", 1, 2), ("ft12", 1, 2), ("ft13", 1, 2)]
 BASE = dict(
     minutes=35,            # training time from the start of the trainer, compilation included; sets the number of steps
-    min_steps=1500,        # fewer steps than this in the time budget = too slow, stop
+    min_steps=500,         # fewer steps than this in the time budget = something is broken, stop
     bs=128,                # views per chip and step (x8 chips)
     lr=0.002, backbone_lr_mult=0.5, wd=0.02, ema=0.999, warm=400,
     mix=0.5, mix_off=0.12,  # share of blended samples; none in the last part
