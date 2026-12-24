@@ -109,6 +109,7 @@ Logs: `adb logcat -s FilterSpike`. adb is not on PATH: `C:/Users/user/AppData/Lo
   `adb shell pm install -r` (prompt appears at once; warn the user first), then delete the file. In Git Bash set
   `MSYS_NO_PATHCONV=1`, or `/data/local/tmp` is rewritten to `C:/Program Files/Git/...`. After connecting once, run
   `adb tcpip 5555`: the fixed port survives the Wireless debugging switch turning itself off (until reboot).
+  **When the Wi-Fi is weak: `tools/push_apk.py`** (24 Dec 2026: parts with checksums, retries, install; a plain push failed 3 times). The Redmi was then at `192.168.68.138:5555`.
 - Installing an update can leave our accessibility service disabled. The first enable after an install often left
   `windows` empty (no app window, nothing scanned until toggled again). Re-setting `serviceInfo` (6 Dec 2026) did NOT
   fix it: still 3 of 3 installs on 6 Dec (open bug). A fallback (window id from `rootInActiveWindow` / the current app's
@@ -304,6 +305,7 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
 - **Play uploads (17 Dec 2026):** `tools/play_upload.py` (Play Developer API, service account
   `play-upload@enay-play.iam.gserviceaccount.com`, key at `~/.play/enay-play-upload.json`, outside the repo; never print it).
   Default = dry run in a discarded edit; `--commit` publishes to the track (ask the user first); `--check` lists tracks.
+  The upload goes in parts and continues after a dropped connection (24 Dec 2026).
   The account may only release to testing tracks of `app.enay`, never production. versionCode 2 was already on internal.
   Since 17 Dec 2026 it also has "Manage policy declarations": `tools/play_data_safety.py` submits Data safety from
   `docs/play/data_safety.csv` (exported from the console; the API has no read call and replaces the whole declaration).

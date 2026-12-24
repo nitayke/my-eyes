@@ -14,6 +14,7 @@ Needs google-auth + requests (installed in ml/.venv).
 import argparse
 import os
 import sys
+import time
 from pathlib import Path
 
 import requests
@@ -25,6 +26,7 @@ KEY = Path(os.environ.get("PLAY_KEY", Path.home() / ".play" / "enay-play-upload.
 AAB = Path(__file__).resolve().parents[1] / "app/build/outputs/bundle/playRelease/app-play-release.aab"
 API = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{PACKAGE}"
 UPLOAD = f"https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/{PACKAGE}"
+CHUNK = 256 << 10   # the smallest part of a resumable upload that Google accepts
 
 
 def session() -> requests.Session:
@@ -40,6 +42,39 @@ def ok(r: requests.Response) -> dict:
     if r.status_code >= 300:
         sys.exit(f"HTTP {r.status_code}: {r.text[:800]}")
     return r.json() if r.content else {}
+
+
+def upload(s: requests.Session, edit: str, path: Path) -> dict:
+    """Resumable upload in parts: a weak Wi-Fi stalled the single 25 MB request for good (24 Dec 2026). The parts grow while they go up quickly."""
+    data, at, fails, size, t0 = path.read_bytes(), 0, 0, CHUNK, time.time()
+    start = s.post(f"{UPLOAD}/edits/{edit}/bundles", params={"uploadType": "resumable"}, timeout=60, headers={
+        "X-Upload-Content-Type": "application/octet-stream", "X-Upload-Content-Length": str(len(data))})
+    if start.status_code >= 300:
+        sys.exit(f"HTTP {start.status_code}: {start.text[:800]}")
+    url = start.headers["Location"]
+    while fails < 200:
+        part, r, t = data[at:at + size], None, time.time()
+        try:
+            r = s.put(url, data=part, headers={"Content-Range": f"bytes {at}-{at + len(part) - 1}/{len(data)}"}, timeout=45)
+            size = min(16 * CHUNK, 2 * size) if time.time() - t < 5 else CHUNK if time.time() - t > 20 else size
+        except requests.RequestException:
+            fails, size = fails + 1, CHUNK
+            time.sleep(3)
+            try:   # ask how much arrived
+                r = s.put(url, headers={"Content-Range": f"bytes */{len(data)}"}, timeout=30)
+            except requests.RequestException:
+                continue
+        if r.status_code in (200, 201):
+            return r.json()
+        if r.status_code == 308:
+            at = int(r.headers["Range"].split("-")[1]) + 1 if "Range" in r.headers else 0
+            print(f"  {at / 1e6:.2f} MB there, {time.time() - t0:.0f} s, {fails} failures", flush=True)
+        elif r.status_code >= 500 or r.status_code == 429:
+            fails += 1
+            time.sleep(10)
+        else:
+            sys.exit(f"HTTP {r.status_code}: {r.text[:800]}")
+    sys.exit("the upload kept failing")
 
 
 def main() -> None:
@@ -64,10 +99,7 @@ def main() -> None:
 
         size = a.aab.stat().st_size
         print(f"uploading {a.aab.name} ({size / 1e6:.1f} MB) ...")
-        with open(a.aab, "rb") as f:
-            b = ok(s.post(f"{UPLOAD}/edits/{edit}/bundles", params={"uploadType": "media"},
-                          headers={"Content-Type": "application/octet-stream"}, data=f, timeout=600))
-        code = b["versionCode"]
+        code = upload(s, edit, a.aab)["versionCode"]
         print(f"uploaded versionCode {code}")
         release = {"versionCodes": [str(code)], "status": "completed"}
         if a.notes:

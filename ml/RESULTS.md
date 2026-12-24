@@ -2416,3 +2416,29 @@ Paid targets, locked v7, 5 folds (recall / needless covers), the guide as it is 
 - What the change says: every step toward "patient" distillation (every view scored online, more varied photos, more phone regions, the teachers' representation) helped, after months in which
   recipes, packs and sizes did not. The run was tiny; the long one (f27 / f28) has 20-200 times more views.
 - **Averaging the weights of the phone models does not work:** f29 + f29f, batch-norm statistics measured again: distance 73.3, worse than either (68.9, 64.2). Do not repeat.
+
+## f29f in the app: 0.5.0-beta7 (24 Dec 2026, `ml/calibrate_app.py`, locked v7)
+Level 1 = nudity caught / covers of what is not nude, all rows; levels 2 and 3 = exposed content caught / needless covers, phone regions only (level 2: no person, modest woman, man).
+
+| | level 1 | level 2 | needless at level 2 by kind | nudity at level 2 | level 3 | the user's 41 reports still covered |
+|---|---|---|---|---|---|---|
+| f19 as shipped (beta6) | 94.8 / 6.9 | 88.8 / 6.6 | 2.2 / 14.7 / 20.4 | 98.8 | 81.6 / 10.9 | 20 |
+| **f29f balanced (default)** | 98.1 / 11.1 | 89.1 / 4.7 | 1.8 / 11.9 / 7.4 | 99.1 | 85.1 / 10.2 | 15 |
+| f29f strict (paid targets) | 99.6 / 20.3 | 97.1 / 16.6 | 8.1 / 41.8 / 11.1 | 99.6 | 93.0 / 21.6 | ~31 |
+| f29f relaxed | 96.1 / 7.4 | 86.0 / 2.5 | | 98.2 | 80.1 / 6.8 | |
+
+- **"At both paid targets" is true of the strict setting only.** The default catches as much as beta6 and covers less for nothing; the targets' 97% recall costs 3.5 times the needless covers.
+  The shipped thresholds were chosen on all rows; the 5-fold estimate of balanced level 2 is 88.7 / 5.2.
+- One nudity threshold per level: at level 1 it is the only thing that catches nudity (0.024), at levels 2-3 `strong` does too, so 0.05 loses nothing. Another one when no woman is seen (0.05 / 0.15).
+- `t_nude_sure` 0.9 holds: 73% of the nudity and 0.08% of the rest. A separate threshold for small regions does not help on the locked test, but it uncovers some of the user's reports (kept).
+- **On the phone (Redmi 13, GPU):** 18-22 ms per region as f19, 6-9 new regions of an image search in 110-200 ms. Chrome, level 2 balanced: image searches of living rooms, road maps, plates of food and
+  women in business suits, and Wikipedia's "Beach" (empty beaches): **no cover at all**; Wikipedia's "Swimsuit" and a search for bikinis: every photo covered (7 pages, not a statistic).
+
+## Teachers averaged by their weights (24 Dec 2026, partial: 5,364 of 5,810 rows of locked v7, soup1 only)
+ft8 + ft10 + ft12 share their starting weights, so the average of their WEIGHTS is one network with the cost of one. Level 2, phone regions, needless covers, mean over 90-98% recall: 3.1, the
+average of the three outputs 3.3, all five 2.9. **Nudity is weaker:** covers at 98 / 99 / 99.5% recall 2.7 / 6.8 / 17.0 against 1.2 / 2.5 / 12.0 for the three outputs and .9 / 1.4 / 6.1 for all five.
+Open: the second one (ft11 + ft13), and whether the long training should use two merged networks (2.5 times more views in the same time) or three separate ones.
+
+## Public photos inside an imitated phone screen (`ml/phone_look.py`, branch `fast-data`, 24 Dec 2026)
+How well f24's features tell a real phone region from a training view (AUC; 0.5 = cannot): the bare photo .977, the old grey frames .958, the new imitation .864. ~12 ms per view. Whether it helps the
+phone model is not tested yet.

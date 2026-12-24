@@ -2,6 +2,7 @@
 (run again to continue), waits when free memory is under 0.35 GB. The images never leave the PC. ~35 min for all 5,849 with 4 threads.
 
     ml/.venv/Scripts/python ml/score_teacher.py ft10 ml/out/ft10_kaggle/ft_last.pt [THREADS]   -> ml/out/locked_v6_scores_ft10.json
+    ml/.venv/Scripts/python ml/score_teacher.py soup1 a.pt+b.pt+c.pt [THREADS]                   -> one network with their averaged weights
     ml/.venv/Scripts/python ml/score_teacher.py --check ml/out/ft8/ft_last.pt [THREADS]        -> same loader on 12 images against the ft8 cache
 
 The rows that decide (phone + phone4 dev, then phone4 test) come first. Set HF_HUB_OFFLINE=1."""
@@ -19,7 +20,15 @@ class Net(torch.nn.Module):
     def __init__(s, n):
         super().__init__(); s.enc = SiglipVisionModel(SiglipVisionConfig.from_pretrained("google/siglip-base-patch16-224")); s.head = torch.nn.Linear(s.enc.config.hidden_size, n)
     def forward(s, x): return s.head(s.enc(pixel_values=x).pooler_output)
-sd = torch.load(ckpt, map_location="cpu", mmap=True); sd = sd.get("model", sd)
+def weights(p):
+    v = torch.load(p, map_location="cpu", mmap=True); return v.get("model", v)
+sd = weights(ckpt.split("+")[0])
+if "+" in ckpt:  # a.pt+b.pt: one network with the average of their weights (only for networks fine-tuned from the same start)
+    sd = {k: v.float().clone() if v.is_floating_point() else v for k, v in sd.items()}; n = len(ckpt.split("+"))
+    for p in ckpt.split("+")[1:]:
+        for k, v in weights(p).items():
+            if v.is_floating_point(): sd[k] += v
+    sd = {k: v / n if v.is_floating_point() else v for k, v in sd.items()}
 with torch.device("meta"): net = Net(sd["head.weight"].shape[0])
 miss = net.load_state_dict(sd, strict=False, assign=True); assert not miss.unexpected_keys, miss.unexpected_keys[:3]
 for k in miss.missing_keys: assert k.endswith("position_ids"), k

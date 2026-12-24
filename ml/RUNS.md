@@ -5,22 +5,19 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 [docs/archive/ml-runs-until-2026-12-23.md](../docs/archive/ml-runs-until-2026-12-23.md). It is history: where it disagrees with this file, this file wins.
 
 ## Current state (24 Dec 2026)
-- App model: **f19_ema** (`mv4s`, 320, FP16, GPU; spike phone and Play internal 0.5.0-beta6). Thresholds nude 0.049, strong 0.323, person gate 0.5.
-  Rollback: `ml/out/f18_ema_modesty_320.*`. Teacher: **ft8**. Cell map in the app: `cellmap_ph2b_d4`; candidate `cellmap_ph5` @0.25 (user's OK needed).
+- App model: **f29f** (`mv4s`, 320, FP16, GPU; spike phone and Play internal 0.5.0-beta7 since 24 Dec). Thresholds and rule: `ml/calibrate_app.py` (operating points: RESULTS.md, 24 Dec).
+  Rollback: `ml/out/f19_ema_modesty_320.*`. Cell map in the app: `cellmap_ph2b_d4`; candidate `cellmap_ph5` @0.25 (user's OK needed).
 - **The teacher is an average (mean of the logits)** of ft8, ft10, ft11, ft12 and ft13; every one of them alone is at ft8's level (RESULTS.md, 24 Dec). It meets both paid targets
   (L1 99.6% recall / 19% covers, L2 96.6% / 4%). **What is left is the phone model's generalization.**
-- **Level 2 needs its own nudity threshold** (`ml/calibrate_paid.py`): f24 then reaches the level-2 target, 96.9% / 18.1% (one threshold for both levels: 54%). Goes into the app with the next model.
-- **Level 1 waits for a decision of the user:** thong-type garments at level 2 instead of level 1 bring the best small model from 42% to 30% needless covers (target 25%), the teachers from 19% to 6%.
-- **f24 (f19's recipe, teacher = ft8 + ft10): better than f19, slightly** (test false covers 13.9 -> 12.5%*; the user's reports did not move). f24p (+ a stage with 60% real phone regions) is the
-  closest to the teachers so far. f26 (image mixing in the same short training): no gain. None of them is worth a new app version alone.
-- **Running on 24 Dec (user's OK), PC time:**
-  - `modesty-student-f29` (GPU, since 07:18, ends ~08:45): two short trainings side by side from f24, without / with learning the teachers' pooled features (`--feat 10`); both with
-    168k more Open Images photos and 30% phone regions. Outputs `base/last_ema.pt`, `feat/last_ema.pt`; status `ml/out/f29_status.log`. It takes the last GPU hours of the week.
-  - `modesty-tpu-probe` (TPU, QUEUED since 05:25): speed test of the free TPU. Then **f27** (`ml/kaggle_f27`, branch `fast-data`): the long training. One TPU session waits for hours,
-    so f27 decides by itself: 35-minute trainings from ImageNet weights compare recipes on 20 searches that they never see, the best one gets all the rows and the rest of ~8.7 h.
-  - `modesty-oi-fetch6-p0..p3` (free CPU, since 07:07, ~3 h): 250k more Open Images photos, child gate inside. For the long training only.
-- **Judge students with** `ml/teacher_distance.py` (choose a recipe: far less noise) and `ml/compare_students.py NEW --ref f24` (decide). Teachers: `ml/score_teacher.py`, `ml/compare_teachers.py`.
-- If the TPU does not work: the same long training on the GPU after 26 Dec 08:00 (`ml/kaggle_f28`), needs the user's OK. f23 is replaced by it.
+- **f29f is the best phone model:** 78 minutes from f24, three teachers score every view online and their pooled features are learned too. At both paid targets inside the noise; the paid
+  operating point is the app's STRICT setting, the default (BALANCED) keeps f19's recall with fewer needless covers.
+- **Thong-type garments at level 2 instead of level 1** is still open (user); no longer urgent, f29f is under the level-1 limit without it.
+- **The next training waits for the user (24 Dec, 10:05 PC time: first the phone and Play, then answers, then we go on). Do not start it, nor new downloads for it, before that.** What is ready
+  (branch `fast-data`): `ml/train_tpu.py` (online teachers merged by their weights, features, `phone_look`), `ml/kaggle_f27` (TPU), `ml/kaggle_f28` (GPU, old recipe). Where: Modal (~$9 of this month's free
+  credit left; the data packs up to `ft9` are on its volume), Kaggle's GPU from 26 Dec 08:00 PC time, or the TPU.
+- **Still running on Kaggle (24 Dec, PC time):** `modesty-oi-fetch6-p0..p3` (free CPU, since 07:07): 250k more Open Images photos, child gate inside; `modesty-tpu-probe` (TPU, QUEUED since 05:25);
+  `modesty-commons3` (stuck on the 10-requests-a-minute limit, ends by itself ~14:16; its replacement `ml/kaggle_commons3` = `modesty-commons3b` was not pushed yet).
+- **Judge students with** `ml/teacher_distance.py` (choose a recipe: far less noise) and `ml/compare_students.py NEW --ref f29f` (decide). Teachers: `ml/score_teacher.py`, `ml/compare_teachers.py`.
 - Locked test **v7** (24 Dec; v6 after a second look at the labels that the models dispute, RESULTS.md) decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
 
 | spec 2.3.4 paid-launch target (locked v7, 5 folds, level 2 with its own nudity threshold) | target | f19 | f24 | f24p | five teachers |
@@ -29,7 +26,7 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 | L1 nudity recall / covers of what is not nude | 99.5 / 25 | 99.4 / 56.4 | 99.6 / 61.3 | 99.6 / 41.6 | 99.6 / 19.1 |
 | the same with thong-type garments at level 2 (not decided) | 99.5 / 25 | 99.5 / 45.0 | 99.4 / 36.6 | 99.5 / 29.8 | 99.5 / 5.6 |
 
-In the app today (f19, balanced thresholds): L2 recall 92-93%, L1 98-99%.
+f29f on the same targets: L2 96.9 / 16.3, L1 99.4 / 20.3 (two nudity thresholds). In the app (balanced): L2 89.1 / 4.7, L1 98.1 / 11.1; f19 as it was shipped: 88.8 / 6.6 and 94.8 / 6.9.
 
 ## Conclusions that hold
 1. **Capacity is not the limit.** `mv4m` (f11) is no closer to ft8 on phone regions, and it is too slow on the Redmi. Stay on `mv4s`.

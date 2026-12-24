@@ -36,7 +36,7 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   sha1 + labels (feed_test, nude_test, explicit_test, phone label_set regions, the developer's FP reports). Every model
   comparison reports `locked_test.py eval` (false covers at equal recall, Wilson CIs, paired bootstrap). Never edit
   v1: label fixes or new sources make v2. **v7 (24 Dec 2026) is the default** (`ml/locked_test.py`: the newest) = v6 + a second look at the labels that the models dispute
-  (kinder to every model: never compare a v7 number with an older one). v5 (22 Dec 2026):
+  (kinder to every model: never compare a v7 number with an older one); its 39 images that may show a minor were deleted (24 Dec), so v5 and v6 fail the sha1 check. v5 (22 Dec 2026):
   v3 + 2,900 real phone regions + 340 domain-gap rows (v4), then second-vote fixes. v3 (20 Dec) = v1 + fixes v2 + fixes v3
   (`ml/locked_test_fixes_v*.jsonl`, Gemini Pro reviews; `--version v1|v2` for old numbers); thongs baring > half a buttock = nudity (guide v5).
   11 v1/v2 files that may show a minor were deleted (20 Dec), so v1/v2 fail the sha1 check: compare old models on v3. `dataset.build()` and `pack_extra.py` refuse locked files. v5 test part: 602 L2-strong
@@ -182,13 +182,23 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   back to ~4 s/image per T4: 100 GPU-min gave ~2.9k labels. Gemini is cheaper per useful label.
 - Kaggle CLI 2.x on Windows: run `datasets create` from inside the folder with `-p .`; needs `six`.
 
+## Modal (paid GPU, $30 of free credit a month; user's OK of 24 Dec 2026 to use it instead of Kaggle)
+- `ml/modal_train.py`; volume `my-eyes-data`; secret `kaggle-auth` exists there, so a function can pull Kaggle datasets by itself (this PC's uplink is slow). `modal billing summary` = what the month cost.
+  Never go past the free credit; always set `timeout`. On 24 Dec about $9 were left until 1 January.
+- Per hour: T4 $.54, L4 $.74, A10G $.99, L40S $1.99, A100-40GB $2.19, H100 $4.29, a CPU core $.047, a GiB of memory $.008.
+
+## Wikimedia Commons
+- **At most 10 API requests a minute** (more = HTTP 429 with Retry-After), one at a time. `deepcat:"Tree" filetype:bitmap` with `generator=search` gives 50 photos with sizes and categories per request:
+  far better than walking the category tree (`ml/kaggle_commons3`, branch `fast-data`).
+
 ## Export and PC facts
 - onnx2tf downloads a pickled calibration `.npy` unless one exists in its cwd (`export_tflite.py` writes one):
   never enable `allow_pickle`.
 - **onnx2tf turns torch's Hardsigmoid (MobileNetV3) into `RELU_0_TO_1`, which the GPU delegate does not run**
   (18 of 118 ops on the GPU, 35 ms vs 11 ms per region). `export_tflite.py` rewrites the activations with ReLU6
   and fails if `RELU_0_TO_1` remains. Check any new model with `apps/android-spike/tools/bench_phone.sh`.
-- App thresholds are written next to the model: `ml/calibrate.py --write` -> `assets/modesty_320.json`.
+- App thresholds are written next to the model: `ml/calibrate_app.py NEW --compare OLD --write` -> `assets/modesty_320.json` (three levels x three sensitivities, the same rule as
+  `ModestyThresholds.coverKind`; `ml/calibrate.py` is the older one-threshold version).
 - ML on this PC: no CUDA; SigLIP-base embeds ~5 img/s; use Kaggle for heavy work. Disk is tight (~20GB):
   store images at max side 512, delete archives after extraction.
 - transformers 5: image/text features return an object, use `.pooler_output`; SigLIP text needs
