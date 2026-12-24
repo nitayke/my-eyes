@@ -2639,3 +2639,20 @@ Every model at its own balanced thresholds, level 2, on the stored crops. All 54
   no** (another 52 with the teachers at >= .85 stay unknown); in 15 it is the other way round.
 - 141 regions whose label the teachers contradict: the second label repeats the first in 105 (103 of them "not exposed": the teachers are wrong there) and agrees with the teachers in 36.
 - Rows for the next teachers: `ml/build_ft14.py` (8,659, were 8,038).
+
+## Nudity with a bit of reveal: three times fewer needless covers at level 1, without training (24 Dec 2026)
+The nude output alone is a weak "no": on a photo of a sofa or a dressed woman it is low, but not always lower than the .05-.07 that 98% recall needs. `reveal` (anything exposed at all) is far surer about those.
+Nude = (nude + .2 x reveal) / 1.2 in log-odds. Both outputs are linear in the same features, so this is only another last layer (`ml/mix_head.py`: f30b -> f30c); nothing changes in the app but the model file and its thresholds.
+Five folds on the locked test (thresholds from four, numbers from the fifth), phone regions without a reason to cover / everything that is not nude:
+
+| level 1 | nudity found | needless on phone regions | covered of all that is not nude |
+|---|---|---|---|
+| f30b balanced | 97.5 | 1.6 | 9.0 |
+| f30c balanced | 98.1 | **0.6** | 7.2 |
+| f30b strict | 99.6 | 6.3 | 19.5 |
+| f30c strict | 99.4 | 4.2 | 21.5 (more swimwear: 40 -> 61%) |
+
+- The same mix helps f29f and the average of the teachers (99% recall: 7.1 -> 4.3% of what is not nude), so it can also go into the teachers' answers (`train_long.py --nude-mix`).
+- A size of .1-.25 is about the same; a regression on all 15 outputs is no better than this one number.
+- At level 2 the same trick (strong + .15 casual) saves half a point and covers as many more bare shoulders: not used.
+- Fitting the last layer again to the teachers on 16,941 phone regions changes nothing (4.1 -> 4.0 at 95% recall): what is left is in the features.

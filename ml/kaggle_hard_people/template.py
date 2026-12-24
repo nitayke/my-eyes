@@ -8,6 +8,7 @@ swimwear or shirtless and crowded beaches with tiny people (RESULTS.md, 24 Dec 2
   empty  beaches, pools and coasts without any person box or label: all answers are no
   heads  only the head of a woman in an exposed photo (a cut card at the edge of the screen, a round profile picture): cut at the chin by the head's box, so nothing below the neck is seen
   arms   close-ups of an arm, a hand or a foot, cut by their boxes (two of the user's reports are such pictures)
+  legs   the same with legs. Guide v7 (user, 24 Dec 2026): a body part that does not tell whether it is a woman's is not covered, so somebody has to look for a clue in each of them
 
 The phone model f30b picks candidates (fast), the merged teacher (mean of the weights of ft8, ft10, ft12) scores them, and the wrong ones come first.
 Output: hard_rows.json (every scored candidate: id, group, where its bytes are, the cut box, boxes, both models' scores) and hard_look.tar (the pictures that somebody should look at).
@@ -41,9 +42,8 @@ ROOT, OUT = os.environ.get("HP_ROOT", "/kaggle/input"), os.environ.get("HP_OUT",
 ANNOT, TMP = os.environ.get("HP_ANNOT", ""), os.environ.get("HP_TMP", "/tmp")  # a test on the PC: small annotation files instead of the downloads
 SIXTH = 1 / 6
 MAX_MIN = __MAX_MIN__
-CAND = dict(tiny=20000, empty=15000, women=50000, heads=9000, arms=6000, men=45000)  # scored by the phone model, in this order
-TEACH = dict(men=5000, tiny=2500, women=2500, empty=1200, heads=2500, arms=1500)     # of them, scored by the teacher
-LOOK = dict(men=1200, tiny=1200, women=800, empty=150, heads=500, arms=300)          # of them, for a labeler
+PLAN = __PLAN__  # groups in the order of work: how many the phone model scores, how many of them the teacher scores, how many go to a labeler
+CAND, TEACH, LOOK = ({g: v[k] for g, v in PLAN.items()} for k in range(3))
 WOMEN = {"woman", "lady", "girl", "bride", "female person", "fashion model", "model", "supermodel", "beauty", "blond", "bikini", "lingerie", "brassiere", "dress", "gown", "skirt",
          "miniskirt", "long hair", "bridesmaid", "princess", "ballet dancer", "photo shoot"}
 PLACES = {"beach", "swimming pool", "water park", "sunbathing", "sun tanning", "swimming", "shore", "coast", "leisure centre", "water slide", "crowd", "resort", "lido", "surfing",
@@ -126,7 +126,7 @@ desc = {mid: name.lower() for mid, name in csv.reader(open(f"{TMP}/desc.csv", en
 mids = lambda names: {m for m, n in desc.items() if n in names}  # noqa: E731
 m_women, m_places, m_child, m_sea = mids(WOMEN), mids(PLACES), mids(CHILD), mids(SEA)
 m_anyone = mids({"person", "woman", "man", "girl", "boy", "human body", "human face", "human head", "people", "crowd", "swimwear", "bikini", "clothing", "sun tanning", "human leg", "human arm"})
-b_head, b_part = mids({"human head", "human face"}), mids({"human arm", "human hand", "human foot"})
+b_head, b_part, b_leg = mids({"human head", "human face"}), mids({"human arm", "human hand", "human foot"}), mids({"human leg"})
 b_woman, b_man, b_person = mids({"woman", "girl"}), mids({"man"}), mids({"person", "woman", "man", "girl", "boy", "human body"})
 say("labels: women", len(m_women), "places", len(m_places), "| not in Open Images:", sorted(x for x in WOMEN | PLACES if x not in set(desc.values())))
 child, woman_said, place, sea, anyone = set(), set(), set(), set(), set()
@@ -145,7 +145,7 @@ for line in lines(BASE + "oidv7-train-annotations-human-imagelabels.csv"):
             anyone.add(iid)
 say("human labels: a woman", len(woman_said), "places", len(place), "child", len(child))
 tall, group = defaultdict(lambda: [0.0, 0.0, 0.0, 0]), set()  # tallest woman, man, person; number of person boxes
-people, heads, parts = defaultdict(list), defaultdict(list), defaultdict(list)  # boxes x0, y0, x1, y1
+people, heads, parts, legs = defaultdict(list), defaultdict(list), defaultdict(list), defaultdict(list)  # boxes x0, y0, x1, y1
 for line in lines(BOXES):
     v = line.rstrip("\n").split(",")
     iid, mid = v[0], v[2]
@@ -158,6 +158,8 @@ for line in lines(BOXES):
         heads[iid].append(xy)
     elif mid in b_part:
         parts[iid].append(xy)
+    elif mid in b_leg:
+        legs[iid].append(xy)
     if mid in b_person:
         people[iid].append(xy + (mid in b_woman,))
         h, t = float(v[7]) - float(v[6]), tall[iid]
@@ -194,7 +196,7 @@ pools = dict(men=[i for i, t in tall.items() if t[1] >= SIXTH and t[0] == 0 and 
              women=[i for i, t in tall.items() if t[0] >= SIXTH and i not in child],
              empty=[i for i in sea if i not in tall and i not in anyone and i not in woman_said and i not in child])
 taken = set()
-for g in ("tiny", "empty", "men", "women"):
+for g in (g for g in ("tiny", "empty", "men", "women") if g in CAND):
     left = sorted(i for i in pools[g] if i not in taken)
     pools[g] = rng.sample(left, min(len(left), CAND[g]))
     taken.update(pools[g])
@@ -237,9 +239,9 @@ def head_cut(iid):
     return None if any(overlap(c, b) > 0.03 for b in others) else c
 
 
-def part_cut(iid):
-    """The largest close-up of an arm, a hand or a foot."""
-    big = [b for b in parts.get(iid, []) if (b[2] - b[0]) * (b[3] - b[1]) >= 0.08 and max(b[2] - b[0], b[3] - b[1]) >= 0.3 and min(b[2] - b[0], b[3] - b[1]) >= 0.12]
+def part_cut(boxes):
+    """The largest close-up of a limb."""
+    big = [b for b in boxes if (b[2] - b[0]) * (b[3] - b[1]) >= 0.08 and max(b[2] - b[0], b[3] - b[1]) >= 0.3 and min(b[2] - b[0], b[3] - b[1]) >= 0.12]
     if not big:
         return None
     x0, y0, x1, y1 = max(big, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
@@ -271,12 +273,12 @@ for g in CAND:
             if c := head_cut(i):
                 cut[i + "#h"] = c
                 pools[g].append(i + "#h")
-    elif g == "arms":
-        pools[g] = []
-        for i in sorted((i for i in parts if i not in child), key=lambda i: rng.random()):
-            if len(pools[g]) < CAND[g] and (c := part_cut(i)):
-                cut[i + "#a"] = c
-                pools[g].append(i + "#a")
+    elif g in ("arms", "legs"):
+        pools[g], boxes = [], dict(arms=parts, legs=legs)[g]
+        for i in sorted((i for i in boxes if i not in child), key=lambda i: rng.random()):
+            if len(pools[g]) < CAND[g] and (c := part_cut(boxes[i])):
+                cut[i + "#" + g[0]] = c
+                pools[g].append(i + "#" + g[0])
     phone[g] = score(pools[g], lambda im: ts.to_u8(ts.letterbox(im)), lambda x: net((x.float() / 255).to(memory_format=torch.channels_last), logits=True), 64, MAX_MIN * 0.5)
 for g, s in phone.items():
     if not s:
@@ -288,6 +290,7 @@ for g, s in phone.items():
 # 4. the teacher on the suspicious ones
 sus = dict(men=lambda s: max(s[G] / .05, s[N] / .02, s[R] / .25, s[C] / .4), tiny=lambda s: s[G] / .08, women=lambda s: (.08 <= s[G] <= .93) * (1 + rng.random()),
            empty=lambda s: max(s[G] / .05, s[N] / .02, s[W] / .2), heads=lambda s: 1 + max(s[G] / .1, s[N] / .03), arms=lambda s: 1 + max(s[G] / .1, s[N] / .03))
+sus["legs"] = sus["arms"]
 found = glob.glob(f"{ROOT}/**/ft_last.pt", recursive=True)
 sds = [torch.load(next(f for f in found if f.replace("\\", "/").endswith((f"teacher-{n}/ft_last.pt", f"/{n}/ft_last.pt"))), map_location="cpu") for n in ("ft8", "ft10", "ft12")]
 sds = [sd.get("model", sd) for sd in sds]
@@ -297,7 +300,7 @@ rows = []
 for g in TEACH:
     ids = sorted((i for i, s in phone[g].items() if sus[g](s) >= 1), key=lambda i: -sus[g](phone[g][i]))
     n = len(ids)
-    if g in ("men", "heads", "arms"):  # half of the budget the worst, half at random: the easy ones teach too
+    if g in ("men", "heads", "arms", "legs"):  # half of the budget the worst, half at random: the easy ones teach too
         top = ids[:TEACH[g] // 2]
         ids = top + rng.sample(ids[len(top):], min(TEACH[g] - len(top), len(ids) - len(top)))
     ids = ids[:TEACH[g]]
@@ -314,12 +317,13 @@ for g in TEACH:
 # 5. what somebody should look at: what the teacher would cover (or is unsure about) first
 wrong = dict(men=lambda t: max(t[G] / .15, t[N] / .03, t[R] / .4, t[C] / .5), tiny=lambda t: t[G] / .12, women=lambda t: float(.15 <= t[G] <= .85),
              empty=lambda t: max(t[G] / .15, t[N] / .03, t[W] / .3), heads=lambda t: max(t[G] / .15, t[N] / .04), arms=lambda t: max(t[G] / .15, t[N] / .04))
+wrong["legs"] = wrong["arms"]
 with tarfile.open(f"{OUT}/hard_look.tar", "w") as tf:
     for g in LOOK:
         mine = [r for r in rows if r["group"] == g]
         hot = sorted((r for r in mine if wrong[g](r["teacher"]) >= 1), key=lambda r: -wrong[g](r["teacher"]))
         cold = [r for r in mine if wrong[g](r["teacher"]) < 1]
-        pick = (rng.sample(hot, min(len(hot), LOOK[g])) if g == "women" else hot[:LOOK[g]]) + (rng.sample(cold, min(len(cold), 60)) if g in ("men", "heads", "arms", "empty") else [])
+        pick = (rng.sample(hot, min(len(hot), LOOK[g])) if g == "women" else hot[:LOOK[g]]) + (rng.sample(cold, min(len(cold), 60)) if g in ("men", "heads", "arms", "legs", "empty") else [])
         for r in pick:
             r["look"] = wrong[g](r["teacher"]) >= 1 and "hot" or "sample"
             b = io.BytesIO()

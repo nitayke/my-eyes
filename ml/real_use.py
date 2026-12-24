@@ -5,6 +5,8 @@ Every model at the app's thresholds, and at its own thresholds that keep as many
 
     python ml/real_use.py f30=ml/out/f30/last_ema.pt [--ref=f29f]
     python ml/real_use.py --new-reports        # after ml/collector_ingest.py --pull: the five teachers score the new ones (~1 minute)
+    python ml/real_use.py --app f30b=ml/out/f30/f30b.pt@ml/out/app_assets_beta8/modesty_320.json f30c=ml/out/f30/f30c.pt@SIDECAR      # whole versions of the app: the model, its own
+                                               # thresholds and its second view (look_inset), at every level and sensitivity
 """
 import glob
 import json
@@ -104,6 +106,48 @@ def scores(name, ckpt, rows, reports):
     return np.array(d["regions"]), np.array([d["reports"][q["file"]] for q in reports])
 
 
+def second(name, ckpt, rows, reports, inset):
+    """The six outputs for the inner view of every region and report (ml/second_look.py), kept in OUT."""
+    from second_look import inner
+    f = f"{OUT}/{name}_inner{round(100 * inset)}.json"
+    d = json.load(open(f)) if os.path.exists(f) else dict(ckpt=ckpt, regions=[], reports={})
+    todo = [q["file"] for q in reports if q["file"] not in d["reports"]]
+    if todo or not d["regions"]:
+        net, last, full = ts.load_net(ckpt).eval(), None, None
+        with torch.inference_mode():
+            for k in range(0, 0 if d["regions"] else len(rows), 16):
+                x = []
+                for r in rows[k:k + 16]:
+                    if r["file"] != last:
+                        full, last = ts.to_tensor(Image.open(r["file"]).convert("RGB")), r["file"]
+                    x0, y0, x1, y1 = r["box"]
+                    dx, dy = int((x1 - x0) * inset), int((y1 - y0) * inset)
+                    x.append(as_the_phone(full[:, y0 + dy:y1 - dy, x0 + dx:x1 - dx]))
+                d["regions"] += net(torch.stack(x))[:, :6].tolist()
+            for q in todo:
+                d["reports"][q] = net(ts.to_tensor(ts.letterbox(inner(Image.open(q).convert("RGB"), inset)))[None])[0, :6].tolist()
+        json.dump(d, open(f, "w"))
+    return np.array(d["regions"]), np.array([d["reports"][q["file"]] for q in reports])
+
+
+def app_versions(models, rows, reports, small, small_r, judge, judge_r):
+    """models: {name: checkpoint@sidecar}. What each version of the app covers; the teachers (level 2) judge."""
+    from calibrate_app import KEYS, clamp, cover
+    from second_look import views
+    for name, v in models.items():
+        ckpt, side = v.split("@")
+        side = json.load(open(side, encoding="utf-8"))
+        look, margin = side["thresholds"].get("look_inset", 0), side["thresholds"].get("look_margin", 1.5)
+        th = clamp(dict(balanced={k: side["thresholds"][k] for k in KEYS}, **side["presets"]))
+        first, near = scores(name, ckpt, rows, reports), second(name, ckpt, rows, reports, look) if look else (None, None)
+        for mode, t in th.items():
+            (xs, close), (xr, close_r) = views(cover, first[0], near[0], small, t, margin), views(cover, first[1], near[1], small_r, t, margin)
+            c, cr = {k: cover(x, small, k, t) for k, x in xs.items()}, {k: cover(x, small_r, k, t) for k, x in xr.items()}
+            print(f"{name:8s} {mode:9s} level 1: covers {c[1].sum():3d} regions, {cr[1].sum():2d} reports | level 2: covers {c[2].sum():3d}, of the teachers' {(c[2] & judge).sum():3d} of {judge.sum()}, needless "
+                  f"{(c[2] & ~judge).sum():2d}; reports {cr[2].sum():2d}, needless {(cr[2] & ~judge_r).sum():2d} | level 3: covers {c[3].sum():3d} regions, {cr[3].sum():2d} reports"
+                  + (f" | looked at twice at level 2: {close[2].mean():.0%} of the regions, {close_r[2].mean():.0%} of the reports" if look else ""))
+
+
 def rule(s, small, shift=0.0, th=(0.05, 0.15, 0.265, 0.6)):
     """ModestyThresholds.coverKind at level 2; shift moves all its thresholds in log-odds."""
     a, b, c, d = (1 / (1 + np.exp(-(np.log(t / (1 - t)) + shift))) for t in th)
@@ -118,7 +162,7 @@ def main():
     for v in sys.argv[1:]:
         if v.startswith("--ref="):
             ref = v[6:]
-        else:
+        elif v != "--app":
             n, c = v.split("=", 1)
             models[n] = c
     rows = regions()
@@ -128,6 +172,8 @@ def main():
     t, t_r = mean_teacher([r["teachers"] for r in rows]), mean_teacher([kept[q["file"]] for q in reports])
     judge, judge_r = rule(t, small), rule(t_r, small_r)
     print(f"{len(rows)} regions of real use, the teachers cover {judge.sum()} (small ones {judge[small].sum()} of {small.sum()}); {len(reports)} reports, the teachers cover {judge_r.sum()}")
+    if "--app" in sys.argv:
+        return app_versions({n: c for n, c in models.items() if "@" in c}, rows, reports, small, small_r, judge, judge_r)
     S = {n: scores(n, c, rows, reports) for n, c in models.items()}
     goal = (rule(S[ref][0], small) & judge).sum()
     for n, (s, r) in S.items():
