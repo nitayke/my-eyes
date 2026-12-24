@@ -2345,3 +2345,48 @@ threshold, so it separates two trainings that recall / false covers cannot (inte
 
 **Where the student covers and the teachers do not** (95% recall, all locked phone regions): 118 of 552 ordinary dressed women, 68 of 1,512 without a person, 11 of 163 men; the other way round 13, 15 and 3.
 Mostly outfits on TikTok and Google Images, crowded beaches, drawings, men in swimwear, evening and wedding dresses. That is what `ml/kaggle_oi_fetch5` (225k Open Images photos, no human labels) adds.
+
+## A fifth teacher, ft13 (24 Dec 2026)
+ft13 = SigLIP 2 on the same labels as ft12. Average of five against four (locked v6): annoying covers on phone regions, mean over 90-98% recall, DEV 4.9 -> 3.8, TEST 4.7 -> 4.3;
+nude head TEST 11.5 -> 9.9. Leaving one out of the five: without ft8 clearly worse (DEV +1.9*, TEST +1.1*), without any other +0.1 to +1.8. **The teacher is now ft8 (1:1) + ft10 + ft11 + ft12 + ft13 (1:2).**
+
+## Locked v7: the test's own labels were the limit at 97-99.5% recall (24 Dec 2026)
+A target of 99.5% allows 3 misses in 700, so a few wrong labels decide the threshold. Blind second look by Haiku (with controls), the disputed images decided from contact sheets:
+
+| looked at | result |
+|---|---|
+| 119 nude positives that a model doubts | 45 thong-type garments, 36 real nudity, 17 implied, 16 no nudity at all, 5 undecidable |
+| 60 nude positives, control | 57 real or implied, 2 thong-type, 1 undecidable |
+| 82 not-nude images scored high | 77 right, 1 small real nudity, 4 dropped |
+| 79 exposed phone regions that the five teachers doubt | 44 right, 25 wrong (15 shoulders only, 5 level 3 only, 3 modest, 2 no person: a dog in a flowery harness, a beach from far away), 9 borderline, 1 dropped |
+| 161 modest / no person / man that the teachers cover | 152 right, 4 exposed (two women in sports bras labeled "man"), 5 shoulders only |
+
+Controls of level 2: 18 of 20 exposed and 19 of 20 modest confirmed. v7 = v6 with these fixes, `nude_kind` on the checked nude rows, 39 images that may show a minor out. Only disputed rows were
+checked, so v7 is kinder to every model than v6: compare models on it, not v7 with v6. On v7: f24 against f19 at equal recall, test false covers 14.1 -> **11.5% [-3.4, -1.8]***; f24p 11.8%*, f26 14.3%.
+
+## The paid targets again, with a nudity threshold of its own for level 2 (24 Dec 2026, `ml/calibrate_paid.py`, locked v7, 5 folds)
+Until now one nudity threshold served all levels. 99.5% nudity recall needs a very low one, and level 2 paid for it. But at level 2 the exposure output catches nudity too, so its
+nudity threshold can be higher **without missing any**: nudity is still covered 99.6-99.9% at level 2. (Guide as it is today; annoying covers on phone regions; target 97 / 20.)
+
+| | level 2, one threshold | level 2, its own threshold | of them: no person / modest woman / man |
+|---|---|---|---|
+| f19 (in the app) | 96.6 / 44.8 | 96.8 / 23.9 | 11.5 / 50.3 / 50.6 |
+| **f24** | 96.8 / 54.2 | **96.9 / 18.1** | 8.7 / 36.7 / 43.8 |
+| f24p | 96.6 / 31.5 | 97.2 / 19.0 | 9.3 / 40.7 / 35.8 |
+| average of five teachers | 96.2 / 9.3 | 96.6 / 4.2 | 1.7 / 10.6 / 6.8 |
+
+- **The level-2 target is reached by f24 with thresholds alone** (inside the noise of 97%). A third threshold, for pictures without a woman, helps men only and costs level-1 recall (99.1%): not worth it for f24.
+- Ship (all rows): f24 level 2 nude 0.024, strong 0.111, woman gate 0.4; level 1 nude 0.002.
+
+**Level 1 is a question of definition.** The guide calls a thong nudity ("more than half of one buttock cheek bare"); the models see swimwear, and a third of the doubted positives are such garments.
+If they were level 2 (still covered there and at level 3), at 99.5% nudity recall:
+
+| covers of what is not nude (target 25%) | guide as is | thong-type garments at level 2 |
+|---|---|---|
+| f19 | 56.4 | 45.0 |
+| f24 | 61.3 | 36.6 |
+| f24p | 41.6 | **29.8** |
+| average of five teachers | 19.1 | **5.6** |
+
+- With that change the teacher is far below the target and the best small model is close to it. **Not decided (user).** `--strings2` computes it.
+- Clear nudity that the phone models still miss: sheer or open lingerie, close-ups of genitals, educational strips, black-and-white photos, topless women in street scenes, tiny thumbnails.

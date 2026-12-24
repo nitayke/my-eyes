@@ -35,7 +35,8 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **LOCKED TEST SET (user, 19 Dec 2026): `ml/locked_test_v1.jsonl` via `ml/locked_test.py`.** 2,643 frozen files with
   sha1 + labels (feed_test, nude_test, explicit_test, phone label_set regions, the developer's FP reports). Every model
   comparison reports `locked_test.py eval` (false covers at equal recall, Wilson CIs, paired bootstrap). Never edit
-  v1: label fixes or new sources make v2. **v5 (22 Dec 2026) is the default** (`ml/locked_test.py`: the newest):
+  v1: label fixes or new sources make v2. **v7 (24 Dec 2026) is the default** (`ml/locked_test.py`: the newest) = v6 + a second look at the labels that the models dispute
+  (kinder to every model: never compare a v7 number with an older one). v5 (22 Dec 2026):
   v3 + 2,900 real phone regions + 340 domain-gap rows (v4), then second-vote fixes. v3 (20 Dec) = v1 + fixes v2 + fixes v3
   (`ml/locked_test_fixes_v*.jsonl`, Gemini Pro reviews; `--version v1|v2` for old numbers); thongs baring > half a buttock = nudity (guide v5).
   11 v1/v2 files that may show a minor were deleted (20 Dec), so v1/v2 fail the sha1 check: compare old models on v3. `dataset.build()` and `pack_extra.py` refuse locked files. v5 test part: 602 L2-strong
@@ -50,6 +51,8 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   `app_bench/cells_phone2/` (labels.jsonl + split.json, `cellmap.py --part phonetest`).
 - **Open Images human-verified labels are used up for skin photos** (fetch3, 10 Dec 2026): after fetch1 + fetch2, 0 new
   people photos with swimwear/beach/fitness labels and 195 close-ups remained (31k dressed women, 42k men left).
+- **Only the 1.74M "boxable" Open Images photos (the box-annotated subsets) are hosted on S3** (24 Dec 2026); ids from the 9M list mostly give 404. `ml/kaggle_oi_fetch5` / `fetch6` pick
+  from them by machine labels, on free CPU kernels, with a child gate inside.
 - **Open Images machine labels find skin photos, but most are not hosted** (fetch4, 10 Dec 2026): 38k picks (18k
   swimwear, 20k summer/fitness), 75% returned HTTP 404 from the S3 image host (all errors were 404, retries change
   nothing); 9.4k downloaded. Random machine-labeled ids 404 only ~15%. Open Images is about used up for swimwear.

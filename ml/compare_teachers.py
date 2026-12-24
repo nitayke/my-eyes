@@ -13,11 +13,11 @@ def load(n):
     if "+" in n:  # mean of the logits of several teachers (labels only, never on the device); needs rows scored by all
         T = [load(x) for x in n.split("+")]; lg = lambda v: np.log(np.clip(v, 5e-4, 1 - 5e-4) / (1 - np.clip(v, 5e-4, 1 - 5e-4)))
         return {k: (1 / (1 + np.exp(-np.mean([lg(np.array(t[k], float)) for t in T], 0)))).tolist() for k in T[0] if all(k in t for t in T)}
-    for v in ("v6", "v5", "v4"):
+    for v in ("v7", "v6", "v5", "v4"):
         p = f"ml/out/locked_{v}_scores_{n}.json"
         if os.path.exists(p): return json.load(open(p))
 S = {n: load(n) for n in (ref, new)}
-rows = [json.loads(l) for l in open("ml/locked_test_v6.jsonl", encoding="utf-8")]; n0 = len(rows)
+rows = [json.loads(l) for l in open("ml/locked_test_v7.jsonl", encoding="utf-8")]; n0 = len(rows)
 rows = [r for r in rows if all(r["sha1"] in S[n] for n in S)]; print(f"rows scored by both: {len(rows)} of {n0}")
 X = {n: np.array([S[n][r["sha1"]] for r in rows], float) for n in S}
 cat = np.array([r["cat"] for r in rows]); st = np.array([r["set"] for r in rows]); dev = np.array([r["part"] == "dev" for r in rows])

@@ -19,7 +19,7 @@ ANNOY = ("no_person", "modest_woman", "man")
 
 
 def scores(name):
-    for v in ("v6", "v5", "v4", "v3", "v2", "v1"):
+    for v in ("v7", "v6", "v5", "v4", "v3", "v2", "v1"):
         p = f"ml/out/locked_{v}_scores_{name}.json"
         if os.path.exists(p):
             return json.load(open(p, encoding="utf-8"))
@@ -44,7 +44,7 @@ def main():
     a = ap.parse_args()
     names = [a.ref, a.model] + [x for x in a.also.split(",") if x] + ["ft8"]
     S = {n: scores(n) for n in names}
-    rows = [json.loads(line) for line in open("ml/locked_test_v6.jsonl", encoding="utf-8")]
+    rows = [json.loads(line) for line in open("ml/locked_test_v7.jsonl", encoding="utf-8")]
     n_all = len(rows)
     rows = [r for r in rows if all(r["sha1"] in S[n] for n in names)]
     print(f"rows scored by all: {len(rows)} of {n_all}")

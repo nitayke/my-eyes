@@ -1,4 +1,4 @@
-"""How far is a student from its teachers on images it never saw? Locked v6, cached scores (locked_test.py eval, score_teacher.py). ~10 s.
+"""How far is a student from its teachers on images it never saw? Locked v7, cached scores (locked_test.py eval, score_teacher.py). ~10 s.
 
     ml/.venv/Scripts/python ml/teacher_distance.py f24,f26,f19 [--teachers ft8,ft10,ft11]
 
@@ -15,7 +15,7 @@ OUT = ("woman", "casual", "reveal", "manpart", "nude", "strong")
 
 
 def cached(n):
-    for v in ("v6", "v5", "v4"):
+    for v in ("v7", "v6", "v5", "v4"):
         p = f"ml/out/locked_{v}_scores_{n}.json"
         if os.path.exists(p):
             return json.load(open(p, encoding="utf-8"))
@@ -29,7 +29,7 @@ def main():
     a = ap.parse_args()
     names, tn = a.models.split(","), a.teachers.split(",")
     S = {n: cached(n) for n in names + tn}
-    rows = [r for r in map(json.loads, open("ml/locked_test_v6.jsonl", encoding="utf-8")) if all(r["sha1"] in s for s in S.values())]
+    rows = [r for r in map(json.loads, open("ml/locked_test_v7.jsonl", encoding="utf-8")) if all(r["sha1"] in s for s in S.values())]
     X = {n: np.clip(np.array([S[n][r["sha1"]][:6] for r in rows], float), 5e-4, 1 - 5e-4) for n in S}
     w = np.array([[1, 1, 1, 1, 1, 1] if n == "ft8" else [1, 2, 2, 1, 1, 1] for n in tn], float)  # ft8 learned the old level 3
     t = 1 / (1 + np.exp(-sum(k * np.log(X[n] / (1 - X[n])) for k, n in zip(w / w.sum(0), tn))))

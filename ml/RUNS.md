@@ -7,26 +7,29 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 ## Current state (24 Dec 2026)
 - App model: **f19_ema** (`mv4s`, 320, FP16, GPU; spike phone and Play internal 0.5.0-beta6). Thresholds nude 0.049, strong 0.323, person gate 0.5.
   Rollback: `ml/out/f18_ema_modesty_320.*`. Teacher: **ft8**. Cell map in the app: `cellmap_ph2b_d4`; candidate `cellmap_ph5` @0.25 (user's OK needed).
-- **ft10 is done: alone it did not beat ft8, the average of ft8 and ft10 did, clearly** (RESULTS.md, 24 Dec). The teacher from now on is that average.
-- **Running on Kaggle (user's OK of 24 Dec), PC time:** `modesty-student-f24` since 03:29, ~100 min (log `ml/out/f24_status.log`); `modesty-teacher-ft11` since ~03:33, ~65 min
-  (log `ml/out/ft11_status.log`). Quota 7.70 h before ft10 (1.06 h), refresh 26 Dec 00:00 UTC (08:00 PC time). f23 is prepared, not approved.
-- **When f24 ends:** its kernel holds two models: `out/best_ema.pt` = f24 (only the teacher changed) and `out_phone/last_ema.pt` = f24p (plus a short last stage, 60% real phone
-  regions). Score both on the locked test, `ml/compare_students.py f24 --ref f19 --also f24p`: thresholds on dev, test reports.
-- **When ft11 ends:** `ml/score_teacher.py ft11 ...` (~35 min on this PC), then `ml/compare_teachers.py ft8+ft10+ft11 ft8+ft10`. It joins the average only if DEV improves.
-- **f26, running since 04:47** (`ml/kaggle_f26`, log `ml/out/f26_status.log`, ~110 min): f24 with one change, **image mixing**: half of the samples are blends of two images, labeled by the
-  teachers on the same blend; the last epoch is clean. Why: the student memorizes phone regions instead of generalizing, and mixing was never tried here. Checked on the PC (patch, blend, epoch
-  switch across workers, a tiny full training); the teacher answers sensibly on blends (exposed photo at weight 0.75: strong 0.92-0.98; at 0.5: ~0.2). Compare with f24 (and f26p with f24p).
-- **Prepared, not pushed:** `ml/kaggle_ft12` (two teachers in one session, one per GPU: SigLIP and SigLIP 2, on all 8,038 new phone rows; tested on fake data) and `ml/kaggle_f25` (f24 with any
-  number of averaged teachers, and without the 358 regions that may show a minor). The labels are on Kaggle as version 3 of `modesty-ft10-inputs`. Set the teachers of f25 by the results.
-- Locked test **v6** (24 Dec; v5 with the new level 3 on the phone regions) decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
+- **The teacher is an average (mean of the logits)** of ft8, ft10, ft11, ft12 and ft13; every one of them alone is at ft8's level (RESULTS.md, 24 Dec). It meets both paid targets
+  (L1 99.6% recall / 19% covers, L2 96.6% / 4%). **What is left is the phone model's generalization.**
+- **Level 2 needs its own nudity threshold** (`ml/calibrate_paid.py`): f24 then reaches the level-2 target, 96.9% / 18.1% (one threshold for both levels: 54%). Goes into the app with the next model.
+- **Level 1 waits for a decision of the user:** thong-type garments at level 2 instead of level 1 bring the best small model from 42% to 30% needless covers (target 25%), the teachers from 19% to 6%.
+- **f24 (f19's recipe, teacher = ft8 + ft10): better than f19, slightly** (test false covers 13.9 -> 12.5%*; the user's reports did not move). f24p (+ a stage with 60% real phone regions) is the
+  closest to the teachers so far. f26 (image mixing in the same short training): no gain. None of them is worth a new app version alone.
+- **Running on 24 Dec (user's OK), PC time:**
+  - `modesty-student-f29` (GPU, since 07:18, ends ~08:45): two short trainings side by side from f24, without / with learning the teachers' pooled features (`--feat 10`); both with
+    168k more Open Images photos and 30% phone regions. Outputs `base/last_ema.pt`, `feat/last_ema.pt`; status `ml/out/f29_status.log`. It takes the last GPU hours of the week.
+  - `modesty-tpu-probe` (TPU, QUEUED since 05:25): speed test of the free TPU. Then **f27** (`ml/kaggle_f27`, branch `fast-data`): the long training. One TPU session waits for hours,
+    so f27 decides by itself: 35-minute trainings from ImageNet weights compare recipes on 20 searches that they never see, the best one gets all the rows and the rest of ~8.7 h.
+  - `modesty-oi-fetch6-p0..p3` (free CPU, since 07:07, ~3 h): 250k more Open Images photos, child gate inside. For the long training only.
+- **Judge students with** `ml/teacher_distance.py` (choose a recipe: far less noise) and `ml/compare_students.py NEW --ref f24` (decide). Teachers: `ml/score_teacher.py`, `ml/compare_teachers.py`.
+- If the TPU does not work: the same long training on the GPU after 26 Dec 08:00 (`ml/kaggle_f28`), needs the user's OK. f23 is replaced by it.
+- Locked test **v7** (24 Dec; v6 after a second look at the labels that the models dispute, RESULTS.md) decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
 
-| spec 2.3.4 paid-launch target | target | f19 | teacher ft8 |
-|---|---|---|---|
-| L2 strong recall, phone regions, app thresholds | >= 97% | 92.2% | - |
-| L2 annoying covers, phone regions | <= 20% | 8.5% at 92.2% recall; 18.1% at 97% | 10.6% at 97% |
-| L1 nudity recall, app rule, locked v5 test | >= 99.5% | 98.2% | - |
+| spec 2.3.4 paid-launch target (locked v7, 5 folds, level 2 with its own nudity threshold) | target | f19 | f24 | f24p | five teachers |
+|---|---|---|---|---|---|
+| L2 strong recall / annoying covers, phone regions | 97 / 20 | 96.8 / 23.9 | **96.9 / 18.1** | 97.2 / 19.0 | 96.6 / 4.2 |
+| L1 nudity recall / covers of what is not nude | 99.5 / 25 | 99.4 / 56.4 | 99.6 / 61.3 | 99.6 / 41.6 | 99.6 / 19.1 |
+| the same with thong-type garments at level 2 (not decided) | 99.5 / 25 | 99.5 / 45.0 | 99.4 / 36.6 | 99.5 / 29.8 | 99.5 / 5.6 |
 
-The equal-recall numbers pick the threshold on the same test rows, so they are slightly optimistic.
+In the app today (f19, balanced thresholds): L2 recall 92-93%, L1 98-99%.
 
 ## Conclusions that hold
 1. **Capacity is not the limit.** `mv4m` (f11) is no closer to ft8 on phone regions, and it is too slow on the Redmi. Stay on `mv4s`.
@@ -46,11 +49,8 @@ The equal-recall numbers pick the threshold on the same test rows, so they are s
 ## Next steps, in order
 1. **f21: done, no gain over f19** (RESULTS.md). f19 stays in the app. f21 is the baseline for f22 (same recipe, one change).
 2. **f22s: done, hypothesis rejected** (RESULTS.md). The full f22 (`ml/kaggle_f22`) is dropped. f19 stays in the app.
-3. **f23, prepared, needs the user's OK** (`ml/kaggle_f23`, branch `fast-data`, worktree `../my-eyes-fastdata`; inputs in `ml/out/kaggle_f23_inputs`, not uploaded):
-   f21 exactly, with as many epochs as ~6.7 h allow (60-120). Tests whether the student is under-trained (evidence for and against: RESULTS.md, 23 Dec).
-   `--fast-data` pays for it: colour jitter on the GPU, teacher on the second GPU, same views and labels (`ml/check_fast_data.py`). Its Kaggle speed is NOT measured:
-   the kernel probes it first and stops if fewer than 60 epochs fit. Decide on dev against f21 and f19. The unused quota expires on 26 Dec 00:00 UTC.
-4. **Teacher ft10, prepared in parallel:** modest women + leggings/tights without a skirt -> level 3 (guide v6 field `leggings_no_skirt`, in
+3. **f23 is replaced by f27 / f28** (the long training with the averaged teachers scoring every view online).
+4. **Teacher ft10, done (history of its labels):** modest women + leggings/tights without a skirt -> level 3 (guide v6 field `leggings_no_skirt`, in
    `levels.L3_ZONES`; trousers are not covered at any level since level 4 was cancelled; user, 22-23 Dec).
    - Labels: `ml/out/gemini_v6/ORCHESTRATOR.md` (running again: ~2,000 of 10,490 on 23 Dec, ~400 per hour; built by `ml/build_gemini_v6.py`, priority A, B, C, D); the user started it on 23 Dec.
      A01 = 150 locked-v5 regions: merge ONLY `leggings_no_skirt` -> locked v6. B/C = modest women, D = ft8 unsure or strong exposure.
