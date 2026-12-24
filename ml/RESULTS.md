@@ -2565,3 +2565,53 @@ nothing changes in the app. f29f does not depend on black at all (48.0-48.5 from
   gives nothing without training: 38.5 / 39.6 / 43.1 at L = 1.55 / 1.35 / 1.15.
 - **For every later run:** `train_long.py --black .05` moves each view's colours a little, so that no exact value is learned, and the exam and the batch-norm statistics are computed in float32.
   The mid-run exam of f30a on Kaggle's CPU (above) had this fault too, for trained and held-out pictures alike.
+
+## f30b in the app: 0.5.0-beta8 (24 Dec 2026, `ml/calibrate_app.py f30b`, locked v7)
+Read like the table of beta7: level 1 = nudity caught / covers of what is not nude, all rows; levels 2 and 3 = exposed content caught / needless covers, phone regions only.
+
+| | level 1 | level 2 | needless at level 2: no person / modest women / men | nudity at level 2 | level 3 | the 50 reports still covered |
+|---|---|---|---|---|---|---|
+| f29f balanced (beta7) | 98.1 / 11.1 | 91.2 / 5.6 | 2.1 / 14.3 / 9.3 | 99.1 | 85.6 / 10.3 | 19 |
+| **f30b balanced (default)** | 98.1 / 8.5 | 91.0 / **3.0** | .9 / 7.5 / 6.8 | 99.4 | 85.1 / 8.0 | **10** |
+| f29f strict | 99.6 / 20.3 | 97.1 / 16.6 | 8.1 / 41.8 / 11.1 | 99.6 | 93.0 / 21.6 | |
+| **f30b strict (paid targets)** | 99.6 / 17.4 | 97.2 / **8.2** | 3.2 / 22.2 / 7.4 | 99.6 | 93.3 / 15.6 | |
+| f30b relaxed | 96.6 / 3.6 | 86.0 / 1.8 | .3 / 5.3 / 3.1 | 98.7 | 80.6 / 5.4 | |
+
+- The second look before a borderline cover (`CoverHold.kt`, measured with f29f) keeps its margin of 2: 87% of the right covers at level 2 and 87% at level 3 pass it and show at once (f29f 86 / 86%).
+
+## The teachers' own errors (24 Dec 2026, five teachers against the labels of locked v7, phone regions, level 2, balanced)
+| covered, of | teachers | f30b |
+|---|---|---|
+| no person, 2,060 | 12 | 23 |
+| men, 197 | 21 | 30 |
+| modest women, 726 | 38 | 52 |
+| bare shoulders (level 3), 388 | 115 | 138 |
+| the rest of level 3, 121 | 32 | 29 |
+| exposed, 872 | 823 (94.4%) | 797 (91.4%) |
+| nude, 138 | 138 | 136 |
+
+- Needless covers without the level-3 groups, of 2,983 regions: teachers 71, f30b 105. **51 are shared, 54 are the phone model's own**: half of what is left can only be fixed in the teachers.
+- What the 71 are (looked at, sheet of 71): ~25 men in swimwear, shirtless, bodybuilders, men's legs; ~18 crowded beaches, pools and people too small to count (the guide's size bar); ~8 partial crops, for
+  example only the head in a swimwear ad; 8-10 are errors of the test's labels.
+- Why: of the ~74,000 rows the teachers learned from, about 1,350 are bare-chested men without a woman labeled "not strong". So the next teachers get more men and more crowded beaches.
+
+## f30b on pictures it never saw (24 Dec 2026, Kaggle CPU, float32, 1,500 pictures each)
+Distance from the five teachers (100 x mean KL), f29f -> f30b, paired, 95% interval. The held-out rows were kept out of the long training (`held_from`, `held_public`), the trained rows are of the same sources.
+
+| | held-out | trained |
+|---|---|---|
+| public photos | 62.1 -> 40.6, **-21.5 +- 4.6** | 61.7 -> 34.5, **-27.3 +- 4.7** |
+| the same as imitated phone screens | 67.2 -> 30.8, -36.3 +- 6.3 | 63.1 -> 28.1, -35.1 +- 6.0 |
+
+- **79% of the gain on trained photos also shows on photos it never saw**, on imitated screens all of it. The rule set before the run: >= .8 = more steps first, <= .6 = more photos first. So more steps and more photos
+  both still pay: f31 gets both. (The mid-run exam that said "photos first" was half precision against float32, the fault above.)
+
+## 0.5.0-beta8 on the phone (24 Dec 2026, Redmi 13, Chrome, balanced)
+| page, two scrolls | regions classified | covers | ms a region |
+|---|---|---|---|
+| Wikipedia, Beach | 8 | 0 | 22 |
+| Wikipedia, Swimsuit | 16 | every photo (2 at once) | 20 |
+| image search: living rooms / road maps / plates of food | 35 / 30 / 43 | 0 / 0 / 0 | 17 / 18 / 17 |
+| image search: women's business suits | 37 | 1, in one scan | 17 |
+
+The GPU runs all 165 of 165 nodes; speed as before.

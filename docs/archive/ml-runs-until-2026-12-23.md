@@ -775,3 +775,58 @@ HF cache, `app/build`.
 - **Error reports keep suspected-nude images since 23 Dec (code; server deploy and phone install pending).** The strict child gate
   (0.05) also drops harmless crops: the pencil sketches (child 0.53) and 11 of the 22 older FP report crops when tried on them.
   Loosening it is the user's decision.
+
+# Moved from ml/RUNS.md on 24 Dec 2026 (state and steps before f30b)
+
+## State (24 Dec 2026)
+- App model: **f29f** (`mv4s`, 320, FP16, GPU; spike phone and Play internal 0.5.0-beta7 since 24 Dec). Thresholds and rule: `ml/calibrate_app.py` (operating points: RESULTS.md, 24 Dec).
+  Rollback: `ml/out/f19_ema_modesty_320.*`. Cell map in the app: `cellmap_ph2b_d4`; candidate `cellmap_ph5` @0.25 (user's OK needed).
+- **The teacher is an average (mean of the logits)** of ft8, ft10, ft11, ft12 and ft13; every one of them alone is at ft8's level (RESULTS.md, 24 Dec). It meets both paid targets
+  (L1 99.6% recall / 19% covers, L2 96.6% / 4%). **What is left is the phone model's generalization.**
+- **f29f is the best phone model:** 78 minutes from f24, three teachers score every view online and their pooled features are learned too. At both paid targets inside the noise; the paid
+  operating point is the app's STRICT setting, the default (BALANCED) keeps f19's recall with fewer needless covers.
+- **Thong-type garments at level 2 instead of level 1** is still open (user); no longer urgent, f29f is under the level-1 limit without it.
+- **f30a, the long training, is done (24 Dec, 13:38; RESULTS.md): 12.5M views, $4.2; $7.0 of the $8 that the user allowed on Modal are used.** Locked v7: both paid targets with room (strict level 2: 97.1% / 7.0% needless instead of 16.6; level 1: 99.6 / 19.2). Real use: 2 needless covers instead of 17, 11 of the 50
+  reports instead of 19 (beta7's thresholds). **Use f30b = `ml/out/f30/f30b.pt`: the same weights with the value of black repaired** (`ml/fix_black.py`; bfloat16 training had made f30a blind to wide photos in float32, RESULTS.md):
+  real use 4 needless covers instead of 17, 10 of the 50 reports instead of 19, exposed 16:9 pictures 90% caught (f30a 82%). **Not on the phone yet: export, then ask the user.**
+  No more GPU on Modal without a new OK (about $1.9 of free credit until 1 January).
+- **Next: f31 on Kaggle's free T4 x2 from 26 Dec 08:00 PC time** (`ml/kaggle_long`), from f30b, with more DIFFERENT pictures (the exam says that they come first):
+  - packs ready: `modesty-long-pack-base` (396k rows), `modesty-long-pack-oi6` (159k new Open Images photos). Running, free CPU: `modesty-app-screens-p0..p3` (regions of ~20,000 Android apps from
+    MobileViews, MIT, cut by the app's own finder, child gate inside, <= 400 minutes each; scored by the teachers while training, no labels), `modesty-commons3b` (exposed Commons photos the training lacks).
+  - before it: leak check of the app screens and of both Commons pulls against the test (`leaks7.py`) -> `--drop`; pack Commons with `modesty-long-pack-oi7`; upload f30b's weights to `modesty-f31-inputs`.
+  - the trainer is ready (tested on a CPU, never on two T4s: watch its first 20 minutes): `--black .05`, exam and statistics in float32, `--pause` + `--state` (one cosine over two sessions), `--drop`,
+    `--app-share`, another row order after a resume, wide strips among the imitated screens. Pass f30a's options (`make.py` passes only what it is given) and `--buffer` <= 12,000 (16 GB).
+  - `modesty-tpu-probe` is QUEUED since 24 Dec 05:25.
+- **Judge students with** `ml/teacher_distance.py` (choose a recipe: far less noise) and `ml/compare_students.py NEW --ref f29f` (decide). Teachers: `ml/score_teacher.py`, `ml/compare_teachers.py`.
+- Locked test **v7** (24 Dec; v6 after a second look at the labels that the models dispute, RESULTS.md) decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
+
+## Steps as they stood
+1. **f21: done, no gain over f19** (RESULTS.md). f19 stays in the app. f21 is the baseline for f22 (same recipe, one change).
+2. **f22s: done, hypothesis rejected** (RESULTS.md). The full f22 (`ml/kaggle_f22`) is dropped. f19 stays in the app.
+3. **f23 is replaced by f27 / f28** (the long training with the averaged teachers scoring every view online).
+4. **Teacher ft10, done (history of its labels):** modest women + leggings/tights without a skirt -> level 3 (guide v6 field `leggings_no_skirt`, in
+   `levels.L3_ZONES`; trousers are not covered at any level since level 4 was cancelled; user, 22-23 Dec).
+   - Labels: `ml/out/gemini_v6/ORCHESTRATOR.md` (running again: ~2,000 of 10,490 on 23 Dec, ~400 per hour; built by `ml/build_gemini_v6.py`, priority A, B, C, D); the user started it on 23 Dec.
+     A01 = 150 locked-v5 regions: merge ONLY `leggings_no_skirt` -> locked v6. B/C = modest women, D = ft8 unsure or strong exposure.
+   - **Do not wait for all 10,490 (23 Dec 23:45).** The quota may end first, so the parts that had not started (C06-D36) were refilled in place, same images:
+     1. ft8 strong 0.42-0.95 (1,936 regions from 189 searches, one per search in every round), with 150 random clear-exposure rows (>= 0.95) spread over the first 900;
+     2. 0.15-0.42 (1,091); 3. the rest, >= 0.95 last. **A part's letter no longer tells its kind:** use the id's letter or the ft8 score. Originals:
+     `ml/out/gemini_v6/batches_before_reorder/`. Train when group 1 is labeled (up to C19) or when the quota ends. Why: RESULTS.md, 23 Dec.
+   - Check / merge: `ml/merge_gemini_v6.py` (`--write` when parts are complete; the `teacher_rows.json` / `leggings_test.json` of 23 Dec 20:20 hold only the first 8 parts, so run it again before any training). Spot check 23 Dec: `seen` matched 16 of 16 images. Check more parts later. Gate before any GPU: a linear head on SigLIP vectors reaches AUC >= 0.9 on the
+     v6 dev leggings positives. Level-2 numbers must not move; report leggings recall separately.
+   - **Haiku labels too (user, 24 Dec), one vote, its level is good enough** (what it misses: RESULTS.md, 24 Dec). Its parts: `ml/out/gemini_v6/haiku/batch_H01-H24` (1,184 border
+     regions; H01-H18 hide 4 control images each); instructions `haiku/TASK.md`. The same images were moved to the end of Gemini's queue (now C06, C13 and later hold other images;
+     originals in `batches_before_haiku*/`), and where both answer, Gemini's counts. No second look: `ml/build_ft10.py` leaves the weak answers unknown.
+   - **Pack built on 24 Dec, 00:59 PC time:** 3,544 new rows (2,446 Gemini, 1,098 Haiku): 1,289 modest women, 692 exposed, 404 without a woman, 327 leggings, 60 men; 1,471 of them
+     where ft8 is unsure (0.42-0.95). Gemini goes on labeling: run steps 1 and 2 again (one minute) right before the upload.
+   - **Do not wait for all of Gemini's queue** (6,500 left at ~380 an hour, more than half of them images ft8 is already sure about). What still matters is where ft8 hesitates at
+     0.05-0.42: half of f19's covers on modest phone women and nearly half of those on objects are there. 1,806 such images moved from Gemini's queue to Haiku: H25-H37 (0.15-0.95, 643,
+     done 01:22 PC time on 24 Dec), H38-H61 (0.05-0.15, 1,163, done 03:27). ft10 used what was labeled at 01:16 (4,339 rows), ft11 all of it (6,153).
+   - **Order of work:** 1. `merge_gemini_v6.py --write --partial`; 2. `build_ft10.py --write`; 3. upload `ml/out/ft10_inputs` (dataset `modesty-ft10-inputs`: labels + f19_best_ema.pt,
+     no images); 4. push `ml/kaggle_ft10` (T4, ~45 min of training + ~20 min re-scoring of the student's images); 5. `locked_test.py eval` + compare with ft8 on locked v6;
+     6. `ml/kaggle_f24` (f19's recipe, teacher = average of ft8 and ft10, ~100 min). Steps 1-6 were done on 24 Dec (user's OK for 3 and later).
+   - **Sleeves (user, 23 Dec):** covered at no level, however short. `levels.L3_ZONES` and `dataset.py` follow; `z_upper_arm` stays as an output. The packs already on Kaggle
+     still hold `t_casual` = 1 for them: `ml/kaggle_ft10` turns the 3,888 such rows to unknown. Locked v6 (24 Dec, now the default) recomputes `t_casual` as well.
+   - **Men (user, 23 Dec):** shirtless men are never covered, so `man_partial` rows are negatives for nudity and strong. `t_manpart` stays only as the person gate.
+5. **Final student** = the better recipe + the averaged teacher, then calibrate to the spec 2.3.4 operating point and re-check phone speed.
+

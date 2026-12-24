@@ -109,7 +109,8 @@ Logs: `adb logcat -s FilterSpike`. adb is not on PATH: `C:/Users/user/AppData/Lo
   `adb shell pm install -r` (prompt appears at once; warn the user first), then delete the file. In Git Bash set
   `MSYS_NO_PATHCONV=1`, or `/data/local/tmp` is rewritten to `C:/Program Files/Git/...`. After connecting once, run
   `adb tcpip 5555`: the fixed port survives the Wireless debugging switch turning itself off (until reboot).
-  **When the Wi-Fi is weak: `tools/push_apk.py`** (24 Dec 2026: parts with checksums, retries, install; a plain push failed 3 times). The Redmi was then at `192.168.68.138:5555`.
+  **When the Wi-Fi is weak: `tools/push_apk.py`** (24 Dec 2026: parts with checksums, retries, install; a plain push failed 3 times). The address changes (24 Dec: `192.168.68.138:5555` in the
+  morning, `192.168.68.233:5555` in the evening): `adb mdns services` shows it. With a signal of -78 dBm the 66 MB took 10 minutes with 3 failures, and beta8 installed without a prompt.
 - Installing an update can leave our accessibility service disabled. The first enable after an install often left
   `windows` empty (no app window, nothing scanned until toggled again). Re-setting `serviceInfo` (6 Dec 2026) did NOT
   fix it: still 3 of 3 installs on 6 Dec (open bug). A fallback (window id from `rootInActiveWindow` / the current app's
