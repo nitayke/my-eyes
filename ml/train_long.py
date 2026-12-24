@@ -53,6 +53,8 @@ class Views(torch.utils.data.Dataset):
     def __len__(self):
         return len(self.loc)
 
+    view = 224  # side of the picture that the teachers get; Teachers.view
+
     def open(self, i):
         if not self.packs:
             return Image.open(self.files[i]).convert("RGB")
@@ -90,7 +92,7 @@ class Views(torch.utils.data.Dataset):
             hard = hard & (y == 0)
         clean = im if self.same else info["clean"]
         wh = torch.tensor(ts.fit(im.width, im.height, ts.SIZE))
-        return ts.to_u8(ts.letterbox(im)), torch.from_numpy(y), torch.from_numpy(hard.astype(np.float32)), ts.to_u8(clean.resize((224, 224), Image.BICUBIC)), wh
+        return ts.to_u8(ts.letterbox(im)), torch.from_numpy(y), torch.from_numpy(hard.astype(np.float32)), ts.to_u8(clean.resize((self.view, self.view), Image.BICUBIC)), wh
 
 
 class Draw(torch.utils.data.Sampler):
@@ -256,15 +258,20 @@ class Teachers:
         self.patch = patch  # teachers of the same starting weights: the mean of their patch tokens, 14 x 14 pooled to 7 x 7
         self.nets = [ts.load_teacher(p).to(dev, self.dtype).requires_grad_(False) for p in paths]
         self.enc = [torch.compile(n.enc) if fast else n.enc for n in self.nets]
+        self.view = max(n.size for n in self.nets)  # the picture is made at the largest input size; the others get it reduced
+        if any(self.nets[k].size != 224 for k in patch):
+            raise SystemExit("--patch needs teachers with a 224 input")
 
     @torch.no_grad()
     def __call__(self, xt, plain=False):
-        x = ((xt.to(self.dtype) / 255 - 0.5) / 0.5)
-        o = [m(pixel_values=x) for m in ([n.enc for n in self.nets] if plain else self.enc)]
+        x = {self.view: (xt.to(self.dtype) / 255 - 0.5) / 0.5}
+        for s in {n.size for n in self.nets} - {self.view}:
+            x[s] = torch.nn.functional.interpolate(x[self.view].float(), (s, s), mode="bicubic", antialias=True, align_corners=False).clamp(-1, 1).to(self.dtype)
+        o = [m(pixel_values=x[n.size]) for n, m in zip(self.nets, [n.enc for n in self.nets] if plain else self.enc)]
         e, tok = [v.pooler_output for v in o], None
         if self.patch and not plain:
             tok = sum(o[k].last_hidden_state.float() for k in self.patch) / len(self.patch)
-            tok = torch.nn.functional.avg_pool2d(tok.transpose(1, 2).reshape(len(x), -1, 14, 14), 2).flatten(2).transpose(1, 2).half()
+            tok = torch.nn.functional.avg_pool2d(tok.transpose(1, 2).reshape(len(xt), -1, 14, 14), 2).flatten(2).transpose(1, 2).half()
         z = [n.head(v).float().clamp(-7.6, 7.6) for n, v in zip(self.nets, e)]
         return torch.sigmoid(sum(k * v for k, v in zip(self.w, z))), torch.cat([v.float() for v in e], 1), tok
 
@@ -310,6 +317,11 @@ def main(a):
     w = ts.sample_weights(rows)
     hit = [i for i, r in enumerate(rows) if r.get("trusted") and os.path.basename(r["path"].replace("\\", "/")) in boost]
     w[hit] = np.maximum(w[hit], a.boost)
+    if a.more:  # pictures that should be seen more often, whoever labels them (the hard ones of ml/kaggle_hard_people)
+        more = json.load(open(a.more, encoding="utf-8"))
+        f = np.array([more.get(os.path.basename(r["path"].replace("\\", "/")), 1.0) for r in rows])
+        w = w * f
+        say(f"{int((f != 1).sum())} rows of {len(more)} on the list are seen {f[f != 1].mean() if (f != 1).any() else 1:.1f} times as often")
     data = Views(rows, a.packs, a.zoom_p, a.looks, a.trust, same=bool(a.same_view), phone_min=a.phone_min)
     state = os.path.join(a.out, "state.pt")  # a machine can be taken away, and a session ends: the next one goes on from the last save
     st = next((torch.load(f, map_location="cpu", weights_only=False) for f in (state, a.state) if a.resume and f and os.path.exists(f)), None)
@@ -327,6 +339,8 @@ def main(a):
     tdev = torch.device("cuda:1") if gpu and torch.cuda.device_count() > 1 and a.two else dev
     patch = [int(v) for v in a.patch_from.split(",")] if a.patch > 0 else ()
     teachers = Teachers(paths, a.teacher_w, tdev, a.compile, patch)
+    for d in [data] + [d for d, _ in sets.values()]:
+        d.view = teachers.view
     torch.manual_seed(7 + a.seed)
     net = ts.Net("mv4s", pretrained=a.init == "imagenet")
     if a.init != "imagenet":
@@ -377,7 +391,7 @@ def main(a):
                 for k in range(0, n, 256):
                     ims = [im for im in ex.map(ds.open, idx[k:k + 256]) if max(im.size) >= (a.phone_min if ds.phone.all() else 0)]
                     xs.append(torch.stack([ts.to_u8(ts.letterbox(im)) for im in ims]))
-                    ps.append(teachers(torch.stack([ts.to_u8(im.resize((224, 224), Image.BICUBIC)) for im in ims]).to(tdev), True)[0].cpu())
+                    ps.append(teachers(torch.stack([ts.to_u8(im.resize((teachers.view,) * 2, Image.BICUBIC)) for im in ims]).to(tdev), True)[0].cpu())
         return torch.cat(xs), torch.cat(ps)
     kept = os.path.join(a.tmp, f"exam_{abs(hash((a.rows, a.teacher, a.teacher_w, a.held, a.held_public, a.held_from, a.phone_min, ts.LETTERBOX, ts.SHAPE, a.exam_on_train, a.exam_cut, a.exam_sets))):x}.pt") if a.tmp else ""  # PYTHONHASHSEED=0
     if kept and os.path.exists(kept):
@@ -602,6 +616,7 @@ def parser():
     ap.add_argument("--distill-temp", type=float, default=2.0)
     ap.add_argument("--boost-ids", default="")
     ap.add_argument("--boost", type=float, default=3.0)
+    ap.add_argument("--more", default="", help="a.json: {file name: how many times as often it is drawn}")
     ap.add_argument("--held", type=int, default=20, help="searches of phone regions that are kept out")
     ap.add_argument("--held-public", type=int, default=6000, help="public photos that are kept out (scored as they are, and once more inside imitated screens)")
     ap.add_argument("--tmp", default="", help="folder that keeps the held-out views and answers for the next run")

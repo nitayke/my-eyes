@@ -515,13 +515,15 @@ class Preserve(nn.Module):
 
 
 def load_teacher(ckpt):
-    """Fine-tuned SigLIP-base teacher (ml/kaggle_ft Net): 15 outputs in TARGETS order with OUTPUTS=zones."""
+    """Fine-tuned SigLIP-base teacher (ml/kaggle_ft Net): 15 outputs in TARGETS order with OUTPUTS=zones. `.size` = its input size, read from its table of positions (ft15: 320)."""
     from transformers import SiglipVisionConfig, SiglipVisionModel
 
     class Teacher(nn.Module):
-        def __init__(self, n):
+        def __init__(self, n, size):
             super().__init__()
-            self.enc = SiglipVisionModel(SiglipVisionConfig.from_pretrained("google/siglip-base-patch16-224"))
+            cfg = SiglipVisionConfig.from_pretrained("google/siglip-base-patch16-224")
+            cfg.image_size = self.size = size
+            self.enc = SiglipVisionModel(cfg)
             self.head = nn.Linear(self.enc.config.hidden_size, n)
 
         def forward(self, x):
@@ -531,7 +533,8 @@ def load_teacher(ckpt):
     sd = sd.get("model", sd)
     if sd["head.weight"].shape[0] != len(TARGETS):
         raise SystemExit(f"teacher has {sd['head.weight'].shape[0]} outputs, student targets {len(TARGETS)} (OUTPUTS=zones?)")
-    net = Teacher(sd["head.weight"].shape[0])
+    table = next(v for k, v in sd.items() if k.endswith("position_embedding.weight"))
+    net = Teacher(sd["head.weight"].shape[0], round(len(table) ** 0.5) * 16)
     net.load_state_dict(sd)
     return net.eval()
 

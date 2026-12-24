@@ -68,7 +68,7 @@ cmd = [sys.executable, f"{app}/train_long.py", "--rows", ",".join(rows), "--pack
        "--teacher", ",".join(teacher(n) for n, _ in TEACHERS), "--teacher-w", ",".join(w for _, w in TEACHERS), "--fonts", os.path.dirname(one("inter_medium.ttf")), "--boost-ids", one("boost_ids.json"), "--tmp", "/tmp"]
 if "exam_only" in RUN:
     RUN["exam_only"] = ",".join(one(f) for f in RUN["exam_only"].split(","))
-for k in ("drop", "state"):  # files of a dataset or of an earlier job
+for k in ("drop", "state", "more"):  # files of a dataset or of an earlier job
     if RUN.get(k):
         RUN[k] = ",".join(one(f) for f in RUN[k].split(","))
 shape = str(RUN.pop("shape", 99))  # 1 = the photo fills the whole input, as the teachers see it (train_student.fit)
