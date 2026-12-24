@@ -24,6 +24,16 @@ object FlavorHooks {
     fun onFrame(service: FilterService, bmp: Bitmap, windowOffset: Rect, pkg: String, regions: List<FrameRegion>,
                 level: Int, nudeGate: Float) {}
 
+    /** True when the hooks below want each scan's covers (the developer build's cover log); false here: nothing is built or kept. */
+    const val wantsCovers = false
+
+    @Suppress("UNUSED_PARAMETER")
+    fun coverPixels(service: FilterService, bmp: Bitmap, windowOffset: Rect, scan: CoverScan): Any? = null
+    @Suppress("UNUSED_PARAMETER")
+    fun onCovers(service: FilterService, scan: CoverScan, pixels: Any?, shown: List<IntArray>, waiting: List<IntArray>) {}
+    fun onCoversReleased() {}
+    fun onCoversCleared() {}
+
     fun onHomeCreate(activity: Activity, column: ViewGroup) {}
     fun onHomeResume(activity: Activity) {}
 }

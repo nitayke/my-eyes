@@ -160,6 +160,7 @@ class Overlay(
         for (b in buttons) runCatching { wm.removeView(b) }
         revealed.clear()
         covers = emptyList()
+        FlavorHooks.onCoversCleared()
         runCatching { wm.removeView(veilView) }
         runCatching { wm.removeView(touchView) }
         noticeView.removeCallbacks(hideNotice)
@@ -229,6 +230,7 @@ class Overlay(
         rectView.debugBoxes = emptyList()
         revealed.clear()   // untracked motion: content positions are no longer comparable
         setRects(emptyList())
+        FlavorHooks.onCoversCleared()
     }
 
     private fun scheduleButtons() {

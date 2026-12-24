@@ -1102,6 +1102,12 @@ class FilterService : AccessibilityService() {
                 FlavorHooks.onFrame(this, bmp, Rect(off), currentPkg, known + rest, level,
                     min(th.nudeL2, mod?.thresholds(Sensitivity.BALANCED)?.nudeL2 ?: th.nudeL2))
             }.onFailure { Log.e(TAG, "report frame", it) }
+            val coverScan = if (!FlavorHooks.wantsCovers) null else CoverScan(
+                currentPkg, currentWindowCls, reason, trigger, level, prefs.sensitivity.name, th,
+                min(th.nudeL2, mod?.thresholds(Sensitivity.BALANCED)?.nudeL2 ?: th.nudeL2),
+                modScores.map { (r, s) -> Rect(r).apply { offset(off.left, off.top) } to s }, plainRects.map { it.rect },
+                frameRect, anchorY, motionToFrameMs = capturedAt - motionAt, captureMs = capturedAt - scanStart)
+            val coverPixels = coverScan?.let { FlavorHooks.coverPixels(this, bmp, off, it) }
             bmp.recycle()
             if (dumping && dumpDir != null) runCatching {
                 // Coordinates are in screen pixels; the PC annotator halves them for screen.jpg.
@@ -1151,6 +1157,7 @@ class FilterService : AccessibilityService() {
                         val kept = second.waiting.count { w -> rects.any { CoverHold.samePhoto(ints(it.rect), ints(w)) } }
                         Log.d(TAG, "second look: $kept of ${second.waiting.size} waiting covers confirmed")
                     }
+                    if (coverScan != null) FlavorHooks.onCovers(this, coverScan, coverPixels, overlay.coversAt(anchorY), waiting.map { ints(it.rect) })
                     lastSig = sig
                     lastRegions = regions.map { Rect(it) }
                     contentGapMs = if (regionOnly) CONTENT_VIDEO_GAP_MS else CONTENT_MIN_GAP_MS
@@ -1200,6 +1207,7 @@ class FilterService : AccessibilityService() {
         if (h.gen != generation) return
         Log.d(TAG, "second look: ${h.waiting.size} waiting covers shown ($why)")
         overlay.setRects(h.covers, h.anchorY)
+        FlavorHooks.onCoversReleased()
         maybeSkip(h.covers, h.content, h.fullScreenVideo)
     }
 

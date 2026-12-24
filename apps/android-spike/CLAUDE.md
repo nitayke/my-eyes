@@ -254,6 +254,11 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
   `ModestyThresholds.CLEAR_MARGIN` (2 in log-odds) of its threshold waits for one more capture (~340 ms after the first; an identical screen shows it without a new
   inference). That holds back 84-96% of those simulated flashes; 81% (level 2, n=59) / 91% (level 3, n=102) of the right covers still show at once. No hold while scrolling, under a veil, for a cover
   already on screen, or on the second look itself. Log line: `second look:`. Swipe feeds report scrolls, so they are not protected.
+- **Cover log (24 Dec 2026, spike only, on by default, not yet run on the phone): start here when a cover flashed or was wrong.** `CoverLog.kt` writes one record per
+  cover to `filesDir/coverlog`: trigger, scores against the thresholds, time on screen, how it ended (`scan`, `denied` = the second look refused it, `motion`,
+  `window`, `scrolled`, `left`) and two crops (raised / dropped). `flash` = yes when a scan of the same screen dropped it within 2 s, maybe when the screen moved in
+  between; `blinks` = a motion took it down and the next scan raised it again. The life-cycle rules are in `CoverTracker.kt` (pure, `src/testSpike`). No network
+  code reads that folder. Limits: 3 days, 500 records, 150 MB. View: `ml/cover_log_pull.py` -> `tools/build/cover_log/report.html`. Off: `exp.txt` `coverlog=0`.
 - Classifier speed (6 Dec 2026): the invoke is the cost (Large ~32 ms on the GPU), input prep only ~6 ms per region.
   `Modesty` runs a batch-4 interpreter on the GPU (`resizeInput` on the b1 model, 22 ms per image) and caches the
   GPU kernels in `codeCacheDir` (`setSerializationParams`: start 1.8 s -> 0.3 s). One GpuDelegate per interpreter.

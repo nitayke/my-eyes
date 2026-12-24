@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Build
+import android.util.Log
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -39,6 +40,7 @@ object FlavorHooks {
         postNotification(service)
         ReportUploader.enqueue(service)
         RoutineCollector.enqueue(service)
+        CoverLog.prune(service)
     }
 
     fun onServiceStopped(service: FilterService) {
@@ -67,6 +69,23 @@ object FlavorHooks {
         // the caller recycles bmp right after onFrame returns.
         RoutineCollector.onFrame(service, bmp, app, regions, level, nudeGate)
     }
+
+    // ---- cover log (CoverLog: on the phone only, never uploaded) --------------------------
+
+    const val wantsCovers = true
+
+    /** Worker thread: crops the places whose cover opens or closes, before the frame is recycled. */
+    fun coverPixels(service: FilterService, bmp: Bitmap, windowOffset: Rect, scan: CoverScan): Any? =
+        runCatching { CoverLog.pixels(service, bmp, windowOffset, scan) }.onFailure { Log.e("FilterSpike", "cover log", it) }.getOrNull()
+
+    /** Main thread, after the scan's covers are on screen. */
+    fun onCovers(service: FilterService, scan: CoverScan, pixels: Any?, shown: List<IntArray>, waiting: List<IntArray>) {
+        runCatching { CoverLog.onCovers(service, scan, pixels as? CoverLog.Pixels, shown, waiting) }
+            .onFailure { Log.e("FilterSpike", "cover log", it) }
+    }
+
+    fun onCoversReleased() { FilterService.instance?.let { CoverLog.onReleased(it) } }
+    fun onCoversCleared() { FilterService.instance?.let { CoverLog.onCleared(it) } }
 
     // ---- notification -------------------------------------------------------------------
 
@@ -163,6 +182,7 @@ object FlavorHooks {
                     .setPositiveButton(R.string.report_delete_yes) { _, _ ->
                         ReportStore.deleteAll(activity)
                         RoutineCollector.deleteAll(activity)
+                        CoverLog.deleteAll(activity)
                         refreshCount(activity)
                     }
                     .setNegativeButton(R.string.report_cancel, null)

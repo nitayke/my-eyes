@@ -89,6 +89,8 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   (never private chats/people; never Gemini). Exception (user, 22 Dec 2026): WhatsApp regions WITHOUT people from the
   user's phone (chat bubbles, wallpapers, UI, in light and dark mode) MAY go to Kaggle/Modal as training negatives;
   never open a chat with unread messages.
+- **Cover log (user, 24 Dec 2026):** the `spike` build keeps crops of what it covered on the phone only, never uploaded, for 3 days. Pull with
+  `ml/cover_log_pull.py` only when the user asks; suspected nudity passes the child gate first; the crops never leave the PC (no Gemini/Kaggle/Modal).
 - The user's own phone dumps stay on the PC (under `apps/android-spike/tools/build/`, gitignored); his own screen
   regions MAY go to Gemini for labels (user, 7 Dec 2026). Never other people's chats.
 - **No porn datasets.** Adult nudity only from Wikimedia Commons with the child gate; anything that may show a minor
