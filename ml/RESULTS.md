@@ -2740,3 +2740,11 @@ The phone models only copy the teachers, and at level 3 the teachers are behind 
 
 Real use (834 regions, 54 reports), f30b -> f30d: level 3 covers 114 -> 92 regions (strict 139 -> 131), reports 26 -> 24; level 2 needless 4 -> 3 (strict 48 -> 32), reports 11 -> 11 (strict 26 -> 21).
 The same refit belongs after every student from now on (f31 too): cheap, and the phone model learns from the labels in no other way (`--trust 0`: only the teachers teach).
+
+Tried on the same day, out of fold on the labeled phone regions, no gain, don't repeat: a gate on "is there a woman" (today's output or one fitted on our labels: level 2 at 97% recall 9.75 -> 9.74%, no-person regions included);
+training the last convolution and the head together on our labels, held to the old answers (`strong` 4.8 / 9.7% -> 5.1-5.3 / 10.3-11.1%; casual 8.4 / 20.5 -> 7.2-7.7 / 17.3-18.4%, no better than the last layer alone).
+So at level 2 our labels are used up for the features that the phone model has: more has to come from the long training (f31) and better teachers.
+
+## The free searches of 25 Dec: app screens and more women
+- 135,677 regions of 14,118 Android apps (MobileViews): the phone model is suspicious of 2.7% and covers 1.4%; 349 of these 1,887 are needless for the merged teacher (strong < .15), and it is unsure about 2,281. 1,010 are to be labeled.
+- 40,000 more Open Images women that nobody had looked at: of the 8,000 most suspicious the merged teacher is unsure or probably wrong about 5,776; 1,600 are to be labeled.

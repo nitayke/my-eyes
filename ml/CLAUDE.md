@@ -74,6 +74,7 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   agent stopped by the model's reasoning-extraction safeguard. Task text: `ml/out/gemini_v6/haiku/TASK.md`.
   **Two Haiku votes are not independent** (25 Dec): of 27 regions that both moved out of level 2, 6 were wrong (small bare backs and bellies that both missed) and 9 unclear. Before a TEST row changes, the main session looks at it (contact sheets).
   Tiny people and faces go 9 to a contact sheet with one known picture (`ml/sheet_round.py`): a quarter of the tokens. Say in the prompt that a statue is not a person.
+  **Haiku misses bare shoulders in crowds and in black-and-white pictures** (25 Dec: wrong in 6 of 9 where the teachers' reveal was >= .88, never below that): such a "no" becomes unknown (`build_hard.shoulders`).
 - Fast-loop check after each batch; stop a source when it stops helping. **Never generate images with Gemini for data** (design art for the app is allowed, root `CLAUDE.md`).
   Gemini may refuse nude images: nudity labels come from Commons categories. Don't spend on more plain web crops.
 - Gemini API prices (older batches): Flash ~$0.0017/image, Flash-Lite ~$0.0008/image. Two models disagree ~2% with the
@@ -201,6 +202,7 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **onnx2tf turns torch's Hardsigmoid (MobileNetV3) into `RELU_0_TO_1`, which the GPU delegate does not run**
   (18 of 118 ops on the GPU, 35 ms vs 11 ms per region). `export_tflite.py` rewrites the activations with ReLU6
   and fails if `RELU_0_TO_1` remains. Check any new model with `apps/android-spike/tools/bench_phone.sh`.
+- After every student: `ml/mix_head.py` (nudity + a bit of reveal), `ml/head_feats.py` + `ml/refit_head.py` (level 3 fitted on our own labels), then the thresholds. No training, minutes on this PC (RESULTS.md, 24 and 25 Dec 2026).
 - App thresholds are written next to the model: `ml/calibrate_app.py NEW --compare OLD --write` -> `assets/modesty_320.json` (three levels x three sensitivities, the same rule as
   `ModestyThresholds.coverKind`; `ml/calibrate.py` is the older one-threshold version).
 - ML on this PC: no CUDA; SigLIP-base embeds ~5 img/s; use Kaggle for heavy work. Disk is tight (~20GB):

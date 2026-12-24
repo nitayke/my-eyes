@@ -51,8 +51,7 @@ f29f on the same targets: L2 96.9 / 16.3, L1 99.4 / 20.3 (two nudity thresholds)
    `build_hard.py look DIR` -> `label_round.py` for `single.json`, `sheet_round.py` for `sheets.json` -> `build_hard.py write DIR DIR`. About 4,300 pictures; stop earlier if the quota is short (hot ones first).
    State of 25 Dec, 02:50: all rounds of both jobs are labeled (`ml/out/hard/hard-people2`: single_men, single_women, sheets; `ml/out/hard/limbs`: single_limbs). `build_hard.py write ml/out/hard/hard-people2 ml/out/hard/limbs`
    gives 3,789 rows for the teachers, 2,351 photos to draw more often, 542 held out. Still to come, before the upload:
-   - free job `modesty-hard-apps` (`ml/kaggle_hard_apps`: 136,000 regions of app screens; ends ~04:10) -> `ml/out/hard/apps`: `build_hard.py look`, `label_round.py make .../single_apps .../single.json`, ~20 parts;
-   - free job `modesty-hard-women2` (`ml/kaggle_hard_women2`: 1,600 other women, half unsure at level 2, half covered at level 3 only) -> `ml/out/hard/women2`, ~33 parts;
+   - `ml/out/hard/apps/single_apps` (1,010 regions of app screens, 21 parts) and `ml/out/hard/women2/single_women2` (1,600 women, 33 parts): both free jobs are done and downloaded, the parts are made; labeled by Haiku, 5 agents at once, `label_round.py read`;
    - then `build_hard.py write` with all the folders. `ml/out/auto/wait_labels.sh SECONDS DIR:01:02 ...` waits for parts.
    Commons: job `commons3b` ran out of its time with 910 photos; they came back as the dataset `modesty-commons3b-out` (no near-copies of test pictures) and are packed: `modesty-long-pack-oi7` is COMPLETE with 3,114 photos.
 2. **New teachers, 26 Dec 08:00 PC time (free T4 x2, ~4.5 hours):** `ml/kaggle_ft14`: ft14 (SigLIP 224) then ft16 (SigLIP 2, 224) on one GPU, ft15 (SigLIP 2 of 384 px at 320, for small people) on the other. Needs a new version of the
