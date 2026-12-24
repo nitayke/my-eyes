@@ -514,6 +514,7 @@ class FilterService : AccessibilityService() {
     private fun syncPrefs() {
         overlay.showLabels = prefs.debugLabels
         overlay.touchEnabled = prefs.touchTrigger
+        overlay.revealEnabled = prefs.revealButton
     }
 
     private fun onMotion(kind: String, debounceMs: Long) {
@@ -729,6 +730,7 @@ class FilterService : AccessibilityService() {
 
     private fun startScan() {
         if (prefs.isBetaExpired()) return
+        syncPrefs()
         if (FlavorHooks.scanPaused) return   // a report screen is open (collector)
         if (excluded || !overlay.isAttached || modesty == null) {
             if (!excluded && overlay.isAttached && modesty == null &&

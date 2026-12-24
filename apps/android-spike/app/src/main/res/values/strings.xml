@@ -129,6 +129,8 @@
     <string name="home_options_title">אפשרויות</string>
     <string name="home_blur_covers">כיסוי מטושטש</string>
     <string name="home_blur_covers_sub">במקום מלבן אטום</string>
+    <string name="home_reveal_button">הצגת תמונה שכוסתה</string>
+    <string name="home_reveal_button_sub">כפתור עין על הכיסוי. אפשר לכבות</string>
     <string name="home_auto_skip">דילוג על סרטון קצר</string>
     <string name="home_auto_skip_sub">כשהוא מכוסה, עוברים אוטומטית לבא</string>
 
