@@ -2503,6 +2503,7 @@ views, stretched like the app, patch tokens, the features' weight falls to 30%).
 | f29f | 69 | 52 | 17 | 19 (14) | 26.6 / 45.7 |
 | step 2,714 / 5,428 / 8,142 / 16,283, statistics measured again | 65 / 66 / 61 / 59 | 51 / 50 / 51 / 51 | 14 / 16 / 10 / 8 | 14 / 14 / 14 / 12 | 9.3 / 48.2, 16.1 / 41.6, 14.0 / 34.6, 12.5 / 29.1 |
 | **f30a** | 50 | 48 | **2** | **11 (5)** | 11.5 / 39.8 |
+| **f30a at its own balanced thresholds** (calibrated on locked v7, below) | 51 | 49 | **2** | **11 (5)** | |
 | f30a, thresholds .6 lower (logits) = as many of the teachers' covers as f29f | 58 | 52 | 6 | 17 (11) | |
 
 **Locked v7** (`ml/out/f30/*_f30a.log`):
@@ -2517,7 +2518,9 @@ views, stretched like the app, patch tokens, the features' weight falls to 30%).
 The app rows are `ml/calibrate_app.py f30a --compare f29f`: thresholds chosen on the rows they are reported on, for both models alike. Closer to the teachers in every group of phone regions
 (modest women 94.8 -> 74.4, men 46.7 -> 19.3, no person 41.1 -> 31.5, exposed 64.5 -> 52.3) and on web photos (76.5 -> 64.1), all significant.
 
-- **f30a covers less at the same thresholds, so it needs thresholds of its own** before the two can be compared as an app.
+- **At its own thresholds f30a keeps these gains.** What it misses of the teachers' 54: five borderline regions (teachers .36-.81), against two of f29f. The 11 reports that stay: six where the teachers
+  are above .37 themselves (avatars of women in short dresses, an arm close-up, two women in trousers) and five that are the phone model's own: a modest woman in beige, two women in long dresses
+  behind leaves, a woman at a mirror, a male runner, a grid of sandals.
 - **A mid-run exam lies while the learning rate is high:** the averaged weights were paired with the batch-norm statistics of the running weights (KL 139-182 at steps 2,714-8,142; f29f 51). Measuring
   the statistics again (`settle()` in the trainer) removes it.
 - **The training gap lies too:** it fell to .055 and rose to .073 while the learning rate went to 0, yet the held-out exam was best at the very end. A view is used up to 5 times within ~400 steps, and
