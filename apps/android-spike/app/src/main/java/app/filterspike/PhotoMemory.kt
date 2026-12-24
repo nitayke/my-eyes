@@ -2,8 +2,6 @@ package app.filterspike
 
 import android.graphics.Bitmap
 import android.graphics.Rect
-import kotlin.math.abs
-import kotlin.math.max
 
 /**
  * Remembers each classified photo where it sits in the scrolled page (content coordinates: screen y + the
@@ -14,7 +12,8 @@ import kotlin.math.max
  * screen and now seen whole) is classified again and replaces the smaller entries inside it.
  *
  * Valid only while scrolling is tracked: the service calls [clear] on untracked motion, app or model change.
- * The pixel check also catches what tracking misses (carousels, content replaced in place). Worker thread only.
+ * The pixel check also catches what tracking misses (content replaced in place). Photos classified whole also answer for regions
+ * that the finder glues to a neighbour, and are found again in a carousel (24 Dec 2026, [placed]). Worker thread only.
  */
 class PhotoMemory(private val capacity: Int = 48) {
 
@@ -22,13 +21,55 @@ class PhotoMemory(private val capacity: Int = 48) {
         val pkg: String, val rect: Rect, val luma: ByteArray, val gw: Int, val scores: Modesty.Scores,
         /** Area of the photo when it was really classified; reuse by growth is measured against this, so it cannot drift. */
         val baseArea: Long,
+        /** [ScrollTracker.x] when it was seen here. */
+        val x: Int,
+        /** Not a slice cut by the top or bottom of the screen, nor a strip at its side. */
+        val whole: Boolean,
+        val strip: Boolean,
+        val atOneSide: Boolean,
     )
 
     private val entries = ArrayDeque<Entry>()
     var hits = 0; private set
 
-    /** A remembered photo: where it is on the page (content coordinates) and its scores. */
-    class Hit(val page: Rect, val scores: Modesty.Scores, val baseArea: Long = 0L)
+    /** A remembered photo: where it is on the page (content coordinates) and its scores. [strip]: classified as a side strip. */
+    class Hit(val page: Rect, val scores: Modesty.Scores, val baseArea: Long = 0L, val strip: Boolean = false, val whole: Boolean = false)
+
+    /** A photo classified whole and on screen now: [box] = its visible part (bitmap coordinates), [page] = its remembered place. */
+    class Placed(val box: Rect, val page: Rect, val scores: Modesty.Scores, val moved: Boolean)
+
+    /**
+     * The photos classified whole whose pixels are on screen now, newest first: at their place on the page, a little above
+     * or below it (the scroll events lag behind the frame), or moved sideways with a carousel ([x]: [ScrollTracker.x] at this capture). They answer for regions that the finder cuts or glues otherwise
+     * ([PhotoPlace.explained]). [view]: the visible content in bitmap coordinates; [dx], [dy]: page -> bitmap.
+     */
+    fun placed(pkg: String, bmp: Bitmap, raw: IntArray, view: Rect, dx: Int, dy: Int, x: Int): List<Placed> {
+        val v = ints(view)
+        val out = ArrayList<Placed>()
+        var searched = 0
+        for (e in entries) {
+            if (e.pkg != pkg || !e.whole) continue
+            val here = ints(e.rect, dx, dy)
+            if (here[3] <= v[1] - PhotoPlace.SEARCH_PX || here[1] >= v[3] + PhotoPlace.SEARCH_PX) continue
+            val step = e.x - x   // content moved left = the photo's box moves left
+            // At the side of the screen while something scrolls sideways: perhaps a cut photo, so it answers only where it was cut.
+            if (step != 0 && e.atOneSide) continue
+            var at = here.takeIf { PhotoPlace.diff(e.luma, e.gw, raw, bmp.width, bmp.height, here, v) != null }
+            val moved = at == null
+            fun find(expected: Int, sideways: Boolean) =
+                PhotoPlace.find(e.luma, e.gw, raw, bmp.width, bmp.height, here, expected, v, sideways)
+            if (at == null && searched < MAX_SEARCHED) {
+                searched++
+                at = (if (step != 0) find(step, sideways = true) else null) ?: find(0, sideways = false)
+            }
+            if (at == null) continue
+            val box = Rect(at[0], at[1], at[2], at[3])
+            if (box.intersect(view)) out += Placed(box, e.rect, e.scores, moved)
+        }
+        return out
+    }
+
+    private fun ints(r: Rect, dx: Int = 0, dy: Int = 0) = intArrayOf(r.left + dx, r.top + dy, r.right + dx, r.bottom + dy)
 
     /**
      * The remembered photo that contains [region] (bitmap coordinates) of [bmp], whose page position is [content]
@@ -47,7 +88,7 @@ class PhotoMemory(private val capacity: Int = 48) {
             if (shown.intersect(view) && !samePixels(e, bmp, raw, shown, dx, dy)) continue
             it.remove(); entries.addFirst(e)
             hits++
-            return Hit(e.rect, e.scores)
+            return Hit(e.rect, e.scores, strip = e.strip)
         }
         return null
     }
@@ -61,7 +102,7 @@ class PhotoMemory(private val capacity: Int = 48) {
         val dx = region.left - content.left; val dy = region.top - content.top
         val area = content.width().toLong() * content.height()
         for (e in entries) {
-            if (e.pkg != pkg || !inside(e.rect, content)) continue
+            if (e.pkg != pkg || e.strip || !inside(e.rect, content)) continue   // a strip says nothing about its photo
             if (area > e.baseArea * GROW_MAX) continue
             if (!samePixels(e, bmp, raw, e.rect, dx, dy)) continue
             return Hit(e.rect, e.scores, e.baseArea)
@@ -80,21 +121,32 @@ class PhotoMemory(private val capacity: Int = 48) {
             if (e.pkg != pkg || e.rect in skip) continue
             val w = Rect(e.rect)
             if (!w.intersect(view)) continue
-            if (samePixels(e, bmp, raw, w, dx, dy)) out += Hit(e.rect, e.scores)
+            if (samePixels(e, bmp, raw, w, dx, dy)) out += Hit(e.rect, e.scores, strip = e.strip, whole = e.whole)
         }
         return out
     }
 
-    fun put(pkg: String, bmp: Bitmap, raw: IntArray, region: Rect, content: Rect, scores: Modesty.Scores, baseArea: Long = 0L) {
+    /** [view]: the visible content (page coordinates); [x]: [ScrollTracker.x] at this capture. */
+    fun put(
+        pkg: String, bmp: Bitmap, raw: IntArray, region: Rect, content: Rect, view: Rect, x: Int,
+        scores: Modesty.Scores, baseArea: Long = 0L,
+    ) {
+        val c = ints(content); val v = ints(view)
+        val dx = region.left - content.left; val dy = region.top - content.top
         // A photo seen whole replaces the slices of it remembered before. A new score for most of a larger remembered photo
         // means its pixels changed (a video): the old score must not come back when a later frame looks like it again.
-        entries.removeAll { it.pkg == pkg && (inside(it.rect, content) || coversMost(content, it.rect)) }
-        val gw = max(1, region.width() / STEP); val gh = max(1, region.height() / STEP)
-        val luma = ByteArray(gw * gh)
-        for (y in 0 until gh) for (x in 0 until gw) {
-            luma[y * gw + x] = lumaAt(bmp, raw, region.left + x * STEP + STEP / 2, region.top + y * STEP + STEP / 2).toByte()
+        // Kept: a whole photo whose pixels are still there inside a much wider region (the finder glued it to its neighbour), and
+        // one that a carousel moved away (it is looked for at its new place).
+        entries.removeAll { e ->
+            e.pkg == pkg && (inside(e.rect, content) || coversMost(content, e.rect)) &&
+                !(e.whole && e.x != x && !e.atOneSide) &&
+                !(e.whole && inside(e.rect, content) && content.width() > e.rect.width() * WIDER && samePixels(e, bmp, raw, e.rect, dx, dy))
         }
-        entries.addFirst(Entry(pkg, Rect(content), luma, gw, scores, if (baseArea > 0) baseArea else content.width().toLong() * content.height()))
+        val strip = PhotoPlace.isSideStrip(c, v)
+        val r = ints(region)
+        entries.addFirst(Entry(pkg, Rect(content), PhotoPlace.sample(raw, bmp.width, r), PhotoPlace.gridW(r), scores,
+            if (baseArea > 0) baseArea else content.width().toLong() * content.height(),
+            x, whole = !strip && !PhotoPlace.cutAbove(c, v), strip = strip, atOneSide = PhotoPlace.atOneSide(c, v)))
         while (entries.size > capacity) entries.removeLast()
     }
 
@@ -111,41 +163,17 @@ class PhotoMemory(private val capacity: Int = 48) {
         a.left >= b.left - TOL && a.right <= b.right + TOL && a.top >= b.top - TOL && a.bottom <= b.bottom + TOL &&
             a.width() > 0 && a.height() > 0
 
-    /** Mean luma difference over [window] (page coordinates), sampled on the remembered grid. */
-    private fun samePixels(e: Entry, bmp: Bitmap, raw: IntArray, window: Rect, dx: Int, dy: Int): Boolean {
-        val gh = e.luma.size / e.gw
-        var sum = 0; var n = 0; var bad = 0
-        for (y in 0 until gh) {
-            val cy = e.rect.top + y * STEP + STEP / 2
-            if (cy < window.top || cy >= window.bottom) continue
-            for (x in 0 until e.gw) {
-                val cx = e.rect.left + x * STEP + STEP / 2
-                if (cx < window.left || cx >= window.right) continue
-                val bx = cx + dx; val by = cy + dy
-                if (bx < 0 || by < 0 || bx >= bmp.width || by >= bmp.height) continue
-                val d = abs(lumaAt(bmp, raw, bx, by) - (e.luma[y * e.gw + x].toInt() and 0xFF))
-                sum += d; n++
-                if (d > BAD_DIFF) bad++
-            }
-        }
-        // Too few samples to tell (a sliver): not a match, the slice is classified (or covered unclassified).
-        return n >= MIN_SAMPLES && sum <= MEAN_DIFF * n && bad * 10 <= n
-    }
-
-    private fun lumaAt(bmp: Bitmap, raw: IntArray, x: Int, y: Int): Int {
-        val p = raw[y * bmp.width + x]   // 0xAABBGGRR
-        return (299 * (p and 0xFF) + 587 * ((p shr 8) and 0xFF) + 114 * ((p shr 16) and 0xFF)) / 1000
-    }
+    /** The same pixels as remembered over [window] (page coordinates); [dx], [dy]: page -> bitmap. */
+    private fun samePixels(e: Entry, bmp: Bitmap, raw: IntArray, window: Rect, dx: Int, dy: Int): Boolean =
+        PhotoPlace.diff(e.luma, e.gw, raw, bmp.width, bmp.height, ints(e.rect, dx, dy), ints(window, dx, dy)) != null
 
     companion object {
-        /** Sample spacing in screen px. */
-        const val STEP = 16
         const val TOL = 48
-        const val MIN_SAMPLES = 24
         /** A grown crop reuses the scores while its area is at most this times the classified area. */
         const val GROW_MAX = 1.3
-        /** Same photo after a scroll: small differences from resampling and video frames. */
-        const val MEAN_DIFF = 14
-        const val BAD_DIFF = 60
+        /** A region this much wider than a whole photo inside it holds a neighbour too: it does not replace the photo. */
+        const val WIDER = 1.25f
+        /** At most this many photos a scan are looked for away from their place (cost). */
+        const val MAX_SEARCHED = 8
     }
 }
