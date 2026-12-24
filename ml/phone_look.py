@@ -8,6 +8,7 @@ so the teachers must score the finished region (train_student.DS does it).
     ml/.venv/Scripts/python ml/phone_look.py photo_dir out.jpg     # a contact sheet to look at
 """
 import glob
+import io
 import os
 import random
 import sys
@@ -248,21 +249,32 @@ def bar(canvas, d, y, h, pal, rng, u):
 
 
 def small(im, rng, pal, others):
-    """A thumbnail or a profile picture with a lot of screen around it: enlarged by the app, so it is blurred."""
-    s, bg = rng.randrange(56, 150), pal[0]
+    """A thumbnail or a profile picture with a lot of screen around it, enlarged by the app. Two thirds of the regions of real use are up to 300 px on the phone, most of
+    them ~190 (24 Dec 2026). A third is drawn as our recorded screens have them: half the size and JPEG, so much more blurred than what the phone really sees."""
+    half = rng.random() < 0.35
+    k = 1 if half else 2  # pixels here per pixel of a 540-wide screen
+    s, bg = k * rng.randrange(48, 140), pal[0]
     ph = cover(im, s, s * rng.choice([1, 1, 1, 0.75, 0.6, 1.3]), rng)
-    r = s / 2 if ph.height == ph.width and rng.random() < 0.45 else rng.choice([0, 4, 8, 14, 20])
+    r = s / 2 if ph.height == ph.width and rng.random() < 0.55 else k * rng.choice([0, 2, 4, 7, 10, 20])
     left, right, top, bottom = (s * rng.choice([rng.uniform(0, 0.2), rng.uniform(0.2, 1.1)]) for _ in range(4))
     c = Image.new("RGB", (int(left + ph.width + right), int(top + ph.height + bottom)), bg)
     d = ImageDraw.Draw(c)
     if left > 0.3 * s or right > 0.3 * s:  # a list: text at its side
         for i in range(rng.randrange(1, 4)):
             lang = "he" if rng.random() < 0.6 else "en"
-            x0, x1 = (0, left - 8) if left > right else (left + ph.width + 8, c.width + 40)
-            line(d, x0, x1, top + 8 + 26 * i, phrase(rng, 4, lang), font(lang, 1 if i == 0 else 0, rng.choice([15, 19, 22])), pal[1] if i == 0 else pal[2], left > right)
+            x0, x1 = (0, left - 8 * k) if left > right else (left + ph.width + 8 * k, c.width + 40 * k)
+            line(d, x0, x1, top + (8 + 26 * i) * k, phrase(rng, 4, lang), font(lang, 1 if i == 0 else 0, k * rng.choice([15, 19, 22])), pal[1] if i == 0 else pal[2], left > right)
     put(c, ph, left, top, r)
-    if bottom > 0.25 * s and rng.random() < 0.7:
-        line(d, 0, c.width, top + ph.height + 5, phrase(rng, 2, "he"), font("he", 0, 17), pal[1], True)
+    if others and rng.random() < 0.4:  # the next picture of the list, partly inside the region
+        step = ph.height * rng.uniform(1.12, 1.6)
+        for y in (top - step, top + step):
+            put(c, cover(rng.choice(others), ph.width, ph.height, rng), left, y, r)
+    elif bottom > 0.25 * s and rng.random() < 0.7:
+        line(d, 0, c.width, top + ph.height + 5 * k, phrase(rng, 2, "he"), font("he", 0, 17 * k), pal[1], True)
+    if half:
+        b = io.BytesIO()
+        c.save(b, "JPEG", quality=85)
+        c = Image.open(b).convert("RGB")
     f = 320 / max(c.size)
     return c.resize((max(8, round(c.width * f)), max(8, round(c.height * f))), Image.BILINEAR)
 
@@ -270,10 +282,10 @@ def small(im, rng, pal, others):
 def look(im, rng, others=()):
     """The photo `im` as a region of a phone screen; `others` = other photos for the cards around it."""
     pal = rng.choice(DARK if rng.random() < 0.55 else LIGHT)
-    if rng.random() < 0.1:
+    if rng.random() < 0.3:
         return small(im, rng, pal, others)
     cols = rng.choices([1, 2, 3], [0.3, 0.6, 0.1])[0]
-    u = 0.55 if cols == 1 else 1.0 if cols == 2 else 0.8  # pixels here per pixel of a 720-wide screen
+    u = 0.55 if cols == 1 else 1.0 if cols == 2 else 1.5  # pixels here per pixel of a 720-wide screen; never fewer than the model gets from the 1080-wide phone
     cw = int({1: 720, 2: rng.uniform(325, 352), 3: 236}[cols] * u)
     gap = max(1, int(rng.choice([2, 6, 8, 10, 12, 16, 24] if cols > 1 else [0, 0, 16, 24]) * u))
     radius = rng.choice([0, 0, 4, 8, 16, 20, 28, 34]) * u
