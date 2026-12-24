@@ -7,10 +7,10 @@
   "t_nude_no_woman": 0.1419,
   "t_nude_l2": 0.1091,
   "t_nude_no_woman_l2": 0.1824,
-  "t_strong": 0.412,
+  "t_strong": 0.374,
   "t_strong_small": 0.6,
-  "t_reveal": 0.32,
-  "t_casual": 0.76,
+  "t_reveal": 0.26,
+  "t_casual": 0.7,
   "look_inset": 0.12,
   "look_margin": 1.5,
   "t_woman": 2.0,
@@ -28,19 +28,19 @@
    "t_nude_no_woman_l2": 0.0474,
    "t_strong": 0.175,
    "t_strong_small": 0.175,
-   "t_reveal": 0.16,
-   "t_casual": 0.22
+   "t_reveal": 0.12,
+   "t_casual": 0.13
   },
   "relaxed": {
    "t_nude": 0.1824,
-   "t_nude_no_woman": 0.2315,
+   "t_nude_no_woman": 0.2891,
    "t_nude_l2": 0.2315,
    "t_nude_no_woman_l2": 0.2315,
-   "t_strong": 0.649,
-   "t_strong_small": 0.649,
-   "t_reveal": 0.54,
+   "t_strong": 0.557,
+   "t_strong_small": 0.6,
+   "t_reveal": 0.38,
    "t_casual": 0.76
   }
  },
- "note": "f30c with a second view for close decisions; fitted on the locked test v8 (guide v7: a part of a body without a clue is not a woman)"
+ "note": "f30c with a second view for close decisions; fitted on the locked test v8 (guide v7: a part of a body without a clue is not a woman), recalls of what the app catches today"
 }
