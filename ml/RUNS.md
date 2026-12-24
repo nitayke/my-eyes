@@ -13,14 +13,15 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
   operating point is the app's STRICT setting, the default (BALANCED) keeps f19's recall with fewer needless covers.
 - **Thong-type garments at level 2 instead of level 1** is still open (user); no longer urgent, f29f is under the level-1 limit without it.
 - **f30a, the long training, is done (24 Dec, 13:38; RESULTS.md): 12.5M views, $4.2; $7.0 of the $8 that the user allowed on Modal are used.** Locked v7: both paid targets with room (strict level 2: 97.1% / 7.0% needless instead of 16.6; level 1: 99.6 / 19.2). Real use: 2 needless covers instead of 17, 11 of the 50
-  reports instead of 19 (beta7's thresholds). Weights: `ml/out/f30/f30a_final_fp16.pt` (Modal volume `runs/f30a/last_ema.pt`). **Not on the phone yet: calibrate, export, then ask the user.**
+  reports instead of 19 (beta7's thresholds). **Use f30b = `ml/out/f30/f30b.pt`: the same weights with the value of black repaired** (`ml/fix_black.py`; bfloat16 training had made f30a blind to wide photos in float32, RESULTS.md):
+  real use 4 needless covers instead of 17, 10 of the 50 reports instead of 19, exposed 16:9 pictures 90% caught (f30a 82%). **Not on the phone yet: export, then ask the user.**
   No more GPU on Modal without a new OK (about $1.9 of free credit until 1 January).
-- **Next: f31 on Kaggle's free T4 x2 from 26 Dec 08:00 PC time** (`ml/kaggle_long`, branch `fast-data`), from f30a, with more DIFFERENT pictures (the exam says that they come first):
+- **Next: f31 on Kaggle's free T4 x2 from 26 Dec 08:00 PC time** (`ml/kaggle_long`, branch `fast-data`), from f30b, with more DIFFERENT pictures (the exam says that they come first):
   - packs ready: `modesty-long-pack-base` (396k rows), `modesty-long-pack-oi6` (159k new Open Images photos). Running, free CPU: `modesty-app-screens-p0..p3` (regions of ~20,000 Android apps from
     MobileViews, MIT, cut by the app's own finder, child gate inside, <= 400 minutes each; scored by the teachers while training, no labels), `modesty-commons3b` (exposed Commons photos the training lacks).
-  - before it: leak check of the app screens and of both Commons pulls against the test (`leaks7.py`) -> `--drop`; pack Commons with `modesty-long-pack-oi7`; upload f30a's weights to `modesty-f31-inputs`.
-  - trainer fixes that an audit found: `--buffer` <= 12,000 on a T4 (16 GB); f30a's options must be passed (`make.py` passes only what it is given); a pause that keeps `state.pt` and `total`, so one
-    cosine can span two sessions; a resumed run repeats the row order (`77 + a.seed`); wide strips (w/h 2-5) are 17% of the phone's regions and 4% of the imitated ones (`phone_look.py`).
+  - before it: leak check of the app screens and of both Commons pulls against the test (`leaks7.py`) -> `--drop`; pack Commons with `modesty-long-pack-oi7`; upload f30b's weights to `modesty-f31-inputs`.
+  - the trainer is ready (tested on a CPU, never on two T4s: watch its first 20 minutes): `--black .05`, exam and statistics in float32, `--pause` + `--state` (one cosine over two sessions), `--drop`,
+    `--app-share`, another row order after a resume, wide strips among the imitated screens. Pass f30a's options (`make.py` passes only what it is given) and `--buffer` <= 12,000 (16 GB).
   - `modesty-tpu-probe` is QUEUED since 24 Dec 05:25.
 - **Judge students with** `ml/teacher_distance.py` (choose a recipe: far less noise) and `ml/compare_students.py NEW --ref f29f` (decide). Teachers: `ml/score_teacher.py`, `ml/compare_teachers.py`.
 - Locked test **v7** (24 Dec; v6 after a second look at the labels that the models dispute, RESULTS.md) decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.

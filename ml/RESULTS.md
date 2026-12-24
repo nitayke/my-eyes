@@ -2528,3 +2528,37 @@ The app rows are `ml/calibrate_app.py f30a --compare f29f`: thresholds chosen on
 - **More different pictures come first.** The same exam on 400 + 400 pictures that are trained on and as many that are not (step 5,428, free CPU jobs): phone 61.2 -> 37.1 on trained ones, 47.8 -> 67.6 on
   held-out ones; public 55.2 -> 46.0 against 59.9 -> 60.8. To be repeated with the final weights and 1,500 pictures.
 - Filling the letterbox's black part with repeated or mirrored copies at test time makes it worse (distance 66 -> 79 / 86).
+- **All numbers above that were measured on the PC (real use, reports, locked v7) are of f30a with a fault in how it sees black. Use f30b, below.**
+
+### f30b = f30a with the right black (24 Dec 2026, `ml/fix_black.py`; no training)
+**The fault.** f30a scored wide photos (w/h > 1.4) 1-2.5 logits lower than the teachers, exposed or not, on every app and even on its own training views; at its balanced thresholds it caught 82% of
+the exposed 16:9 pictures against 93% of f29f. Cause: the run trained (and examined itself) in bfloat16. Its normalized black, -2.1183 / -2.0360 / -1.8047, is rounded there to -2.125 / -2.03125 /
+-1.8047, and the letterbox's padding is always exactly that colour, so the net learned this very value. In float32 (this PC, the phone) black is .005 away, and one early channel falls off a cliff.
+Found by running the same weights both ways (300 clean photos, distance from two teachers):
+
+| | all | w/h < .8 | .8-1.4 | 1.4-1.6 | > 1.6 |
+|---|---|---|---|---|---|
+| f29f, float32 or bfloat16 | 48.4 | 48.1 | 46.1 | 51.5 | 39.1 |
+| f30a, float32 (as measured until now) | 61.5 | 34.6 | 41.5 | 88.7 | 58.0 |
+| f30a, everything in bfloat16 (as trained) | 37.6 | 35.9 | 33.5 | 42.2 | 31.8 |
+| f30a, float32, only the input of the first layer rounded | 40.1 | 34.3 | 33.5 | 48.4 | 33.4 |
+| **f30b**: black at its rounded value - .03 | **36.5** | | | | |
+
+From -.006 to -.1 below the rounded value the distance is flat (36.5-38.2); .004 above it is 59.4. So black goes to the middle of the flat range, through the `mean` and `std` buffers of the weights file:
+nothing changes in the app. f29f does not depend on black at all (48.0-48.5 from -.05 to +.05; trained in float16 on a T4).
+
+| at each model's own balanced thresholds | f29f (beta7) | f30a | **f30b** |
+|---|---|---|---|
+| distance from the five teachers, phone regions of locked v7 / larger regions of real use | 65.0 / 45.7 | 55.7 / 39.8 | **38.1 / 24.2** |
+| exposed pictures caught, all / 16:9 / wider than 1.9 (locked v7) | 95.0 / 92.6 / 85.3 | 94.2 / 81.9 / 84.2 | 94.9 / 90.4 / 88.4 |
+| needless covers on phone regions of locked v7 | 6.5 | 3.6 | **3.5** |
+| strict, level 2 (target 97 / 20): recall / needless | 97.1 / 16.6 | 97.1 / 7.0 | 97.2 / 8.2 |
+| strict, level 1 (target 99.5 / 25): recall / covers of what is not nude | 99.6 / 20.3 | 99.6 / 19.2 | 99.6 / 17.4 |
+| real use: covers of the teachers' 54 / needless | 52 / 17 | 49 / 2 | **50 / 4** |
+| the 50 false-cover reports: still covered / of these not by the teachers | 19 / 14 | 11 / 5 | **10 / 4** |
+
+- At equal recall over all shapes f30b and f30a are the same (strong head, needless at 90 / 95 / 97 / 98%: 2.4 / 4.3 / 7.0 / 8.1 against 2.1 / 3.9 / 6.6 / 10.5): the repair makes it fair to wide photos.
+- **Squeezing wide photos** (long side at most L times the short one, so that they fill more of the input) looked like the remedy while the cause was unknown (f30a 55.7 -> 41.7 at L = 1.25). With f30b it
+  gives nothing without training: 38.5 / 39.6 / 43.1 at L = 1.55 / 1.35 / 1.15.
+- **For every later run:** `train_long.py --black .05` moves each view's colours a little, so that no exact value is learned, and the exam and the batch-norm statistics are computed in float32.
+  The mid-run exam of f30a on Kaggle's CPU (above) had this fault too, for trained and held-out pictures alike.

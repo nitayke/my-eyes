@@ -99,6 +99,8 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **Judge L2 on the strong head at equal recall, and set the nude gate on dev at the operating point.** The
   `locked_test.py eval` paired number at L1 98% swings by +-10 pts between dev and test because a few tail nudes set the
   gate (0.005-0.009); compare models at a joint operating point tuned on dev (match the shipped model's L1/L2 recall).
+- **Examine a model in the phone's arithmetic (float32), never only in the training's half precision** (24 Dec 2026): f30a, trained in bfloat16, had learned the rounded value of the letterbox's black,
+  which is always the same constant. Its own exam looked right, the PC and the phone got a model that is half blind to wide photos. `ml/fix_black.py` repairs such weights; `train_long.py --black` prevents it.
 - NudeNet does not measure modesty (deep-V dress breast_covered 0.24, plain T-shirt 0.37): no thresholds fix that.
 
 ## Photo-cell map (`ml/cellmap.py`): lessons from 7-11 Dec 2026 (details and numbers: RESULTS.md)
