@@ -30,6 +30,8 @@ from levels import ZONES  # noqa: E402
 ALL = ("t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude", "t_strong", *ZONES)
 W, C, R, M, N, G = range(6)
 SHEETS, WHOLE, OUT = ("tiny", "empty", "heads"), ("tiny", "empty"), "ml/out/ft14_inputs"
+ART = re.compile(r"statue|sculpt|relief|bronze|marble|figurine|fresco|engraving|painting|painted")
+BARE = re.compile(r"\bnude|naked|genital|undress|unclothed")
 L2_Z = ("z_swim", "z_breast", "z_belly", "z_back", "z_shoulder", "z_thigh_up")
 
 
@@ -103,6 +105,10 @@ def write(dirs):
             minors |= {photo(by_path[p]) for p in json.load(open(os.path.join(os.path.dirname(one), "drop.json"), encoding="utf-8"))}
             for t in json.load(open(one, encoding="utf-8")):
                 r = by_path[t["path"]]
+                seen = (t.get("seen") or "").lower()
+                if ART.search(seen) and (t["t_nude"] or BARE.search(seen)):  # the guide does not say whether a nude statue is nudity, and the labelers answered both ways
+                    st[r["group"]]["nude art, left out"] += 1
+                    continue
                 if t["t_woman"] == 1 or r["group"] == "women":
                     t = masked(t, r["teacher"][G], st["masks"])
                 st[r["group"]]["no woman" if t["t_woman"] == 0 else f"a woman, strong {t['t_strong']}"] += 1

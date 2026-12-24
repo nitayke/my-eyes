@@ -18,6 +18,8 @@ import sys
 
 import numpy as np
 
+from locked_test import MANIFEST
+
 W, C, R, M, N, G = range(6)
 ANNOY = ("no_person", "modest_woman", "man")
 T1, T2, WG, GW = 0.995, 0.97, 0.3, 0.4
@@ -74,7 +76,7 @@ def fit(x, g, m, men, two):
 
 def main():
     args = sys.argv[1:]
-    rows = [json.loads(line) for line in open("ml/locked_test_v7.jsonl", encoding="utf-8")]
+    rows = [json.loads(line) for line in open(MANIFEST, encoding="utf-8")]
     if "--strings2" in args:
         args.remove("--strings2")
         for r in rows:

@@ -13,6 +13,8 @@ import os
 
 import numpy as np
 
+from locked_test import MANIFEST
+
 WOMAN, MANP, NUDE, STRONG = 0, 3, 4, 5
 SHIPPED = dict(f19=(0.049, 0.323), f24=(0.048, 0.320), f24p=(0.088, 0.240), f29f=(0.05, 0.265), f30b=(0.07, 0.323))
 ANNOY = ("no_person", "modest_woman", "man")
@@ -44,7 +46,7 @@ def main():
     a = ap.parse_args()
     names = [a.ref, a.model] + [x for x in a.also.split(",") if x] + ["ft8"]
     S = {n: scores(n) for n in names}
-    rows = [json.loads(line) for line in open("ml/locked_test_v7.jsonl", encoding="utf-8")]
+    rows = [json.loads(line) for line in open(MANIFEST, encoding="utf-8")]
     n_all = len(rows)
     rows = [r for r in rows if all(r["sha1"] in S[n] for n in names)]
     print(f"rows scored by all: {len(rows)} of {n_all}")

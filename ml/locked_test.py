@@ -28,6 +28,9 @@ a model doubts or the not-nude rows it covers (261 with controls) and at the scr
 label (280 with controls). Rows of nudity got `nude_kind`: real, real_small, implied, string (a thong-type garment: nudity only because more than half of a
 buttock is bare). "borderline" and "unknown" rows count in no number. Rows that may show a minor are out. Only rows on which a model disagreed were checked,
 so v7 is kinder to every model than v6: compare models on it, do not compare a v7 number with a v6 number.
+v8 (25 Dec 2026) = v7 + ml/locked_test_fixes_v8.jsonl: guide v7 (a part of a body with no clue that it is a woman's is not a woman) on the 245 phone regions whose old label may rest on such a part:
+two Haiku votes, and the main session looked at every change that both made (it threw out a third of those that left level 2: Haiku misses small exposures). 31 level-2 regions are gone from the positives
+(10 to "no person", 2 to level 3, 15 borderline, 4 may show a minor). `slice`: limb_unknown = parts without a clue (must not be covered), limb_woman = parts that are clearly a woman's (must be).
 
 Two numbers, each on its own rows (the set is not balanced, and need not be):
   - recall: share of positives covered (L1 nude rows for the nude rule, L2 strong rows for the level-2 rule);
@@ -48,12 +51,12 @@ os.environ.setdefault("LETTERBOX", "stretch")
 os.environ.setdefault("OUTPUTS", "zones")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7")
+VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8")
 VERSION = os.environ.get("LOCKED_VERSION", VERSIONS[-1])
 MANIFEST = f"ml/locked_test_{VERSION}.jsonl"
 FIXES = {"v2": ("v1", "ml/locked_test_fixes_v2.jsonl"), "v3": ("v2", "ml/locked_test_fixes_v3.jsonl"),
          "v5": ("v4", "ml/locked_test_fixes_v5.jsonl"), "v6": ("v5", "ml/locked_test_fixes_v6.jsonl"),
-         "v7": ("v6", "ml/locked_test_fixes_v7.jsonl")}  # version -> (base version, fixes file)
+         "v7": ("v6", "ml/locked_test_fixes_v7.jsonl"), "v8": ("v7", "ml/locked_test_fixes_v8.jsonl")}  # version -> (base version, fixes file)
 NEG_CATS = ("no_person", "man", "modest_woman", "level3_only", "drawing", "other_neg")
 TW = 0.40  # the app's level-2 woman gate (assets/modesty_320.json rule)
 
@@ -189,7 +192,7 @@ def add_v4():
 
 
 def apply_fixes(rows, fixes_path):
-    """Fixes file: one JSON per line, {"sha1", "action": "drop"|"relabel", "labels" (relabel), "why"} + optional "cat" and "nude_kind" (v7)."""
+    """Fixes file: one JSON per line, {"sha1", "action": "drop"|"relabel", "labels" (relabel), "why"} + optional "cat", "nude_kind" (v7) and "slice" (v8)."""
     fixes = {}
     for l in open(fixes_path, encoding="utf-8"):
         if l.strip():
@@ -205,8 +208,7 @@ def apply_fixes(rows, fixes_path):
         else:
             r = dict(r, labels=f["labels"], fixed=f.get("why", ""))
             r["cat"] = f.get("cat") or ("nude" if f["labels"].get("t_nude") == 1 else category(f["labels"]))
-            if "nude_kind" in f:
-                r["nude_kind"] = f["nude_kind"]
+            r.update({k: f[k] for k in ("nude_kind", "slice") if k in f})
             out.append(r)
             n_rel += 1
     if fixes:

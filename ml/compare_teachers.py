@@ -8,6 +8,7 @@ Go rule (24 Dec 2026, written before the first ft10 score was seen). DEV = phone
   3. TEST is not significantly worse in either. Thresholds are set on the same rows, for both models alike. Intervals: paired bootstrap.
 The caches come from ml/score_teacher.py."""
 import json, os, sys, numpy as np
+from locked_test import MANIFEST
 new, ref = sys.argv[1], (sys.argv[2] if len(sys.argv) > 2 else "ft8")
 def load(n):
     if "+" in n:  # mean of the logits of several teachers (labels only, never on the device); needs rows scored by all
@@ -17,7 +18,7 @@ def load(n):
         p = f"ml/out/locked_{v}_scores_{n}.json"
         if os.path.exists(p): return json.load(open(p))
 S = {n: load(n) for n in (ref, new)}
-rows = [json.loads(l) for l in open("ml/locked_test_v7.jsonl", encoding="utf-8")]; n0 = len(rows)
+rows = [json.loads(l) for l in open(MANIFEST, encoding="utf-8")]; n0 = len(rows)
 rows = [r for r in rows if all(r["sha1"] in S[n] for n in S)]; print(f"rows scored by both: {len(rows)} of {n0}")
 X = {n: np.array([S[n][r["sha1"]] for r in rows], float) for n in S}
 cat = np.array([r["cat"] for r in rows]); st = np.array([r["set"] for r in rows]); dev = np.array([r["part"] == "dev" for r in rows])

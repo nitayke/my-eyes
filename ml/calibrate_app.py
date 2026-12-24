@@ -24,6 +24,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from calibrate_paid import ANNOY, load  # noqa: E402
+from locked_test import MANIFEST  # noqa: E402
 from second_look import INSET, MARGIN, cache, sg, views  # noqa: E402
 
 W, C, R, M, N, G = range(6)
@@ -130,7 +131,7 @@ def main():
     ap.add_argument("--note", default="")
     ap.add_argument("--write", default="")
     a = ap.parse_args()
-    rows = [json.loads(line) for line in open("ml/locked_test_v7.jsonl", encoding="utf-8")]
+    rows = [json.loads(line) for line in open(MANIFEST, encoding="utf-8")]
     cat = np.array([r["cat"] for r in rows])
     phone = np.isin([r["set"] for r in rows], ("phone4", "phone"))
     lab = lambda k: np.array([-1 if r["labels"].get(k) is None else r["labels"][k] for r in rows])  # noqa: E731
@@ -181,7 +182,7 @@ def main():
     print("sure nudity (long press only): threshold, share of nudity, share of what is not nude:", [tuple(round(v, 2) for v in s) for s in sure])
     if a.write:
         same = dict(look_inset=a.inset if a.look else 0.0, look_margin=MARGIN, t_woman=2.0, t_manpart=2.0, t_casual_at_l2=2.0, t_nude_sure=0.9, t_nude_person=0.0, t_woman_seen=WG)  # level 4 and men are gone; the person gate is replaced by t_nude_no_woman
-        json.dump(dict(model=a.model, ckpt=a.ckpt, eval_part="locked_v7, all rows", thresholds=dict(out["balanced"], **same), presets={k: out[k] for k in ("strict", "relaxed")}, note=a.note),
+        json.dump(dict(model=a.model, ckpt=a.ckpt, eval_part=f"{os.path.basename(MANIFEST)[:-6]}, all rows", thresholds=dict(out["balanced"], **same), presets={k: out[k] for k in ("strict", "relaxed")}, note=a.note),
                   open(a.write, "w", encoding="utf-8", newline="\n"), indent=1, ensure_ascii=False)
         print("written:", a.write)
 

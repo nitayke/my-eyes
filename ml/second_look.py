@@ -11,6 +11,9 @@ import time
 
 import numpy as np
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from locked_test import MANIFEST  # noqa: E402
+
 INSET, MARGIN = 0.12, 1.5  # share of every side that is cut off; close = the decision would change if the scores moved by this much (log-odds)
 
 
@@ -64,7 +67,7 @@ def main():
 
     import train_student as ts
     torch.set_num_threads(a.threads)
-    rows, t0, out = [json.loads(line) for line in open("ml/locked_test_v7.jsonl", encoding="utf-8")], time.time(), {}
+    rows, t0, out = [json.loads(line) for line in open(MANIFEST, encoding="utf-8")], time.time(), {}
     net = ts.load_net(a.ckpt).eval().to(memory_format=torch.channels_last)
     with ThreadPoolExecutor(a.threads) as ex, torch.inference_mode():
         for q in range(0, len(rows), 48):
