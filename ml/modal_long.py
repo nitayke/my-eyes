@@ -148,7 +148,7 @@ gpu_image = (
     .pip_install("torch==2.8.0", "torchvision==0.23.0", "timm", "transformers", "pillow", "numpy", "scipy", "scikit-learn")
     .run_commands("python -c \"from transformers import SiglipVisionConfig as C; C.from_pretrained('google/siglip-base-patch16-224'); import timm; timm.create_model('mobilenetv4_conv_small', pretrained=True)\"")
 )
-gpu_image = gpu_image.env(dict(LONG_GPU=GPU, LONG_CORES=str(CORES), LONG_MEM=str(MEM), OUTPUTS="zones", HF_HUB_OFFLINE="1"))  # the container reads this file again
+gpu_image = gpu_image.env(dict(LONG_GPU=GPU, LONG_CORES=str(CORES), LONG_MEM=str(MEM), LONG_MIN=str(LIMIT_MIN), OUTPUTS="zones", LETTERBOX="stretch", HF_HUB_OFFLINE="1"))  # the container reads this file again
 if modal.is_local():
     for f in CODE:
         gpu_image = gpu_image.add_local_file(f"ml/{f}", remote_path=f"/app/{f}")
@@ -160,7 +160,8 @@ def train(runs: str, packs: str = "base"):
     import sys
     import threading
     t0 = time.time()
-    rate = RATE[GPU] + 0.0473 * CORES + 0.008 * MEM
+    assert sum(1.1 * float(r.get("minutes", 0)) + 2 for r in json.loads(runs)) < LIMIT_MIN, "LONG_MIN is too short for these runs"
+    rate = RATE[GPU.split(":")[0]] * int(GPU.partition(":")[2] or 1) + 0.0473 * CORES + 0.008 * MEM
     os.makedirs("/tmp/packs", exist_ok=True)
     files = [f for p in packs.split(",") for f in sorted(glob.glob(f"{L}/{p}_*.bin"))]
     subprocess.run("xargs -P 12 -I{} cp {} /tmp/packs/", shell=True, input="\n".join(files), text=True, check=True)
@@ -177,6 +178,9 @@ def train(runs: str, packs: str = "base"):
         name, names = run.pop("name"), run.pop("teachers", "ft8,ft10,ft11,ft12,ft13").split(",")
         out = f"/data/runs/{name}"
         os.makedirs(out, exist_ok=True)
+        if run.get("resume") and os.path.exists(f"{out}/last_ema.pt"):  # this container replaces one that was taken away
+            print(f"{name}: finished before", flush=True)
+            continue
         init = run.pop("init", "f29f_last_ema.pt")
         init = init if init == "imagenet" or init.startswith("/") else _one(init)
         cmd = [sys.executable, "/app/train_long.py", "--rows", ",".join(f"{L}/rows_{p}.json" for p in packs.split(",")), "--packs", "/tmp/packs", "--out", out, "--init", init,
@@ -184,7 +188,7 @@ def train(runs: str, packs: str = "base"):
         for k, v in dict(dict(workers=max(2, int(2 * CORES) - 3)), **run).items():
             cmd += ["--" + k.replace("_", "-"), str(v)]
         print(f"[{(time.time() - t0) / 60:.1f} min] run {name}:", " ".join(cmd[1:]), flush=True)
-        with open(f"{out}/run.log", "w", encoding="utf-8") as f:
+        with open(f"{out}/run.log", "a" if run.get("resume") else "w", encoding="utf-8") as f:
             p = subprocess.Popen(cmd, env=dict(os.environ, OUTPUTS="zones", PYTHONUNBUFFERED="1", HF_HUB_OFFLINE="1", PYTHONHASHSEED="0"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
             for line in p.stdout:
                 if "Loading weights" in line:
@@ -213,5 +217,79 @@ def check():
     json.dump([], open("/tmp/boost_ids.json", "w"))
     cmd = [sys.executable, "/app/train_long.py", "--rows", "/tmp/rows.json", "--packs", "/tmp/packs", "--out", "/tmp/out", "--init", _one("f29f_last_ema.pt"), "--teacher", f"{P}/{TEACHERS['ft8'][0]},{P}/{TEACHERS['ft11'][0]}",
            "--teacher-w", "1:1,1:2", "--fonts", f"{P}/f27_inputs", "--boost-ids", "/tmp/boost_ids.json", "--steps", "6", "--bs", "8", "--fresh-bs", "8", "--buffer", "56", "--reuse", "1.5", "--prio", "0.6", "--workers", "3",
-           "--warm", "2", "--saves", "2", "--log-every", "2", "--held", "1", "--held-public", "40", "--mix", "0.3", "--center", "1", "--same-jitter", "1", "--feat-end", "0.2", "--tmp", "/tmp"]
-    subprocess.run(cmd, env=dict(os.environ, OUTPUTS="zones", PYTHONUNBUFFERED="1"))
+           "--warm", "2", "--saves", "2", "--log-every", "2", "--held", "1", "--held-public", "40", "--mix", "0.3", "--center", "1", "--same-jitter", "1", "--feat-end", "0.2", "--tmp", "/tmp", "--same-view", "1",
+           "--phone-min", "150", "--strata", "0.35,0.2", "--soft-pos", "1,1,1,1,3,3", "--patch", "5", "--patch-from", "0,1", "--out-weight", "1,0.7,1,0.3,1.5,2", "--resume", "1"]
+    env = dict(os.environ, OUTPUTS="zones", PYTHONUNBUFFERED="1", PYTHONHASHSEED="0")
+    print("exit", subprocess.run(cmd, env=dict(env, LONG_STOP="1")).returncode, "(3 = the test took the machine away after the first save)", flush=True)
+    print("exit", subprocess.run(cmd, env=env).returncode, sorted(os.listdir("/tmp/out")), flush=True)
+
+
+# ---- removing images from the big Kaggle dataset ----
+@app.function(image=cpu_image, volumes={"/data": vol}, secrets=[auth], timeout=5400, cpu=4.0, memory=8192, ephemeral_disk=524288)
+def clean(paths: str, push: bool = False):
+    """Finds the images of the JSON list `paths` (repo paths) in every pack of the volume. push: `modesty-train-bin` is written again without them and replaces all its versions on Kaggle."""
+    import shutil
+    import tarfile
+    from concurrent.futures import ThreadPoolExecutor
+    want = set(json.loads(paths))
+    t0 = time.time()
+
+    def look(f):
+        try:
+            with tarfile.open(f) as tf:
+                return f, [m.name for m in tf if m.name in want or m.name.lstrip("./") in want]
+        except tarfile.TarError as e:
+            return f, repr(e)
+    files = sorted(f for f in glob.glob(f"{P}/**/*", recursive=True) if f.endswith((".shard", ".tar")))
+    with ThreadPoolExecutor(8) as ex:
+        found = dict(ex.map(look, files))
+    print(f"{time.time() - t0:.0f} s, {len(files)} archives; with images of the list:", {f: v for f, v in found.items() if v}, flush=True)
+    for f in glob.glob(f"{P}/**/*.json", recursive=True):
+        text = open(f, encoding="utf-8").read()
+        hits = [w for w in want if json.dumps(w)[1:-1] in text or w in text]
+        if hits:
+            print(f"{f}: named {len(hits)} times", flush=True)
+    base = f"{P}/train_bin"
+    print({os.path.basename(f): os.path.getsize(f) for f in sorted(glob.glob(base + "/*"))}, flush=True)
+    if not push:
+        return
+    tmp = "/tmp/modesty-train-bin"
+    os.makedirs(tmp, exist_ok=True)
+    gone = 0
+    for f in sorted(glob.glob(base + "/*")):
+        out = f"{tmp}/{os.path.basename(f)}"
+        if isinstance(found.get(f), list) and found[f]:
+            with tarfile.open(f) as a, tarfile.open(out, "w") as b:
+                for m in a:
+                    if m.name in want or m.name.lstrip("./") in want:
+                        gone += 1
+                        continue
+                    b.addfile(m, a.extractfile(m) if m.isfile() else None)
+        else:
+            shutil.copyfile(f, out)
+    for f in (f"{tmp}/test_public.json", f"{tmp}/soft_labels.json"):
+        rows = _load(f)
+        left = [r for r in rows if r["path"] not in want]
+        json.dump(left, open(f, "w"))
+        print(f"{time.time() - t0:.0f} s: {gone} images out; {os.path.basename(f)} {len(rows)} -> {len(left)}", flush=True)
+    for f in sorted(glob.glob(f"{L}/rows_*.json")):  # the training packs: the picture's bytes are overwritten
+        rows = _load(f)
+        bad = [r for r in rows if any(r["path"].endswith(w) for w in want)]
+        for r in bad:
+            name, off, n = r["img"]
+            with open(f"{L}/{name}", "r+b") as h:
+                h.seek(off)
+                h.write(bytes(n))
+        if bad:
+            json.dump([r for r in rows if r not in bad], open(f, "w"))
+        print(f"{os.path.basename(f)}: {len(bad)} rows out", flush=True)
+    vol.commit()
+    json.dump({"id": "nitayke/modesty-train-bin", "title": "modesty-train-bin", "licenses": [{"name": "other"}]}, open(f"{tmp}/dataset-metadata.json", "w"))
+    r = subprocess.run(["kaggle", "datasets", "version", "-p", "modesty-train-bin", "-m", "39 test images removed", "-d"], cwd="/tmp", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    print(r.returncode, r.stdout[-1500:], flush=True)
+    if r.returncode == 0:
+        for f in sorted(glob.glob(tmp + "/*")):
+            if not f.endswith("dataset-metadata.json"):
+                shutil.copyfile(f, f"{base}/{os.path.basename(f)}")
+        vol.commit()
+        print("the volume's copy is clean too", {os.path.basename(f): os.path.getsize(f) for f in sorted(glob.glob(base + "/*"))}, flush=True)

@@ -1,5 +1,6 @@
 """Kaggle CPU job (no GPU quota), ~2 h: a third pull of adult photos from Wikimedia Commons for the long distillation: nudity, and what is easily taken for it
-(sheer clothes, lingerie, thongs, swimwear, stage shows).
+(sheer clothes, lingerie, thongs, swimwear, stage shows), and the everyday kinds of exposure that the training has least of: low necklines, open backs, short skirts and shorts,
+bare bellies, women bodybuilders (24 Dec 2026: the needless covers come mostly from exposed content that the phone model scores too low, which forces the threshold down).
 Why: at 99.5% nudity recall the phone model misses the rare kinds (sheer lingerie, close-ups, black-and-white, topless women in the street). The training has ~3k real
 nude photos; the teachers know these kinds, so the photos need no labels: the teachers score every view online.
 
@@ -44,6 +45,10 @@ GROUPS = [
     ("lingerie", 3, {"Women wearing lingerie": 22, "Women's underwear": 10, "Lingerie": 14, "Women wearing brassieres": 8}),
     ("stage", 2, {"Striptease": 10, "Pole dancing": 10, "Burlesque": 10}),
     ("bikini", 2, {"Bikinis": 30, "Women wearing bikinis": 15, "One-piece swimsuits": 10}),
+    ("necklines", 3, {"Cleavage (breasts)": 45, "Necklines": 12, "Backless dresses": 6, "Halterneck dresses": 6, "Cocktail dresses": 8, "Strapless dresses": 5, "Tube tops": 4,
+                      "Little black dresses": 5, "Minidresses": 6, "Corsets": 10, "Wedding dresses": 14}),
+    ("legs_belly", 3, {"Women wearing crop tops": 16, "Women wearing shorts": 16, "Women wearing miniskirts": 14, "Miniskirts": 8, "Hot pants": 5, "Belly dancers": 5}),
+    ("fitness", 3, {"Female bodybuilders": 16, "Female bodybuilding": 6, "Fitness models": 14, "Sports bras": 3, "Leggings": 6, "Yoga pants": 2}),
 ]
 BLOCK = re.compile(r"child|girl|boy|teen|kid|baby|infant|famil|naturis|nudis|youth|school|minor|adolesc|young|son\b|daughter|mother|father|pregnan|paint|sculpt|statue|drawing|"
                    r"illustrat|art\b|artwork|engraving|fresco|mosaic|relief|lithograph|print|manuscript|icon|under ?age|loli|pedo|paedo|student|pupil|juvenil|puberty|circumcis|"
