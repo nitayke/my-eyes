@@ -16,6 +16,7 @@ Three settings, each defined by the recalls it must keep on the locked test; the
   relaxed    fewer covers still.
 The app never lets strict be looser than balanced, nor relaxed stricter (ModestyThresholds.load), so the fitted thresholds are clamped the same way before they are measured."""
 import argparse
+import itertools
 import json
 import os
 import sys
@@ -25,7 +26,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from calibrate_paid import ANNOY, load  # noqa: E402
 from locked_test import MANIFEST  # noqa: E402
-from second_look import INSET, MARGIN, cache, sg, views  # noqa: E402
+from second_look import INSET, MARGIN, cache, lg, moved, sg, views  # noqa: E402
 
 W, C, R, M, N, G = range(6)
 GRID = np.round(np.concatenate([[1e-6], sg(np.arange(-7.5, 1.0, 0.3))]), 4)  # nudity thresholds that are tried
@@ -53,16 +54,17 @@ def floor3(v):
     return float(np.floor(v * 1000) / 1000)
 
 
-def fit(xs, small, g, mode):
-    """xs: {level: the scores that decide at this level}."""
-    x, t, best = xs[1], {}, None
+def fit1(x, small, g, mode, t):
+    best = None
     for tn in GRID:
         for tm in GRID[GRID >= tn]:
             c = nude_rule(x, tn, tm)
             if c[g["nude"]].mean() >= mode["nude1"] - 1e-9 and (best is None or c[g["notnude"]].mean() < best[0]):
                 best = (c[g["notnude"]].mean(), tn, tm)
-    t["t_nude"], t["t_nude_no_woman"] = map(float, best[1:])
-    x = xs[2]
+    return dict(t_nude=float(best[1]), t_nude_no_woman=float(best[2]))
+
+
+def fit2(x, small, g, mode, t):
     s = np.where((x[:, W] >= GW) & ~(small & (x[:, G] < mode["small"])), x[:, G], 0)
 
     def highest(pos, rec, by):
@@ -78,9 +80,10 @@ def fit(xs, small, g, mode):
                 v = (by | (s >= ts))[g["annoy"]].mean()
                 if best is None or v < best[0]:
                     best = (v, tn, tm, ts)
-    t["t_nude_l2"], t["t_nude_no_woman_l2"], t["t_strong"] = map(float, best[1:])
-    t["t_strong_small"] = float(max(mode["small"], t["t_strong"]))
-    x = xs[3]
+    return dict(t_nude_l2=float(best[1]), t_nude_no_woman_l2=float(best[2]), t_strong=best[3], t_strong_small=float(max(mode["small"], best[3])))
+
+
+def fit3(x, small, g, mode, t):
     base, best = cover(x, small, 2, t), None
     grid = np.unique(np.round(np.concatenate([np.arange(.02, .2, .01), np.arange(.2, .98, .02)]), 3))
     for tr in grid:
@@ -89,28 +92,49 @@ def fit(xs, small, g, mode):
             c = r | ((x[:, W] >= WG) & (x[:, C] >= tc))
             if c[g["l3"]].mean() >= mode["l3"] - 1e-9 and (best is None or c[g["annoy"]].mean() < best[0] - 1e-9):
                 best = (c[g["annoy"]].mean(), tr, tc)
-    t["t_reveal"], t["t_casual"] = map(float, best[1:])
+    return dict(t_reveal=float(best[1]), t_casual=float(best[2]))
+
+
+def looked(x0, mean, small, level, t):
+    """The app's decision with the second view (second_look.views in one line): sure at once, or not sure and covered by the mean of the two views."""
+    return cover(x0, small, level, moved(t, MARGIN)) | (cover(x0, small, level, moved(t, -MARGIN)) & cover(mean, small, level, t))
+
+
+STEPS = {1: dict(t_nude=(8, .15), t_nude_no_woman=(8, .15)), 2: dict(t_nude_l2=(6, .15), t_nude_no_woman_l2=(6, .15), t_strong=(8, .1)), 3: dict(t_reveal=(7, .15), t_casual=(7, .15))}  # tried around the start: steps, log-odds
+
+
+def fit_views(x0, x1, small, g, mode, rounds=4):
+    """Level by level (level 3 stands on level 2's thresholds). With the second view, which regions get it depends on the thresholds: fit, look again, fit again, and then try the thresholds around the best round
+    with the app's own rule: the fewest needless covers that keep every recall. (Until 25 Dec 2026 the best round for all levels together was taken: level 2 paid for level 3's luck.)"""
+    t, mean = {k: 0.5 for k in KEYS}, None if x1 is None else sg((lg(x0) + lg(x1)) / 2)
+    for level, f, bad, goals in ((1, fit1, "notnude", (("nude", "nude1"),)), (2, fit2, "annoy", (("nude", "nude2"), ("strong", "strong"))), (3, fit3, "annoy", (("l3", "l3"),))):
+        new, best = f(x0, small, g, mode, t), None
+        if x1 is None:
+            t.update(new)
+            continue
+
+        def cost(q):
+            c = looked(x0, mean, small, level, q)
+            return 1000 * sum(max(0.0, mode[goal] - 1e-9 - c[g[n]].mean()) for n, goal in goals) + c[g[bad]].mean()
+        for _ in range(rounds):
+            t.update(new)
+            v = cost(t)
+            if best is None or v < best[0]:
+                best = (v, dict(t))
+            new = f(views(cover, x0, x1, small, t)[0][level], small, g, mode, t)
+        keys, start = list(STEPS[level]), best[1]
+        tries = [np.unique(np.round(sg(lg(start[k]) + np.arange(-n, n + 1) * d), 4)) for k, (n, d) in STEPS[level].items()]
+        for vals in itertools.product(*tries):
+            q = dict(start, **dict(zip(keys, map(float, vals))))
+            if level == 2:
+                q["t_strong_small"] = max(mode["small"], q["t_strong"])
+            if level < 3 and q[keys[1]] < q[keys[0]]:
+                continue
+            v = cost(q)
+            if v < best[0] - 1e-9:
+                best = (v, q)
+        t = best[1]
     return {k: round(v, 4) for k, v in t.items()}
-
-
-def fit_views(x0, x1, small, g, mode, rounds=5):
-    """The thresholds together with the second view: which regions get it depends on the thresholds, so fit, look again, fit again; the best round that keeps the recalls (by a hair, at worst) stays."""
-    t = fit({k: x0 for k in (1, 2, 3)}, small, g, mode)
-    if x1 is None:
-        return t
-    best = None
-    for _ in range(rounds):
-        new = fit(views(cover, x0, x1, small, t)[0], small, g, mode)
-        xs = views(cover, x0, x1, small, new)[0]
-        c = {k: cover(xs[k], small, k, new) for k in (1, 2, 3)}
-        short = sum(max(0.0, goal - c[k][g[n]].mean()) for k, n, goal in ((1, "nude", mode["nude1"]), (2, "nude", mode["nude2"]), (2, "strong", mode["strong"]), (3, "l3", mode["l3"])))
-        cost = 20 * short + c[1][g["notnude"]].mean() + c[2][g["annoy"]].mean() + .5 * c[3][g["annoy"]].mean()
-        if best is None or cost < best[0]:
-            best = (cost, new)
-        if new == t:
-            break
-        t = new
-    return best[1]
 
 
 def clamp(out):

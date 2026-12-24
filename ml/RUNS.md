@@ -44,14 +44,13 @@ f29f on the same targets: L2 96.9 / 16.3, L1 99.4 / 20.3 (two nudity thresholds)
 9. **Test sets:** L2 strong is now usable (602 test positives). L1 is not (378, mostly Commons photos, few screens): ~1,450 are needed to prove the target.
 
 ## Next steps, in order
-0. **f30c + second view = the next app version, no training** (branch `second-look`, worktree `../my-eyes-look`; model `ml/out/f30/f30c_320.tflite`; tested on the PC only, waits for the user's OK for the phone and Play). The model
+0. **f30d + second view = the next app version, no training** (branch `second-look`, worktree `../my-eyes-look`; model `ml/out/f30/f30d_320.tflite` = f30c with level 3 fitted on our own labels, `ml/refit_head.py`; tested on the PC only, waits for the user's OK for the phone and Play). The model
    file and `modesty_320.json` go into the assets TOGETHER: the thresholds of one are wrong for the other. Rollback: `ml/out/app_assets_beta8/`.
 1. **Labels for the teachers** (guide v7: a limb without a clue to its owner is not a woman). Done: 871 screen regions (`label_e`) and 319 regions of body parts (`label_f`) -> `ml/build_ft14.py` -> `ml/out/ft14_inputs/ft14_extra.json`.
    Next the pictures that two Kaggle jobs find among the packed Open Images photos: `ml/kaggle_hard_people` (men, beaches, unsure women, heads, arms) and `ml/kaggle_limbs` (legs, arms):
    `build_hard.py look DIR` -> `label_round.py` for `single.json`, `sheet_round.py` for `sheets.json` -> `build_hard.py write DIR DIR`. About 4,300 pictures; stop earlier if the quota is short (hot ones first).
    State of 25 Dec, 02:50: all rounds of both jobs are labeled (`ml/out/hard/hard-people2`: single_men, single_women, sheets; `ml/out/hard/limbs`: single_limbs). `build_hard.py write ml/out/hard/hard-people2 ml/out/hard/limbs`
    gives 3,789 rows for the teachers, 2,351 photos to draw more often, 542 held out. Still to come, before the upload:
-   - `ml/out/label_g` (242 phone regions at the border of level 3, 5 parts): `label_round.py read`, then `ml/build_ft14.py` must read it like `label_e`;
    - free job `modesty-hard-apps` (`ml/kaggle_hard_apps`: 136,000 regions of app screens; ends ~04:10) -> `ml/out/hard/apps`: `build_hard.py look`, `label_round.py make .../single_apps .../single.json`, ~20 parts;
    - free job `modesty-hard-women2` (`ml/kaggle_hard_women2`: 1,600 other women, half unsure at level 2, half covered at level 3 only) -> `ml/out/hard/women2`, ~33 parts;
    - then `build_hard.py write` with all the folders. `ml/out/auto/wait_labels.sh SECONDS DIR:01:02 ...` waits for parts.

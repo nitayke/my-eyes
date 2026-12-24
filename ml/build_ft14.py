@@ -1,4 +1,5 @@
-"""Labels for the next teachers (ft14 and on) = ft12's labels (ml/build_ft10.py) + the round of 24 Dec 2026 on phone regions (ml/out/label_e, ml/label_round.py).
+"""Labels for the next teachers (ft14 and on) = ft12's labels (ml/build_ft10.py) + the round of 24 Dec 2026 on phone regions (ml/out/label_e, ml/label_round.py)
++ the last 242 phone regions at the border of level 3 (ml/out/label_g, 25 Dec).
 
     ml/.venv/Scripts/python ml/build_ft14.py            # counts only
     ml/.venv/Scripts/python ml/build_ft14.py --write    # ml/out/ft14_inputs/ft14_extra.json, same fields as ft10_extra.json
@@ -22,7 +23,7 @@ from build_ft10 import BOOST, L2, SURE_NO, SURE_YES  # noqa: E402
 from levels import ZONES  # noqa: E402
 from locked_test import locked_paths_and_hashes, sha1  # noqa: E402
 
-ROUND, LIMBS, OUT = "ml/out/label_e", "ml/out/label_f", "ml/out/ft14_inputs"
+ROUNDS, LIMBS, OUT = ("ml/out/label_e", "ml/out/label_g"), "ml/out/label_f", "ml/out/ft14_inputs"
 KEEP = ("path", "src", "trusted", "leggings", "t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude", "t_strong", *ZONES)
 
 
@@ -50,7 +51,7 @@ def main():
     strong = {str(p): float(t[5]) for p, t in zip(z["paths"], z["t"])}
     lp, lh = locked_paths_and_hashes()
     st, add = collections.Counter(), []
-    for r in json.load(open(f"{ROUND}/rows.json", encoding="utf-8")):
+    for r in [r for q in ROUNDS for r in json.load(open(f"{q}/rows.json", encoding="utf-8"))]:
         p = r["path"]
         if p in lp or sha1(p) in lh:
             sys.exit(f"locked test image in the training rows: {p}")
@@ -81,7 +82,7 @@ def main():
             st["guide v7: a woman, the two labels disagree on level 2 -> unknown"] += 1
         where[p] = r
     add = list(new.values())
-    drop = sorted(set(d["drop"]) | {p for q in (ROUND, LIMBS) for p in json.load(open(f"{q}/drop.json", encoding="utf-8"))})
+    drop = sorted(set(d["drop"]) | {p for q in (*ROUNDS, LIMBS) for p in json.load(open(f"{q}/drop.json", encoding="utf-8"))})
     rows = [r for r in list(old.values()) + add if r["path"] not in set(drop)]
     print(len(d["extra_rows"]), "rows before,", len(rows), "now;", len(drop), "dropped (were", len(d["drop"]), ")")
     for k, v in sorted(st.items()):

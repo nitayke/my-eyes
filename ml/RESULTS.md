@@ -2716,3 +2716,27 @@ The new rule makes every model look worse on v8 than on v7; compare on v8 only. 
   modest, the label was wrong in 6 of the 9 where the teacher saw bare shoulders (reveal >= .88) and in none of the other 11: `build_hard.shoulders` makes the first kind unknown.
 - **Why level 3 is the weakest level:** the teachers' older rows hold 11,308 women at level 3 and only 2,452 modest ones, and no bare arm that is allowed. On v8 (phone regions, best rule for each) the average of the teachers gives 6.6% needless
   covers at 88% recall and 11.6% at 95%, f30b 8.9% and 16.9%: the teachers have to learn it first.
+
+## f30d: level 3 fitted on our own labels, without training (25 Dec 2026)
+The phone models only copy the teachers, and at level 3 the teachers are behind the labels. So the last layer's rows of `casual` and `reveal` were fitted again on 8,884 phone regions with labels of our own
+(`ml/head_feats.py`, `ml/refit_head.py`: logistic regression that starts from the old answer, pulled to it). Judged out of fold, folds by search word:
+- casual: needless answers at 88% / 95% recall 8.4 -> 7.6% / 20.5 -> 16.6%; reveal: 6.1 -> 5.5% / 12.8 -> 13.0%.
+- `strong` (level 2) gains nothing out of fold (4.9 -> 4.9-5.2%, 9.8 -> 9.6-10.8%): left alone, although on the locked test it looked like a gain.
+- 1,920 inputs of the head instead of the 256 of its last layer: casual 7.0% / 17.5%, reveal 5.5% / 12.4%: about the same. The 3,789 hard photos in the fit help on hard photos and cost a little on phone regions: left out.
+- Paired bootstrap on the locked test (phone regions, equal recall): 8.9 -> 8.1% at 88% recall (-1.3..-0.3 points), 16.9 -> 15.1% at 95% (-2.6..-1.0).
+
+`ml/calibrate_app.py` now fits level by level and then tries the thresholds around the best round with the app's exact rule (before, one round was taken for all levels together). The inner views were scored again: those of
+24 Dec had been cut a pixel differently, and one pixel moves a close score by up to .5. Compare rows below only with each other:
+
+| locked v8, all rows (five folds) | f30b, in the app | f30d + second view |
+|---|---|---|
+| level 1 balanced: nudity / covered of what is not nude / needless on phone regions | 98.1 / 8.5 / 2.3 | 98.1 / **6.8** / **0.9** (97.5 / 7.0 / 0.8) |
+| level 2 balanced: level-2 content / needless | 91.9 / 3.8 | 92.0 / **2.9** (92.4 / 2.9) |
+| level 3 balanced: level-3 content / needless | 88.2 / 9.1 | 88.2 / **7.5** (86.8 / 7.7); f30c with the same views 88.8 / 8.4 |
+| level 1 strict | 99.7 / 17.7 / 6.5 | 99.6 / 14.4 / 2.9 (99.4 / 14.6 / 2.8) |
+| level 2 strict | 97.2 / 9.4 | 97.2 / 6.9 (96.6 / 6.8) |
+| level 3 strict | 95.5 / 16.8 | 95.2 / **14.4** (94.7 / 14.1); f30c 95.5 / 16.2 |
+| level 3 relaxed | 83.4 / 6.3 | 83.1 / **5.0** (82.3 / 5.4); f30c 83.1 / 6.1 |
+
+Real use (834 regions, 54 reports), f30b -> f30d: level 3 covers 114 -> 92 regions (strict 139 -> 131), reports 26 -> 24; level 2 needless 4 -> 3 (strict 48 -> 32), reports 11 -> 11 (strict 26 -> 21).
+The same refit belongs after every student from now on (f31 too): cheap, and the phone model learns from the labels in no other way (`--trust 0`: only the teachers teach).

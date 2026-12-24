@@ -1,0 +1,93 @@
+"""The last layer of a phone model, fitted again on the phone regions that have labels of our own (25 Dec 2026). The students only copy the teachers, and at level 3 the teachers themselves are behind the labels, so
+the outputs that decide level 3 (casual, reveal) gain: out of fold (by search word) the needless answers of casual at 95% recall fall from 20.5% to 16.6%. `strong` (level 2) gains nothing out of fold: left alone.
+Every output becomes a * old + hidden @ d + b, d held close to 0 (--lam): no new training, no change in the app. Then second_look caches and ml/calibrate_app.py, as after ml/mix_head.py.
+
+    ml/.venv/Scripts/python ml/head_feats.py ml/out/f30/f30b.pt ml/out/f30/feats_f30b phone=ml/out/auto/list_phone_rows.json locked locked:0.12
+    ml/.venv/Scripts/python ml/refit_head.py ml/out/f30/f30c.pt ml/out/f30/f30d.pt ml/out/f30/feats_f30b      # also writes the locked scores of f30d, both views
+"""
+import argparse
+import json
+import os
+import re
+
+import numpy as np
+import torch
+
+PLACE = dict(t_woman=0, t_casual=1, t_reveal=2, t_manpart=3, t_nude=4, t_strong=5)
+ROWS = "ml/out/ft14_inputs/ft14_extra.json"  # ml/build_ft14.py
+
+
+def hidden(h, net):
+    x = h.astype("float32") @ net["head.0.weight"].float().numpy().T + net["head.0.bias"].float().numpy()
+    return x * np.clip(x + 3, 0, 6) / 6  # Hardswish
+
+
+def fit(x, z0, y, lam):
+    """(d, b, a) of the new output a * z0 + x @ d + b: logistic regression, d on standardized inputs and pulled to 0."""
+    x, z0, y = (torch.tensor(np.asarray(v), dtype=torch.float32) for v in (x, z0, y))
+    mu, sd = x.mean(0), x.std(0).clamp(min=1e-2)
+    g = (x - mu) / sd
+    d, b, a = torch.zeros(x.shape[1], requires_grad=True), torch.zeros(1, requires_grad=True), torch.ones(1, requires_grad=True)
+    opt = torch.optim.LBFGS([d, b, a], max_iter=200, line_search_fn="strong_wolfe", history_size=20)
+
+    def loss():
+        opt.zero_grad()
+        v = torch.nn.functional.binary_cross_entropy_with_logits(a * z0 + g @ d + b, y) + lam * (d ** 2).sum() + 0.01 * ((a - 1) ** 2).sum()
+        v.backward()
+        return v
+
+    opt.step(loss)
+    d, b, a = d.detach(), b.detach(), a.detach()
+    return (d / sd).numpy(), float(b - (mu / sd * d).sum()), float(a)
+
+
+def needless(s, y, recall):
+    t = np.sort(s[y == 1])[::-1][int(np.ceil(recall * (y == 1).sum())) - 1]
+    return (s[y == 0] >= t).mean()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("src")
+    ap.add_argument("dst")
+    ap.add_argument("feats", help="folder of ml/head_feats.py, made with src or with a model that differs from it in the last layer only")
+    ap.add_argument("--targets", default="t_casual,t_reveal")
+    ap.add_argument("--lam", type=float, default=0.03)
+    a = ap.parse_args()
+    sd = torch.load(a.src, map_location="cpu")
+    net = sd.get("model", sd)
+    w, b0 = net["head.3.weight"].clone(), net["head.3.bias"].clone()
+    f = np.load(f"{a.feats}/phone.npz")
+    lab = {r["path"]: r for r in json.load(open(ROWS, encoding="utf-8"))["extra_rows"]}
+    rows, x = [lab.get(str(p), {}) for p in f["paths"]], hidden(f["h"], net)
+    word = [re.sub(r"_\d+(_\d+)?\.jpg$", "", str(p).split("/")[-1]) for p in f["paths"]]
+    names = sorted(set(word))
+    part = dict(zip(names, np.random.default_rng(1).integers(0, 5, len(names))))
+    fold = np.array([part[v] for v in word])
+    for t in filter(None, a.targets.split(",")):  # --targets "" only writes the scores
+        k = PLACE[t]
+        y = np.array([-1 if r.get(t) is None else r[t] for r in rows])
+        z0, m, out = x @ w[k].float().numpy() + float(b0[k]), y >= 0, np.zeros(len(y))
+        for q in range(5):
+            d, b, s = fit(x[m & (fold != q)], z0[m & (fold != q)], y[m & (fold != q)], a.lam)
+            out[fold == q] = s * z0[fold == q] + x[fold == q] @ d + b
+        print(f"{t}: {(y == 1).sum()} yes, {(y == 0).sum()} no; needless answers at 88% / 95% recall, out of fold: "
+              + " / ".join(f"{needless(z0[m], y[m], g):.1%} -> {needless(out[m], y[m], g):.1%}" for g in (.88, .95)))
+        d, b, s = fit(x[m], z0[m], y[m], a.lam)
+        net["head.3.weight"][k] = s * w[k] + torch.tensor(d, dtype=w.dtype)
+        net["head.3.bias"][k] = s * b0[k] + b
+    torch.save(sd, a.dst)
+    print("written:", a.dst)
+    w, b0, name = net["head.3.weight"].float().numpy(), net["head.3.bias"].float().numpy(), os.path.splitext(os.path.basename(a.dst))[0]
+    from locked_test import MANIFEST
+    sha = {r["path"]: r["sha1"] for r in map(json.loads, open(MANIFEST, encoding="utf-8"))}
+    for src, dst in (("locked", f"ml/out/locked_v7_scores_{name}.json"), ("locked_inner12", f"ml/out/locked_v7_inner12_{name}.json")):
+        if os.path.exists(f"{a.feats}/{src}.npz"):
+            f = np.load(f"{a.feats}/{src}.npz")
+            p = 1 / (1 + np.exp(-(hidden(f["h"], net) @ w.T + b0).astype(float)))
+            json.dump({sha[str(q)]: [round(float(v), 6) for v in r[:6]] for q, r in zip(f["paths"], p)}, open(dst, "w", encoding="utf-8", newline="\n"))
+            print("written:", dst)
+
+
+if __name__ == "__main__":
+    main()
