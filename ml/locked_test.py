@@ -29,8 +29,8 @@ label (280 with controls). Rows of nudity got `nude_kind`: real, real_small, imp
 buttock is bare). "borderline" and "unknown" rows count in no number. Rows that may show a minor are out. Only rows on which a model disagreed were checked,
 so v7 is kinder to every model than v6: compare models on it, do not compare a v7 number with a v6 number.
 v8 (25 Dec 2026) = v7 + ml/locked_test_fixes_v8.jsonl: guide v7 (a part of a body with no clue that it is a woman's is not a woman) on the 245 phone regions whose old label may rest on such a part:
-two Haiku votes, and the main session looked at every change that both made (it threw out a third of those that left level 2: Haiku misses small exposures). 31 level-2 regions are gone from the positives
-(10 to "no person", 2 to level 3, 15 borderline, 4 may show a minor). `slice`: limb_unknown = parts without a clue (must not be covered), limb_woman = parts that are clearly a woman's (must be).
+two Haiku votes, and the main session looked at every change that both made (of 27 that both moved out of level 2 it kept 6 and put 9 aside as borderline: Haiku misses small exposures). 28 level-2 regions
+are gone from the positives (10 to "no person", 2 to level 3, 12 borderline, 4 may show a minor) and 2 came in. `slice`: limb_unknown = parts without a clue (must not be covered), limb_woman = parts that are clearly a woman's (must be).
 
 Two numbers, each on its own rows (the set is not balanced, and need not be):
   - recall: share of positives covered (L1 nude rows for the nude rule, L2 strong rows for the level-2 rule);
