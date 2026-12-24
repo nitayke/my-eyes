@@ -16,7 +16,7 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
   reports instead of 19 (beta7's thresholds). **Use f30b = `ml/out/f30/f30b.pt`: the same weights with the value of black repaired** (`ml/fix_black.py`; bfloat16 training had made f30a blind to wide photos in float32, RESULTS.md):
   real use 4 needless covers instead of 17, 10 of the 50 reports instead of 19, exposed 16:9 pictures 90% caught (f30a 82%). **Not on the phone yet: export, then ask the user.**
   No more GPU on Modal without a new OK (about $1.9 of free credit until 1 January).
-- **Next: f31 on Kaggle's free T4 x2 from 26 Dec 08:00 PC time** (`ml/kaggle_long`, branch `fast-data`), from f30b, with more DIFFERENT pictures (the exam says that they come first):
+- **Next: f31 on Kaggle's free T4 x2 from 26 Dec 08:00 PC time** (`ml/kaggle_long`), from f30b, with more DIFFERENT pictures (the exam says that they come first):
   - packs ready: `modesty-long-pack-base` (396k rows), `modesty-long-pack-oi6` (159k new Open Images photos). Running, free CPU: `modesty-app-screens-p0..p3` (regions of ~20,000 Android apps from
     MobileViews, MIT, cut by the app's own finder, child gate inside, <= 400 minutes each; scored by the teachers while training, no labels), `modesty-commons3b` (exposed Commons photos the training lacks).
   - before it: leak check of the app screens and of both Commons pulls against the test (`leaks7.py`) -> `--drop`; pack Commons with `modesty-long-pack-oi7`; upload f30b's weights to `modesty-f31-inputs`.

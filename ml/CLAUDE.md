@@ -191,7 +191,7 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 
 ## Wikimedia Commons
 - **At most 10 API requests a minute** (more = HTTP 429 with Retry-After), one at a time. `deepcat:"Tree" filetype:bitmap` with `generator=search` gives 50 photos with sizes and categories per request:
-  far better than walking the category tree (`ml/kaggle_commons3`, branch `fast-data`).
+  far better than walking the category tree (`ml/kaggle_commons3`).
 
 ## Export and PC facts
 - onnx2tf downloads a pickled calibration `.npy` unless one exists in its cwd (`export_tflite.py` writes one):

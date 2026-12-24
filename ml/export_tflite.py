@@ -2,7 +2,7 @@
 
 Step 1 (ml venv, needs onnx):      ml/.venv/Scripts/python ml/export_tflite.py onnx ml/out/student_small/best.pt small
 Step 2 (convert venv, has onnx2tf): apps/android-spike/.venv-convert/Scripts/python ml/export_tflite.py tflite
-The FP16-weight model lands in apps/android-spike/app/src/main/assets/modesty_320.tflite (half the FP32 size; the
+The FP16-weight model lands in apps/android-spike/app/src/main/assets/modesty_320.tflite, or in the file named after `tflite` (half the FP32 size; the
 GPU computes in FP16 anyway; scores identical to FP32 on 1,199 test images, ml/RESULTS.md "Post-training quantization").
 onnx2tf converts NCHW to NHWC, so the app's input is [1,320,320,3]; Modesty.kt handles both.
 Hardsigmoid/hardswish are rewritten with ReLU6 before export (same scores): otherwise onnx2tf emits
@@ -15,7 +15,7 @@ import sys
 import numpy as np
 
 WORK = os.path.abspath("ml/out/export")
-ASSET = os.path.abspath("apps/android-spike/app/src/main/assets/modesty_320.tflite")
+ASSET = os.path.abspath(sys.argv[2] if sys.argv[1:2] == ["tflite"] and len(sys.argv) > 2 else "apps/android-spike/app/src/main/assets/modesty_320.tflite")
 
 
 def relu6_acts(net):

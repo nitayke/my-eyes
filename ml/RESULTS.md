@@ -2557,6 +2557,9 @@ nothing changes in the app. f29f does not depend on black at all (48.0-48.5 from
 | real use: covers of the teachers' 54 / needless | 52 / 17 | 49 / 2 | **50 / 4** |
 | the 50 false-cover reports: still covered / of these not by the teachers | 19 / 14 | 11 / 5 | **10 / 4** |
 
+- **With the teachers as judges** (4,519 phone regions of locked v7, level 2, balanced): f30b covers 123 that they leave alone, f29f 312; both miss 95 of theirs. The 123: bare shoulders (level 3 only) 43,
+  modest women 25, no person 16, men 13, level-3-only 12, the rest exposed or borderline; f29f had 116 / 75 / 55 / 16 / 28. Small regions (<= 302 px): 0.
+- The model file for the phone is `ml/out/f30/f30b_320.tflite` (largest difference from torch .0035; in float16 arithmetic no score moves by more than .003).
 - At equal recall over all shapes f30b and f30a are the same (strong head, needless at 90 / 95 / 97 / 98%: 2.4 / 4.3 / 7.0 / 8.1 against 2.1 / 3.9 / 6.6 / 10.5): the repair makes it fair to wide photos.
 - **Squeezing wide photos** (long side at most L times the short one, so that they fill more of the input) looked like the remedy while the cause was unknown (f30a 55.7 -> 41.7 at L = 1.25). With f30b it
   gives nothing without training: 38.5 / 39.6 / 43.1 at L = 1.55 / 1.35 / 1.15.
