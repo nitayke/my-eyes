@@ -182,6 +182,63 @@ def overlays(ph, rng, u, right):
             d.text((w - tw - 17 * u, 12 * u), s, font=f, fill=(20, 20, 20))
 
 
+def player(ph, rng, u):
+    """A video whose controls are on the screen: a dark veil, play and skip buttons, subtitles, the line with the time, a row of buttons; or only the big play button of a video that
+    has not started. Two of the user's reports of 24 Dec 2026 are men in such frames, and no imitated screen had them."""
+    d, (w, h) = ImageDraw.Draw(ph, "RGBA"), ph.size
+    u, white, cy, r = min(u, h / 230), (255, 255, 255, 235), h * rng.uniform(0.44, 0.52), rng.uniform(0.05, 0.085) * max(w, h * 0.8)
+
+    def sign(x, s, kind):
+        if kind == "pause":
+            for q in (-0.55, 0.2):
+                d.rectangle((x + q * s, cy - 0.7 * s, x + (q + 0.35) * s, cy + 0.7 * s), fill=white)
+        else:  # play, next (with a bar after it), previous (mirrored)
+            m = -1 if kind == "prev" else 1
+            d.polygon([(x - 0.5 * s * m, cy - 0.7 * s), (x - 0.5 * s * m, cy + 0.7 * s), (x + 0.65 * s * m, cy)], fill=white)
+            if kind != "play":
+                d.rectangle((x + (0.65 if m > 0 else -0.85) * s, cy - 0.7 * s, x + (0.85 if m > 0 else -0.65) * s, cy + 0.7 * s), fill=white)
+
+    if rng.random() < 0.35:  # not started: one button, maybe the length
+        k = rng.random()
+        d.ellipse((w / 2 - r, cy - r, w / 2 + r, cy + r), fill=(0, 0, 0, 130) if k < 0.7 else (255, 255, 255, 225), outline=white if k < 0.3 else None, width=max(1, int(r / 12)))
+        if k < 0.7:
+            sign(w / 2, r * 0.55, "play")
+        else:
+            d.polygon([(w / 2 - 0.28 * r, cy - 0.4 * r), (w / 2 - 0.28 * r, cy + 0.4 * r), (w / 2 + 0.42 * r, cy)], fill=(20, 20, 20, 255))
+        return
+    d.rectangle((0, 0, w, h), fill=(0, 0, 0, rng.choice([0, 60, 90, 120, 150])))
+    d.ellipse((w / 2 - r, cy - r, w / 2 + r, cy + r), fill=(0, 0, 0, rng.choice([0, 70, 110])))
+    sign(w / 2, r * 0.6, rng.choice(["play", "pause"]))
+    if rng.random() < 0.7:
+        gap = w * rng.uniform(0.17, 0.27)
+        sign(w / 2 - gap, r * 0.35, "prev")
+        sign(w / 2 + gap, r * 0.35, "next")
+    low = h - rng.choice([4, 14, 62, 84]) * u  # the line of the time; under it there may be a row of buttons
+    if low < h - 40 * u:
+        for i in range(rng.randrange(3, 6)):
+            icon(d, w - (i + 1) * w * 0.09, low + 22 * u, 26 * u, white, rng, rng.choice(["dots", "send", "mark", "ring", "heart"]))
+        lang = rng.choice(["he", "en"])
+        d.rounded_rectangle((8 * u, low + 18 * u, 8 * u + 0.3 * w, low + 52 * u), 6 * u, fill=(40, 40, 40, 190))
+        line(d, 14 * u, 0.3 * w, low + 22 * u, phrase(rng, 2, lang), font(lang, 1, 18 * u), white, lang == "he")
+    at, m = rng.random(), rng.choice([0, 0.02 * w])
+    d.rectangle((m, low, w - m, low + max(2, 4 * u)), fill=(200, 200, 200, 130))
+    d.rectangle((m, low, m + at * (w - 2 * m), low + max(2, 4 * u)), fill=rng.choice([(230, 0, 0, 255), (230, 0, 0, 255), (255, 255, 255, 255), (30, 130, 250, 255)]))
+    d.ellipse((m + at * (w - 2 * m) - 7 * u, low - 5 * u, m + at * (w - 2 * m) + 7 * u, low + 9 * u), fill=(230, 0, 0, 255))
+    whole = rng.randrange(60, 3600)
+    d.text((14 * u, low - 34 * u), "{}:{:02d} / {}:{:02d}".format(*divmod(int(at * whole), 60), *divmod(whole, 60)), font=font("en", 1, 20 * u), fill=white)
+    if rng.random() < 0.5:  # subtitles
+        lang, f = rng.choice(["he", "en"]), None
+        f = font(lang, 1, rng.choice([22, 27, 32]) * u)
+        for i in range(rng.choice([1, 2])):
+            s = phrase(rng, rng.randrange(3, 7), lang)
+            tw, y = min(d.textlength(s, font=f), w - 20 * u), low - (112 - 38 * i) * u
+            d.rectangle(((w - tw) / 2 - 6 * u, y, (w + tw) / 2 + 6 * u, y + f.size * 1.3), fill=(0, 0, 0, 170))
+            line(d, (w - tw) / 2, (w + tw) / 2 + 2, y, s, f, white, False)
+    if rng.random() < 0.6:
+        for i in range(rng.randrange(2, 5)):
+            icon(d, w - (i + 1) * 52 * u, 12 * u, 28 * u, white, rng, rng.choice(["dots", "ring", "send", "mark"]))
+
+
 def caption(d, x0, x1, y, end, pal, rng, u, right, others, canvas):
     """The texts under (or over) a card, from y down to `end` at most. Returns where they stop."""
     _, fg, grey, _ = pal
@@ -279,7 +336,7 @@ def small(im, rng, pal, others):
     return c.resize((max(8, round(c.width * f)), max(8, round(c.height * f))), Image.BILINEAR)
 
 
-STRIPS = 0.12
+STRIPS, PLAYER = 0.12, 0.1
 
 
 def look(im, rng, others=()):
@@ -316,7 +373,9 @@ def region(im, rng, others=()):
     c = Image.new("RGB", (max(24, cw + left + right), max(24, ch + top + low)), pal[0])
     d = ImageDraw.Draw(c)
     ph = cover(im, cw, ch, rng)
-    if rng.random() < 0.45:
+    if (k := rng.random()) < PLAYER:
+        player(ph, rng, u)
+    elif k < PLAYER + 0.42:
         overlays(ph, rng, u, rtl)
     if pal[3] != pal[0] or rng.random() < 0.15:  # the card is a box of its own
         d.rounded_rectangle((left - 3, top - 3, left + cw + 3, top + ch + 200), radius, fill=pal[3], outline=pal[2] if rng.random() < 0.2 else None)
