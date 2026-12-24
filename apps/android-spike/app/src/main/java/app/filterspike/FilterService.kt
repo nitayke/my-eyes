@@ -268,16 +268,6 @@ class FilterService : AccessibilityService() {
      * no overlay) until the disclosure is accepted, and picks up consent on the next event.
      */
     private fun ensureStarted(): Boolean {
-        if (prefs.isBetaExpired()) {
-            if (started) {
-                main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable)
-                if (::overlay.isInitialized) {
-                    overlay.clearRects()
-                    overlay.hideVeil(immediate = true)
-                }
-            }
-            return false
-        }
         if (started) return true
         if (!prefs.consented) return false
         started = true
@@ -729,7 +719,6 @@ class FilterService : AccessibilityService() {
     }
 
     private fun startScan() {
-        if (prefs.isBetaExpired()) return
         syncPrefs()
         if (FlavorHooks.scanPaused) return   // a report screen is open (collector)
         if (excluded || !overlay.isAttached || modesty == null) {

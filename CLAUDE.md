@@ -15,7 +15,7 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   Open decisions: spec chapter 8.
 - **Working name only:** "My Eyes" is NOT the final name (spec 8.1). Keep identifiers neutral;
   don't bake the name into packages, bundle ids or UI strings. Exception (user, 15 Dec 2026): the Play package
-  is `app.enay` (permanent after the first upload) and the beta app name is "עיניי (בטא)".
+  is `app.enay` (permanent after the first upload) and the app name is "עיניי" (no "(בטא)" since 24 Dec 2026).
 - **NudeNet (AGPL) is out of every build** since 7 Dec 2026 (v7 alone: 98.1% nude recall; NudeNet added one image,
   `ml/RESULTS.md`). It stays only as a PC benchmark (`ml/nudenet_compare.py`). Never ship it again.
 - **More instructions live next to the code** and load when you work there:

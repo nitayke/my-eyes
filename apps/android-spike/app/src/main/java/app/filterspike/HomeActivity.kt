@@ -138,7 +138,6 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun status(): FilterStatus = when {
-        prefs.isBetaExpired() -> FilterStatus.BetaExpired
         !prefs.consented -> FilterStatus.NoConsent
         !Ui.isServiceEnabled(this) -> FilterStatus.ServiceOff
         FilterService.instance == null -> FilterStatus.ServiceKilled
@@ -150,7 +149,7 @@ class HomeActivity : AppCompatActivity() {
             FilterStatus.NoConsent -> DisclosureActivity.open(this)
             FilterStatus.ServiceOff -> GuideActivity.open(this, GuideKind.Accessibility)
             FilterStatus.ServiceKilled -> Ui.openAccessibilitySettings(this)
-            FilterStatus.Running, FilterStatus.BetaExpired -> {}
+            FilterStatus.Running -> {}
         }
     }
 

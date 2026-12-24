@@ -1,10 +1,10 @@
-# מדיניות פרטיות – עיניי (בטא)
+# מדיניות פרטיות – עיניי
 
 > טיוטה לפרסום. צריך להעלות אותה לכתובת ציבורית (ראו [checklist.md](checklist.md)), למלא את
 > הפרטים בסוגריים המרובעים, ולהדביק את הכתובת ב-Play Console ובקבוע `PRIVACY_POLICY_URL`
-> ב-`HomeActivity.kt`. השם "עיניי" נבחר לבטא (15 בדצמבר 2026, spec 8.1). כשמשנים שם, מעדכנים גם כאן.
+> ב-`HomeActivity.kt`. השם "עיניי" בלי "(בטא)" מ-24 בדצמבר 2026 (spec 8.1). כשמשנים שם, מעדכנים גם כאן.
 
-**עדכון אחרון:** 17 בדצמבר 2026 · **מפתח:** נתאי קסנר · **יצירת קשר:** enay.app@gmail.com
+**עדכון אחרון:** 24 בדצמבר 2026 · **מפתח:** נתאי קסנר · **יצירת קשר:** enay.app@gmail.com
 
 ## בקצרה
 האפליקציה מכסה תמונות לא צנועות על המסך. כל הבדיקה נעשית על הטלפון עצמו. **שום צילום מסך,
@@ -28,7 +28,7 @@
 
 **מה לא נעשה:**
 - אין שמירה של צילומי מסך או תמונות, לא בטלפון ולא בשום מקום אחר.
-- שום דבר ממה שהשירות רואה לא נשלח מהטלפון, ואין שיתוף עם צד שלישי. הדבר היחיד שיכול לצאת
+- שום תמונה או טקסט שהשירות רואה לא נשלחים מהטלפון, ואין שיתוף עם צד שלישי. הדבר היחיד שיכול לצאת
   מהטלפון הוא המספרים המצטברים שמתוארים בהמשך, ורק אם בחרת בזה.
 - השירות לא קורא את מה שמקלידים ולא משנה הגדרות; הוא לא מבצע פעולות בשם המשתמש אלא אם המשתמש הפעיל במפורש דילוג אוטומטי על סרטון קצר שכוסה.
 - באפליקציות של בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.
@@ -40,13 +40,13 @@
 
 ## נתונים סטטיסטיים בהסכמה
 כדי לדעת כמה כיסויים מיותרים יש אצל משתמשים אמיתיים, אפשר לבחור לשתף נתונים סטטיסטיים. הבחירה
-מופיעה במסך ההסבר (דלוקה כברירת מחדל, ואפשר לכבות אותה שם) ובמתג בהגדרות, שאפשר לכבות בכל רגע. בלי הסכמה לא נשלח
+מופיעה בדף נפרד מיד אחרי מסך ההסבר (דלוקה כברירת מחדל, ואפשר לכבות אותה שם) ובמתג בהגדרות, שאפשר לכבות בכל רגע. בלי הסכמה לא נשלח
 כלום והאפליקציה עובדת בדיוק אותו דבר.
 
 **מה נשלח, פעם ביום, על היום הקודם בלבד:**
 - התאריך של היום המדווח (בלי שעה).
 - גרסת האפליקציה, גרסת המודל, גרסת אנדרואיד ודגם הטלפון (יצרן ודגם).
-- רמת הסינון, האם מסננים גם גברים, האם השירות מופעל.
+- רמת הסינון, והאם השירות מופעל.
 - כמה ימים עברו מאז ההתקנה, ובכמה מתוך 7 הימים האחרונים הסינון פעל.
 - מוני היום: כמה מסכים נסרקו, כמה תמונות חדשות נבדקו, כמה תמונות כוסו, כמה כוסו בלי שנבדקו
   (כי לא היה זמן), כמה פעמים לחצת "הצג את התמונה", כמה לחיצות ארוכות על עירום ודאי, וכמה פעמים
@@ -76,7 +76,7 @@
 
 ## איסוף ושיתוף מידע
 מלבד הנתונים הסטטיסטיים בהסכמה שלמעלה, האפליקציה לא אוספת מידע, לא משתמשת בפרסומות, ולא
-משתמשת בכלי אנליטיקה או דיווח קריסות של צד שלישי. אם תשלחו לנו משוב במייל או בקבוצת הבודקים,
+משתמשת בכלי אנליטיקה או דיווח קריסות של צד שלישי. אם תשלחו לנו משוב במייל,
 נשתמש בו רק כדי לשפר את האפליקציה.
 
 ## כיבוי והסרה
@@ -92,9 +92,9 @@
 
 ---
 
-# Privacy Policy – Enay (beta)
+# Privacy Policy – Enay
 
-**Last updated:** 17 December 2026 · **Developer:** נתאי קסנר · **Contact:** enay.app@gmail.com
+**Last updated:** 24 December 2026 · **Developer:** נתאי קסנר · **Contact:** enay.app@gmail.com
 
 **Summary.** The app covers immodest images on the screen. All analysis happens on the device.
 **No screenshot, image or on-screen text is stored or leaves the device.** The app's internet
@@ -110,19 +110,18 @@ first, and the service does nothing until the user accepts it.
 - *Used for:* an on-device AI model checks the image regions and covers images according to the
   filter level the user chose. A screenshot is held in memory only for the check and then
   discarded.
-- *Not done:* screenshots and images are never stored or transmitted; nothing the service sees
-  is sent or shared with third parties; the service does not read typed text or change settings, and does not perform
+- *Not done:* screenshots and images are never stored or transmitted; no image or text the service
+  sees is sent or shared with third parties; the service does not read typed text or change settings, and does not perform
   actions for the user unless the user explicitly enables optional auto-skip on covered short
   videos; no overlay is shown in banking, payment, health-fund and government apps.
 
 **Stored on the device:** the user's settings, their consents, and today's counters (covers,
 reveals, scan times, CPU time, screen-on time and scans while the phone was hot, per app as below).
 
-**Optional statistics.** Offered on the disclosure screen (on by default, can be turned off there) and as a switch in
+**Optional statistics.** Offered on a separate page right after the disclosure (on by default, can be turned off there) and as a switch in
 Settings that can be turned off at any time. Without consent nothing is sent and the app works the
 same. Once a day, about the previous day only, the app sends: the date (no time); app, model and
-Android versions and the phone's manufacturer and model; filter level, whether men are filtered,
-whether the service is enabled; days since install and active days in the last 7; the day's
+Android versions and the phone's manufacturer and model; filter level, whether the service is enabled; days since install and active days in the last 7; the day's
 counts of scans, newly checked images, covers, covers left unchecked, "show image" taps, long
 presses on sure nudity and "cover again" taps; median and 90th-percentile scan and inference times,
 throttled/discarded scans and service restarts; CPU seconds used by the app, screen-on minutes

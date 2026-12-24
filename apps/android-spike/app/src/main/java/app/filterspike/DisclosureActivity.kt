@@ -7,8 +7,13 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import app.filterspike.ui.screens.DisclosureScreen
 import app.filterspike.ui.screens.GuideKind
+import app.filterspike.ui.screens.MetricsChoiceScreen
 import app.filterspike.ui.theme.NiTheme
 
 /**
@@ -28,17 +33,17 @@ class DisclosureActivity : AppCompatActivity() {
         val prefs = Prefs(this)
         setContent {
             NiTheme {
-                DisclosureScreen(
-                    showMetrics = DailyMetrics.available,
-                    onAgree = { metrics ->
+                var metricsPage by rememberSaveable { mutableStateOf(false) }
+                if (metricsPage) MetricsChoiceScreen { metrics ->
+                    DailyMetrics.setConsent(this, metrics)
+                    toGuide()
+                } else DisclosureScreen(
+                    onAgree = {
                         prefs.consented = true
-                        // Its own choice: the switch on this screen, on by default (spec 6.2.8).
-                        DailyMetrics.setConsent(this, metrics)
                         // The service may already be on (switched on in Settings first): start it now.
                         FilterService.instance?.onConsentChanged()
-                        // Next: the guide to the accessibility switch (it opens the settings itself).
-                        GuideActivity.open(this@DisclosureActivity, GuideKind.Accessibility)
-                        finish()
+                        // The statistics are a separate choice on their own page (spec 6.2.8, Google's disclosure rules).
+                        if (DailyMetrics.available) metricsPage = true else toGuide()
                     },
                     onDecline = {
                         finish()
@@ -48,6 +53,12 @@ class DisclosureActivity : AppCompatActivity() {
                 )
             }
         }
+    }
+
+    /** Next: the guide to the accessibility switch (it opens the settings itself). */
+    private fun toGuide() {
+        GuideActivity.open(this, GuideKind.Accessibility)
+        finish()
     }
 
     companion object {
