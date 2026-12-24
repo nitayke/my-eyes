@@ -7,9 +7,10 @@ import android.graphics.Rect
  * skip notice); [score]: the score that triggered it, 0 if none. [blur]: heavily blurred pixels
  * of the covered area (see [Blur]); null draws an opaque cover. [revealable]: the user may uncover it (tap to
  * reveal, spec 2.3.4); false for regions not classified yet. [sure]: sure nudity, revealed only by a long press.
+ * [clear]: the scores pass the thresholds by a margin; false = borderline, a new cover waits for a second look ([CoverHold]).
  */
 data class CoverRect(
     val rect: Rect, val reason: String, val blur: android.graphics.Bitmap? = null,
     val why: String = "", val score: Float = 0f,
-    val revealable: Boolean = true, val sure: Boolean = false,
+    val revealable: Boolean = true, val sure: Boolean = false, val clear: Boolean = true,
 )

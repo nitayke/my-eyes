@@ -70,7 +70,24 @@ data class ModestyThresholds(
         }
     }
 
+    /** The same thresholds, each raised by [CLEAR_MARGIN] in log-odds. */
+    private val raised: ModestyThresholds by lazy {
+        fun up(p: Float) = if (p <= 0f || p >= 1f) p else (1 / (1 + kotlin.math.exp(-(kotlin.math.ln(p / (1 - p)) + CLEAR_MARGIN))))
+        copy(reveal = up(reveal), casual = up(casual), nude = up(nude), strong = up(strong), nudeNoWoman = up(nudeNoWoman),
+            nudeL2 = up(nudeL2), nudeNoWomanL2 = up(nudeNoWomanL2), strongSmall = up(strongSmall))
+    }
+
+    /** The scores cover by a margin, not by a hair: such a cover needs no second look ([CoverHold]). */
+    fun isClear(level: Int, s: Modesty.Scores, small: Boolean): Boolean = raised.coverKind(level, s, small) != null
+
     companion object {
+        /**
+         * How far (log-odds) above a threshold a score must be to cover on one look. Measured 24 Dec 2026 with f29f on 338 locked
+         * phone regions and 8 simulated opening frames of each (dimmed, shrunk, cut, low resolution): 2 holds back 84-96% of the
+         * covers that only such a frame gets, and 81% (level 2) / 91% (level 3) of the right covers still show at once.
+         */
+        const val CLEAR_MARGIN = 2f
+
         const val SIDECAR = "modesty_320.json"
 
         /** At level 2+, a nudity score below this is captioned "revealing" when that fires too. */

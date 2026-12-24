@@ -44,6 +44,8 @@ object Metrics {
     @Volatile var unchanged = 0
     /** Content scans where only pixels inside the last regions changed (regions reused, slower content scans). */
     @Volatile var regionOnly = 0
+    /** Scans that held a borderline cover back for a second look ([CoverHold]). */
+    @Volatile var heldScans = 0
     @Volatile var lastError: String? = null
 
     fun init(context: Context) {

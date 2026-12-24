@@ -66,4 +66,16 @@ class CoverRuleTest {
         assertEquals(CoverKind.NUDE, old.coverKind(2, scores(woman = 0.6f, nude = 0.05f), false)?.first)
         assertNull(old.coverKind(2, scores(woman = 0.2f, man = 0.2f, nude = 0.3f), false))
     }
+
+    /** Scores just over a threshold are borderline (a second look, [CoverHold]); far above it they are clear. */
+    @Test fun borderlineAndClearCovers() {
+        fun clear(level: Int, s: Modesty.Scores, small: Boolean = false) = th.isClear(level, s, small)
+        assertEquals(false, clear(2, scores(woman = 0.98f, strong = 0.29f)))   // a WhatsApp status ad caught fading in
+        assertEquals(false, clear(3, scores(woman = 0.98f, casual = 0.83f, reveal = 0.74f, strong = 0.1f)))
+        assertEquals(true, clear(2, scores(woman = 0.98f, strong = 0.8f)))
+        assertEquals(true, clear(3, scores(woman = 0.98f, casual = 0.95f)))
+        assertEquals(true, clear(1, scores(woman = 0.9f, nude = 0.5f)))
+        assertEquals(false, clear(1, scores(woman = 0.9f, nude = 0.05f)))
+        assertEquals(false, clear(3, scores(woman = 0.1f, casual = 0.99f)))    // not covered at all
+    }
 }

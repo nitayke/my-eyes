@@ -139,6 +139,13 @@ class FilterService : AccessibilityService() {
     /** Gap between content-event scans: longer while only known photos/videos change ([ContentChange]). */
     @Volatile private var contentGapMs = CONTENT_MIN_GAP_MS
 
+    /**
+     * Borderline covers waiting for a second look ([CoverHold]); main thread. [covers] is the whole cover list of that scan,
+     * the waiting ones included. Void once [gen] is no longer the current generation (the screen changed).
+     */
+    private class Held(val gen: Int, val anchorY: Float, val covers: List<CoverRect>, val waiting: List<Rect>, val content: Rect, val fullScreenVideo: Boolean)
+    private var held: Held? = null
+
     /** False until the user has accepted the prominent disclosure (spec 8.4.2): no capture before. */
     private var started = false
     private var screenOffRegistered = false
@@ -435,7 +442,8 @@ class FilterService : AccessibilityService() {
                 if (main.hasCallbacks(settleRunnable)) noteActivity()
                 // Content changing without motion (carousels, lazy-loaded images). Rate-limited.
                 val now = SystemClock.uptimeMillis()
-                if (now - lastMotionAt > CONTENT_QUIET_MS && now - lastContentScanAt > contentGapMs) {
+                // A second look is already scheduled and sees this change too; a content scan would only postpone it.
+                if (now - lastMotionAt > CONTENT_QUIET_MS && now - lastContentScanAt > contentGapMs && held?.gen != generation) {
                     lastContentScanAt = now
                     scheduleScan(CONTENT_DEBOUNCE_MS, "content")
                 }
@@ -525,6 +533,7 @@ class FilterService : AccessibilityService() {
             ScrollTracker.Kind.HORIZONTAL -> {}   // covers stay; the rescan below places new ones
             ScrollTracker.Kind.DUPLICATE -> return   // the same motion, already counted
         }
+        releaseHeld("scroll")   // no second look at a moving photo: cover it now, the cover rides along
         syncPrefs()
         lastMotionAt = SystemClock.uptimeMillis()
         lastMotionKind = "scroll"
@@ -678,6 +687,7 @@ class FilterService : AccessibilityService() {
                     // window): never fall back to captureDisplay(), which scanned the clock & shade
                     // and drew covers over system UI (phone, 5 Dec 2026).
                     scanInFlight = false
+                    held = null
                     overlay.clearRects()
                     overlay.hideVeil(immediate = true)
                     return
@@ -701,6 +711,7 @@ class FilterService : AccessibilityService() {
                 }
                 if (isKeyguardLocked() || currentPkg.isEmpty()) {
                     scanInFlight = false
+                    held = null
                     overlay.clearRects()
                     overlay.hideVeil(immediate = true)
                     return
@@ -766,11 +777,13 @@ class FilterService : AccessibilityService() {
                 main.postDelayed(scanRunnable, THROTTLE_RETRY_MS)
             } else if (err == "secure") {
                 secureOkStreak = 0
+                held = null
                 Log.d(TAG, "capture refused: protected screen ${secureKindKey()}")
                 onSecureScreen()
             } else {
                 Log.w(TAG, "capture failed ($kind): $err")
                 Metrics.lastError = err
+                releaseHeld("capture failed")   // no second look: the first one decides
                 overlay.hideVeil()
             }
             return
@@ -801,6 +814,8 @@ class FilterService : AccessibilityService() {
         secureSeenKind = null   // a capture worked: any protected-screen grace period starts over
         val display = displayBounds()
         val content = contentRect(display)
+        // This capture is the second look at the covers the last scan held back.
+        val second = held?.takeIf { it.gen == gen }
         worker.execute {
             val t0 = SystemClock.uptimeMillis()
             // Same pixels as the last applied scan, nothing cleared or moved since (same generation, same scroll):
@@ -810,12 +825,14 @@ class FilterService : AccessibilityService() {
             val prev = lastSig
             if (sig != null && prev != null && !veilAtCapture && prev.pkg == sig.pkg && prev.gen == sig.gen &&
                 prev.anchorY == sig.anchorY && prev.w == sig.w && prev.h == sig.h &&
-                ContentChange.changedCount(prev.px, sig.px) == 0   // tiny tints (YouTube ambient mode) are not changes
+                // Tiny tints (YouTube ambient mode) are not changes; for a second look they are (the end of a fade-in).
+                ContentChange.changedCount(prev.px, sig.px, if (second != null) SECOND_LOOK_TOL else ContentChange.TOLERANCE) == 0
             ) {
                 bmp.recycle()
                 main.post {
                     scanInFlight = false
                     Metrics.unchanged++
+                    if (second != null && held === second) releaseHeld("same screen")   // the first look was of the settled screen
                     Log.d(TAG, "scan: screen unchanged ($reason), ${SystemClock.uptimeMillis() - t0}ms")
                     if (scanPending) { scanPending = false; scheduleScan(captureWait(), "pending") }
                 }
@@ -825,7 +842,7 @@ class FilterService : AccessibilityService() {
             // is the same, so reuse those regions (no cell map / finder) and let the score cache skip the photos
             // that did not change. The next content scan then waits CONTENT_VIDEO_GAP_MS (battery, 18 Dec 2026).
             val prevRegions = lastRegions
-            val regionOnly = reason == "content" && sig != null && prev != null && prevRegions != null &&
+            val regionOnly = reason == "content" && second == null && sig != null && prev != null && prevRegions != null &&
                 !veilAtCapture && prev.pkg == sig.pkg && prev.gen == sig.gen && prev.anchorY == sig.anchorY &&
                 prev.w == sig.w && prev.h == sig.h &&
                 ContentChange.confinedToRegions(prev.px, sig.px, SIG_W, SIG_H, sig.area,
@@ -945,7 +962,8 @@ class FilterService : AccessibilityService() {
                 // Page memory (PhotoMemory): a region inside a photo already classified at this page position, with
                 // the same pixels, reuses its scores (slices of a photo leaving the screen are never classified alone).
                 val epoch = memoryEpoch
-                if (epoch != memoryEpochSeen || !canTrack()) { photoMemory.clear(); memoryEpochSeen = epoch }
+                // A second look must not reuse the scores of the first (its pixel match lets the end of a fade-in pass).
+                if (epoch != memoryEpochSeen || !canTrack() || second != null) { photoMemory.clear(); memoryEpochSeen = epoch }
                 val tRaw = System.nanoTime()
                 val raw = PhotoRegions.readPixels(bmp)
                 readPxNs = System.nanoTime() - tRaw
@@ -1015,7 +1033,10 @@ class FilterService : AccessibilityService() {
                     scoreCache.put(r, thumb, sc)
                     photoMemory.put(currentPkg, bmp, raw, r, pageRect(r), sc)
                 }
-                newlyCovered = fresh.count { (r, _) -> why(modScores.first { it.first === r }.second, r) != null }
+                newlyCovered = fresh.count { (r, _) ->
+                    why(modScores.first { it.first === r }.second, r) != null &&
+                        second?.waiting?.any { CoverHold.samePhoto(ints(it), intArrayOf(r.left + off.left, r.top + off.top, r.right + off.left, r.bottom + off.top)) } != true
+                }
                 // Remembered photos still on screen (same pixels) that this scan's finder missed or cut differently.
                 var kept = 0
                 val tVis = System.nanoTime()
@@ -1039,7 +1060,8 @@ class FilterService : AccessibilityService() {
                 val (whyRes, score) = why(s, r) ?: return@mapNotNull null
                 CoverRect(Rect(r).apply { offset(off.left, off.top) },
                     "modesty w%.2f c%.2f r%.2f m%.2f n%.2f s%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong),
-                    why = getString(whyRes), score = score, sure = s.nude >= th.nudeSure)
+                    why = getString(whyRes), score = score, sure = s.nude >= th.nudeSure,
+                    clear = nudeByReveal || th.isClear(level, s, small = maxOf(r.width(), r.height()) <= smallLim))
             }
             if (modScores.isNotEmpty()) Log.d(TAG, "modesty: " + modScores.joinToString { (r, s) ->
                 "[${r.left},${r.top} ${r.width()}x${r.height()}] w%.2f c%.2f r%.2f m%.2f n%.2f".format(
@@ -1106,19 +1128,34 @@ class FilterService : AccessibilityService() {
                     Metrics.discarded++
                     DailyMetrics.onDiscarded(this)
                 } else {
-                    if (kind == "display" && reason == "content") {
+                    // Borderline covers new to the screen wait for a second look (CoverHold).
+                    val covered = overlay.coversAt(anchorY)
+                    val waiting = if (!CoverHold.mayHold(reason, second != null, overlay.veilShown)) emptyList()
+                        else rects.filter { CoverHold.hold(ints(it.rect), it.clear, covered) }
+                    val shown = if (waiting.isEmpty()) rects else rects.filter { c -> waiting.none { it === c } }
+                    held = null
+                    if (kind == "display" && (reason == "content" || second != null)) {
                         // Self-capture guard (spec 3.3.8): with no motion since the last scan the
                         // rects are still up, and a display capture sees them as plain matte
                         // boxes. Such a scan may add rects but never remove them.
-                        overlay.setRects(overlay.currentRects + rects)
+                        if (waiting.isNotEmpty()) held = Held(gen, anchorY, overlay.currentRects + rects, waiting.map { it.rect }, content, fullScreenVideo)
+                        overlay.setRects(overlay.currentRects + shown)
                     } else {
-                        overlay.setRects(rects, anchorY)
+                        if (waiting.isNotEmpty()) held = Held(gen, anchorY, rects, waiting.map { it.rect }, content, fullScreenVideo)
+                        overlay.setRects(shown, anchorY)
+                    }
+                    if (waiting.isNotEmpty()) {
+                        Metrics.heldScans++
+                        Log.d(TAG, "second look: ${waiting.size} of ${rects.size} covers wait ($reason): " + waiting.joinToString { it.reason })
+                    } else if (second != null) {
+                        val kept = second.waiting.count { w -> rects.any { CoverHold.samePhoto(ints(it.rect), ints(w)) } }
+                        Log.d(TAG, "second look: $kept of ${second.waiting.size} waiting covers confirmed")
                     }
                     lastSig = sig
                     lastRegions = regions.map { Rect(it) }
                     contentGapMs = if (regionOnly) CONTENT_VIDEO_GAP_MS else CONTENT_MIN_GAP_MS
                     if (regionOnly) Metrics.regionOnly++
-                    maybeSkip(rects, content, fullScreenVideo)
+                    maybeSkip(shown, content, fullScreenVideo)
                     overlay.setDebugBoxes(regions.map { Rect(it).apply { offset(off.left, off.top) } })
                     overlay.hideVeil()
                     if (frame != null && (kind == "window" || reason != "content")) {
@@ -1149,8 +1186,21 @@ class FilterService : AccessibilityService() {
                     DailyMetrics.send(this)
                 }
                 if (scanPending) { scanPending = false; scheduleScan(captureWait(), "pending") }
+                else if (held?.gen == generation) scheduleScan(captureWait(), "second look")
             }
         }
+    }
+
+    private fun ints(r: Rect) = intArrayOf(r.left, r.top, r.right, r.bottom)
+
+    /** Shows the covers that waited for a second look, when that look cannot change the answer or will not come. Main thread. */
+    private fun releaseHeld(why: String) {
+        val h = held ?: return
+        held = null
+        if (h.gen != generation) return
+        Log.d(TAG, "second look: ${h.waiting.size} waiting covers shown ($why)")
+        overlay.setRects(h.covers, h.anchorY)
+        maybeSkip(h.covers, h.content, h.fullScreenVideo)
     }
 
     /**
@@ -1606,6 +1656,8 @@ class FilterService : AccessibilityService() {
         /** Touch scans wait this long: a scroll's first accessibility event (throttled to 100 ms, ~130 ms after finger
          *  down on the phone, 16 Dec 2026) replaces them; 80 ms took the capture from 13 of 15 scrolls. */
         const val TOUCH_QUICK_MS = 160L
+        /** A second look counts as the same screen only within this per colour channel (a fade-in's last frames are not). */
+        const val SECOND_LOOK_TOL = 4
         private const val SIG_W = 24
         private const val SIG_H = 48
         const val TOUCH_DEBOUNCE_MS = 220L

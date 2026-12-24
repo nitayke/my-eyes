@@ -186,6 +186,12 @@ class Overlay(
         if (buttonsShown) placeButtons() else scheduleButtons()
     }
 
+    /** The covers on screen now (revealed ones too), in the screen coordinates of a frame captured at scroll offset [anchorY]. */
+    fun coversAt(anchorY: Float): List<IntArray> {
+        val dy = (rectView.anchorY - anchorY).toInt()
+        return covers.map { intArrayOf(it.rect.left, it.rect.top + dy, it.rect.right, it.rect.bottom + dy) }
+    }
+
     /** Draws every cover except the revealed ones. */
     private fun applyRevealed() {
         rectView.rects = if (revealed.isEmpty()) covers else covers.filterNot { isRevealed(it) }

@@ -247,6 +247,13 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
   the visible part of the remembered photo, and a new score for at least half of a remembered photo evicts it. Test: `tools/test_photo_memory.py`.
   FP reports picked the SMALLEST covered region under the finger, so a report could carry the low score of a region lying under another
   region's cover; the picker now prefers the region that caused the cover (`FrameRegion.cause`).
+- **Cover that flashes on an opening photo (24 Dec 2026, found and fixed on the PC, not yet seen on the phone):** a window change scans at once, so the
+  first frame can be mid-animation (dimmed, shrunk, cut, low-resolution placeholder) and scores higher than the settled photo; the settle scan then took the
+  cover down. The user's screenshot (a WhatsApp status ad) is uncovered at every level when settled, with f19 and f29f, and crosses thresholds in several simulated
+  opening frames. On 338 locked phone regions ~11% of the uncovered photos cross in at least one of 8 simulated frames. Fix = `CoverHold.kt`: a new cover within
+  `ModestyThresholds.CLEAR_MARGIN` (2 in log-odds) of its threshold waits for one more capture (~340 ms after the first; an identical screen shows it without a new
+  inference). That holds back 84-96% of those simulated flashes; 81% (level 2, n=59) / 91% (level 3, n=102) of the right covers still show at once. No hold while scrolling, under a veil, for a cover
+  already on screen, or on the second look itself. Log line: `second look:`. Swipe feeds report scrolls, so they are not protected.
 - Classifier speed (6 Dec 2026): the invoke is the cost (Large ~32 ms on the GPU), input prep only ~6 ms per region.
   `Modesty` runs a batch-4 interpreter on the GPU (`resizeInput` on the b1 model, 22 ms per image) and caches the
   GPU kernels in `codeCacheDir` (`setSerializationParams`: start 1.8 s -> 0.3 s). One GpuDelegate per interpreter.
