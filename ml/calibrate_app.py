@@ -9,7 +9,7 @@ The rule (FilterService.why; WG = "a woman is there" = woman >= 0.3):
   level 3    level 2, or woman >= 0.3 and (reveal >= t_reveal or casual >= t_casual).
 Three settings, each defined by the recalls it must keep on the locked test; the thresholds are the ones with the fewest needless covers among those:
   strict     the paid-launch targets of spec 2.3.4 (nudity 99.5%, level-2 content on phone regions 97%);
-  balanced   the default: at least what the app caught until 24 Dec 2026 (f19: 88.8 / 98.8 / level 1 94.8 / level 3 81.6), everything gained goes to fewer needless covers;
+  balanced   the default: at least what the app caught until 24 Dec 2026 (f19: 91.0 / 98.8 / level 1 94.8 / level 3 81.6), everything gained goes to fewer needless covers;
   relaxed    fewer covers still.
 All rows are used (the test is too small to split for 99.5%), so read the 5-fold numbers of ml/calibrate_paid.py for the honest estimate of the targets."""
 import argparse
@@ -26,7 +26,7 @@ W, C, R, M, N, G = range(6)
 WG, GW, SMALL_PX = 0.3, 0.4, 302
 MODES = {  # recalls: nudity at level 1, nudity at level 2, level-2 content on phone regions, level-3 content on phone regions; the least `strong` of a small region
     "strict": dict(nude1=0.995, nude2=0.995, strong=0.97, l3=0.93, small=0.0),
-    "balanced": dict(nude1=0.98, nude2=0.99, strong=0.89, l3=0.85, small=0.6),
+    "balanced": dict(nude1=0.98, nude2=0.99, strong=0.91, l3=0.85, small=0.6),
     "relaxed": dict(nude1=0.96, nude2=0.98, strong=0.86, l3=0.80, small=0.6),
 }
 
@@ -108,7 +108,9 @@ def main():
         from PIL import Image
         json.dump({r["sha1"]: max(Image.open(r["path"]).size) for r, p in zip(rows, phone) if p}, open(cache, "w"))
     size = json.load(open(cache))
-    small = np.array([p and size[r["sha1"]] <= SMALL_PX for r, p in zip(rows, phone)])
+    # SMALL_PX is in the phone's pixels; the crops were cut from half-size screens, except the first Instagram dump (until 24 Dec 2026 this compared the stored
+    # size, so regions of up to 604 px got the small regions' threshold and every number below was too low: beta7 was shipped with t_strong .265 because of it)
+    small = np.array([p and size[r["sha1"]] * (1 if "/label_set/img/instagram_" in r["path"] else 2) <= SMALL_PX for r, p in zip(rows, phone)])
     g = dict(nude=lab("t_nude") == 1, notnude=(lab("t_nude") == 0) & ((lab("t_strong") >= 0) | (cat == "nude_neg")), strong=phone & (cat == "l2_strong"),
              l3=phone & np.isin(cat, ("shoulders", "level3_only")), annoy=phone & np.isin(cat, ANNOY))
 

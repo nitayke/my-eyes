@@ -30,7 +30,8 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 | L1 nudity recall / covers of what is not nude | 99.5 / 25 | 99.4 / 56.4 | 99.6 / 61.3 | 99.6 / 41.6 | 99.6 / 19.1 |
 | the same with thong-type garments at level 2 (not decided) | 99.5 / 25 | 99.5 / 45.0 | 99.4 / 36.6 | 99.5 / 29.8 | 99.5 / 5.6 |
 
-f29f on the same targets: L2 96.9 / 16.3, L1 99.4 / 20.3 (two nudity thresholds). In the app (balanced): L2 89.1 / 4.7, L1 98.1 / 11.1; f19 as it was shipped: 88.8 / 6.6 and 94.8 / 6.9.
+f29f on the same targets: L2 96.9 / 16.3, L1 99.4 / 20.3 (two nudity thresholds). In the app (balanced): L2 91.2 / 5.6, L1 98.1 / 11.1; f19 as it was shipped: 91.0 / 7.8 and 94.8 / 6.9
+(corrected 24 Dec: the calibration took regions of up to 604 px for small ones, RESULTS.md).
 
 ## Conclusions that hold
 1. **Capacity is not the limit.** `mv4m` (f11) is no closer to ft8 on phone regions, and it is too slow on the Redmi. Stay on `mv4s`.

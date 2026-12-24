@@ -90,7 +90,7 @@ def main():
     reports = json.load(open("ml/out/reports_all_rows.json"))
     kept = json.load(open("ml/out/reports_all_scores.json"))
     side = np.array([max(r["box"][2] - r["box"][0], r["box"][3] - r["box"][1]) for r in rows])
-    small, small_r = side <= 302, np.array([max(Image.open(q["file"]).size) <= 302 for q in reports])
+    small, small_r = side <= 302, np.array([max(q["box"][2] - q["box"][0], q["box"][3] - q["box"][1]) <= 302 for q in reports])  # in the phone's pixels; the files are half as large
     t, t_r = mean_teacher([r["teachers"] for r in rows]), mean_teacher([kept[q["file"]] for q in reports])
     judge, judge_r = rule(t, small), rule(t_r, small_r)
     print(f"{len(rows)} regions of real use, the teachers cover {judge.sum()} (small ones {judge[small].sum()} of {small.sum()}); {len(reports)} reports, the teachers cover {judge_r.sum()}")

@@ -2422,13 +2422,17 @@ Level 1 = nudity caught / covers of what is not nude, all rows; levels 2 and 3 =
 
 | | level 1 | level 2 | needless at level 2 by kind | nudity at level 2 | level 3 | the user's 41 reports still covered |
 |---|---|---|---|---|---|---|
-| f19 as shipped (beta6) | 94.8 / 6.9 | 88.8 / 6.6 | 2.2 / 14.7 / 20.4 | 98.8 | 81.6 / 10.9 | 20 |
-| **f29f balanced (default)** | 98.1 / 11.1 | 89.1 / 4.7 | 1.8 / 11.9 / 7.4 | 99.1 | 85.1 / 10.2 | 15 |
+| f19 as shipped (beta6) | 94.8 / 6.9 | 91.0 / 7.8 | 2.7 / 18.2 / 21.0 | 98.8 | 81.6 / 11.2 | 20 |
+| **f29f balanced (default)** | 98.1 / 11.1 | 91.2 / 5.6 | 2.1 / 14.3 / 9.3 | 99.1 | 85.6 / 10.3 | 17 |
 | f29f strict (paid targets) | 99.6 / 20.3 | 97.1 / 16.6 | 8.1 / 41.8 / 11.1 | 99.6 | 93.0 / 21.6 | ~31 |
-| f29f relaxed | 96.1 / 7.4 | 86.0 / 2.5 | | 98.2 | 80.1 / 6.8 | |
+| f29f relaxed | 96.1 / 7.4 | 87.1 / 2.9 | 1.1 / 7.0 / 5.6 | 98.2 | 80.6 / 6.9 | |
 
-- **"At both paid targets" is true of the strict setting only.** The default catches as much as beta6 and covers less for nothing; the targets' 97% recall costs 3.5 times the needless covers.
-  The shipped thresholds were chosen on all rows; the 5-fold estimate of balanced level 2 is 88.7 / 5.2.
+**Corrected on 24 Dec, 11:45.** The calibration compared the stored size of a crop with the phone's 302 px, but the crops come from half-size screens: regions of up to 604 px got the
+small regions' threshold (0.6), and the table said 88.8 / 6.6 for f19 and 89.1 / 4.7 for f29f. In truth both catch ~91% at level 2, and beta7 covers 5.6% for nothing instead of 7.8%.
+With the right unit 89% recall would need `t_strong` .396: 4.6% needless, 14 of the 48 reports instead of 19, 61 covers in real use instead of 69 (3 of the 8 are right ones). Not shipped: the next model gets it right.
+
+- **"At both paid targets" is true of the strict setting only.** The default catches as much as beta6 and covers less for nothing; the targets' 97% recall costs 3 times the needless covers.
+  The shipped thresholds were chosen on all rows; the 5-fold estimate of balanced level 2 is 90.9 / 5.9.
 - One nudity threshold per level: at level 1 it is the only thing that catches nudity (0.024), at levels 2-3 `strong` does too, so 0.05 loses nothing. Another one when no woman is seen (0.05 / 0.15).
 - `t_nude_sure` 0.9 holds: 73% of the nudity and 0.08% of the rest. A separate threshold for small regions does not help on the locked test, but it uncovers some of the user's reports (kept).
 - **On the phone (Redmi 13, GPU):** 18-22 ms per region as f19, 6-9 new regions of an image search in 110-200 ms. Chrome, level 2 balanced: image searches of living rooms, road maps, plates of food and
@@ -2444,8 +2448,8 @@ How well f24's features tell a real phone region from a training view (AUC; 0.5 
 phone model is not tested yet.
 
 ## Where the phone model still covers for nothing: reports, real use, sharpness (24 Dec 2026, PC only)
-**The user's reports** (63, 48 of them with an image; 9 new ones). Balanced thresholds of the app: f19 covers 23 of the 48, **f29f 16, the five teachers 6** (4 of them in common). In 12 of f29f's 16 the
-teachers are clearly right, so these are the phone model's own errors: dressed women (mirror, bride, white shirt before the sea, long skirt, striped shirt, red-carpet dress), men in a tank top and
+**The user's reports** (63, 48 of them with an image; 9 new ones). Balanced thresholds of the app: f19 covers 23 of the 48, **f29f 19, the five teachers 8** (5 of them in common). In 14 of f29f's 19 the
+teachers are right, so these are the phone model's own errors: dressed women (mirror, bride, white shirt before the sea, long skirt, striped shirt, red-carpet dress), men in a tank top and
 running, a cartoon woman, a page of shoes, a chat screenshot, a row of stories; and 3 tiny round pictures that the teachers cover too.
 
 **Real use: 834 regions of 118 full-size screens** (routine captures of the user's own phone, scored on this PC, nobody looked at them), the app's rule:
