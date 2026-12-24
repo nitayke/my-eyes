@@ -7,7 +7,7 @@
 - אותו ניסוח על שירות הנגישות בכל מקום: מסך הגילוי באפליקציה (`disclosure_*` ב-
   `apps/android-spike/app/src/main/res/values/strings.xml`), דף החנות, מדיניות הפרטיות וטופס ההצהרה.
 - בלי שום תוכן או תמונה מינית בדף החנות ובצילומי המסך. מנסחים כ"סינון ושמירת עיניים".
-- השם בבטא: "עיניי (בטא)" (המשתמש, 15 בדצמבר 2026; spec 8.1). שם האפליקציה ב-Play אפשר לשנות בכל עדכון, את ה-package
+- השם: "עיניי", בלי "(בטא)" (המשתמש, 24 בדצמבר 2026; spec 8.1). שם האפליקציה ב-Play אפשר לשנות בכל עדכון, את ה-package
   (`app.enay`) לא.
 
 ---
@@ -16,17 +16,17 @@
 
 | שדה | ערך |
 |---|---|
-| App name | עיניי (בטא) |
+| App name | עיניי |
 | Default language | Hebrew – iw-IL |
 | App or game | App |
-| Free or paid | Free (הבטא חינמית. **שימו לב:** אפליקציה שסומנה Free לא יכולה להפוך ל-Paid, וזה מתאים: הגרסה האישית חינמית לתמיד, spec 1.4) |
+| Free or paid | Free (**שימו לב:** אפליקציה שסומנה Free לא יכולה להפוך ל-Paid, וזה מתאים: הגרסה האישית חינמית לתמיד, spec 1.4) |
 | Category | Tools (או Productivity) |
 | Contact email | enay.app@gmail.com |
 | Package | `app.enay` (נקבע בהעלאה הראשונה, לתמיד) |
 
 ## 2. דף החנות
 
-**שם (עד 30 תווים):** עיניי (בטא)
+**שם (עד 30 תווים):** עיניי
 
 **תיאור קצר (עד 80 תווים):**
 > מכסה תמונות לא צנועות על המסך. הכול רץ על הטלפון, ושום תמונה לא יוצאת ממנו.
@@ -47,18 +47,19 @@
 > **שימוש בשירות הנגישות (AccessibilityService API):**
 > כדי לראות מה מוצג על המסך ולכסות תמונות בזמן אמת, האפליקציה משתמשת ב-API של שירותי הנגישות
 > של אנדרואיד. השירות מצלם את האפליקציה הפתוחה כשהמסך משתנה, וקורא את רשימת החלונות ואת מבנה
-> החלון (איפה יש תמונות). הצילום נבדק על הטלפון ונמחק מיד. שום דבר ממה שהשירות רואה לא נשמר, לא
-> נשלח ולא משותף.
+> החלון (איפה יש תמונות). הצילום נבדק על הטלפון ונמחק מיד. שום תמונה או טקסט
+> מהמסך לא נשמרים, לא נשלחים ולא משותפים.
 > לפני ההפעלה מוצג באפליקציה הסבר מלא, והשירות לא פועל בלי אישור שלכם.
 >
-> זו גרסת בטא סגורה. המודל עדיין משתפר ויתעדכן דרך עדכוני אפליקציה. יכולים להיות כיסויים
-> מיותרים, ולפעמים גם פספוסים. נשמח לכל משוב.
+> המודל ממשיך להשתפר דרך עדכוני האפליקציה. לפעמים יהיה כיסוי מיותר, ולפעמים תמונה תתפספס.
+> נשמח למשוב: enay.app@gmail.com
 
 **גרפיקה (חובה):**
 - אייקון 512×512 PNG: `graphics/icon-512.png` (העין מאייקון האפליקציה, בלי טקסט ובלי שם).
 - Feature graphic 1024×500: `graphics/feature-1024x500.png` (אותה עין על שחור, בלי טקסט, כי השם עוד לא סופי).
-- לפחות 2 צילומי מסך של הטלפון: מסך הבית, מסך הגילוי, ודף ויקיפדיה ציבורי עם כיסוי מט (בלי
-  תוכן מיני גם מתחת לכיסוי). לא לצלם פיד אישי.
+- חמש תמונות לטלפון, 1080×1920, ב-`screenshots/` (24 בדצמבר 2026), לפי הסדר: כיסוי בתוך פיד, שאלות נפוצות, עוד שאלות, בחירת הרמה,
+  פרטיות. נבנות מ-`screenshots/src/shots.html` עם `screenshots/src/render.py`; הטקסטים של מסך ההגדרות נלקחים מ-`strings.xml`.
+  הפיד מאויר ומסך ההגדרות משוחזר, לא צולמו בטלפון. בלי דמויות ובלי מחיר (גוגל לא מאשרת מחיר בתמונות). תשובה שמשתנה ב-`faq.md` מעדכנים גם שם.
 
 ## 3. App content (הצהרות)
 
@@ -73,7 +74,7 @@
 > (Enay). Then open any app with photos, e.g. a public Wikipedia article about swimwear in
 > Chrome, and scroll: photos that match the chosen level are covered with a matte box. Level 2 is
 > the default. The service can be turned off at any time in Settings > Accessibility.
-> Optional statistics: the disclosure has a separate switch (on by default, can be turned off) for aggregated daily counts.
+> Optional statistics: a separate page after the disclosure has a switch (on by default, can be turned off) for aggregated daily counts.
 > In the app, Settings > "נתונים סטטיסטיים" (Statistics) has the same switch and "מה נשלח בפעם האחרונה"
 > (What was sent last time), which shows the exact report.
 
@@ -115,7 +116,7 @@ No.
 - **"Is this data collected, shared, or both?"** Collected בלבד. Supabase הוא ספק שירות שמעבד בשמנו, וזה לא
   נחשב Shared לפי הגדרות Play.
 - **"Is this data processed ephemerally?"** No (נשמר עד 12 חודשים).
-- **"Is collection required or optional?"** Optional: דלוק כברירת מחדל (המשתמש, 17 בדצמבר 2026), אפשר לכבות במסך הגילוי ובמתג בהגדרות.
+- **"Is collection required or optional?"** Optional: דלוק כברירת מחדל (המשתמש, 17 בדצמבר 2026), אפשר לכבות בדף נפרד שמופיע אחרי מסך הגילוי, ובמתג בהגדרות.
 - 🆕 **סכמה 2 (17 בדצמבר 2026) לא דורשת שינוי בטופס:** שלושת השדות החדשים נכנסים ל-Other app performance data, שכבר מסומן, ו-Optional עדיין נכון (המשתמש יכול לכבות). עדכון דרך ה-API (`applications.dataSafety`) מחליף את כל ההצהרה בקובץ CSV, ולכן הבסיס הוא ה-CSV שיוצא מהמסוף ב-17 בדצמבר: [data_safety.csv](data_safety.csv). לחשבון השירות ניתנה באותו יום ההרשאה Manage policy declarations. שינוי: עורכים את ה-CSV ומריצים `apps/android-spike/tools/play_data_safety.py --commit`.
 - **לפני כל שינוי** ברשימת השדות: לעדכן את הטבלה הזו, את מדיניות הפרטיות ואת `docs/metrics.md` **לפני** העדכון.
 - הרשאת `INTERNET` היא ההרשאה היחידה במניפסט הממוזג של `playRelease` (נבדק 15 בדצמבר 2026).
@@ -149,8 +150,11 @@ No (אין שימוש). אם Play שואל על `AD_ID`: האפליקציה לא
 > report shows which of these listed apps were used most that day; every other app is counted as "other", without its
 > name, and an app outside the allowlist is never named. Reports contain no images, screen text, URLs,
 > names, exact times or identifiers of any kind (no account, no install ID), and the app shows the exact last report
-> to the user. The service does not perform gestures or global
-> actions, does not read typed text, and never prevents the user from disabling the service or
+> to the user. The service does not read typed text and never plans or takes actions on its own. It does two fixed
+> things, both only on the user's own choice: (1) "Skip a short video" (off by default): when a short video the
+> user is watching is covered, it scrolls to the next one; (2) on a screen that is protected from screenshots the app asks the user
+> whether to show it, and "Back" performs the system Back action (the user may ask to remember that answer).
+> It never prevents the user from disabling the service or
 > uninstalling the app.
 
 **Why can't a narrower API (MediaProjection) do this?** (אם נשאל, או בתיאור)
@@ -161,8 +165,15 @@ No (אין שימוש). אם Play שואל על `AD_ID`: האפליקציה לא
 > image would break normal phone use. Only the AccessibilityService provides window capture that
 > excludes our overlays and trusted overlays that let touches through.
 
+**שאלות הטופס (נבדק מול answer/10964491 ב-24 בדצמבר 2026):**
+- "Why does your app need to use the Accessibility Services API?" → **App functionality** ו-**Analytics** (המספרים לפי אפליקציה מגיעים מהשירות).
+- "Do you collect and/or share personal or sensitive data using the accessibility capabilities?" → **Yes**, כמו ב-Data safety:
+  App interactions, Installed apps, Diagnostics, Other app performance data. לא Photos ולא Messages: הם נבדקים בטלפון ולא יוצאים ממנו.
+- קישור לסרטון: חובה.
+
 **Prominent disclosure:** in-app, shown before the user is sent to accessibility settings; the
-service stays idle until the user taps "I agree" (`DisclosureActivity`). Consent can be withdrawn
+service stays idle until the user taps "I agree" (`DisclosureActivity`). It stands alone: Google does not allow it to be combined
+with other data disclosures, so the statistics choice is a page of its own after it (24 Dec 2026). Consent can be withdrawn
 in the app.
 
 **Video link:** [קישור YouTube לא רשום, ראו סעיף 4]
@@ -173,9 +184,9 @@ in the app.
 מקליטים את מסך הטלפון (מקליט המסך המובנה), מעלים ל-YouTube כ-**Unlisted**, ומדביקים את הקישור
 בטופס. בלי תוכן מיני, גם לא מתחת לכיסוי. לא מצלמים פיד אישי.
 1. פתיחת האפליקציה ממגירת האפליקציות (התקנה חדשה). מסך הפתיחה, ולחיצה על "בואו נתחיל".
-2. נפתח מסך הגילוי. **גוללים לאט על כולו**, ופותחים גם את "פירוט המספרים שנשלחים" (הבודקים מחפשים אותו).
+2. נפתח מסך הגילוי. **גוללים לאט על כולו**, בלי לקפוץ.
 2א. **קודם "לא עכשיו":** מגיעים למסך הבית, "הסינון כבוי", ומראים שהשירות נשאר כבוי ושאין כיסויים. Google דורשת שהסרטון יראה גם את הזרימה בלי הסכמה (answer/10964491, 15 בדצמבר 2026). אחר כך "הפעלת הסינון", שפותח שוב את מסך הגילוי.
-3. "אני מסכים/ה". אנדרואיד פותח את הגדרות הנגישות. הפעלת השירות ואישור.
+3. "אני מסכים/ה". נפתח דף נפרד על הנתונים הסטטיסטיים: פותחים את "פירוט המספרים שנשלחים", ואז "המשך" והמדריך. אנדרואיד פותח את הגדרות הנגישות. הפעלת השירות ואישור.
 4. חזרה לאפליקציה: "הסינון פעיל". מראים את רמות הסינון.
 5. כרום → ערך ויקיפדיה ציבורי על בגדי ים. גלילה: התמונות מתכסות במלבן מט.
 6. פתיחת אפליקציית בנק (בלי להתחבר): אין שום כיסוי.

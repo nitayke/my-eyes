@@ -109,6 +109,16 @@ class Overlay(
     var showLabels = true
     var touchEnabled = true
 
+    /** The user's switch for the eye button ([Prefs.revealButton]). Turned off: photos shown before are covered again. */
+    var revealEnabled = true
+        set(v) {
+            if (field == v) return
+            field = v
+            if (v) { scheduleButtons(); return }
+            hideButtons()
+            if (revealed.isNotEmpty()) { revealed.clear(); applyRevealed() }
+        }
+
     val currentRects: List<CoverRect> get() = covers
 
     init {
@@ -243,7 +253,7 @@ class Overlay(
      * Revealed photos get a "cover again" button in the same place. Only while the screen is still.
      */
     private fun placeButtons() {
-        if (!attached || veilShown || rectView.peek) return
+        if (!attached || veilShown || rectView.peek || !revealEnabled) return
         // Never rebind a button under the finger (a hold in progress would switch photos).
         if (buttons.any { it.busy }) { scheduleButtons(); return }
         val screen = wm.currentWindowMetrics.bounds

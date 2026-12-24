@@ -270,16 +270,6 @@ class FilterService : AccessibilityService() {
      * no overlay) until the disclosure is accepted, and picks up consent on the next event.
      */
     private fun ensureStarted(): Boolean {
-        if (prefs.isBetaExpired()) {
-            if (started) {
-                main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable)
-                if (::overlay.isInitialized) {
-                    overlay.clearRects()
-                    overlay.hideVeil(immediate = true)
-                }
-            }
-            return false
-        }
         if (started) return true
         if (!prefs.consented) return false
         started = true
@@ -516,6 +506,7 @@ class FilterService : AccessibilityService() {
     private fun syncPrefs() {
         overlay.showLabels = prefs.debugLabels
         overlay.touchEnabled = prefs.touchTrigger
+        overlay.revealEnabled = prefs.revealButton
     }
 
     private fun onMotion(kind: String, debounceMs: Long) {
@@ -730,7 +721,7 @@ class FilterService : AccessibilityService() {
     }
 
     private fun startScan() {
-        if (prefs.isBetaExpired()) return
+        syncPrefs()
         if (FlavorHooks.scanPaused) return   // a report screen is open (collector)
         if (excluded || !overlay.isAttached || modesty == null) {
             if (!excluded && overlay.isAttached && modesty == null &&
@@ -885,6 +876,7 @@ class FilterService : AccessibilityService() {
         anchorY: Float, own: OwnInFrame? = null,
     ) {
         val capturedAt = SystemClock.uptimeMillis()
+        val anchorX = scroll.x.toInt()   // like anchorY: where a carousel stands in this frame, roughly
         if (bmp == null) {
             scanInFlight = false
             if (err == "throttled") {
@@ -1101,6 +1093,10 @@ class FilterService : AccessibilityService() {
                 } to hit.second
             }
             val modScores = ArrayList<Pair<Rect, Modesty.Scores>>()
+            // Strips at the side edge (the next photo of a carousel), by identity: covered only for nudity until more of them shows.
+            val strips = ArrayList<Rect>()
+            fun covers(s: Modesty.Scores, r: Rect): Pair<Int, Float>? =
+                why(s, r)?.takeIf { strips.none { it === r } || (level >= 1 && th.nudeHit(level, s)) }
             val unclassified = ArrayList<Rect>()
             var skippedSmall = 0
             var newlyCovered = 0   // classified fresh in this scan and covered: the home screen's "covered today"
@@ -1136,6 +1132,17 @@ class FilterService : AccessibilityService() {
                 val usedPages = HashSet<Rect>()
                 var memoryHits = 0
                 var grownHits = 0
+                // Photos classified whole that are on screen now, also where a carousel or a late scroll event moved them. Not in a full-screen video
+                // (frames look alike), nor where our own covers are in the frame.
+                val tPlace = System.nanoTime()
+                val placed = if (fullScreenVideo || own != null) emptyList()
+                    else photoMemory.placed(currentPkg, bmp, raw, local, -off.left, -pageDy, anchorX)
+                val placedBoxes = placed.map { ints(it.box) }
+                val placedUsed = HashSet<Int>()
+                var explainedHits = 0
+                memNs += System.nanoTime() - tPlace
+                fun usePlaced(k: Int) { if (placedUsed.add(k)) { usedPages += placed[k].page; modScores += placed[k].box to placed[k].scores } }
+                fun noteStrip(r: Rect) { if (PhotoPlace.isSideStrip(ints(r), ints(local))) strips += r }
                 for (r in classifyAreas.sortedByDescending { it.width() * it.height() }) {
                     if (isAvatarSized(r)) { skippedSmall++; continue }
                     val tMem = System.nanoTime()
@@ -1144,26 +1151,30 @@ class FilterService : AccessibilityService() {
                     if (remembered != null) {
                         memoryHits++
                         if (usedPages.add(remembered.page)) onScreen(remembered.page).takeIf { !it.isEmpty }
-                            ?.let { modScores += it to remembered.scores }
+                            ?.let { modScores += it to remembered.scores; if (remembered.strip) strips += it }
                         continue
                     }
+                    // Whole photos known from before fill this region: the finder glued or cut them another way. They answer for it.
+                    val explain = PhotoPlace.explained(ints(r), placedBoxes)
+                    if (explain.isNotEmpty()) { explainedHits++; explain.forEach { usePlaced(it) }; continue }
                     val tGrow = System.nanoTime()
                     val grown = photoMemory.getGrown(currentPkg, bmp, raw, r, pageRect(r))
                     memNs += System.nanoTime() - tGrow
                     if (grown != null) {
                         // The same photo, a little more of it showing: keep its scores, remember the larger box.
                         grownHits++
-                        photoMemory.put(currentPkg, bmp, raw, r, pageRect(r), grown.scores, grown.baseArea)
+                        photoMemory.put(currentPkg, bmp, raw, r, pageRect(r), pageRect(local), anchorX, grown.scores, grown.baseArea)
                         usedPages += pageRect(r)
                         modScores += r to grown.scores
                         continue
                     }
                     usedPages += pageRect(r)
+                    noteStrip(r)
                     val tt = System.nanoTime()
                     val thumb = scoreCache.thumb(bmp, r)
                     thumbNs += System.nanoTime() - tt
                     val cached = scoreCache.get(r, thumb)
-                    if (cached != null) photoMemory.put(currentPkg, bmp, raw, r, pageRect(r), cached)
+                    if (cached != null) photoMemory.put(currentPkg, bmp, raw, r, pageRect(r), pageRect(local), anchorX, cached)
                     when {
                         cached != null -> modScores += r to cached
                         todo.size >= MAX_CLASSIFY -> unclassified += r
@@ -1201,10 +1212,10 @@ class FilterService : AccessibilityService() {
                 for ((r, thumb) in fresh) {
                     val sc = modScores.first { it.first === r }.second
                     scoreCache.put(r, thumb, sc)
-                    photoMemory.put(currentPkg, bmp, raw, r, pageRect(r), sc)
+                    photoMemory.put(currentPkg, bmp, raw, r, pageRect(r), pageRect(local), anchorX, sc)
                 }
                 newlyCovered = fresh.count { (r, _) ->
-                    why(modScores.first { it.first === r }.second, r) != null &&
+                    covers(modScores.first { it.first === r }.second, r) != null &&
                         second?.waiting?.any { CoverHold.samePhoto(ints(it), intArrayOf(r.left + off.left, r.top + off.top, r.right + off.left, r.bottom + off.top)) } != true
                 }
                 // Remembered photos still on screen (same pixels) that this scan's finder missed or cut differently.
@@ -1214,11 +1225,24 @@ class FilterService : AccessibilityService() {
                 memVisNs = System.nanoTime() - tVis
                 for (h in visibleHits) {
                     val sr = onScreen(h.page)
-                    if (sr.isEmpty || modScores.any { Rect.intersects(it.first, sr) && it.first.contains(sr) }) continue
+                    // Inside a region that was judged: that score stands, unless this photo was judged whole and the region is wider
+                    // (a neighbour glued to it) and stays uncovered.
+                    if (sr.isEmpty || modScores.any { Rect.intersects(it.first, sr) && it.first.contains(sr) &&
+                            !(h.whole && it.first.width() > sr.width() * PhotoMemory.WIDER && covers(it.second, it.first) == null) }) continue
                     if (own != null && OwnCovers.share(ints(sr), own.masks) > OwnCovers.TOUCHED) continue
                     modScores += sr to h.scores; kept++
+                    if (h.strip) strips += sr
+                }
+                // The same for photos found away from their place: the finder missed them, or saw them inside a wider region.
+                for ((k, p) in placed.withIndex()) {
+                    if (!p.moved || k in placedUsed || covers(p.scores, p.box) == null) continue
+                    if (modScores.any { covers(it.second, it.first) != null && it.first.contains(p.box) || CoverHold.samePhoto(ints(it.first), ints(p.box)) &&
+                            it.first.width() <= p.box.width() * PhotoMemory.WIDER }) continue
+                    usePlaced(k); kept++
                 }
                 classifyMsAll = SystemClock.uptimeMillis() - classifyStart
+                if (explainedHits > 0 || strips.isNotEmpty()) Log.d(TAG, "page memory: $explainedHits regions explained by " +
+                    "${placedUsed.size} whole photos (${placedUsed.count { placed[it].moved }} away from their place), ${strips.size} side strips")
                 if (memoryHits > 0 || grownHits > 0 || skippedSmall > 0 || kept > 0)
                     Log.d(TAG, "page memory: $memoryHits regions reused, $grownHits grown, $kept kept from memory, $skippedSmall avatar-sized skipped")
                 Log.d(TAG, "classify: $invoked invoked, $looks looked at twice, cache ${scoreCache.hits}/${scoreCache.hits + scoreCache.misses} hits, " +
@@ -1228,7 +1252,7 @@ class FilterService : AccessibilityService() {
                     "${unclassified.size + modScores.size} regions skipped without a score")
             }
             val modCovers = modScores.mapNotNull { (r, s) ->
-                val (whyRes, score) = why(s, r) ?: return@mapNotNull null
+                val (whyRes, score) = covers(s, r) ?: return@mapNotNull null
                 CoverRect(Rect(r).apply { offset(off.left, off.top) },
                     "modesty w%.2f c%.2f r%.2f m%.2f n%.2f s%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong),
                     why = getString(whyRes), score = score, sure = s.nude >= th.nudeSure,
@@ -1266,7 +1290,7 @@ class FilterService : AccessibilityService() {
                 // Collector: the frame as the user saw it, for an error report. Boxes in bitmap coordinates.
                 val coverBoxes = plainRects.map { Rect(it.rect).apply { offset(-off.left, -off.top) } }
                 fun covered(r: Rect) = coverBoxes.any { it.contains(r.centerX(), r.centerY()) }
-                val known = modScores.map { (r, s) -> FrameRegion(Rect(r), s, covered(r), cause = why(s, r) != null) } +
+                val known = modScores.map { (r, s) -> FrameRegion(Rect(r), s, covered(r), cause = covers(s, r) != null) } +
                     unclassified.map { FrameRegion(Rect(it), null, false) }
                 val rest = regions.filter { r -> known.none { Rect.intersects(it.rect, r) } }
                     .map { FrameRegion(Rect(it), null, covered(it)) }

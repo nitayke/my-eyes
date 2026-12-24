@@ -12,8 +12,8 @@ import kotlin.math.abs
  *
  * Sources, in order: the event's scroll delta (API 28+; RecyclerView and Compose lists report it),
  * else the difference of `scrollY` between two events of the same scroller. Horizontal scrolling
- * (carousels) is reported but not tracked: we can't tell which covers sit inside the carousel
- * without asking the tree for the scroller's bounds.
+ * (carousels) does not move covers: we can't tell which of them sit inside the carousel without asking the
+ * tree for the scroller's bounds. Its distance ([x]) only tells [PhotoMemory] where to look for a photo.
  */
 class ScrollTracker {
 
@@ -35,6 +35,8 @@ class ScrollTracker {
 
     /** Cumulative vertical content offset in screen px (grows when the user scrolls down). */
     var y = 0f; private set
+    /** Cumulative sideways offset of whatever scrolled sideways, in screen px (grows when content moves left). A hint only. */
+    var x = 0f; private set
     /** Smoothed content speed in px/s, signed like [y]. Zero once events stop for [IDLE_MS]. */
     var velocity = 0f; private set
     /** Last scroll event of any kind (gesture boundary), and last measured movement (speed). */
@@ -71,7 +73,7 @@ class ScrollTracker {
         }
         val move: Int? = when {
             hasDelta && dy != 0 -> dy
-            hasDelta && dx != 0 -> return Kind.HORIZONTAL
+            hasDelta && dx != 0 -> { x += dx; return Kind.HORIZONTAL }
             e.maxScrollY > 0 && e.scrollY >= 0 -> {
                 val prev = lastScrollY.put(key, e.scrollY)
                 if (prev == null) null else e.scrollY - prev

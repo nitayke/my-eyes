@@ -64,6 +64,7 @@ class HomeActivity : AppCompatActivity() {
             onBatteryLater = { prefs.batteryStepLater = true; refresh() },
             onLevel = { prefs.modestyLevel = it; refresh() },
             onBlurCovers = { prefs.blurCovers = it; refresh() },
+            onRevealButton = { prefs.revealButton = it; refresh() },
             onAutoSkip = { prefs.autoSkip = it; refresh() },
             onSecureReset = { prefs.clearSecureAnswers(); refresh() },
             onVeilMode = { prefs.veilMode = VeilMode.entries[it]; refresh() },
@@ -137,7 +138,6 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun status(): FilterStatus = when {
-        prefs.isBetaExpired() -> FilterStatus.BetaExpired
         !prefs.consented -> FilterStatus.NoConsent
         !Ui.isServiceEnabled(this) -> FilterStatus.ServiceOff
         FilterService.instance == null -> FilterStatus.ServiceKilled
@@ -149,7 +149,7 @@ class HomeActivity : AppCompatActivity() {
             FilterStatus.NoConsent -> DisclosureActivity.open(this)
             FilterStatus.ServiceOff -> GuideActivity.open(this, GuideKind.Accessibility)
             FilterStatus.ServiceKilled -> Ui.openAccessibilitySettings(this)
-            FilterStatus.Running, FilterStatus.BetaExpired -> {}
+            FilterStatus.Running -> {}
         }
     }
 
@@ -166,6 +166,7 @@ class HomeActivity : AppCompatActivity() {
             showPrivacyPolicy = PRIVACY_POLICY_URL.isNotEmpty(),
             showSpikePanel = BuildConfig.DEBUG_TOOLS,
             blurCovers = prefs.blurCovers,
+            revealButton = prefs.revealButton,
             autoSkip = prefs.autoSkip,
             hasSecureAnswers = prefs.hasSecureAnswers,
             veilMode = prefs.veilMode.ordinal,

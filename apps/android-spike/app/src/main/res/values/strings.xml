@@ -1,14 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Hebrew is the default language (values/). Another language = a values-xx folder with the
-     same names; nothing in code is language-specific. Working name only (spec 8.1): the product
-     name is not decided, so the beta uses a descriptive label. The spike flavor overrides the
+     same names; nothing in code is language-specific. The product name may still change (spec 8.1). The spike flavor overrides the
      first three strings in src/spike/res. -->
 <resources>
     <!-- Language of this values folder (BCP 47). Screens take their layout direction from it, so
          Hebrew stays right-to-left even on a phone set to English. -->
     <string name="ui_language" translatable="false">iw</string>
 
-    <string name="app_name">עיניי (בטא)</string>
+    <string name="app_name">עיניי</string>
     <string name="service_label">עיניי</string>
     <!-- Shown by Android on the service's page in Settings > Accessibility. -->
     <string name="service_description">מכסה תמונות לא צנועות על המסך, לפי רמת הסינון שבחרת. השירות מצלם את האפליקציה הפתוחה, ומודל שרץ על הטלפון בודק את התמונות שבה. שום צילום מסך או תמונה לא נשמרים ולא יוצאים מהטלפון. נתונים סטטיסטיים (מספרים בלבד) נשלחים רק אם הסכמת לכך באפליקציה. אפשר לכבות את השירות כאן בכל רגע.</string>
@@ -21,14 +20,16 @@
     <string name="disclosure_collect_title">מה השירות רואה, ולמה</string>
     <string name="disclosure_collect_body">• צילום מסך של האפליקציה הפתוחה, בכל פעם שהמסך משתנה: כדי למצוא תמונות ולכסות אותן לפי רמת הסינון שתבחרו.\n• שם האפליקציה הפתוחה, רשימת החלונות שעל המסך, ואיפה יש בהם תמונות וסרטונים: כדי לצלם רק אותה, ולדעת מתי לא להציג כיסוי.</string>
     <string name="disclosure_leaves_title">מה יוצא מהטלפון?</string>
-    <string name="disclosure_leaves_body">שום דבר ממה שמופיע על המסך. את התמונות בודק מודל שנמצא בתוך הטלפון, בלי לשלוח אותן לשרת. הצילום לא נשמר, הוא נמחק מיד אחרי הבדיקה. לכן גם אנחנו לא יכולים לראות מה היה אצלכם על המסך: לא תמונות, לא הודעות ולא אתרים.</string>
+    <string name="disclosure_leaves_body">שום דבר ממה שמופיע על המסך. את התמונות בודק מודל שנמצא בתוך הטלפון, בלי לשלוח אותן לשרת. הצילום לא נשמר, הוא נמחק מיד אחרי הבדיקה. לכן גם אנחנו לא יכולים לראות מה היה אצלכם על המסך: לא תמונות, לא הודעות ולא אתרים.\nבמסך הבא תבחרו, בנפרד, אם לשתף פעם ביום נתונים סטטיסטיים: מספרים בלבד, כולל כמה תמונות כוסו באפליקציות נפוצות. הסינון עובד גם בלי זה.</string>
     <string name="disclosure_control_title">מה עוד חשוב לדעת</string>
     <string name="disclosure_control_body">• השירות לא קורא את מה שמקלידים ולא משנה הגדרות. הוא גם לא לוחץ במקומכם, אלא אם תפעילו דילוג אוטומטי על סרטון קצר שכוסה.\n• באפליקציות בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.\n• אפשר לכבות את השירות בכל רגע בהגדרות > נגישות, ולהסיר את האפליקציה כרגיל.</string>
     <string name="disclosure_agree">אני מסכים/ה, להמשך</string>
     <string name="disclosure_decline">לא עכשיו</string>
-    <!-- Aggregated metrics (spec 6.2.8, docs/metrics.md): its own choice on the disclosure, on by default (user, 17 Dec 2026).
-         The summary is always visible, the details unfold on a tap. -->
-    <string name="disclosure_metrics_summary">רק דבר אחד יכול להישלח, ואתם מחליטים אם כן: פעם ביום, מספרים על השימוש. למשל כמה תמונות כוסו, באילו אפליקציות נפוצות, ומה דגם הטלפון. בלי שם, בלי חשבון ובלי מזהה. זה עוזר לנו להפחית כיסויים מיותרים.</string>
+    <!-- Aggregated metrics (spec 6.2.8, docs/metrics.md): its own page right after the disclosure, because Google wants the
+         accessibility disclosure to stand alone (24 Dec 2026). On by default (user, 17 Dec 2026). The summary is always visible, the details unfold on a tap. -->
+    <string name="disclosure_metrics_title">לעזור לנו להשתפר?</string>
+    <string name="disclosure_metrics_continue">המשך</string>
+    <string name="disclosure_metrics_summary">זה הדבר היחיד שיכול להישלח מהטלפון, ואתם מחליטים אם כן: פעם ביום, מספרים על השימוש. למשל כמה תמונות כוסו, באילו אפליקציות נפוצות, ומה דגם הטלפון. בלי שם, בלי חשבון ובלי מזהה. זה עוזר לנו להפחית כיסויים מיותרים.</string>
     <string name="disclosure_metrics_details">פירוט המספרים שנשלחים</string>
     <string name="disclosure_metrics_body">• מספרים מצטברים על היום הקודם: כמה תמונות כוסו, כמה פעמים לחצתם \"הצג את התמונה\" או \"כסה שוב\", זמני סריקה, כמה זמן מעבד האפליקציה צרכה, כמה זמן המסך היה דלוק בזמן הסינון, כמה סריקות היו כשהטלפון היה חם, כמה ימים השירות פעל, רמת הסינון, גרסת האפליקציה, גרסת אנדרואיד, דגם הטלפון ומספר הימים מאז ההתקנה.\n• חלק מהמספרים נספרים בנפרד לעד 6 אפליקציות מתוך רשימה קבועה של אפליקציות עם הרבה תמונות (למשל אינסטגרם, יוטיוב, כרום ואתרי חדשות): אלה שכוסו בהן הכי הרבה תמונות באותו יום. לכן הדיווח מגלה באילו מהן השתמשתם באותו יום. כל שאר האפליקציות נספרות יחד, בלי שמן.\n• אין מזהה התקנה, כך שאי אפשר לחבר שני דיווחים לאותו טלפון, והשרת לא שומר כתובת IP. גם שעות ומיקום לא נשלחים.\n• הרשימה המלאה נמצאת במדיניות הפרטיות, ובהגדרות רואים בדיוק מה נשלח בפעם האחרונה.</string>
     <string name="disclosure_metrics_toggle">לשתף נתונים סטטיסטיים</string>
@@ -64,9 +65,6 @@
     <string name="status_pill_on">מוגן</string>
     <string name="status_pill_off">מושהה</string>
     <string name="status_pill_action">נדרשת פעולה</string>
-    <string name="status_pill_expired">פג תוקף</string>
-    <string name="status_beta_expired_title">גרסת הבטא הסתיימה</string>
-    <string name="status_beta_expired_body">תקופת הניסיון של הגרסה הזו הסתיימה (15 בפברואר 2027). להמשך שימוש, התקינו את הגרסה העדכנית.</string>
     <string name="status_no_consent_title">הסינון כבוי</string>
     <string name="action_enable">הפעלת הסינון</string>
     <string name="status_service_off_title">כמעט סיימנו</string>
@@ -129,6 +127,8 @@
     <string name="home_options_title">אפשרויות</string>
     <string name="home_blur_covers">כיסוי מטושטש</string>
     <string name="home_blur_covers_sub">במקום מלבן אטום</string>
+    <string name="home_reveal_button">הצגת תמונה שכוסתה</string>
+    <string name="home_reveal_button_sub">כפתור עין על הכיסוי. אפשר לכבות</string>
     <string name="home_auto_skip">דילוג על סרטון קצר</string>
     <string name="home_auto_skip_sub">כשהוא מכוסה, עוברים אוטומטית לבא</string>
 
@@ -189,12 +189,12 @@
     <string name="veil_note_smart">בזמן גלילה המסך מכוסה לרגע, רק במסכים עמוסי תמונות ובאפליקציות וידאו.</string>
     <string name="veil_note_always">בכל גלילה המסך מכוסה לרגע, עד שהבדיקה מסתיימת.</string>
 
-    <!-- Home: privacy, beta, footer -->
+    <!-- Home: privacy, good to know, footer -->
     <string name="home_privacy_headline">שום תמונה לא יוצאת מהטלפון</string>
     <string name="home_privacy_note">כל הבדיקה נעשית על הטלפון. צילומי מסך ותמונות לא נשמרים ולא נשלחים. נתונים סטטיסטיים (מספרים בלבד, בלי מזהה) נשלחים רק כשהשיתוף דלוק, ואפשר לכבות אותו בהגדרות. בבנקים, תשלומים, קופות חולים וממשלה לא מוצג שום כיסוי.</string>
     <string name="home_privacy_policy">מדיניות הפרטיות המלאה</string>
-    <string name="home_beta_title">בטא</string>
-    <string name="home_beta_note">זו גרסת בטא סגורה וחינמית. המודל עדיין משתפר ויתעדכן דרך עדכוני אפליקציה רגילים. יכולים להיות כיסויים מיותרים, ולפעמים גם פספוסים. משוב שולחים בקבוצת הבודקים או דרך דף הבדיקה ב-Google Play.</string>
+    <string name="home_about_title">טוב לדעת</string>
+    <string name="home_about_note">המודל ממשיך להשתפר דרך עדכוני האפליקציה. לפעמים יהיה כיסוי מיותר, ולפעמים תמונה תתפספס. נשמח למשוב במייל enay.app@gmail.com</string>
     <string name="home_withdraw">ביטול ההסכמה (הסינון נעצר מיד)</string>
     <string name="home_licenses_title">רישיונות קוד פתוח</string>
     <string name="home_licenses_note">LiteRT (Google AI Edge), kotlinx.coroutines, Jetpack Compose ו-AndroidX, Material Components for Android ו-Material Icons, ברישיון Apache 2.0. הגופנים IBM Plex Sans Hebrew ו-Inter, ברישיון SIL Open Font License 1.1.</string>

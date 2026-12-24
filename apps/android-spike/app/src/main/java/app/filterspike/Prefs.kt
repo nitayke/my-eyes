@@ -93,6 +93,14 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("blurCovers", v).apply()
 
     /**
+     * Big covers get the eye button that shows the photo under them (user, 24 Dec 2026; on by default). Off: covers
+     * have no button at all, for people who would rather not have the temptation.
+     */
+    var revealButton: Boolean
+        get() = sp.getBoolean("revealButton", true)
+        set(v) = sp.edit().putBoolean("revealButton", v).apply()
+
+    /**
      * Short-video feeds: move on to the next video when the current one is covered.
      * Off by default in every flavor (user, 23 Dec 2026), which also matches the Play Accessibility
      * disclosure ("does not perform actions for you"); opt-in in settings.
@@ -145,16 +153,4 @@ class Prefs(context: Context) {
         e.apply()
     }
 
-    /**
-     * Offline beta expiry with a monotonic high-water mark so rolling the system clock backwards
-     * cannot re-enable an expired beta APK. Disabled when BETA_EXPIRY_EPOCH_MS == 0.
-     */
-    fun isBetaExpired(): Boolean {
-        val expiry = BuildConfig.BETA_EXPIRY_EPOCH_MS
-        if (expiry <= 0L) return false
-        val now = System.currentTimeMillis()
-        val high = sp.getLong("maxSeenTimeMs", 0L)
-        if (now > high) sp.edit().putLong("maxSeenTimeMs", now).apply()
-        return maxOf(now, high) >= expiry
-    }
 }

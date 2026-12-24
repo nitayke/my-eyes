@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.sp
 import app.filterspike.R
 import app.filterspike.ui.components.NiBulletText
 import app.filterspike.ui.components.NiCard
-import app.filterspike.ui.components.NiDivider
 import app.filterspike.ui.components.NiIconChip
 import app.filterspike.ui.components.NiPrimaryButton
 import app.filterspike.ui.components.NiSecondaryButton
@@ -65,15 +64,69 @@ import app.filterspike.ui.theme.noOrphan
 /**
  * Prominent disclosure (Play User Data policy for the AccessibilityService API, spec 8.4.2): what the
  * service sees and why, what leaves the phone (the one place setup explains it), and the rest, then an
- * explicit agree. The buttons stay pinned under the scrolling text.
- * [showMetrics]: the separate choice for aggregated metrics (spec 6.2.8), on by default (user, 17 Dec 2026), the user may turn it off;
- * [onAgree] gets that choice. It sits in the "what leaves the phone" card, as the only exception to it; its
- * summary is always visible and only the field-by-field details are folded.
+ * explicit agree. It only mentions the statistics as a separate choice: Google does not allow the accessibility
+ * disclosure to be combined with another one, so [MetricsChoiceScreen] follows it.
  */
 @Composable
-fun DisclosureScreen(showMetrics: Boolean, onAgree: (metrics: Boolean) -> Unit, onDecline: () -> Unit) {
+fun DisclosureScreen(onAgree: () -> Unit, onDecline: () -> Unit) {
+    ConsentPage(
+        title = R.string.disclosure_title,
+        buttons = {
+            NiPrimaryButton(stringResource(R.string.disclosure_agree), onClick = onAgree, strongHaptic = true)
+            NiSecondaryButton(stringResource(R.string.disclosure_decline), onClick = onDecline)
+        },
+    ) {
+        Text(stringResource(R.string.disclosure_intro).noOrphan(), style = NiType.Body.copy(fontSize = 16.sp, lineHeight = 25.sp))
+        Spacer(Modifier.height(8.dp))
+        DisclosureCard(R.drawable.ic_phone, R.string.disclosure_collect_title, R.string.disclosure_collect_body)
+        // What leaves the phone is the promise: the one card with the techelet border.
+        DisclosureCard(R.drawable.ic_lock, R.string.disclosure_leaves_title, R.string.disclosure_leaves_body, promise = true)
+        DisclosureCard(R.drawable.ic_power, R.string.disclosure_control_title, R.string.disclosure_control_body)
+    }
+}
+
+/**
+ * The separate choice for aggregated metrics (spec 6.2.8), on by default (user, 17 Dec 2026), the user may turn it
+ * off; [onContinue] gets that choice. The summary is always visible, only the field-by-field details are folded.
+ */
+@Composable
+fun MetricsChoiceScreen(onContinue: (metrics: Boolean) -> Unit) {
     var metrics by rememberSaveable { mutableStateOf(true) }
     var details by rememberSaveable { mutableStateOf(false) }
+    ConsentPage(
+        title = R.string.disclosure_metrics_title,
+        buttons = {
+            NiPrimaryButton(stringResource(R.string.disclosure_metrics_continue), onClick = { onContinue(metrics) }, strongHaptic = true)
+        },
+    ) {
+        Text(stringResource(R.string.disclosure_metrics_summary).noOrphan(), style = NiType.Body)
+        NiCard(Modifier.fillMaxWidth()) {
+            NiToggleRow(
+                R.drawable.ic_sliders,
+                stringResource(R.string.disclosure_metrics_toggle),
+                stringResource(R.string.disclosure_metrics_toggle_sub),
+                metrics,
+                { metrics = it },
+            )
+            DetailsRow(details) { details = !details }
+            AnimatedVisibility(
+                visible = details,
+                enter = fadeIn(NiMotion.default()) + expandVertically(NiMotion.default()),
+                exit = fadeOut(NiMotion.default()) + shrinkVertically(NiMotion.default()),
+            ) {
+                NiBulletText(
+                    stringResource(R.string.disclosure_metrics_body),
+                    style = NiType.Supporting,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+/** The page both screens share: step label, title, scrolling [content], and [buttons] pinned under it. */
+@Composable
+private fun ConsentPage(@StringRes title: Int, buttons: @Composable () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Column(
             Modifier
@@ -93,44 +146,11 @@ fun DisclosureScreen(showMetrics: Boolean, onAgree: (metrics: Boolean) -> Unit, 
                     .padding(horizontal = 14.dp, vertical = 6.dp),
             )
             Text(
-                stringResource(R.string.disclosure_title),
+                stringResource(title),
                 style = NiType.Headline,
                 modifier = Modifier.semantics { heading() },
             )
-            Text(stringResource(R.string.disclosure_intro).noOrphan(), style = NiType.Body.copy(fontSize = 16.sp, lineHeight = 25.sp))
-            Spacer(Modifier.height(8.dp))
-            DisclosureCard(R.drawable.ic_phone, R.string.disclosure_collect_title, R.string.disclosure_collect_body)
-            // What leaves the phone is the promise: the one card with the techelet border.
-            DisclosureCard(
-                R.drawable.ic_lock, R.string.disclosure_leaves_title, R.string.disclosure_leaves_body, promise = true,
-            ) {
-                if (showMetrics) {
-                    Spacer(Modifier.height(16.dp))
-                    NiDivider()
-                    Spacer(Modifier.height(16.dp))
-                    Text(stringResource(R.string.disclosure_metrics_summary).noOrphan(), style = NiType.Body)
-                    NiToggleRow(
-                        R.drawable.ic_sliders,
-                        stringResource(R.string.disclosure_metrics_toggle),
-                        stringResource(R.string.disclosure_metrics_toggle_sub),
-                        metrics,
-                        { metrics = it },
-                    )
-                    DetailsRow(details) { details = !details }
-                    AnimatedVisibility(
-                        visible = details,
-                        enter = fadeIn(NiMotion.default()) + expandVertically(NiMotion.default()),
-                        exit = fadeOut(NiMotion.default()) + shrinkVertically(NiMotion.default()),
-                    ) {
-                        NiBulletText(
-                            stringResource(R.string.disclosure_metrics_body),
-                            style = NiType.Supporting,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                    }
-                }
-            }
-            DisclosureCard(R.drawable.ic_power, R.string.disclosure_control_title, R.string.disclosure_control_body)
+            content()
         }
         Column(
             Modifier
@@ -148,8 +168,7 @@ fun DisclosureScreen(showMetrics: Boolean, onAgree: (metrics: Boolean) -> Unit, 
                 .padding(horizontal = NiDimens.ScreenPadding, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            NiPrimaryButton(stringResource(R.string.disclosure_agree), onClick = { onAgree(showMetrics && metrics) }, strongHaptic = true)
-            NiSecondaryButton(stringResource(R.string.disclosure_decline), onClick = onDecline)
+            buttons()
         }
     }
 }
@@ -160,7 +179,6 @@ private fun DisclosureCard(
     @StringRes title: Int,
     @StringRes body: Int,
     promise: Boolean = false,
-    extra: @Composable () -> Unit = {},
 ) {
     NiCard(isActive = promise, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -171,7 +189,6 @@ private fun DisclosureCard(
         Spacer(Modifier.height(16.dp))
         // The "•" lines of the text become list rows; the words stay exactly the string's.
         NiBulletText(stringResource(body), style = NiType.Body)
-        extra()
     }
 }
 

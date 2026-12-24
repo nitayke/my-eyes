@@ -72,16 +72,18 @@ cd apps/android-spike && JAVA_HOME="/c/Users/user/.jdks/jdk-17.0.21.1+2" ./gradl
 - [x] `python docs/play/make_privacy_html.py` בונה מה-markdown את `privacy-policy.html`, עמוד מוכן לפרסום.
 - [x] לפרסם בכתובת ציבורית ויציבה. הכי פשוט: Google Sites (חינם, מדביקים את הטקסט), או ריפו
       ציבורי קטן עם GitHub Pages. הריפו הזה פרטי, ולכן קישור אליו לא יעבוד.
-- [ ] להדביק את הכתובת ב-Play Console, וב-`PRIVACY_POLICY_URL` ב-`HomeActivity.kt` (ואז בנייה מחדש).
+- [x] להדביק את הכתובת ב-Play Console, וב-`PRIVACY_POLICY_URL` ב-`HomeActivity.kt`.
+- [ ] לפרסם את הנוסח מ-24 בדצמבר 2026 (בלי "בטא", בלי "האם מסננים גם גברים").
 
 ## 5. יצירת האפליקציה ב-Console והטפסים
 לפי [play-console.md](play-console.md):
 - [x] Create app (שם, עברית, App, **Free**).
 - [x] App content: Privacy policy, App access (עם ההוראות לבודק), Ads = No, Content rating,
       Target audience = **18+ בלבד**, Data safety = **לפי המדדים בהסכמה** ([play-console.md](play-console.md) סעיף 3.6), Government/Financial/Health = No.
-- [ ] **Sensitive permissions → Accessibility API:** טקסט ההצהרה + קישור לסרטון.
-- [ ] Store listing: תיאור קצר ומלא, אייקון 512×512, Feature graphic 1024×500, לפחות 2 צילומי מסך.
-      האייקון וה-Feature graphic מוכנים ב-`docs/play/graphics/`. חסרים צילומי המסך.
+- [ ] **Sensitive permissions → Accessibility API:** טקסט ההצהרה, תשובות לשאלות הטופס (play-console.md סעיף 3.9) וקישור לסרטון.
+      מופיע במסוף אחרי העלאת גרסה, גם למסלולי בדיקה. כל עוד הוא פתוח, גוגל חוסמת פרסום שינויים. הביקורת יכולה לקחת עד כמה שבועות.
+- [ ] Store listing: אייקון, Feature graphic ו-3 צילומי מסך כבר הועלו (נבדק ב-API ב-24 בדצמבר 2026), אבל הטקסט וצילומי המסך
+      ישנים. להחליף לפי play-console.md סעיף 2.
 
 ## 6. סרטון ההדגמה
 - [ ] להקליט לפי התסריט ב-[play-console.md](play-console.md) סעיף 4 (מקליט המסך של הטלפון,

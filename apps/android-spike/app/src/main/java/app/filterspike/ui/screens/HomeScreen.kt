@@ -74,7 +74,6 @@ import app.filterspike.ui.components.NiSecondaryButton
 import app.filterspike.ui.components.NiSectionTitle
 import app.filterspike.ui.components.NiSegmented
 import app.filterspike.ui.components.NiStatusPill
-import app.filterspike.ui.components.NiTag
 import app.filterspike.ui.components.NiTextButton
 import app.filterspike.ui.components.NiToggleRow
 import app.filterspike.ui.components.riseIn
@@ -88,7 +87,7 @@ import app.filterspike.ui.theme.balanced
 import kotlinx.coroutines.delay
 
 /** Where the filter stands, in the order the home screen checks it. */
-enum class FilterStatus { NoConsent, ServiceOff, ServiceKilled, Running, BetaExpired }
+enum class FilterStatus { NoConsent, ServiceOff, ServiceKilled, Running }
 
 /** Everything the home screen shows. Built by HomeActivity from Prefs, Stats and the service. */
 /** Setup step 3: the filter runs, but the phone may still stop it to save battery. */
@@ -107,6 +106,7 @@ data class HomeUiState(
     val showPrivacyPolicy: Boolean,
     val showSpikePanel: Boolean,
     val blurCovers: Boolean,
+    val revealButton: Boolean,
     val autoSkip: Boolean,
     /** Some protected-screen answers are remembered: offer "ask again". */
     val hasSecureAnswers: Boolean,
@@ -130,6 +130,7 @@ class HomeActions(
     val onBatteryLater: () -> Unit = {},
     val onLevel: (Int) -> Unit,
     val onBlurCovers: (Boolean) -> Unit,
+    val onRevealButton: (Boolean) -> Unit,
     val onAutoSkip: (Boolean) -> Unit,
     val onSecureReset: () -> Unit,
     val onVeilMode: (Int) -> Unit,
@@ -303,32 +304,24 @@ private fun statusTitle(s: FilterStatus) = when (s) {
     FilterStatus.ServiceOff -> R.string.status_service_off_title
     FilterStatus.ServiceKilled -> R.string.status_service_killed_title
     FilterStatus.Running -> R.string.status_on_title
-    FilterStatus.BetaExpired -> R.string.status_beta_expired_title
 }
 
-/** The name at the start (a "(…)" suffix, like "beta", becomes a small tag), the status pill at the end. */
+/** The name at the start, the status pill at the end. */
 @Composable
 private fun TopRow(status: FilterStatus, modifier: Modifier = Modifier) {
-    val appName = stringResource(R.string.app_name)
-    val suffix = remember(appName) { Regex("""^(.*?)\s*\((.+)\)\s*$""").find(appName) }
     Row(modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(suffix?.groupValues?.get(1) ?: appName, style = NiType.Overline)
-        if (suffix != null) {
-            Spacer(Modifier.width(8.dp))
-            NiTag(suffix.groupValues[2])
-        }
+        Text(stringResource(R.string.app_name), style = NiType.Overline)
         Spacer(Modifier.weight(1f))
         NiStatusPill(
             label = stringResource(
                 when (status) {
                     FilterStatus.Running -> R.string.status_pill_on
                     FilterStatus.NoConsent -> R.string.status_pill_off
-                    FilterStatus.BetaExpired -> R.string.status_pill_expired
                     else -> R.string.status_pill_action
                 }
             ),
             isActive = status == FilterStatus.Running,
-            warning = status == FilterStatus.ServiceOff || status == FilterStatus.ServiceKilled || status == FilterStatus.BetaExpired,
+            warning = status == FilterStatus.ServiceOff || status == FilterStatus.ServiceKilled,
         )
     }
 }
@@ -392,11 +385,6 @@ private fun StatusBlock(
                     style = NiType.Body.balanced(),
                     textAlign = TextAlign.Center,
                 )
-                FilterStatus.BetaExpired -> Text(
-                    stringResource(R.string.status_beta_expired_body).noOrphan(),
-                    style = NiType.Body.balanced(),
-                    textAlign = TextAlign.Center,
-                )
                 else -> Text(stringResource(R.string.setup_intro).noOrphan(), style = NiType.Body.balanced(), textAlign = TextAlign.Center)
             }
 
@@ -405,7 +393,7 @@ private fun StatusBlock(
                 SetupSteps(current = if (status == FilterStatus.NoConsent) 1 else 2)
             }
 
-            if (status != FilterStatus.Running && status != FilterStatus.BetaExpired) {
+            if (status != FilterStatus.Running) {
                 Spacer(Modifier.height(24.dp))
                 NiPrimaryButton(
                     text = stringResource(
@@ -614,6 +602,9 @@ private fun SettingsPage(
                     NiToggleRow(R.drawable.ic_drop, stringResource(R.string.home_blur_covers),
                         stringResource(R.string.home_blur_covers_sub), state.blurCovers, actions.onBlurCovers)
                     NiDivider(startIndent = 56.dp)
+                    NiToggleRow(R.drawable.ic_eye, stringResource(R.string.home_reveal_button),
+                        stringResource(R.string.home_reveal_button_sub), state.revealButton, actions.onRevealButton)
+                    NiDivider(startIndent = 56.dp)
                     NiToggleRow(R.drawable.ic_skip, stringResource(R.string.home_auto_skip),
                         stringResource(R.string.home_auto_skip_sub), state.autoSkip, actions.onAutoSkip)
                     NiDivider(startIndent = 56.dp)
@@ -750,11 +741,11 @@ private fun InfoPage(state: HomeUiState, actions: HomeActions, onBack: () -> Uni
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     NiIconChip(R.drawable.ic_info)
                     Spacer(Modifier.width(16.dp))
-                    Text(stringResource(R.string.home_beta_title), style = NiType.Subheading,
+                    Text(stringResource(R.string.home_about_title), style = NiType.Subheading,
                         modifier = Modifier.weight(1f).semantics { heading() })
                 }
                 Spacer(Modifier.height(14.dp))
-                Text(stringResource(R.string.home_beta_note).noOrphan(), style = NiType.Supporting)
+                Text(stringResource(R.string.home_about_note).noOrphan(), style = NiType.Supporting)
             }
             Spacer(Modifier.height(8.dp))
             Footer(state, actions)
