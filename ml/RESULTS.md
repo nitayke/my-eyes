@@ -2615,3 +2615,27 @@ Distance from the five teachers (100 x mean KL), f29f -> f30b, paired, 95% inter
 | image search: women's business suits | 37 | 1, in one scan | 17 |
 
 The GPU runs all 165 of 165 nodes; speed as before.
+
+## The user's false-cover reports, once more (24 Dec 2026, evening: 6 new ones, 71 in all, 54 with an image)
+Every model at its own balanced thresholds, level 2, on the stored crops. All 54 were covered when they were reported (beta2 to beta7).
+
+| the user's tag | reports | f29f (beta7) | **f30b (beta8)** | five teachers |
+|---|---|---|---|---|
+| modest | 29 | 14 | **8** | 6 |
+| man, dressed | 9 | 3 | **2** | 0 |
+| no person | 8 | 1 | **0** | 0 |
+| drawing | 4 | 1 | **0** | 0 |
+| other | 4 | 2 | **1** | 0 |
+| all | 54 | 21 | **11** | 6 |
+
+- 12 reports are free now, 2 are covered again (a woman seen from behind in a story, .75, teachers .44; a close-up of an arm in a camera preview, .42, teachers .37).
+- New ones: an empty beach (strong still .57, but "woman" .26 keeps it free), a round picture of a man at the sea, and two frames of a paused YouTube video with a man in a white shirt (one still covered: .39, teachers .01).
+- **A video player over the picture is not what fools it** (`phone_look.player`, 120 training photos a group, plain -> with controls): covers of men 11.7 -> 4.2%, modest women 15.8 -> 8.3%, exposed women
+  96.7 -> 93.3%. So it costs a little recall; the imitated screens of the next training have it (10%). On the same men a teacher covers 0 of 60: men are the phone model's own weak spot too.
+
+## A label round on phone regions (24 Dec 2026, `ml/out/label_e`, 871 regions, 19 Haiku agents of ~130K tokens and ~6 minutes)
+- Hidden controls: exposed found 33 of 38, not exposed kept 34 of 38. 770 usable rows, 33 dropped (may show a minor).
+- 629 regions without a label where the teachers are unsure: exposed 0% / 6% / 16% / 20% / 44% / 62% where the teachers' strong is < .05 / .15 / .37 / .6 / .85 / 1. **In 96 the teachers would cover and the label says
+  no** (another 52 with the teachers at >= .85 stay unknown); in 15 it is the other way round.
+- 141 regions whose label the teachers contradict: the second label repeats the first in 105 (103 of them "not exposed": the teachers are wrong there) and agrees with the teachers in 36.
+- Rows for the next teachers: `ml/build_ft14.py` (8,659, were 8,038).

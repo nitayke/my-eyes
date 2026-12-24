@@ -44,7 +44,7 @@ f29f on the same targets: L2 96.9 / 16.3, L1 99.4 / 20.3 (two nudity thresholds)
 9. **Test sets:** L2 strong is now usable (602 test positives). L1 is not (378, mostly Commons photos, few screens): ~1,450 are needed to prove the target.
 
 ## Next steps, in order
-1. **Labels for the teachers (running):** `ml/out/label_e` (871 screen regions: 721 where the teachers are unsure, 150 whose label they contradict; Haiku, hidden controls; `ml/label_round.py read`). Then the pictures that
+1. **Labels for the teachers:** the round `ml/out/label_e` is done (871 screen regions, RESULTS.md; `ml/build_ft14.py` -> `ml/out/ft14_inputs/ft14_extra.json`, not uploaded yet). Next the pictures that
    `ml/kaggle_hard_people` finds among the packed Open Images photos: men without a woman, crowded beaches with tiny people, women the teacher is unsure about.
 2. **New teachers, 26 Dec 08:00 PC time (free T4 x2, ~3.3 hours):** ft14 (SigLIP 224) and ft16 (SigLIP 2, 224) with the new labels on one GPU, ft15 (SigLIP 2 at 384 px, for small people) on the other.
    Base: `ml/kaggle_ft12/run.py`. Score them on the PC (`ml/compare_teachers.py`, dev), choose the average.
