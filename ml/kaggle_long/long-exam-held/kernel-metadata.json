@@ -15,6 +15,7 @@
   "competition_sources": [],
   "kernel_sources": [
     "nitayke/modesty-long-pack-base",
+    "nitayke/modesty-long-pack-oi6",
     "nitayke/modesty-teacher-ft8",
     "nitayke/modesty-teacher-ft10",
     "nitayke/modesty-teacher-ft11",

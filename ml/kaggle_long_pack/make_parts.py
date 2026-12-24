@@ -1,4 +1,4 @@
-"""Writes the three kernels of ml/kaggle_long_pack/run.py: `modesty-long-pack-base`, `-oi6` and `-oi7`.
+"""Writes the kernels of ml/kaggle_long_pack/run.py: `modesty-long-pack-base`, `-oi6`, `-oi7` and `-oi8`.
 
     python ml/kaggle_long_pack/make_parts.py && cd ml/kaggle_long_pack/base && kaggle kernels push -p . -t 7200
 """
@@ -12,6 +12,7 @@ SOURCES = {
              ["oi-fetch", "oi-fetch2", "oi-fetch3", "oi-fetch4", "oi-fetch5-p0", "oi-fetch5-p1", "oi-fetch5-p2", "oi-fetch5-p3", "oi5-gate", "teacher-ft10"]),
     "oi6": (["zone-labels", "ft10-inputs"], ["oi-fetch6-p0", "oi-fetch6-p1", "oi-fetch6-p2", "oi-fetch6-p3"]),
     "oi7": (["zone-labels", "ft10-inputs"], ["commons3", "commons3b"]),
+    "oi8": (["zone-labels", "ft10-inputs"], ["oi-fetch7-p0", "oi-fetch7-p1", "oi-fetch7-p2", "oi-fetch7-p3"]),
 }
 code = open(f"{HERE}/run.py", encoding="utf-8").read()
 for k, (data, kernels) in SOURCES.items():

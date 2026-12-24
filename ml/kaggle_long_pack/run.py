@@ -1,6 +1,6 @@
 """Kaggle CPU job (free): the rows of the long training with the bytes of their images in a few big files, as ml/modal_long.py::pack makes them on Modal.
 PACK = "base": the rows of f29; "oi6": the photos of ml/kaggle_oi_fetch6; "oi7": those of ml/kaggle_commons3 (their near-copies of test pictures go on the trainer's --drop list,
-made on the PC). The GPU job (ml/kaggle_long) reads this kernel's output.
+made on the PC); "oi8": those of ml/kaggle_oi_fetch7. The GPU job (ml/kaggle_long) reads this kernel's output.
 """
 import glob
 import json
@@ -52,8 +52,9 @@ if PACK == "base":
     jobs = [(a, "") for s in SHARDS for a in archives(s, ".shard")] + [(a, "/kaggle/tmp/") for s in TARS for a in archives(s, ".tar")]
 else:
     rows = []
-    extra = sorted(p for f, ps in where.items() if f.startswith(f"soft_labels_{PACK}") and f.endswith(".json") for p in ps)
-    slugs = [f"oi-fetch6-p{k}" for k in range(4)] if PACK == "oi6" else ["commons3", "commons3b"]
+    first, slugs = {"oi6": ("soft_labels_oi6", [f"oi-fetch6-p{k}" for k in range(4)]), "oi7": ("soft_labels_oi7", ["commons3", "commons3b"]),
+                    "oi8": ("soft_labels_oi7_p", [f"oi-fetch7-p{k}" for k in range(4)])}[PACK]
+    extra = sorted(p for f, ps in where.items() if f.startswith(first) and f.endswith(".json") for p in ps)
     jobs = [(a, "/kaggle/tmp/") for s in slugs for a in archives(s, ".tar")]
 gone = set(load(one("zone_labels.json"))["drop"]) | set(load(one("ft10_extra.json"))["drop"])  # the second list: may show a minor
 have, n0 = {r["path"] for r in rows}, len(rows)

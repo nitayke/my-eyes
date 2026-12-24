@@ -228,6 +228,8 @@ def check():
     two = [c.replace("/tmp/out", "/tmp/two") for c in cmd]  # one curve over two sessions: pause, then go on in another folder from the state of the first
     two[two.index("--steps") + 1] = "24"
     print("exit", subprocess.run(two + ["--pause", "0.01"], env=env).returncode, sorted(os.listdir("/tmp/two")), flush=True)
+    only = cmd + ["--exam-only", "/tmp/two/ema_20.pt,/tmp/out/last_ema.pt", "--exam-sets", "public", "--exam-cut", "24", "--exam-on-train", "1"]
+    print("exit", subprocess.run([c.replace("/tmp/out", "/tmp/only") if c == "/tmp/out" else c for c in only], env=env).returncode, "exam only", flush=True)
     three = [c.replace("/tmp/two", "/tmp/three") for c in two]
     print("exit", subprocess.run(three + ["--state", "/tmp/two/state.pt"], env=env).returncode, sorted(os.listdir("/tmp/three")), flush=True)
 

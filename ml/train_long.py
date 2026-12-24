@@ -316,8 +316,9 @@ def main(a):
     draw = Draw(w, [(data.phone, a.phone_share), (data.app, a.app_share)], 77 + a.seed + (st["step"] if st else 0))
     say(f"{len(rows)} rows, {int(data.phone.sum())} real phone regions = {float(draw.w[torch.as_tensor(data.phone)].sum() / draw.w.sum()):.0%} of the views, {int(data.app.sum())} regions of app screens = {float(draw.w[torch.as_tensor(data.app)].sum() / draw.w.sum()):.0%}; {len(hit)} boosted; held out:",
         {k: len(v) for k, v in held.items()}, "searches", sorted(out_q)[:4], "...")
+    held = {k: v for k, v in held.items() if not a.exam_sets or k in a.exam_sets.split(",")}
     sets = {k: (Views(v, a.packs, 0.0, 0.0, 0), v) for k, v in held.items() if v}
-    if held["public"]:
+    if held.get("public"):
         sets["look"] = (Views(held["public"], a.packs, 0.0, 1.0, 0, seed=5, same=True), held["public"])
     del rows
     dl = torch.utils.data.DataLoader(data, batch_size=a.fresh_bs, sampler=draw, num_workers=a.workers, drop_last=True, persistent_workers=a.workers > 0,
@@ -378,7 +379,7 @@ def main(a):
                     xs.append(torch.stack([ts.to_u8(ts.letterbox(im)) for im in ims]))
                     ps.append(teachers(torch.stack([ts.to_u8(im.resize((224, 224), Image.BICUBIC)) for im in ims]).to(tdev), True)[0].cpu())
         return torch.cat(xs), torch.cat(ps)
-    kept = os.path.join(a.tmp, f"exam_{abs(hash((a.rows, a.teacher, a.teacher_w, a.held, a.held_public, a.held_from, a.phone_min, ts.LETTERBOX, ts.SHAPE, a.exam_on_train, a.exam_cut))):x}.pt") if a.tmp else ""  # PYTHONHASHSEED=0
+    kept = os.path.join(a.tmp, f"exam_{abs(hash((a.rows, a.teacher, a.teacher_w, a.held, a.held_public, a.held_from, a.phone_min, ts.LETTERBOX, ts.SHAPE, a.exam_on_train, a.exam_cut, a.exam_sets))):x}.pt") if a.tmp else ""  # PYTHONHASHSEED=0
     if kept and os.path.exists(kept):
         exam = torch.load(kept)
     else:
@@ -388,17 +389,25 @@ def main(a):
     if a.save_exam:
         torch.save(exam, a.save_exam)
 
-    def examine(m):
+    def answers(m):
         m.eval()
         with torch.inference_mode():  # in float32, like the PC and the phone: half precision hid f30a's trouble with black
-            z = {k: torch.cat([m((x[i:i + 512].to(dev).float() / 255).to(memory_format=torch.channels_last), logits=True).float().cpu() for i in range(0, len(x), 512)]) for k, (x, _) in exam.items()}
+            return {k: torch.cat([m((x[i:i + 512].to(dev).float() / 255).to(memory_format=torch.channels_last), logits=True).float().cpu() for i in range(0, len(x), 512)]) for k, (x, _) in exam.items()}
+
+    def examine(m):
+        z = answers(m)
         return {k: dict(kl=round(kl(z[k], p), 1), **needless(z[k], p)) for k, (_, p) in exam.items()}
     say("distance of the start weights from the teachers on the held-out sets:", examine(ema))
     if a.exam_only:
+        each = lambda z, p: torch.tensor([kl(z[i:i + 1], p[i:i + 1]) for i in range(len(p))])  # noqa: E731
+        first = {k: each(z, exam[k][1]) for k, z in answers(ema).items()}
         for f in a.exam_only.split(","):
             sd = torch.load(f, map_location="cpu")
             ema.load_state_dict(sd, strict=False)
             say("exam", f, json.dumps(examine(ema)))
+            for k, z in answers(ema).items():  # the same pictures before and after: far less noise than two means
+                d = each(z, exam[k][1]) - first[k]
+                say(f"  {k}: {len(d)} pictures, distance {float(first[k].mean()):.1f} -> {float(first[k].mean() + d.mean()):.1f}, change {float(d.mean()):+.1f} +- {1.96 * float(d.std()) / len(d) ** 0.5:.1f}")
         return
     ema.eval()
     net.train()
@@ -618,6 +627,7 @@ def parser():
     ap.add_argument("--drop", default="", help="a.json,b.json: lists of paths that must not be used")
     ap.add_argument("--exam-only", default="", help="a.pt,b.pt: only measure these weights")
     ap.add_argument("--exam-on-train", type=int, default=0, help="1: examine rows that are trained on, of the same kinds and as many")
+    ap.add_argument("--exam-sets", default="", help="only these sets, of phone,public,apps (public brings `look`, the same photos in imitated screens)")
     ap.add_argument("--exam-cut", type=int, default=0, help="examine only this many rows of each set (for a CPU)")
     ap.add_argument("--two", type=int, default=1, help="1: with a second GPU the teachers work there")
     ap.add_argument("--compile", type=int, default=0)
