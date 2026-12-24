@@ -243,7 +243,7 @@ class Overlay(
      * Revealed photos get a "cover again" button in the same place. Only while the screen is still.
      */
     private fun placeButtons() {
-        if (!attached || veilShown) return
+        if (!attached || veilShown || rectView.peek) return
         // Never rebind a button under the finger (a hold in progress would switch photos).
         if (buttons.any { it.busy }) { scheduleButtons(); return }
         val screen = wm.currentWindowMetrics.bounds
@@ -329,9 +329,27 @@ class Overlay(
     /** Sure nudity tapped instead of held: say how to see it. */
     private fun onHoldHint() = showNotice(context.getString(R.string.reveal_hold_hint), HINT_MS)
 
+    /** The covers are off the screen for one display capture ([OwnCovers]); nothing else about them changes. */
+    fun setPeek(on: Boolean) {
+        if (rectView.peek == on) return
+        rectView.peek = on
+        if (on) hideButtons() else scheduleButtons()
+        refresh()
+    }
+
+    /** Covers drawn now (not the revealed ones), and where: screen coordinates, stretched as they are while the content moves. */
+    fun drawn(): List<Pair<CoverRect, Rect>> {
+        val dy = (rectView.anchorY - rectView.contentY).toInt()
+        val lead = rectView.leadPx
+        return rectView.rects.map { c -> c to Rect(c.rect.left, c.rect.top + dy - maxOf(lead, 0), c.rect.right, c.rect.bottom + dy - minOf(lead, 0)) }
+    }
+
+    /** How far the rects given to [setRects] are drawn from where they were measured, for a frame captured at offset [anchorY]. */
+    fun shiftTo(anchorY: Float): Int = (rectView.anchorY - anchorY).toInt()
+
     private fun refresh() {
         // GONE when empty, so the window costs nothing to composite.
-        val empty = rectView.rects.isEmpty() && rectView.debugBoxes.isEmpty()
+        val empty = rectView.peek || (rectView.rects.isEmpty() && rectView.debugBoxes.isEmpty())
         rectView.visibility = if (empty) View.GONE else View.VISIBLE
         rectView.invalidate()
     }
@@ -428,6 +446,8 @@ class Overlay(
         var contentY = 0f
         /** Signed: > 0 stretches covers upwards (content moving up), < 0 downwards. */
         var leadPx = 0
+        /** Not drawn at the moment ([Overlay.setPeek]). */
+        var peek = false
         /** The cover being revealed, drawn at [fadeAlpha] while it fades out. */
         var fading: CoverRect? = null
         var fadeAlpha = 1f

@@ -29,6 +29,23 @@ object ContentChange {
 
     private fun changed(a: Int, b: Int, tol: Int) = a != b && channelDiff(a, b) > tol
 
+    /** The samples that lie in one of [masks]: our own covers, in a display capture. Null = none. */
+    fun masked(sigW: Int, sigH: Int, area: IntArray, masks: List<IntArray>): BooleanArray? {
+        if (masks.isEmpty()) return null
+        val w = area[2] - area[0]
+        val h = area[3] - area[1]
+        return BooleanArray(sigW * sigH) { k ->
+            val x = area[0] + (2 * (k % sigW) + 1) * w / (2 * sigW)
+            val y = area[1] + (2 * (k / sigW) + 1) * h / (2 * sigH)
+            masks.any { OwnCovers.inside(it, x, y) }
+        }
+    }
+
+    /** [cur] with the masked samples taken from [prev]: whatever is under our covers counts as unchanged. */
+    fun ignoring(prev: IntArray, cur: IntArray, masked: BooleanArray?): IntArray =
+        if (masked == null || prev.size != cur.size || masked.size != cur.size) cur
+        else IntArray(cur.size) { if (masked[it]) prev[it] else cur[it] }
+
     /** Changed samples, or -1 when the grids cannot be compared. */
     fun changedCount(prev: IntArray, cur: IntArray, tol: Int = TOLERANCE): Int =
         if (prev.size != cur.size) -1 else prev.indices.count { changed(prev[it], cur[it], tol) }

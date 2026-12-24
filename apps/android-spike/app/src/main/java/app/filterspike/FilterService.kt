@@ -157,6 +157,19 @@ class FilterService : AccessibilityService() {
     private val watchOn by lazy { Exp.int("watch", if (BuildConfig.DEBUG_TOOLS) 1 else 0) == 1 }
     private val homePkgs = HashMap<String, Boolean>()
 
+    /**
+     * Covers ride along with a display capture too (Android 11-13, or the "display only" test setting), see [OwnCovers].
+     * `play` keeps the old way until this is checked on a phone (`exp.txt` `displaytrack=0` turns it off in spike).
+     */
+    private val displayTrackOn by lazy { Exp.int("displaytrack", if (BuildConfig.DEBUG_TOOLS) 1 else 0) == 1 }
+    /** Why the covers on screen may no longer fit: the next settled scan takes them off for one capture. Main thread. */
+    private var peekWhy: String? = null
+    private var lastPeekAt = 0L
+    /** The last scan saw a short-video player: every swipe there brings another video under the cover. */
+    @Volatile private var shortVideo = false
+    /** Our covers in a display capture. [covers] at the capture's scroll offset, [masks]: pixels that may be theirs. */
+    private class OwnInFrame(val covers: List<CoverRect>, val masks: List<IntArray>)
+
     /** False until the user has accepted the prominent disclosure (spec 8.4.2): no capture before. */
     private var started = false
     private var screenOffRegistered = false
@@ -508,6 +521,7 @@ class FilterService : AccessibilityService() {
         syncPrefs()
         lastMotionAt = SystemClock.uptimeMillis()
         lastMotionKind = kind
+        peekWhy = null
         generation++
         memoryEpoch++   // untracked motion: page positions are no longer comparable
         // System trigger: rects never follow moving content, they just go.
@@ -517,12 +531,26 @@ class FilterService : AccessibilityService() {
     }
 
     /**
-     * Covers follow the content only where the capture leaves our overlays out (window capture,
-     * API 34+): a display capture would photograph covers that are mid-move.
+     * Covers follow the content where the capture leaves our overlays out (window capture, API 34+), and
+     * since 24 Dec 2026 in display captures too, where the scan leaves out what is under them ([OwnCovers]).
      */
-    private fun canTrack(): Boolean =
-        Build.VERSION.SDK_INT >= 34 && prefs.captureMode == CaptureMode.AUTO &&
-            prefs.veilMode != VeilMode.ALWAYS && SystemClock.uptimeMillis() >= windowCaptureFallbackUntil
+    private fun canTrack(): Boolean = prefs.veilMode != VeilMode.ALWAYS &&
+        if (usesDisplayCapture()) displayTrackOn else SystemClock.uptimeMillis() >= windowCaptureFallbackUntil
+
+    /** Covers follow the content although the captures show them ([OwnCovers]). */
+    private fun tracksInDisplay() = usesDisplayCapture() && canTrack()
+
+    private fun soundPlays() = runCatching { getSystemService(android.media.AudioManager::class.java).isMusicActive }.getOrDefault(false)
+
+    /** Display capture only: something hints that the covers on screen no longer fit what is under them. */
+    private fun doubtCovers(why: String) {
+        if (tracksInDisplay() && overlay.drawn().isNotEmpty()) peekWhy = why
+    }
+
+    /** Take the covers off for this capture? Only on a settled screen, and not again and again. */
+    private fun mayPeek(reason: String): Boolean =
+        peekWhy != null && reason != "scrolling" && !main.hasCallbacks(settleRunnable) && scroll.velocity == 0f &&
+            SystemClock.uptimeMillis() - lastPeekAt >= PEEK_GAP_MS
 
     /**
      * Scrolling without a veil (user, 5 Dec 2026): covers move with the content, and the screen is
@@ -544,6 +572,9 @@ class FilterService : AccessibilityService() {
             ScrollTracker.Kind.HORIZONTAL -> {}   // covers stay; the rescan below places new ones
             ScrollTracker.Kind.DUPLICATE -> return   // the same motion, already counted
         }
+        if (kind == ScrollTracker.Kind.HORIZONTAL) doubtCovers("carousel")
+        else if (shortVideo) doubtCovers("short video")
+        else if (peekWhy == "touch") peekWhy = null   // that finger-down was the start of this scroll
         releaseHeld("scroll")   // no second look at a moving photo: cover it now, the cover rides along
         syncPrefs()
         lastMotionAt = SystemClock.uptimeMillis()
@@ -591,6 +622,8 @@ class FilterService : AccessibilityService() {
         syncPrefs()
         lastMotionAt = SystemClock.uptimeMillis()
         lastMotionKind = "touch"
+        // A covered video goes on under its cover, unseen: a tap looks at it again.
+        if (soundPlays()) doubtCovers("touch")
         scanNowAndSettle("touch")
     }
 
@@ -619,7 +652,7 @@ class FilterService : AccessibilityService() {
 
     private fun onSettled() {
         // A scan that started after the last event already saw the settled screen.
-        if (lastScanStartAt > lastActivityAt + SETTLE_QUIET_MS / 2 && !main.hasCallbacks(scanRunnable)) {
+        if (peekWhy == null && lastScanStartAt > lastActivityAt + SETTLE_QUIET_MS / 2 && !main.hasCallbacks(scanRunnable)) {
             Log.d(TAG, "settle: covered by a later scan")
             return
         }
@@ -658,15 +691,16 @@ class FilterService : AccessibilityService() {
 
     /**
      * Plans the next look at a screen that may be playing a video. [changed]: this scan saw another picture than the last one.
-     * Window captures only: a display capture has our own covers in it, so it can never find a covered video clean.
+     * A display capture has our own covers in it: it can watch the rest of the screen, never a covered video.
      */
     private fun scheduleWatch(reason: String, changed: Boolean) {
         main.removeCallbacks(watchRunnable)
-        if (!watchOn || usesDisplayCapture() || excluded) return
+        val display = usesDisplayCapture()
+        if (!watchOn || excluded || (display && !canTrack() && overlay.currentRects.isNotEmpty())) return
         if (changed && !quiet(reason)) watch.restart()
-        val playing = runCatching { getSystemService(android.media.AudioManager::class.java).isMusicActive }.getOrDefault(false)
+        val playing = soundPlays()
         if (lastRegions.isNullOrEmpty() && !playing) return   // text only: nothing to watch
-        val wait = watch.next(changed, overlay.currentRects.isNotEmpty(), playing) ?: return
+        val wait = watch.next(changed, covered = !display && overlay.currentRects.isNotEmpty(), playing) ?: return
         main.postDelayed(watchRunnable, wait)
     }
 
@@ -685,6 +719,11 @@ class FilterService : AccessibilityService() {
         if (scanPending) { scanPending = false; scheduleScan(captureWait(), "pending") }
         else if (held?.gen == generation) scheduleScan(captureWait(), "second look")
         else if (doubtGen == generation && !main.hasCallbacks(scanRunnable)) scheduleScan(captureWait(), WATCH)
+        else if (peekWhy != null && overlay.drawn().isNotEmpty()) {
+            // A scan or a settle that is already planned takes the look; else plan one.
+            if (!main.hasCallbacks(scanRunnable) && !main.hasCallbacks(settleRunnable))
+                scheduleScan(maxOf(captureWait(), lastPeekAt + PEEK_GAP_MS - SystemClock.uptimeMillis(), ScrollTracker.IDLE_MS + 20), "refresh")
+        }
         else scheduleWatch(reason, changed)
     }
 
@@ -798,12 +837,41 @@ class FilterService : AccessibilityService() {
         val veilWasUp = overlay.veilShown
         overlay.hideVeil(immediate = true)
         val exposedAt = SystemClock.uptimeMillis()
+        val tracked = tracksInDisplay()
+        if (!tracked || overlay.drawn().isEmpty()) peekWhy = null
+        val peek = tracked && mayPeek(reason)
+        if (peek) {
+            Log.d(TAG, "covers off for one capture: $peekWhy")
+            peekWhy = null
+            lastPeekAt = exposedAt
+            Metrics.peeks++
+            overlay.setPeek(true)
+            main.postDelayed({ overlay.setPeek(false) }, PEEK_MAX_MS)   // a capture that never answers must not uncover for long
+        }
         main.postDelayed({
+            val before = if (tracked && !peek) overlay.drawn().map { ints(it.second) } else emptyList()
             captureDisplay { bmp, err ->
+                overlay.setPeek(false)
+                if (peek && err == "throttled") peekWhy = "refused"   // Android 11 allows one capture a second: later
                 onCaptured(bmp, err, null, "display", false, if (veilWasUp) exposedAt else null,
-                    gen, reason, trigger, motionAt, scanStart, scroll.y)
+                    gen, reason, trigger, motionAt, scanStart, scroll.y, if (tracked && !peek) ownInFrame(before, scroll.y) else null)
             }
-        }, if (veilWasUp) VEIL_DOWN_SETTLE_MS else 0)
+        }, if (veilWasUp || peek) VEIL_DOWN_SETTLE_MS else 0)
+    }
+
+    /** Our covers in the frame that just arrived; [before]: where they were drawn when it was asked for. Null = none. */
+    private fun ownInFrame(before: List<IntArray>, anchorY: Float): OwnInFrame? {
+        val now = overlay.drawn()
+        if (now.isEmpty() && before.isEmpty()) return null
+        val m = Overlay.dp(this, MASK_MARGIN_DP)
+        fun grow(r: IntArray) = intArrayOf(r[0] - m, r[1] - m, r[2] + m, r[3] + m)
+        val at = now.map { ints(it.second) }
+        // The frame is from somewhere between the two moments: the same cover may be anywhere between its two places.
+        val masks = if (at.size == before.size) at.indices.map { i ->
+            grow(intArrayOf(min(at[i][0], before[i][0]), min(at[i][1], before[i][1]), max(at[i][2], before[i][2]), max(at[i][3], before[i][3])))
+        } else (at + before).map { grow(it) }
+        val dy = overlay.shiftTo(anchorY)
+        return OwnInFrame(now.map { (c, _) -> c.copy(rect = Rect(c.rect).apply { offset(0, dy) }) }, masks)
     }
 
     private fun isKeyguardLocked(): Boolean =
@@ -812,7 +880,7 @@ class FilterService : AccessibilityService() {
     private fun onCaptured(
         bmp: Bitmap?, err: String?, windowBounds: Rect?, kind: String, veilAtCapture: Boolean,
         exposedAt: Long?, gen: Int, reason: String, trigger: String, motionAt: Long, scanStart: Long,
-        anchorY: Float,
+        anchorY: Float, own: OwnInFrame? = null,
     ) {
         val capturedAt = SystemClock.uptimeMillis()
         if (bmp == null) {
@@ -866,7 +934,8 @@ class FilterService : AccessibilityService() {
         val second = held?.takeIf { it.gen == gen }
         // ... or at covers the last look found clean but kept.
         val confirm = doubtGen == gen
-        val coveredNow = overlay.currentRects.isNotEmpty()
+        val coveredNow = overlay.currentRects.isNotEmpty() && own == null   // under a cover in the frame nothing can be found clean
+        val tracked = kind == "display" && tracksInDisplay()
         worker.execute {
             val t0 = SystemClock.uptimeMillis()
             // Same pixels as the last applied scan, nothing cleared or moved since (same generation, same scroll):
@@ -876,9 +945,12 @@ class FilterService : AccessibilityService() {
             val prev = lastSig
             val sameLayout = sig != null && prev != null && !veilAtCapture && prev.pkg == sig.pkg && prev.gen == sig.gen &&
                 prev.anchorY == sig.anchorY && prev.w == sig.w && prev.h == sig.h
+            // Our own covers in the frame are not a change of the app's screen.
+            val curPx = if (sig == null || prev == null || own == null) sig?.px ?: IntArray(0)
+                else ContentChange.ignoring(prev.px, sig.px, ContentChange.masked(SIG_W, SIG_H, sig.area, own.masks))
             if (sameLayout && sig != null && prev != null && !confirm &&
                 // Tiny tints (YouTube ambient mode) are not changes; for a second look they are (the end of a fade-in).
-                ContentChange.changedCount(prev.px, sig.px, if (second != null) SECOND_LOOK_TOL else ContentChange.TOLERANCE) == 0
+                ContentChange.changedCount(prev.px, curPx, if (second != null) SECOND_LOOK_TOL else ContentChange.TOLERANCE) == 0
             ) {
                 bmp.recycle()
                 main.post {
@@ -892,7 +964,7 @@ class FilterService : AccessibilityService() {
             }
             // The service's own look: the same scene of a video, classified a moment ago, does not need the model again.
             if (reason == WATCH && sameLayout && sig != null && prev != null && second == null && !confirm) {
-                val share = ContentChange.changedShare(prev.px, sig.px, SIG_W, SIG_H, sig.area,
+                val share = ContentChange.changedShare(prev.px, curPx, SIG_W, SIG_H, sig.area,
                     lastRegions.orEmpty().map { intArrayOf(it.left, it.top, it.right, it.bottom) })
                 if (!VideoWatch.worthModel(share, t0 - lastModelAt, coveredNow)) {
                     bmp.recycle()
@@ -909,10 +981,14 @@ class FilterService : AccessibilityService() {
             // is the same, so reuse those regions (no cell map / finder) and let the score cache skip the photos
             // that did not change. The next content scan then waits CONTENT_VIDEO_GAP_MS (battery, 18 Dec 2026).
             val prevRegions = lastRegions
-            val regionOnly = quiet(reason) && second == null && sameLayout && sig != null && prev != null && prevRegions != null &&
-                ContentChange.confinedToRegions(prev.px, sig.px, SIG_W, SIG_H, sig.area,
+            val confined = sameLayout && sig != null && prev != null && prevRegions != null &&
+                ContentChange.confinedToRegions(prev.px, curPx, SIG_W, SIG_H, sig.area,
                     prevRegions.map { intArrayOf(it.left, it.top, it.right, it.bottom) },
                     Overlay.dp(this, CONTENT_REGION_MARGIN_DP))
+            val regionOnly = quiet(reason) && second == null && confined
+            // Display capture: the screen around our covers became another one (a tab, a page that loaded), without a scroll.
+            val replaced = own != null && sameLayout && sig != null && prev != null && !confined &&
+                ContentChange.changedShare(prev.px, curPx, SIG_W, SIG_H, sig.area, emptyList()) >= SCREEN_REPLACED
             val dense = mediaDense
             // Only the SMART veil reads it; skip the tree IPC otherwise (scans now run while scrolling).
             if (prefs.veilMode == VeilMode.SMART) refreshMediaDense(display)
@@ -922,12 +998,12 @@ class FilterService : AccessibilityService() {
                 offset(-off.left, -off.top)
                 if (!intersect(0, 0, bmp.width, bmp.height)) setEmpty()
             }
-            val regions: List<Rect>
+            val seen: List<Rect>
             val tiles: List<Rect>
             if (regionOnly && prevRegions != null) {
-                regions = prevRegions.map { Rect(it) }
+                seen = prevRegions.map { Rect(it) }
                 tiles = emptyList()
-                Log.d(TAG, "regions: ${regions.size} reused, only their pixels changed ($reason)")
+                Log.d(TAG, "regions: ${seen.size} reused, only their pixels changed ($reason)")
             } else if (prefs.tiling == TilingMode.REGIONS) {
                 // WhatsApp exposes clean ImageView nodes in its accessibility tree; using them
                 // avoids false regions on the chat doodle wallpaper and gives exact photo bounds.
@@ -941,20 +1017,34 @@ class FilterService : AccessibilityService() {
                     else runCatching { cm.mask(bmp, local) }.onFailure { Log.e(TAG, "cellmap", it) }.getOrNull()
                 lastCellMask = cellMask
                 lastFinder = if (cellMask == null) "rules" else finder.name.lowercase()
-                regions = treeRegions ?: PhotoRegions.find(bmp, local, cellMask, finder == RegionFinder.UNION)
-                Log.d(TAG, "regions: ${regions.size} in %.1f ms (finder=$lastFinder, cellmap %.1f ms, tree=${treeRegions != null}, cs=${bmp.colorSpace?.name}, cfg=${bmp.config})"
+                seen = treeRegions ?: PhotoRegions.find(bmp, local, cellMask, finder == RegionFinder.UNION)
+                Log.d(TAG, "regions: ${seen.size} in %.1f ms (finder=$lastFinder, cellmap %.1f ms, tree=${treeRegions != null}, cs=${bmp.colorSpace?.name}, cfg=${bmp.config})"
                     .format(java.util.Locale.US, (SystemClock.elapsedRealtimeNanos() - tf) / 1e6, if (cellMask != null) cm!!.lastMs else 0.0))
                 tiles = when {
-                    regions.isNotEmpty() -> emptyList()      // the regions themselves are classified
+                    seen.isNotEmpty() -> emptyList()      // the regions themselves are classified
+                    own != null -> emptyList()            // tiles would be full of our own covers
                     // A full-screen video frame can be too dark/flat to count as a "photo";
                     // in video feeds fall back to the coarse full-screen tiles.
                     VIDEO_FEED_PKGS.any { currentPkg.startsWith(it) } -> tilesFor(local)
                     else -> emptyList()                  // text / UI only: no inference at all
                 }
             } else {
-                regions = emptyList()
+                seen = emptyList()
                 tiles = tilesFor(local)
             }
+            // Photos under our own covers are not in this frame: they keep their covers, the rest is classified.
+            val plan = if (own == null) null else OwnCovers.plan(seen.map { ints(it) },
+                own.covers.map { OwnCovers.Own(ints(it.rect), it.openTop, it.openBottom) }, own.masks, Overlay.dp(this, AVATAR_MAX_DP))
+            val regions = plan?.classify?.map { Rect(it[0], it[1], it[2], it[3]) } ?: seen
+            val carried = own?.covers.orEmpty().mapIndexedNotNull { i, c ->
+                val r = plan?.grown?.get(i)?.let { Rect(it[0], it[1], it[2], it[3]) } ?: Rect(c.rect)
+                val edge = Overlay.dp(this, OPEN_EDGE_DP)
+                if (!Rect.intersects(r, local)) null   // scrolled away; page memory covers it again if it comes back
+                else if (r == c.rect) c
+                else c.copy(rect = r, openTop = c.openTop && r.top <= local.top + edge, openBottom = c.openBottom && r.bottom >= local.bottom - edge)
+            }
+            if (own != null) Log.d(TAG, "own covers in the frame: ${own.covers.size}, carried ${carried.size}, grown ${plan?.grown?.size}, " +
+                "regions ${seen.size} -> ${regions.size}, drift=${plan?.drift} replaced=$replaced")
             val t1 = SystemClock.uptimeMillis()
             if (prefs.tiling == TilingMode.REGIONS) {
                 val area = regions.sumOf { it.width().toLong() * it.height() }
@@ -964,7 +1054,8 @@ class FilterService : AccessibilityService() {
             // classified and covered like any other screen: the same rect for the classifier and
             // the cover, no longer the whole content area (that also hid the app's buttons and
             // caption). Still used for auto-skip and to keep page memory out of video frames.
-            val fullScreenVideo = !local.isEmpty && isShortVideoScreen(regions, local)
+            val fullScreenVideo = !local.isEmpty && isShortVideoScreen(seen, local)
+            shortVideo = fullScreenVideo
             val classifyAreas = regions.ifEmpty { tiles }
             // Debug (spike flavor only): `adb shell touch <files dir>/dump_next` saves this scan's
             // model inputs. Never compiled into behavior of the play flavor.
@@ -1110,6 +1201,7 @@ class FilterService : AccessibilityService() {
                 for (h in visibleHits) {
                     val sr = onScreen(h.page)
                     if (sr.isEmpty || modScores.any { Rect.intersects(it.first, sr) && it.first.contains(sr) }) continue
+                    if (own != null && OwnCovers.share(ints(sr), own.masks) > OwnCovers.TOUCHED) continue
                     modScores += sr to h.scores; kept++
                 }
                 classifyMsAll = SystemClock.uptimeMillis() - classifyStart
@@ -1126,7 +1218,8 @@ class FilterService : AccessibilityService() {
                 CoverRect(Rect(r).apply { offset(off.left, off.top) },
                     "modesty w%.2f c%.2f r%.2f m%.2f n%.2f s%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong),
                     why = getString(whyRes), score = score, sure = s.nude >= th.nudeSure,
-                    clear = nudeByReveal || th.isClear(level, s, small = maxOf(r.width(), r.height()) <= smallLim))
+                    clear = nudeByReveal || th.isClear(level, s, small = maxOf(r.width(), r.height()) <= smallLim),
+                    openTop = r.top <= local.top + Overlay.dp(this, OPEN_EDGE_DP), openBottom = r.bottom >= local.bottom - Overlay.dp(this, OPEN_EDGE_DP))
             }
             if (modScores.isNotEmpty()) Log.d(TAG, "modesty: " + modScores.joinToString { (r, s) ->
                 "[${r.left},${r.top} ${r.width()}x${r.height()}] w%.2f c%.2f r%.2f m%.2f n%.2f".format(
@@ -1213,15 +1306,17 @@ class FilterService : AccessibilityService() {
                             .map { i -> onScreen[i].copy(rect = Rect(covered[i][0], covered[i][1], covered[i][2], covered[i][3])) }
                     doubtGen = if (kept.isEmpty()) -1 else gen
                     if (kept.isNotEmpty()) Log.d(TAG, "watch: ${kept.size} covers look clean, one more look decides")
-                    if (kind == "display" && (reason == "content" || second != null)) {
+                    if (kind == "display" && !tracked && (quiet(reason) || second != null)) {
                         // Self-capture guard (spec 3.3.8): with no motion since the last scan the
                         // rects are still up, and a display capture sees them as plain matte
                         // boxes. Such a scan may add rects but never remove them.
                         if (waiting.isNotEmpty()) held = Held(gen, anchorY, overlay.currentRects + rects, waiting.map { it.rect }, content, fullScreenVideo)
                         overlay.setRects(overlay.currentRects + shown)
                     } else {
-                        if (waiting.isNotEmpty()) held = Held(gen, anchorY, rects + kept, waiting.map { it.rect }, content, fullScreenVideo)
-                        overlay.setRects(shown + kept, anchorY)
+                        if (waiting.isNotEmpty()) held = Held(gen, anchorY, rects + kept + carried, waiting.map { it.rect }, content, fullScreenVideo)
+                        overlay.setRects(shown + kept + carried, anchorY)
+                        if (replaced) doubtCovers("screen replaced")
+                        else if (plan?.drift == true && reason != "scrolling") doubtCovers("cover off its photo")
                     }
                     if (waiting.isNotEmpty()) {
                         Metrics.heldScans++
@@ -1232,7 +1327,7 @@ class FilterService : AccessibilityService() {
                     }
                     if (coverScan != null) FlavorHooks.onCovers(this, coverScan, coverPixels, overlay.coversAt(anchorY), waiting.map { ints(it.rect) })
                     lastSig = sig
-                    lastRegions = regions.map { Rect(it) }
+                    lastRegions = seen.map { Rect(it) }
                     lastModelAt = SystemClock.uptimeMillis()
                     contentGapMs = if (regionOnly) CONTENT_VIDEO_GAP_MS else CONTENT_MIN_GAP_MS
                     if (regionOnly) Metrics.regionOnly++
@@ -1763,6 +1858,15 @@ class FilterService : AccessibilityService() {
         const val CONTENT_MIN_GAP_MS = 800L
         /** Content-scan gap while only known regions change (a playing video): about half the scans of before. */
         const val CONTENT_VIDEO_GAP_MS = 2000L
+        /** Display capture ([OwnCovers]): at least this long between two captures with the covers off, and the longest they stay off. */
+        const val PEEK_GAP_MS = 2000L
+        const val PEEK_MAX_MS = 400L
+        /** Added around our covers in a display capture: their shadow, and one frame of motion. */
+        const val MASK_MARGIN_DP = 14
+        /** A cover this close to the content's edge belongs to a photo that may go on beyond it. */
+        const val OPEN_EDGE_DP = 12
+        /** This much of the screen around the covers changed in place: another screen. */
+        const val SCREEN_REPLACED = 0.4f
         /** Scan reason: no event, the service looks by itself ([VideoWatch]). */
         const val WATCH = "watch"
         /** A changed sample this close to a known region still counts as inside it (progress bar, caption). */

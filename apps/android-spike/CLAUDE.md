@@ -264,8 +264,14 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
   full-screen video sends few: in the cover log wrong covers on a YouTube film stayed 1.7-1.8 s, until a touch. Now every finished scan plans the next look (scan reason `watch`): 1 s while the picture
   moves, 0.5 s for the first 6 looks under a cover, a still screen twice more and then no more (every 4 s while `AudioManager.isMusicActive`). A look is a window capture plus the `frameSig` comparison;
   the model runs when >= 50% of the photo's samples changed, under a cover, or 2 s after its last run (`worthModel`; the 50% is a guess, not calibrated). A cover that a `watch` / `content` scan finds clean stays until the next look
-  (~340 ms) agrees. Not on the home screen, with the keyboard up, or with display capture (API < 34: our covers are in the frame). Counters `Metrics.watchLooks` / `watchSkipped`, log lines `watch:`. Off: `exp.txt` `watch=0`.
+  (~340 ms) agrees. Not on the home screen or with the keyboard up; with display capture only what is not covered is watched. Counters `Metrics.watchLooks` / `watchSkipped`, log lines `watch:`. Off: `exp.txt` `watch=0`.
   `play` has it off until battery and YouTube jank are measured (`tools/battery_ab.sh`, watch scenario).
+- **Tracked covers with display capture (24 Dec 2026, `OwnCovers.kt`, for API 30-33; spike only, unit tests only, not yet on any phone).** Scroll deltas exist there too (API 28+); covers used to be dropped because the
+  capture shows them. Now `startDisplayCapture` records where our covers are in the frame (`OwnInFrame`: union of their places at request and at arrival, +14 dp). Regions under them are not classified and their covers are carried; a cover whose photo was cut
+  by the screen edge (`CoverRect.openTop/openBottom`) grows over the rest of it; other regions go the usual way. `ContentChange.ignoring` keeps our covers out of the "screen unchanged" test. A cover can go only by leaving the screen, a window change,
+  an untracked scroll, or a **peek**: `peekWhy` (carousel, short video swiped, a tap while sound plays, >= 40% of the screen replaced in place, a cover off its photo) makes the next settled scan hide the covers for that one capture
+  (~34 ms + the capture, at most 400 ms, at least 2 s apart). To test on a newer phone: capture mode `DISPLAY_ONLY` in the debug panel. Off: `exp.txt` `displaytrack=0`. Log lines `own covers in the frame`, `covers off for one capture`; counter `Metrics.peeks`.
+  Unverified: Android 11-12 may allow one capture a second only (a refused peek is tried again after 2 s).
 - Classifier speed (6 Dec 2026): the invoke is the cost (Large ~32 ms on the GPU), input prep only ~6 ms per region.
   `Modesty` runs a batch-4 interpreter on the GPU (`resizeInput` on the b1 model, 22 ms per image) and caches the
   GPU kernels in `codeCacheDir` (`setSerializationParams`: start 1.8 s -> 0.3 s). One GpuDelegate per interpreter.

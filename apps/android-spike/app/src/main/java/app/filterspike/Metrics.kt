@@ -49,6 +49,8 @@ object Metrics {
     /** Looks the service took by itself ([VideoWatch]), and those of them that ended without the model. */
     @Volatile var watchLooks = 0
     @Volatile var watchSkipped = 0
+    /** Display captures taken with our covers off the screen ([OwnCovers]). */
+    @Volatile var peeks = 0
     @Volatile var lastError: String? = null
 
     fun init(context: Context) {

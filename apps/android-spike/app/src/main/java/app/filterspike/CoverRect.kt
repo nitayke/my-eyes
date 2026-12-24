@@ -13,4 +13,6 @@ data class CoverRect(
     val rect: Rect, val reason: String, val blur: android.graphics.Bitmap? = null,
     val why: String = "", val score: Float = 0f,
     val revealable: Boolean = true, val sure: Boolean = false, val clear: Boolean = true,
+    /** The photo was cut by the screen's edge there when it was covered ([OwnCovers]). */
+    val openTop: Boolean = false, val openBottom: Boolean = false,
 )
