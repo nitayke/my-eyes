@@ -49,16 +49,19 @@ f29f on the same targets: L2 96.9 / 16.3, L1 99.4 / 20.3 (two nudity thresholds)
 1. **Labels for the teachers** (guide v7: a limb without a clue to its owner is not a woman). Done: 871 screen regions (`label_e`) and 319 regions of body parts (`label_f`) -> `ml/build_ft14.py` -> `ml/out/ft14_inputs/ft14_extra.json`.
    Next the pictures that two Kaggle jobs find among the packed Open Images photos: `ml/kaggle_hard_people` (men, beaches, unsure women, heads, arms) and `ml/kaggle_limbs` (legs, arms):
    `build_hard.py look DIR` -> `label_round.py` for `single.json`, `sheet_round.py` for `sheets.json` -> `build_hard.py write DIR DIR`. About 4,300 pictures; stop earlier if the quota is short (hot ones first).
-   State of 25 Dec, 02:20: both jobs are downloaded (`ml/out/hard/hard-people2`, `ml/out/hard/limbs`). Rounds in work, one Haiku agent per part, 5 at a time: `hard-people2/single_men` (28 parts, DONE), `limbs/single_limbs` (31 parts,
-   arms of both jobs; 1-24 done), `hard-people2/sheets` (14 parts: beaches, empty beaches, heads; 1-7 = the first votes, done; 8-14 = the second votes), then `hard-people2/single_women` (18 parts, made, none labeled). After them `label_round.py read`, `sheet_round.py read`,
-   `build_hard.py write ml/out/hard/hard-people2 ml/out/hard/limbs` (every eighth photo is held out: `held.json`). `ml/out/auto/wait_labels.sh SECONDS DIR:01:02 ...` waits for parts.
+   State of 25 Dec, 02:50: all rounds of both jobs are labeled (`ml/out/hard/hard-people2`: single_men, single_women, sheets; `ml/out/hard/limbs`: single_limbs). `build_hard.py write ml/out/hard/hard-people2 ml/out/hard/limbs`
+   gives 3,789 rows for the teachers, 2,351 photos to draw more often, 542 held out. Still to come, before the upload:
+   - `ml/out/label_g` (242 phone regions at the border of level 3, 5 parts): `label_round.py read`, then `ml/build_ft14.py` must read it like `label_e`;
+   - free job `modesty-hard-apps` (`ml/kaggle_hard_apps`: 136,000 regions of app screens; ends ~04:10) -> `ml/out/hard/apps`: `build_hard.py look`, `label_round.py make .../single_apps .../single.json`, ~20 parts;
+   - free job `modesty-hard-women2` (`ml/kaggle_hard_women2`: 1,600 other women, half unsure at level 2, half covered at level 3 only) -> `ml/out/hard/women2`, ~33 parts;
+   - then `build_hard.py write` with all the folders. `ml/out/auto/wait_labels.sh SECONDS DIR:01:02 ...` waits for parts.
    Commons: job `commons3b` ran out of its time with 910 photos; they came back as the dataset `modesty-commons3b-out` (no near-copies of test pictures) and are packed: `modesty-long-pack-oi7` is COMPLETE with 3,114 photos.
 2. **New teachers, 26 Dec 08:00 PC time (free T4 x2, ~4.5 hours):** `ml/kaggle_ft14`: ft14 (SigLIP 224) then ft16 (SigLIP 2, 224) on one GPU, ft15 (SigLIP 2 of 384 px at 320, for small people) on the other. Needs a new version of the
    dataset `modesty-f31-inputs` (copy the six lists of `ml/out/ft14_inputs` to `ml/out/f31_inputs`, then `kaggle datasets version` there): the version of 25 Dec 02:08 holds only the labels of that hour.
    Its data path was tried on a free CPU (`ml/kaggle_ft14/check`, 25 Dec): 54,796 rows, none without an image, the hard rows are ~6% of the views (12-15% when all are labeled), the three networks load. Score them on the PC (`ml/score_teacher.py` must learn 320 px and SigLIP 2; `ml/compare_teachers.py`, dev), choose the average.
 3. **f31, the phone model:** `ml/kaggle_long` on T4 x2 from f30b, fixed `--steps` ~62k over two sessions (`--pause` + `--state`: one cosine), five or six teachers online. The first session can start at once with the old teachers
    (`more` = more_old.json: photos whose label they contradict get weight 0), the second goes on with the best average of the new ones (option `teachers`, `more` = more.json).
-   Tried on a free CPU on 25 Dec (`ml/kaggle_long/long-smoke`): all packs but oi8, 683,211 rows, 8,092 dropped, trains and saves.
+   Tried on free CPUs on 25 Dec: all packs but oi8, 683,211 rows, 8,092 dropped; the first half stops at `--pause` and saves state.pt, a second kernel goes on from it with the same learning-rate curve.
    - Packs: `modesty-long-pack-base` (396k rows), `-oi6` (159k new Open Images photos), `-oi7` (Commons), `-oi8` (`modesty-oi-fetch7-p0..p3`), `modesty-app-screens-p0..p3` (regions of ~20,000 Android apps from
      MobileViews, MIT, cut by the app's own finder; no labels, scored by the teachers while training).
    - The leak check of the app screens and both Commons pulls against the test is done (`drop.json`); `minors.json` (file names: held-out photos and those that may show a minor) goes on the same list.

@@ -2711,3 +2711,8 @@ The new rule makes every model look worse on v8 than on v7; compare on v8 only. 
   Hidden known pictures: 47 of 61 exposed found, 60 of 61 harmless kept.
 - **Beaches, empty beaches and heads on contact sheets** (1,565 pictures, two votes each, 3 minutes and ~160k tokens for 270 pictures): crowded beaches where everybody is tiny: 449 agreed (cover nothing), 317 out because one of the two votes
   was not sure that there is no child in swimwear; beaches without people: 146 of 154 agreed, the teacher would cover 131 of them; women cut to the head: 312 agreed as not exposed, 178 where one vote was unsure (left out).
+- **Women that the merged teacher is unsure about at level 2** (strong .15-.85; 800 of 132,354 Open Images women): only 24 of 780 (3%) are exposed at level 2, even of those at .6-.85 only one in ten. The main session looked at 20 of these: right in
+  ~17, the others borderline necklines. **At level 3 half of what the teachers cover there is modest**: short sleeves, long dresses, small figures (guide of 23 Dec: sleeves never count). Of 20 that the teacher was sure of and the label called
+  modest, the label was wrong in 6 of the 9 where the teacher saw bare shoulders (reveal >= .88) and in none of the other 11: `build_hard.shoulders` makes the first kind unknown.
+- **Why level 3 is the weakest level:** the teachers' older rows hold 11,308 women at level 3 and only 2,452 modest ones, and no bare arm that is allowed. On v8 (phone regions, best rule for each) the average of the teachers gives 6.6% needless
+  covers at 88% recall and 11.6% at 95%, f30b 8.9% and 16.9%: the teachers have to learn it first.

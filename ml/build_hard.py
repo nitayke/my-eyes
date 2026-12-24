@@ -48,6 +48,15 @@ def name(i):
     return i.replace("#", "_")
 
 
+def shoulders(t, s, st):
+    """Haiku misses bare shoulders in a crowd or in black and white: of 20 women whom the teacher is sure to be at level 3 and the label called modest, the label was wrong in 6 of the 9 where the teacher saw bare
+    shoulders (reveal >= .88) and in none of the other 11 (short sleeves, which the teachers still know from the older guide). Those answers become unknown."""
+    if t["t_reveal"] == 0 and s[R] >= .88:
+        t.update(dict.fromkeys(("t_reveal", "z_shoulder", *(("t_casual",) if t["t_casual"] == 0 else ()))))
+        st["masks"]["masked: no bare shoulder, the teacher nearly sure there is"] += 1
+    return t
+
+
 def look(d):
     rows = json.load(open(f"{d}/hard_rows.json", encoding="utf-8"))
     with tarfile.open(f"{d}/hard_look.tar") as tf:
@@ -121,8 +130,8 @@ def write(dirs):
                 if ART.search(seen) and (t["t_nude"] or BARE.search(seen)):  # the guide does not say whether a nude statue is nudity, and the labelers answered both ways
                     st[r["group"]]["nude art, left out"] += 1
                     continue
-                if t["t_woman"] == 1 or r["group"] == "women":
-                    t = masked(t, r["teacher"][G], st["masks"])
+                if t["t_woman"] == 1 or r["group"].startswith("women"):
+                    t = shoulders(masked(t, r["teacher"][G], st["masks"]), r["teacher"], st)
                 st[r["group"]]["no woman" if t["t_woman"] == 0 else f"a woman, strong {t['t_strong']}"] += 1
                 add(r, t, os.path.dirname(os.path.dirname(t["path"])))
     held = [r for r in held if r["id"][:16] + ".jpg" not in minors]
