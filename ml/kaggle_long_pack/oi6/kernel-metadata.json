@@ -1,0 +1,22 @@
+{
+  "id": "nitayke/modesty-long-pack-oi6",
+  "title": "modesty-long-pack-oi6",
+  "code_file": "run.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "dataset_sources": [
+    "nitayke/modesty-zone-labels",
+    "nitayke/modesty-ft10-inputs"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [
+    "nitayke/modesty-oi-fetch6-p0",
+    "nitayke/modesty-oi-fetch6-p1",
+    "nitayke/modesty-oi-fetch6-p2",
+    "nitayke/modesty-oi-fetch6-p3"
+  ]
+}

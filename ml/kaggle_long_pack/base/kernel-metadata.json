@@ -1,0 +1,35 @@
+{
+  "id": "nitayke/modesty-long-pack-base",
+  "title": "modesty-long-pack-base",
+  "code_file": "run.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "dataset_sources": [
+    "nitayke/modesty-train-bin",
+    "nitayke/modesty-phone-synth",
+    "nitayke/modesty-zone-labels",
+    "nitayke/modesty-ft8-packs",
+    "nitayke/modesty-f16-inputs",
+    "nitayke/modesty-f19-inputs",
+    "nitayke/modesty-f21-inputs",
+    "nitayke/modesty-ft10-inputs",
+    "nitayke/modesty-oi34-labels"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [
+    "nitayke/modesty-oi-fetch",
+    "nitayke/modesty-oi-fetch2",
+    "nitayke/modesty-oi-fetch3",
+    "nitayke/modesty-oi-fetch4",
+    "nitayke/modesty-oi-fetch5-p0",
+    "nitayke/modesty-oi-fetch5-p1",
+    "nitayke/modesty-oi-fetch5-p2",
+    "nitayke/modesty-oi-fetch5-p3",
+    "nitayke/modesty-oi5-gate",
+    "nitayke/modesty-teacher-ft10"
+  ]
+}

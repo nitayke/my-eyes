@@ -66,6 +66,8 @@ out = f"/kaggle/working/{name}"
 init = RUN.pop("init", "f29f_last_ema.pt")
 cmd = [sys.executable, f"{app}/train_long.py", "--rows", ",".join(rows), "--packs", packs, "--out", out, "--init", init if init == "imagenet" else one(init),
        "--teacher", ",".join(teacher(n) for n, _ in TEACHERS), "--teacher-w", ",".join(w for _, w in TEACHERS), "--fonts", os.path.dirname(one("inter_medium.ttf")), "--boost-ids", one("boost_ids.json"), "--tmp", "/tmp"]
+if "exam_only" in RUN:
+    RUN["exam_only"] = ",".join(one(f) for f in RUN["exam_only"].split(","))
 for k, v in dict(dict(workers=4), **RUN).items():
     cmd += ["--" + k.replace("_", "-"), str(v)]
 say(" ".join(cmd))

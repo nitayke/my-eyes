@@ -47,6 +47,7 @@ class Views(torch.utils.data.Dataset):
         self.layout = np.array([ts.is_layout_row(r) for r in rows], bool)
         self.phone = np.array(["/phone_train/" in r["path"].replace("\\", "/") for r in rows], bool)
         self.phone_at = np.where(self.phone)[0]
+        self.app = np.array(["/app_screens/" in r["path"] for r in rows], bool)  # regions of public app screens (ml/kaggle_app_screens), full size
         self.maps, self.recent = {}, collections.deque(maxlen=12)
 
     def __len__(self):
@@ -76,7 +77,7 @@ class Views(torch.utils.data.Dataset):
         else:
             looks = None
             if self.looks > 0:
-                public = not layout and not phone
+                public = not layout and not phone and not self.app[i]
                 looks = (self.looks if public else 0.0, list(self.recent))
                 if public:
                     near = im.copy()
@@ -94,13 +95,14 @@ class Views(torch.utils.data.Dataset):
 
 
 class Draw(torch.utils.data.Sampler):
-    """Rows by weight, for ever; `share` of them are real phone regions."""
+    """Rows by weight, for ever; parts = [(mask, share)]: that share of the views comes from these rows (real phone regions, app screens)."""
 
-    def __init__(self, w, phone, share, seed):
+    def __init__(self, w, parts, seed):
         self.w, self.g = torch.as_tensor(w, dtype=torch.double).clone(), torch.Generator()
-        phone = torch.as_tensor(phone)
-        if share > 0 and phone.any() and not phone.all():
-            self.w[phone] *= share / (1 - share) * float(self.w[~phone].sum() / self.w[phone].sum())
+        parts = [(torch.as_tensor(m), v) for m, v in parts if v > 0 and m.any() and not m.all()]
+        rest = ~torch.stack([m for m, _ in parts]).any(0) if parts else None
+        for m, v in parts:
+            self.w[m] *= v / (1 - sum(q for _, q in parts)) * float(self.w[rest].sum() / self.w[m].sum())
         self.g.manual_seed(seed)
 
     def __iter__(self):
@@ -267,7 +269,7 @@ def main(a):
     dev = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     gpu = dev.type == "cuda"
     torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = torch.backends.cudnn.benchmark = True
-    torch.set_num_threads(2)
+    torch.set_num_threads(2 if gpu else os.cpu_count())
     os.makedirs(a.out, exist_ok=True)
     os.environ.update({"LOOK_FONTS": a.fonts} if a.fonts else {})
 
@@ -276,20 +278,36 @@ def main(a):
     rows = []
     for f in a.rows.split(","):
         rows += json.load(open(f, encoding="utf-8"))
+    if a.drop:  # near-copies of test pictures
+        out = {q for f in a.drop.split(",") for q in json.load(open(f, encoding="utf-8"))}
+        n = len(rows)
+        rows = [r for r in rows if r["path"] not in out]
+        say(f"{n - len(rows)} rows are on the drop lists ({len(out)} names)")
     # held out: the phone regions of whole searches, and public photos
     name = {r["path"]: re.sub(r"(_\d+)+\.\w+$", "", os.path.basename(r["path"].replace("\\", "/"))) for r in rows if "/phone_train/" in r["path"].replace("\\", "/")}
     out_q = set(random.Random(27).sample(sorted(set(name.values())), min(a.held, len(set(name.values())))))
     public = [r for r in rows if r["path"] not in name and not ts.is_layout_row(r) and (not a.held_from or any(k in r["img"][0] for k in a.held_from.split(",")))]
     held = {"phone": [r for r in rows if name.get(r["path"]) in out_q], "public": random.Random(28).sample(public, min(a.held_public, len(public) // 5))}
+    app = {r["path"]: r["path"].split("/")[3] for r in rows if "/app_screens/" in r["path"]}
+    if app:
+        out_a = set(random.Random(31).sample(sorted(set(app.values())), min(300, len(set(app.values())) // 10)))
+        mine = [r for r in rows if app.get(r["path"]) in out_a]
+        held["apps"] = random.Random(32).sample(mine, min(1500, len(mine)))
+        rows = [r for r in rows if app.get(r["path"]) not in out_a]
     gone = {r["path"] for v in held.values() for r in v}
+    if a.exam_on_train:  # the same kinds of pictures out of the training rows: how much better does it know what it was trained on?
+        left = {"phone": [r for r in rows if r["path"] in name and r["path"] not in gone], "public": [r for r in public if r["path"] not in gone]}
+        held = {k: random.Random(29).sample(v, min(len(v), len(held[k]))) for k, v in left.items()}
+    if a.exam_cut:
+        held = {k: random.Random(30).sample(v, min(len(v), a.exam_cut)) for k, v in held.items()}
     boost = set(json.load(open(a.boost_ids))) if a.boost_ids else set()
     rows = [r for r in rows if r["path"] not in gone]
     w = ts.sample_weights(rows)
     hit = [i for i, r in enumerate(rows) if r.get("trusted") and os.path.basename(r["path"].replace("\\", "/")) in boost]
     w[hit] = np.maximum(w[hit], a.boost)
     data = Views(rows, a.packs, a.zoom_p, a.looks, a.trust, same=bool(a.same_view), phone_min=a.phone_min)
-    draw = Draw(w, data.phone, a.phone_share, 77 + a.seed)
-    say(f"{len(rows)} rows, {int(data.phone.sum())} real phone regions = {float(draw.w[torch.as_tensor(data.phone)].sum() / draw.w.sum()):.0%} of the views; {len(hit)} boosted; held out:",
+    draw = Draw(w, [(data.phone, a.phone_share), (data.app, a.app_share)], 77 + a.seed)
+    say(f"{len(rows)} rows, {int(data.phone.sum())} real phone regions = {float(draw.w[torch.as_tensor(data.phone)].sum() / draw.w.sum()):.0%} of the views, {int(data.app.sum())} regions of app screens = {float(draw.w[torch.as_tensor(data.app)].sum() / draw.w.sum()):.0%}; {len(hit)} boosted; held out:",
         {k: len(v) for k, v in held.items()}, "searches", sorted(out_q)[:4], "...")
     sets = {k: (Views(v, a.packs, 0.0, 0.0, 0), v) for k, v in held.items() if v}
     if held["public"]:
@@ -353,7 +371,7 @@ def main(a):
                     xs.append(torch.stack([ts.to_u8(ts.letterbox(im)) for im in ims]))
                     ps.append(teachers(torch.stack([ts.to_u8(im.resize((224, 224), Image.BICUBIC)) for im in ims]).to(tdev), True)[0].cpu())
         return torch.cat(xs), torch.cat(ps)
-    kept = os.path.join(a.tmp, f"exam_{abs(hash((a.rows, a.teacher, a.teacher_w, a.held, a.held_public, a.held_from, a.phone_min, ts.LETTERBOX))):x}.pt") if a.tmp else ""  # PYTHONHASHSEED=0
+    kept = os.path.join(a.tmp, f"exam_{abs(hash((a.rows, a.teacher, a.teacher_w, a.held, a.held_public, a.held_from, a.phone_min, ts.LETTERBOX, a.exam_on_train, a.exam_cut))):x}.pt") if a.tmp else ""  # PYTHONHASHSEED=0
     if kept and os.path.exists(kept):
         exam = torch.load(kept)
     else:
@@ -581,7 +599,11 @@ def parser():
     ap.add_argument("--patch", type=float, default=0.0, help="weight of the teachers' patch tokens (7 x 7), learned by the student's last map")
     ap.add_argument("--patch-from", default="0,1,3", help="teachers whose tokens are averaged (same starting weights)")
     ap.add_argument("--held-from", default="", help="the public photos of the exam come from these files only, e.g. those that the start weights never saw")
+    ap.add_argument("--app-share", type=float, default=0.0, help="share of the views that come from app screens (rows with /app_screens/ in their path)")
+    ap.add_argument("--drop", default="", help="a.json,b.json: lists of paths that must not be used")
     ap.add_argument("--exam-only", default="", help="a.pt,b.pt: only measure these weights")
+    ap.add_argument("--exam-on-train", type=int, default=0, help="1: examine rows that are trained on, of the same kinds and as many")
+    ap.add_argument("--exam-cut", type=int, default=0, help="examine only this many rows of each set (for a CPU)")
     ap.add_argument("--two", type=int, default=1, help="1: with a second GPU the teachers work there")
     ap.add_argument("--compile", type=int, default=0)
     ap.add_argument("--seed", type=int, default=0)
