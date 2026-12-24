@@ -9,6 +9,7 @@ probability that does not depend on the label, so the model cannot learn "UI => 
     ml/.venv/Scripts/python ml/train_student.py --arch small --epochs 8 --out ml/out/student_small
 """
 import argparse
+import collections
 import copy
 import io
 import json
@@ -123,13 +124,22 @@ def fake_ui_positive(im, rng):
     return c
 
 
-def augment(im, rng, is_layout=False, info=None):
+def augment(im, rng, is_layout=False, info=None, looks=None):
+    """looks = (share, other photos): that share of the images becomes a region of a phone screen (ml/phone_look.py), and nothing gets the old grey frames."""
     if rng.random() < 0.5:
         im = im.transpose(Image.FLIP_LEFT_RIGHT)
     if info is not None:
         info["clean"] = im  # the teacher's view when no crop follows (--mix)
+    look = looks is not None and rng.random() < looks[0]
+    if look:
+        import phone_look
+        try:
+            im = phone_look.look(im, rng, looks[1])
+        except Exception as e:  # noqa: BLE001  one odd image must not end a training of many hours
+            print("phone_look failed:", im.size, repr(e)[:200], flush=True)
+        info["clean"], info["cropped"], info["look"] = im, True, True  # the teachers score the finished region
     # Avoid cropping out small subjects on pre-composed phone layouts (older teacher labels were max over corner tiles).
-    if not is_layout and rng.random() < 0.5:  # tile-like crop
+    if not is_layout and not look and rng.random() < 0.5:  # tile-like crop
         w, h = im.size
         s = rng.uniform(0.6, 1.0)
         cw, ch = int(w * s), int(h * rng.uniform(0.6, 1.0))
@@ -138,7 +148,7 @@ def augment(im, rng, is_layout=False, info=None):
         if info is not None:
             info["cropped"] = True
             info["clean"] = im  # the crop before the label-preserving degradations (teacher view, crops-only mode)
-    if not is_layout:
+    if not is_layout and looks is None:
         u = rng.random()
         if u < 0.25:
             im = fake_screen(im, rng)
@@ -302,7 +312,7 @@ def teacher_targets(teacher, tdev, xt, y, hard, use_t):
 
 
 class DS(torch.utils.data.Dataset):
-    def __init__(self, rows, train, zoom_p=0.15, emb=None, online=False, online_crops=False, fast=False, clean_all=False):
+    def __init__(self, rows, train, zoom_p=0.15, emb=None, online=False, online_crops=False, fast=False, clean_all=False, looks=0.0):
         self.rows, self.train, self.zoom_p, self.emb, self.online = rows, train, zoom_p, emb, online
         # online_crops: the teacher labels only views whose CONTENT changed (tile crop, deep zoom), and sees the
         # crop before fake screen/UI, downscale, JPEG, blur and jitter: ft7 misses ~2x the positives on those
@@ -311,6 +321,8 @@ class DS(torch.utils.data.Dataset):
         self.emb_dim = emb.shape[1] if emb is not None else 0
         self.fast = fast  # --fast-data: uint8 views; colour jitter and normalisation run on the GPU
         self.clean_all = clean_all  # --mix: a blend needs the teacher's view of every image, not only of the cropped ones
+        self.looks = looks  # share of the public photos that are put into an imitated phone screen (real phone regions stay as they are)
+        self.recent = collections.deque(maxlen=12)  # the last public photos of this worker: the cards next to the photo
 
     def __len__(self):
         return len(self.rows)
@@ -339,7 +351,15 @@ class DS(torch.utils.data.Dataset):
                 keep_neg = ((hard == 1.0) & (y == 0.0)) | ((hard == 0.0) & (y < 0.05))
                 hard = torch.where(keep_neg, hard, torch.full_like(hard, -1.0))
             else:
-                im = augment(im, rng, is_layout=layout, info=info)
+                looks = None
+                if self.looks > 0:
+                    public = not layout and "/phone_train/" not in r["path"].replace("\\", "/")
+                    looks = (self.looks if public else 0.0, list(self.recent))
+                    if public:
+                        near = im.copy()
+                        near.thumbnail((360, 360))
+                        self.recent.append(near)
+                im = augment(im, rng, is_layout=layout, info=info, looks=looks)
             if not self.fast:
                 from torchvision.transforms import ColorJitter
                 im = ColorJitter(*JITTER)(im)
@@ -361,6 +381,8 @@ class DS(torch.utils.data.Dataset):
                 return (x, y, hard, empty, torch.tensor(pure)) + extra
             orig_hard = torch.tensor([1.0 if r.get(t) is not None else 0.0 for t in TARGETS])
             hard = torch.where((orig_hard == 1.0) & (y == 0.0), torch.ones_like(hard), torch.zeros_like(hard))
+            if info.get("look"):  # the cards around it may show what the photo does not
+                hard = torch.zeros_like(hard)
             xt = info["clean"].resize((224, 224), Image.BICUBIC)
             xt = to_u8(xt) if self.fast else (to_tensor(xt) - 0.5) / 0.5
             return (x, y, hard, xt, torch.tensor(1.0 + pure)) + extra

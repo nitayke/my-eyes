@@ -1,6 +1,7 @@
 """Kaggle TPU job (v5e-8, 8 chips): student f27, the long ("patient") distillation. f24 saw 0.5M views in 75 minutes; here ml/train_tpu.py shows the same
-network tens of millions of views, all labeled online by the average of the teachers, half of them blends of two images that are never seen twice.
-Why: the student fits the real phone regions but memorizes them (ml/fit_gap.py); its gap to the teachers is generalization, not size.
+network tens of millions of views, all labeled online by the average of the teachers.
+Why: the student fits the real phone regions but memorizes them (ml/fit_gap.py); its gap to the teachers is generalization, not size. Only 17k of the 400k images are
+regions of phone screens, so most public photos are shown inside an imitated screen (ml/phone_look.py): much closer to the real regions than the old grey frames.
 Rows, sampling weights and augmentation as in f24 (the code of branch fast-data, dataset modesty-f27-inputs), plus 45k Open Images photos that a short
 training could not use (f8); images that may show a minor are out.
 A TPU session waits for hours in the queue, so this one decides by itself: short trainings from ImageNet weights compare the recipes on the phone regions of
@@ -29,14 +30,15 @@ BASE = dict(
     min_steps=500,         # fewer steps than this in the time budget = something is broken, stop
     bs=128,                # views per chip and step (x8 chips)
     lr=0.002, backbone_lr_mult=0.5, wd=0.02, ema=0.999, warm=400,
-    mix=0.5, mix_off=0.12,  # share of blended samples; none in the last part
+    mix=0.0, mix_off=0.12,  # share of blended samples; none in the last part (f26: no gain in a short training)
+    looks=0.6,             # share of the public photos that are put into an imitated phone screen (ml/phone_look.py)
     phone_share=0.3,       # share of real phone regions (7% by the weights)
     saves=1,
     feat=0.0,              # weight of the loss on the teachers' pooled features
     init="imagenet",       # or a checkpoint of the attached datasets
 )
 # one after the other, without the held-out searches; each changes one thing in the best recipe so far
-TRIALS = [dict(name="t1_plain", mix=0.0), dict(name="t2_mix", mix=0.5), dict(name="t3_feat", feat=10.0), dict(name="t4_phone", phone_share=0.5), dict(name="t5_lr", lr=0.004)]
+TRIALS = [dict(name="t1_looks"), dict(name="t2_old", looks=0.0), dict(name="t3_phone", phone_share=0.5), dict(name="t4_mix", mix=0.5), dict(name="t5_lr", lr=0.004)]
 FINAL = dict(name="final", saves=7)  # overrides the best trial's recipe; starts from its weights, all the rows, until SESSION_MIN
 SESSION_MIN = 522          # from the start of the kernel to the end of the last training; Kaggle stops a TPU session at 540
 HOLD = 20                  # searches (of 235) that the trials do not see
@@ -87,6 +89,7 @@ for f in ("dataset.py", "levels.py", "exp0_eval.py"):
     shutil.copy(os.path.join(inp, f), app)
 shutil.copy(find("train_student_f27.py"), f"{app}/train_student.py")
 shutil.copy(find("train_tpu.py"), app)
+shutil.copy(find("phone_look.py"), app)
 
 
 def unpack(job):
@@ -109,10 +112,16 @@ for r in rows:
         r["sample_w"] = 1.0
 have, base_n = {r["path"] for r in rows}, len(rows)
 extra = sorted(glob.glob("/kaggle/input/**/soft_labels_oi[34]_p*.json", recursive=True))  # 45k more photos (31k dressed women, 10k men), child gate done
-extra += glob.glob("/kaggle/input/**/soft_labels_oi5.json", recursive=True)  # and those of ml/kaggle_oi_fetch5, when attached
+for name in ("soft_labels_oi5.json", "soft_labels_oi6_p*.json", "soft_labels_oi7.json"):  # and those of ml/kaggle_oi_fetch5, fetch6 and ml/kaggle_commons3, when attached
+    extra += sorted(glob.glob(f"/kaggle/input/**/{name}", recursive=True))
+leaks = set()
+for f in glob.glob("/kaggle/input/**/oi7_leaks.json", recursive=True):  # Commons photos that are near-copies of a test image (checked on the PC)
+    leaks |= set(json.load(open(f)))
+if any("oi7" in f for f in extra) and not leaks:
+    raise SystemExit("the Commons photos need their leak list")
 for f in extra:
     for r in json.load(open(f, encoding="utf-8")):
-        if r["path"] not in have:
+        if r["path"] not in have and r["path"] not in leaks:
             have.add(r["path"])
             rows.append(r)
 log(f"{base_n} rows of f24 + {len(rows) - base_n} more Open Images photos from {[os.path.basename(f) for f in extra]}")
@@ -146,7 +155,7 @@ log("teachers:", teachers)
 if len(teachers) != len(names):
     raise SystemExit(f"expected the checkpoints of {names}, found {ck}")
 
-env = dict(os.environ, PYTHONPATH=app, OUTPUTS="zones", PJRT_DEVICE="TPU", PYTHONUNBUFFERED="1")
+env = dict(os.environ, PYTHONPATH=app, OUTPUTS="zones", PJRT_DEVICE="TPU", PYTHONUNBUFFERED="1", LOOK_FONTS=os.path.dirname(find("ibm_plex_sans_hebrew_regular.ttf")))
 for v in ("TPU_PROCESS_ADDRESSES", "CLOUD_TPU_TASK_ID"):  # Kaggle sets them for one process; with one process per chip they get in the way
     env.pop(v, None)
 teach = ["--teacher", ",".join(teachers), "--teacher-w", ",".join(f"{w}:{w3}" for _, w, w3 in TEACHERS)]
@@ -163,7 +172,7 @@ def train(c, labels):
     args = [sys.executable, f"{app}/train_tpu.py", "--labels", labels, "--test-json", find("test_public.json"), "--out", out, "--held", "/tmp/held.json",
             "--init", c["init"] if c["init"] == "imagenet" or os.path.exists(c["init"]) else find(c["init"]),
             "--boost-ids", "/tmp/boost_ids.json", "--workers", str(max(4, cpus // 8 - 2))] + teach
-    for name in ("minutes", "min_steps", "bs", "lr", "backbone_lr_mult", "wd", "ema", "warm", "mix", "mix_off", "phone_share", "saves", "feat"):
+    for name in ("minutes", "min_steps", "bs", "lr", "backbone_lr_mult", "wd", "ema", "warm", "mix", "mix_off", "looks", "phone_share", "saves", "feat"):
         args += ["--" + name.replace("_", "-"), str(c[name])]
     log(f"run {c['name']}:", " ".join(args))
     with open(f"{out}/run.log", "w", encoding="utf-8") as f:

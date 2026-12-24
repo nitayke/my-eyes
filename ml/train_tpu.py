@@ -204,7 +204,7 @@ def work(index, a):
     sampler = Endless(rows, ts.sample_weights(rows, a.boost_ids, a.boost), a.phone_share, 77 + hw.rank)
     w = sampler.weights()
     say(f"{hw.world} chips, {len(rows)} rows, {int(sampler.phone.sum())} real phone regions = {float(w[sampler.phone].sum() / w.sum()):.0%} of the samples")
-    ds = ts.DS(rows, True, zoom_p=a.zoom_p, online=True, online_crops=True, fast=True, clean_all=True)
+    ds = ts.DS(rows, True, zoom_p=a.zoom_p, online=True, online_crops=True, fast=True, clean_all=True, looks=a.looks)
     dl = torch.utils.data.DataLoader(ds, batch_size=a.bs, sampler=sampler, num_workers=a.workers, drop_last=True,
                                      persistent_workers=a.workers > 0, prefetch_factor=2 if a.workers else None, pin_memory=hw.dev.type == "cuda")
     feed = Feed(dl, a.mix)
@@ -402,6 +402,7 @@ def parser():
     ap.add_argument("--mix-off", type=float, default=0.12, help="no blending in this last part of the steps")
     ap.add_argument("--phone-share", type=float, default=0.0, help="share of real phone regions among the samples (0 = by the weights)")
     ap.add_argument("--feat", type=float, default=0.0, help="weight of the loss on the teachers' pooled features (0 = off)")
+    ap.add_argument("--looks", type=float, default=0.0, help="share of the public photos that are put into an imitated phone screen, ml/phone_look.py (0 = the old grey frames)")
     ap.add_argument("--zoom-p", type=float, default=0.15)
     ap.add_argument("--pos-weight", default="1,1.5,3,2,4,3")
     ap.add_argument("--distill-temp", type=float, default=2.0)
