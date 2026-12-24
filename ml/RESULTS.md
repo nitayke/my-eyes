@@ -2703,4 +2703,6 @@ The new rule makes every model look worse on v8 than on v7; compare on v8 only. 
 - Limbs without a clue are covered at level 2 in 14 of 21 cases by the app's model, by the improved one and by the teachers alike: only labels fix this. Limbs that are clearly a woman's: 30, 29 and 30 of 37.
 - Real use with these thresholds (made on v8, a hair stricter fit): see `ml/real_use.py --app`; level 2 balanced 2 needless regions instead of 4, 11 of the 54 reports as before.
 - What is left at level 2 balanced on the dev half: 10 needless covers of 609 regions, and the teachers make only 2 of them, so there the phone model itself has to improve (f31); at strict and for men the teachers do.
-- First labels of the hard pictures (`ml/kaggle_hard_people`): of 207 men's photos that the merged teacher would cover at level 2, 164 (79%) should not be covered; of the limbs that it would cover, half have no clue to their owner.
+- **Men, the whole round** (1,253 photos chosen because the teacher or the phone model covers them, `ml/kaggle_hard_people`; labels by Haiku, guide v7): the merged teacher would cover 1,130 at level 2 and 928 of those (82%) need no cover
+  (753 without a woman, 175 with a modest one); the phone model 1,035, needless 836 (81%). It had 201 exposed women that the boxes of Open Images missed, 44 nude, 64 photos that may show a minor (dropped). Hidden known pictures: 40 of 56
+  exposed found (the misses are small bellies and limbs that the new guide no longer counts), 54 of 56 harmless kept.
