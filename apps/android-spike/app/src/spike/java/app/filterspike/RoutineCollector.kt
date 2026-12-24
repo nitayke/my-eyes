@@ -80,7 +80,6 @@ object RoutineCollector {
         pkg: String,
         regions: List<FrameRegion>,
         level: Int,
-        blockMen: Boolean,
         nudeGate: Float,
     ) {
         if (!isConfigured || !isEnabled(c)) return
@@ -139,7 +138,7 @@ object RoutineCollector {
             put("kind", "routine")
             put("pkg", pkg)
             put("level", level)
-            put("block_men", blockMen)
+            put("block_men", false)   // the switch is gone (23 Dec 2026); the server's schema still wants the field
             put("frame_size", JSONArray(listOf(frame.width, frame.height)))
             put("nude_gate", nudeGate.toDouble())
             put("regions", regArr)

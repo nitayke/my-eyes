@@ -22,7 +22,7 @@ object FlavorHooks {
 
     @Suppress("UNUSED_PARAMETER")
     fun onFrame(service: FilterService, bmp: Bitmap, windowOffset: Rect, pkg: String, regions: List<FrameRegion>,
-                level: Int, blockMen: Boolean, nudeGate: Float) {}
+                level: Int, nudeGate: Float) {}
 
     fun onHomeCreate(activity: Activity, column: ViewGroup) {}
     fun onHomeResume(activity: Activity) {}

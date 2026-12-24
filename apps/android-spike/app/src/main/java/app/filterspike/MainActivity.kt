@@ -66,8 +66,8 @@ class MainActivity : Activity() {
         })
 
         title("רמת סינון")
-        col.addView(radio(listOf("1", "2", "3", "4"), prefs.modestyLevel - 1,
-            listOf("1", "2", "3", "4")) { prefs.modestyLevel = it + 1 })
+        col.addView(radio(listOf("1", "2", "3"), prefs.modestyLevel - 1,
+            listOf("1", "2", "3")) { prefs.modestyLevel = it + 1 })
 
         col.addView(CheckBox(this).apply {
             text = "דיבאג: שמות מחלקות על המלבנים ומסגרת סביב אזורי תמונה"

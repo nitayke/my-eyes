@@ -200,7 +200,6 @@ data class ReportEnvelope(
     val androidSdk: Int,
     val deviceModel: String,
     val level: Int,
-    val blockMen: Boolean,
     val daysSinceInstall: Int,
     val activeDays7: Int,
     val serviceEnabled: Boolean,
@@ -247,8 +246,8 @@ object MetricsReport {
             "model_version" to str(clean(e.modelVersion, 40)),
             "android_sdk" to e.androidSdk.toString(),
             "device_model" to str(clean(e.deviceModel, 60, allowSpace = true)),
-            "level" to e.level.coerceIn(0, 4).toString(),
-            "block_men" to e.blockMen.toString(),
+            "level" to e.level.coerceIn(0, 3).toString(),
+            "block_men" to "false",   // the switch is gone (23 Dec 2026); the server's schema still wants the field
             "days_since_install" to e.daysSinceInstall.coerceAtLeast(0).toString(),
             "active_days_7" to e.activeDays7.coerceIn(0, 7).toString(),
             "service_enabled" to e.serviceEnabled.toString(),

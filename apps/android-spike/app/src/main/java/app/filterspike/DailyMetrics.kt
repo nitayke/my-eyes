@@ -214,7 +214,6 @@ object DailyMetrics {
             androidSdk = Build.VERSION.SDK_INT,
             deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}",
             level = p.modestyLevel,
-            blockMen = p.blockMen,
             daysSinceInstall = (day - installDay).toInt(),
             activeDays7 = MetricsReport.activeDays7(activeDays(prefs(c)), day),
             serviceEnabled = Ui.isServiceEnabled(c),

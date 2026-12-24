@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
  */
 class ReportFrame(
     val bmp: Bitmap, val pkg: String, val at: Long, val regions: List<FrameRegion>,
-    val level: Int, val blockMen: Boolean, val nudeGate: Float,
+    val level: Int, val nudeGate: Float,
 )
 
 /** Shared between the service (worker thread) and the report screen (main thread). */
@@ -100,7 +100,7 @@ object ReportStore {
             put("pkg", frame.pkg)
             put("frame_age_s", (now - frame.at) / 1000)
             put("level", frame.level)
-            put("block_men", frame.blockMen)
+            put("block_men", false)   // the switch is gone (23 Dec 2026); the server's schema still wants the field
             put("covered", covered)
             put("drawn_by_user", drawnByUser)
             put("box", JSONArray(listOf(full(box.left), full(box.top), full(box.right), full(box.bottom))))

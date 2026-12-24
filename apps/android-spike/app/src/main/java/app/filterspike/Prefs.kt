@@ -47,12 +47,12 @@ class Prefs(context: Context) {
 
     /**
      * Exposure-scale classifier on photo regions (docs/ml-modesty-plan.md section 4):
-     * 1 = explicit nudity only, 2 = swimwear and revealing, 3 = also short sleeves / above the
-     * knee, 4 = every woman. There is no level 0: the classifier is the only model (NudeNet was
-     * removed on 7 Dec 2026, ml/RESULTS.md), so level 0 would filter nothing.
+     * 1 = nudity only (men too), 2 = also revealing (the default), 3 = extended. The exact definitions are
+     * internal (docs/labeling-guide.md). There is no level 0: the classifier is the only model. Level 4 (every
+     * woman) and the "men" switch were dropped (user, 23 Dec 2026): a saved 4 reads as 3.
      */
     var modestyLevel: Int
-        get() = sp.getInt("modestyLevel", 2).coerceIn(1, 4)
+        get() = sp.getInt("modestyLevel", 2).coerceIn(1, 3)
         set(v) = sp.edit().putInt("modestyLevel", v).apply()
 
     /**
@@ -86,11 +86,6 @@ class Prefs(context: Context) {
         get() = sp.getString("sensitivity", null)?.let { runCatching { Sensitivity.valueOf(it) }.getOrNull() }
             ?: Sensitivity.BALANCED
         set(v) = sp.edit().putString("sensitivity", v.name).apply()
-
-    /** Also cover photos of men who are shirtless or in swimwear/underwear. */
-    var blockMen: Boolean
-        get() = sp.getBoolean("blockMen", false)
-        set(v) = sp.edit().putBoolean("blockMen", v).apply()
 
     /** Covers show a heavy blur of the hidden photo (default) instead of a plain opaque block. */
     var blurCovers: Boolean

@@ -106,7 +106,6 @@ data class HomeUiState(
     val showWithdraw: Boolean,
     val showPrivacyPolicy: Boolean,
     val showSpikePanel: Boolean,
-    val blockMen: Boolean,
     val blurCovers: Boolean,
     val autoSkip: Boolean,
     /** Some protected-screen answers are remembered: offer "ask again". */
@@ -130,7 +129,6 @@ class HomeActions(
     val onBatterySettings: () -> Unit,
     val onBatteryLater: () -> Unit = {},
     val onLevel: (Int) -> Unit,
-    val onBlockMen: (Boolean) -> Unit,
     val onBlurCovers: (Boolean) -> Unit,
     val onAutoSkip: (Boolean) -> Unit,
     val onSecureReset: () -> Unit,
@@ -155,18 +153,16 @@ class HomeActions(
 /** The home screen's pages: the calm main page, the two pages its rows open, and "what was sent" under Settings. */
 private enum class HomePage { Main, Settings, Info, Metrics, ExcludedApps }
 
-private val levelTitles = listOf(R.string.level_1_title, R.string.level_2_title,
-    R.string.level_3_title, R.string.level_4_title)
-private val levelDescs = listOf(R.string.level_1_desc, R.string.level_2_desc,
-    R.string.level_3_desc, R.string.level_4_desc)
+private val levelTitles = listOf(R.string.level_1_title, R.string.level_2_title, R.string.level_3_title)
+private val levelDescs = listOf(R.string.level_1_desc, R.string.level_2_desc, R.string.level_3_desc)
 private val veilNotes = listOf(R.string.veil_note_off, R.string.veil_note_smart, R.string.veil_note_always)
 private val sensitivityNotes = listOf(
     R.string.sensitivity_note_relaxed, R.string.sensitivity_note_balanced, R.string.sensitivity_note_strict,
 )
 
-/** Title of a level 1..4 (the levels the home screen offers). */
+/** Title of a level 1..3 (the levels the home screen offers). */
 @StringRes
-private fun levelTitle(level: Int) = levelTitles[level.coerceIn(1, 4) - 1]
+private fun levelTitle(level: Int) = levelTitles[level.coerceIn(1, levelTitles.size) - 1]
 
 /**
  * Launcher screen, three pages in one place (system back returns to the main page):
@@ -615,9 +611,6 @@ private fun SettingsPage(
             }
             Group(stringResource(R.string.home_options_title)) {
                 NiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
-                    NiToggleRow(R.drawable.ic_person, stringResource(R.string.home_block_men),
-                        stringResource(R.string.home_block_men_sub), state.blockMen, actions.onBlockMen)
-                    NiDivider(startIndent = 56.dp)
                     NiToggleRow(R.drawable.ic_drop, stringResource(R.string.home_blur_covers),
                         stringResource(R.string.home_blur_covers_sub), state.blurCovers, actions.onBlurCovers)
                     NiDivider(startIndent = 56.dp)

@@ -48,7 +48,7 @@ object FlavorHooks {
 
     /** Worker thread, on every scan. A frame of an app outside the allowlist is never kept. */
     fun onFrame(service: FilterService, bmp: Bitmap, windowOffset: Rect, pkg: String, regions: List<FrameRegion>,
-                level: Int, blockMen: Boolean, nudeGate: Float) {
+                level: Int, nudeGate: Float) {
         if (ReportBuffer.paused) return
         // After an install the service can run without any app event (currentPkg empty, CLAUDE.md "first enable"
         // bug; also on the emulator): then ask the active window (one IPC call, worker thread).
@@ -62,10 +62,10 @@ object FlavorHooks {
             (r.right * s).roundToInt(), (r.bottom * s).roundToInt())
         val scaledRegions = regions.map { it.copy(rect = sc(it.rect)) }
         ReportBuffer.last = ReportFrame(half, app, System.currentTimeMillis(),
-            scaledRegions, level, blockMen, nudeGate)
+            scaledRegions, level, nudeGate)
         // Routine captures keep the full-resolution frame and boxes (user, 19 Dec 2026). Runs synchronously:
         // the caller recycles bmp right after onFrame returns.
-        RoutineCollector.onFrame(service, bmp, app, regions, level, blockMen, nudeGate)
+        RoutineCollector.onFrame(service, bmp, app, regions, level, nudeGate)
     }
 
     // ---- notification -------------------------------------------------------------------

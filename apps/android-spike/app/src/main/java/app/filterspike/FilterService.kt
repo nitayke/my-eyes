@@ -908,37 +908,22 @@ class FilterService : AccessibilityService() {
             // A model without a nudity output (v1) cannot do level 1 on its own: level 1 then
             // falls back to the "revealing" output (recall first: also covers swimwear).
             val nudeByReveal = modesty?.hasNude == false
-            val blockMen = prefs.blockMen
             val mod = modesty
             val th = mod?.thresholds(prefs.sensitivity) ?: ModestyThresholds()
-            // The first rule that fires is also what the user is told the model saw (cover caption,
-            // skip notice). Missing a revealing photo is worse than an extra cover (spec 2.3.3):
-            // level 2 also covers confident level-3 scores, since 2-vs-3 confusion is acceptable.
-            // The low recall-first nudity threshold fires on most swimwear: there the caption says
-            // "revealing" unless the nudity score is clearly high (covering is unchanged).
-            // User decision (17 Dec 2026): level 2 covers strongly revealing (swimwear/bikini, belly, cleavage,
-            // upper thigh/shorts) + nudity; bare shoulders (`s.reveal`) move to level 3 alongside short sleeves.
-            // Require s.woman >= 0.40 for t_strong so empty beaches / landscapes cannot trigger level 2
-            // (male nudity is still caught unconditionally by s.nude).
+            // The rule is ModestyThresholds.coverKind (three levels, women and nudity only; user, 23 Dec 2026). What it
+            // answers is also what the user is told the model saw (cover caption, skip notice).
             // Small regions (long side <= SMALL_STRONG_DP, e.g. WhatsApp chat-list avatars just above the avatar skip)
             // need a stricter strong score (user, 19 Dec 2026): little detail makes the student over-score dressed women
-            // (half the field FP reports). Nudity is unchanged; STRICT sensitivity keeps its own threshold.
+            // (half the field FP reports). The sidecar holds that score (t_strong_small); STRICT has none.
             val smallLim = Overlay.dp(this, SMALL_STRONG_DP)
-            val strongSmall = if (prefs.sensitivity == Sensitivity.STRICT) th.strong else maxOf(th.strong, SMALL_STRONG_MIN)
-            fun strongFor(r: Rect) = if (maxOf(r.width(), r.height()) <= smallLim) strongSmall else th.strong
-            // Nudity counts only when the model also sees a person (user, 20 Dec 2026): max(woman, man) >= t_nude_person.
-            fun nudeHit(s: Modesty.Scores) = s.nude >= th.nude && maxOf(s.woman, s.manPartial) >= th.nudePerson
-            fun why(s: Modesty.Scores, r: Rect): Pair<Int, Float>? = when {
-                level >= 2 && nudeHit(s) && s.nude < NUDE_CAPTION_MIN && (s.strong >= th.strong || s.reveal >= th.reveal) ->
-                    R.string.why_reveal to maxOf(s.strong, s.reveal)
-                level >= 1 && nudeHit(s) -> R.string.why_nude to s.nude
-                level >= 1 && nudeByReveal && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
-                level >= 2 && s.woman >= 0.40f && s.strong >= strongFor(r) -> R.string.why_reveal to s.strong
-                level >= 3 && s.reveal >= th.reveal -> R.string.why_reveal to s.reveal
-                level >= 3 && s.casual >= th.casual -> R.string.why_casual to s.casual
-                level >= 4 && s.woman >= th.woman -> R.string.why_woman to s.woman
-                blockMen && s.manPartial >= th.man -> R.string.why_man to s.manPartial
-                else -> null
+            fun why(s: Modesty.Scores, r: Rect): Pair<Int, Float>? {
+                val hit = th.coverKind(level, s, small = maxOf(r.width(), r.height()) <= smallLim)
+                    ?: if (nudeByReveal && s.reveal >= th.reveal) CoverKind.REVEAL to s.reveal else return null
+                return when (hit.first) {
+                    CoverKind.NUDE -> R.string.why_nude
+                    CoverKind.REVEAL -> R.string.why_reveal
+                    CoverKind.CASUAL -> R.string.why_casual
+                } to hit.second
             }
             val modScores = ArrayList<Pair<Rect, Modesty.Scores>>()
             val unclassified = ArrayList<Rect>()
@@ -947,7 +932,7 @@ class FilterService : AccessibilityService() {
             var newRegions = 0     // regions no cache or page memory knew: 0 = the scan found nothing new
             // Finer split of the "inferMs" bucket (18 Dec 2026, scroll-cost measurement): logged as "scan breakdown".
             var readPxNs = 0L; var memNs = 0L; var memVisNs = 0L; var classifyMsAll = 0L
-            if (mod != null && (level > 0 || blockMen)) {
+            if (mod != null) {
                 val classifyStart = SystemClock.uptimeMillis()
                 fun budgetLeft() = SystemClock.uptimeMillis() - classifyStart <= CLASSIFY_BUDGET_MS
                 // Pass 1: every region whole, largest first. A cache hit (same photo after a short
@@ -1050,18 +1035,8 @@ class FilterService : AccessibilityService() {
                 if (unclassified.isNotEmpty()) Log.d(TAG, "unclassified: ${unclassified.size} of " +
                     "${unclassified.size + modScores.size} regions skipped without a score")
             }
-            // Level 4: cover adjacent cut-off slices of the same photo/video when a neighboring region
-            // already detected a woman (fixes 12/17 remaining L4 phone misses with zero extra inference).
-            val womanRegions = if (level >= 4) modScores.filter { (_, s) -> s.woman >= th.woman }.map { it.first } else emptyList()
-            val gapPx = Overlay.dp(this, 24)
-            fun isAdjacentToWoman(r: Rect): Boolean = womanRegions.any { w ->
-                w !== r &&
-                    (r.left <= w.right + gapPx && r.right >= w.left - gapPx) &&
-                    (r.top <= w.bottom + gapPx && r.bottom >= w.top - gapPx)
-            }
             val modCovers = modScores.mapNotNull { (r, s) ->
-                val hit = why(s, r) ?: if (level >= 4 && isAdjacentToWoman(r)) R.string.why_woman to s.woman else return@mapNotNull null
-                val (whyRes, score) = hit
+                val (whyRes, score) = why(s, r) ?: return@mapNotNull null
                 CoverRect(Rect(r).apply { offset(off.left, off.top) },
                     "modesty w%.2f c%.2f r%.2f m%.2f n%.2f s%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong),
                     why = getString(whyRes), score = score, sure = s.nude >= th.nudeSure)
@@ -1101,7 +1076,9 @@ class FilterService : AccessibilityService() {
                     unclassified.map { FrameRegion(Rect(it), null, false) }
                 val rest = regions.filter { r -> known.none { Rect.intersects(it.rect, r) } }
                     .map { FrameRegion(Rect(it), null, covered(it)) }
-                FlavorHooks.onFrame(this, bmp, Rect(off), currentPkg, known + rest, level, blockMen, th.nude)
+                // Suspected nudity in a developer report: never a looser gate than the balanced one, whatever the sensitivity.
+                FlavorHooks.onFrame(this, bmp, Rect(off), currentPkg, known + rest, level,
+                    min(th.nudeL2, mod?.thresholds(Sensitivity.BALANCED)?.nudeL2 ?: th.nudeL2))
             }.onFailure { Log.e(TAG, "report frame", it) }
             bmp.recycle()
             if (dumping && dumpDir != null) runCatching {
@@ -1643,11 +1620,8 @@ class FilterService : AccessibilityService() {
         /** Regions at most this size on both sides (dp) are avatars / icons: not classified, not covered. 92 dp = 253 px on the Redmi 13. */
         const val AVATAR_MAX_DP = 92
         const val MAX_CLASSIFY = 12
-        /** Regions whose long side is at most this (dp) use [SMALL_STRONG_MIN] for level 2's strong rule. 110 dp = 302 px on the Redmi 13. */
+        /** Regions whose long side is at most this (dp) use [ModestyThresholds.strongSmall] for level 2's strong rule. 110 dp = 302 px on the Redmi 13. */
         const val SMALL_STRONG_DP = 110
-        /** Strong threshold for small regions (BALANCED/RELAXED). PC, f13 on dev feed shrunk to ~140 px: ts 0.35 -> 0.55 gave
-         *  recall 90.8 -> 82.8%, modest covers 9.7 -> 6.8% (ml/RUNS.md, 18 Dec 2026). */
-        const val SMALL_STRONG_MIN = 0.6f
         /** Stop classifying after this long; the remaining regions are skipped unclassified. */
         const val CLASSIFY_BUDGET_MS = 800L
         const val WINDOW_DEBOUNCE_MS = 150L
@@ -1670,9 +1644,6 @@ class FilterService : AccessibilityService() {
         const val WA_TREE_BUDGET_MS = 25L
         const val WA_MIN_IMG_PX = 120
         const val WA_VIEWER_MIN_PX = 180
-
-        /** At level 2+, a nudity score below this is captioned "revealing" when that fires too. */
-        const val NUDE_CAPTION_MIN = 0.5f
 
         /** Windows drawn over the current app by the system: their events are ignored. */
         /** WhatsApp screens that show a contact's profile photo (both protected, phone 15 Dec 2026). */

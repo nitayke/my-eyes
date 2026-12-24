@@ -11,7 +11,7 @@ class MetricsReportTest {
 
     private fun envelope(model: String = "Xiaomi 23129RN51X") = ReportEnvelope(
         day = "2026-12-20", appVersion = "0.5.0-beta1", modelVersion = "full_f6", androidSdk = 34,
-        deviceModel = model, level = 2, blockMen = false, daysSinceInstall = 17, activeDays7 = 5,
+        deviceModel = model, level = 2, daysSinceInstall = 17, activeDays7 = 5,
         serviceEnabled = true,
     )
 

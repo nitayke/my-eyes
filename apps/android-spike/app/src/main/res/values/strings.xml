@@ -66,7 +66,7 @@
     <string name="status_pill_action">נדרשת פעולה</string>
     <string name="status_pill_expired">פג תוקף</string>
     <string name="status_beta_expired_title">גרסת הבטא הסתיימה</string>
-    <string name="status_beta_expired_body">תקופת הניסיון של הגרסה הזו הסתיימה (15 בינואר 2027). להמשך שימוש, התקינו את הגרסה העדכנית.</string>
+    <string name="status_beta_expired_body">תקופת הניסיון של הגרסה הזו הסתיימה (15 בפברואר 2027). להמשך שימוש, התקינו את הגרסה העדכנית.</string>
     <string name="status_no_consent_title">הסינון כבוי</string>
     <string name="action_enable">הפעלת הסינון</string>
     <string name="status_service_off_title">כמעט סיימנו</string>
@@ -119,18 +119,14 @@
     <!-- Home: level -->
     <string name="home_level_title">רמת סינון</string>
     <string name="level_recommended">מומלץ</string>
-    <string name="level_1_title">עירום</string>
-    <string name="level_1_desc">רק עירום. רשת ביטחון מינימלית.</string>
-    <string name="level_2_title">לבוש חושפני</string>
-    <string name="level_2_desc">גם בגדי ים, הלבשה תחתונה, גופיות ומחשוף עמוק.</string>
-    <string name="level_3_title">צניעות מלאה</string>
-    <string name="level_3_desc">גם שרוול קצר, וחצאית או מכנסיים מעל הברך.</string>
-    <string name="level_4_title">כל אישה</string>
-    <string name="level_4_desc">כל תמונה שיש בה אישה, בלי קשר ללבוש.</string>
+    <string name="level_1_title">בסיסי</string>
+    <string name="level_1_desc">עירום בלבד.</string>
+    <string name="level_2_title">רגיל</string>
+    <string name="level_2_desc">גם תמונות חושפניות.</string>
+    <string name="level_3_title">מורחב</string>
+    <string name="level_3_desc">גם תמונות פחות צנועות.</string>
     <string name="home_level_hint">אפשר לשנות בכל רגע</string>
     <string name="home_options_title">אפשרויות</string>
-    <string name="home_block_men">לכסות גם גברים</string>
-    <string name="home_block_men_sub">בלבוש חלקי</string>
     <string name="home_blur_covers">כיסוי מטושטש</string>
     <string name="home_blur_covers_sub">במקום מלבן אטום</string>
     <string name="home_auto_skip">דילוג על סרטון קצר</string>
@@ -139,9 +135,7 @@
     <!-- What the model saw: cover caption and skip notice -->
     <string name="why_nude">עירום</string>
     <string name="why_reveal">לבוש חושפני</string>
-    <string name="why_casual">לבוש קצר</string>
-    <string name="why_woman">אישה</string>
-    <string name="why_man">גבר בלבוש חלקי</string>
+    <string name="why_casual">לבוש פחות צנוע</string>
     <string name="why_unclassified">עוד לא נבדק</string>
     <!-- Tap to reveal (spec 2.3.4): the small button on a cover, and the hint for sure nudity -->
     <string name="reveal_photo">הצג את התמונה</string>
@@ -184,7 +178,7 @@
     <string name="home_sensitivity_relaxed">מקלה</string>
     <string name="home_sensitivity_balanced">מאוזנת</string>
     <string name="home_sensitivity_strict">מחמירה</string>
-    <string name="sensitivity_note_relaxed">פחות כיסויים מיותרים. לפעמים תמונה חושפנית תישאר גלויה. עירום מכוסה כמו במצב מאוזן.</string>
+    <string name="sensitivity_note_relaxed">פחות כיסויים מיותרים. לפעמים תמונה חושפנית תישאר גלויה.</string>
     <string name="sensitivity_note_balanced">ברירת המחדל: איזון בין תפיסה לכיסויים מיותרים.</string>
     <string name="sensitivity_note_strict">כמעט שום תמונה חושפנית לא תפוספס, אבל יהיו יותר כיסויים מיותרים.</string>
     <string name="home_veil_title">כיסוי בזמן גלילה</string>
