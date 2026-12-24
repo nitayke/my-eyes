@@ -124,14 +124,20 @@ def write(dirs):
         for one in sorted(glob.glob(f"{d}/single*/rows.json")):
             by_path = {f"{q}/look/{name(i)}.jpg": r for q in dirs for i, r in jobs[q].items() if r.get("look")}  # the arms of one job were looked at together with the limbs of the other
             minors |= {photo(by_path[p]) for p in json.load(open(os.path.join(os.path.dirname(one), "drop.json"), encoding="utf-8"))}
+            f = os.path.join(os.path.dirname(one), "checked.json")  # {id of the round: right targets}: what the main session saw where the label and a nearly sure teacher disagree
+            checked = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}
             for t in json.load(open(one, encoding="utf-8")):
                 r = by_path[t["path"]]
                 seen = (t.get("seen") or "").lower()
                 if ART.search(seen) and (t["t_nude"] or BARE.search(seen)):  # the guide does not say whether a nude statue is nudity, and the labelers answered both ways
                     st[r["group"]]["nude art, left out"] += 1
                     continue
+                right_answer = checked.get(t["id"])
+                if right_answer:
+                    t.update(right_answer, **(dict.fromkeys(z for z in L2_Z if t.get(z) == 0) if right_answer["t_strong"] is None else {}))
+                    st["masks"][f"looked at again: strong {right_answer['t_strong']}"] += 1
                 if t["t_woman"] == 1 or r["group"].startswith("women"):
-                    t = shoulders(masked(t, r["teacher"][G], st["masks"]), r["teacher"], st)
+                    t = shoulders(t if right_answer else masked(t, r["teacher"][G], st["masks"]), r["teacher"], st)
                 st[r["group"]]["no woman" if t["t_woman"] == 0 else f"a woman, strong {t['t_strong']}"] += 1
                 add(r, t, os.path.dirname(os.path.dirname(t["path"])))
     held = [r for r in held if r["id"][:16] + ".jpg" not in minors]

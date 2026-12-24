@@ -8,6 +8,8 @@ swimwear or shirtless and crowded beaches with tiny people (RESULTS.md, 24 Dec 2
   women2 (24 Dec, after 500 labels of `women`: the teacher is unsure and only 3% are exposed at level 2; of those that it would cover at level 3 half are modest, short sleeves of the older guide): other photos,
          half of them unsure at level 2 (.3-.85), half covered at level 3 only
   empty  beaches, pools and coasts without any person box or label: all answers are no
+  nobody (25 Dec) any photo without a person box or label where the phone model is suspicious: things that are covered for nothing are the user's main complaint
+  men2   (25 Dec) more men: other photos than those that an earlier job scored
   heads  only the head of a woman in an exposed photo (a cut card at the edge of the screen, a round profile picture): cut at the chin by the head's box, so nothing below the neck is seen
   arms   close-ups of an arm, a hand or a foot, cut by their boxes (two of the user's reports are such pictures)
   legs   the same with legs. Guide v7 (user, 24 Dec 2026): a body part that does not tell whether it is a woman's is not covered, so somebody has to look for a clue in each of them
@@ -101,11 +103,12 @@ def lines(url):
 # 1. the Open Images photos of the packs
 where, packs = {}, f"{TMP}/packs"
 os.makedirs(packs, exist_ok=True)
-bins = [f for p in ("base", "oi6") for f in glob.glob(f"{os.path.dirname(one(f'rows_{p}.json'))}/{p}_*.bin")]
+PACKS = [p for p in ("base", "oi6", "oi8") if glob.glob(f"{ROOT}/**/rows_{p}.json", recursive=True)]  # oi7 is Commons, without annotations
+bins = [f for p in PACKS for f in glob.glob(f"{os.path.dirname(one(f'rows_{p}.json'))}/{p}_*.bin")]
 with ThreadPoolExecutor(8) as ex:
     list(ex.map(lambda f: shutil.copyfile(f, f"{packs}/{os.path.basename(f)}"), bins))
 say(len(bins), f"files, {sum(os.path.getsize(f) for f in bins) / 1e9:.1f} GB copied")
-for p in ("base", "oi6"):
+for p in PACKS:
     f = one(f"rows_{p}.json")
     for r in json.load(open(f)):
         m = re.search(r"/oi/([0-9a-f]{16})\.jpg$", r["path"])
@@ -197,12 +200,14 @@ pools = dict(men=[i for i, t in tall.items() if t[1] >= SIXTH and t[0] == 0 and 
              tiny=[i for i, t in tall.items() if i in place and t[3] > 0 and 0 < t[2] < SIXTH and i not in child],
              women=[i for i, t in tall.items() if t[0] >= SIXTH and i not in child],
              empty=[i for i in sea if i not in tall and i not in anyone and i not in woman_said and i not in child])
-if "women2" in CAND:  # not the women that the first job scored (its output is a source of this one)
+if "nobody" in CAND:
+    pools["nobody"] = [i for i in where if i not in tall and i not in group and i not in anyone and i not in woman_said and i not in child]
+if {"women2", "men2", "nobody"} & set(CAND):  # not the photos that an earlier job scored (its output is a source of this one)
     done = {r["id"] for f in glob.glob(f"{ROOT}/**/hard_rows.json", recursive=True) for r in json.load(open(f))}
-    pools["women2"] = [i for i in pools["women"] if i not in done]
-    say(len(pools["women"]) - len(pools["women2"]), "women are done already")
+    pools.update(women2=[i for i in pools["women"] if i not in done], men2=[i for i in pools["men"] if i not in done], nobody=[i for i in pools.get("nobody", []) if i not in done])
+    say(len(pools["women"]) - len(pools["women2"]), "women and", len(pools["men"]) - len(pools["men2"]), "men are done already")
 taken = set()
-for g in (g for g in ("tiny", "empty", "men", "women", "women2") if g in CAND):
+for g in (g for g in ("tiny", "empty", "men", "women", "women2", "men2", "nobody") if g in CAND):
     left = sorted(i for i in pools[g] if i not in taken)
     pools[g] = rng.sample(left, min(len(left), CAND[g]))
     taken.update(pools[g])
@@ -297,6 +302,7 @@ for g, s in phone.items():
 sus = dict(men=lambda s: max(s[G] / .05, s[N] / .02, s[R] / .25, s[C] / .4), tiny=lambda s: s[G] / .08, women=lambda s: (.08 <= s[G] <= .93) * (1 + rng.random()),
            empty=lambda s: max(s[G] / .05, s[N] / .02, s[W] / .2), heads=lambda s: 1 + max(s[G] / .1, s[N] / .03), arms=lambda s: 1 + max(s[G] / .1, s[N] / .03))
 sus["legs"] = sus["arms"]
+sus["men2"], sus["nobody"] = sus["men"], lambda s: max(s[G] / .05, s[N] / .02, s[W] / .3)
 sus["women2"] = lambda s: (.2 <= s[G] <= .97 or s[C] >= .5) * (1 + rng.random())
 found = glob.glob(f"{ROOT}/**/ft_last.pt", recursive=True)
 sds = [torch.load(next(f for f in found if f.replace("\\", "/").endswith((f"teacher-{n}/ft_last.pt", f"/{n}/ft_last.pt"))), map_location="cpu") for n in ("ft8", "ft10", "ft12")]
@@ -307,7 +313,7 @@ rows = []
 for g in TEACH:
     ids = sorted((i for i, s in phone[g].items() if sus[g](s) >= 1), key=lambda i: -sus[g](phone[g][i]))
     n = len(ids)
-    if g in ("men", "heads", "arms", "legs"):  # half of the budget the worst, half at random: the easy ones teach too
+    if g in ("men", "men2", "heads", "arms", "legs"):  # half of the budget the worst, half at random: the easy ones teach too
         top = ids[:TEACH[g] // 2]
         ids = top + rng.sample(ids[len(top):], min(TEACH[g] - len(top), len(ids) - len(top)))
     ids = ids[:TEACH[g]]
@@ -326,13 +332,14 @@ wrong = dict(men=lambda t: max(t[G] / .15, t[N] / .03, t[R] / .4, t[C] / .5), ti
              empty=lambda t: max(t[G] / .15, t[N] / .03, t[W] / .3), heads=lambda t: max(t[G] / .15, t[N] / .04), arms=lambda t: max(t[G] / .15, t[N] / .04))
 wrong["legs"] = wrong["arms"]
 level2 = lambda t: .3 <= t[G] <= .85  # noqa: E731
+wrong["men2"], wrong["nobody"] = wrong["men"], wrong["empty"]
 wrong["women2"] = lambda t: float(level2(t) or (t[C] >= .5 and t[G] < .3))
 with tarfile.open(f"{OUT}/hard_look.tar", "w") as tf:
     for g in LOOK:
         mine = [r for r in rows if r["group"] == g]
         hot = sorted((r for r in mine if wrong[g](r["teacher"]) >= 1), key=lambda r: -wrong[g](r["teacher"]))
         cold = [r for r in mine if wrong[g](r["teacher"]) < 1]
-        pick = (rng.sample(hot, min(len(hot), LOOK[g])) if g == "women" else hot[:LOOK[g]]) + (rng.sample(cold, min(len(cold), 60)) if g in ("men", "heads", "arms", "legs", "empty") else [])
+        pick = (rng.sample(hot, min(len(hot), LOOK[g])) if g == "women" else hot[:LOOK[g]]) + (rng.sample(cold, min(len(cold), 60)) if g in ("men", "men2", "heads", "arms", "legs", "empty", "nobody") else [])
         if g == "women2":
             pick = [r for w in (True, False) for q in [[r for r in hot if level2(r["teacher"]) == w]] for r in rng.sample(q, min(len(q), LOOK[g] // 2))]
         for r in pick:
