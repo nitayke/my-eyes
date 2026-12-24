@@ -88,9 +88,8 @@ class Views(torch.utils.data.Dataset):
             hard = np.zeros(NT, bool)
         elif info.get("cropped"):  # a crop cannot add skin or people, but it can cut them away
             hard = hard & (y == 0)
-        f = ts.SIZE / max(im.size) if ts.LETTERBOX == "stretch" else min(1.0, ts.SIZE / max(im.size))
         clean = im if self.same else info["clean"]
-        wh = torch.tensor([max(1, round(im.width * f)), max(1, round(im.height * f))])
+        wh = torch.tensor(ts.fit(im.width, im.height, ts.SIZE))
         return ts.to_u8(ts.letterbox(im)), torch.from_numpy(y), torch.from_numpy(hard.astype(np.float32)), ts.to_u8(clean.resize((224, 224), Image.BICUBIC)), wh
 
 
@@ -126,6 +125,7 @@ class Buffer:
         self.used = torch.zeros(n, device=dev)
 
     def add(self, x, p, hard, seen, wh, tok=None):
+        """New views replace the oldest ones."""
         k = torch.arange(self.at, self.at + len(x), device=self.x.device) % self.n
         if tok is not None:
             self.tok[k] = tok
@@ -176,13 +176,18 @@ def at_photo(f, wh, n=7):
 class Student(torch.nn.Module):
     """ts.Net with all that a training step needs: logits, pooled features, and the map at the places of the teachers' patches."""
 
-    def __init__(self, net, patch):
+    def __init__(self, net, patch, black=0.0):
         super().__init__()
-        self.net, self.patch = net, patch
+        self.net, self.patch, self.black = net, patch, black
 
     def forward(self, x, wh):
+        """black: every view's normalized colours are moved by up to this much. Without it the padding is one exact constant, and f30a learned the value to which bfloat16 rounds it:
+        in float32 (this PC, the phone) black is .005 away from that, and the model scored wide photos 1-2 logits too low (24 Dec 2026, ml/RESULTS.md)."""
         n = self.net
-        f = n.backbone.forward_features((x - n.mean) / n.std)
+        x = (x - n.mean) / n.std
+        if self.black:
+            x = x + (torch.rand(len(x), 3, 1, 1, device=x.device, dtype=x.dtype) * 2 - 1) * self.black
+        f = n.backbone.forward_features(x)
         h = torch.cat([f.mean((2, 3)), f.amax((2, 3))], 1)
         return n.head(h), h, at_photo(f, wh) if self.patch else None
 
@@ -306,7 +311,9 @@ def main(a):
     hit = [i for i, r in enumerate(rows) if r.get("trusted") and os.path.basename(r["path"].replace("\\", "/")) in boost]
     w[hit] = np.maximum(w[hit], a.boost)
     data = Views(rows, a.packs, a.zoom_p, a.looks, a.trust, same=bool(a.same_view), phone_min=a.phone_min)
-    draw = Draw(w, [(data.phone, a.phone_share), (data.app, a.app_share)], 77 + a.seed)
+    state = os.path.join(a.out, "state.pt")  # a machine can be taken away, and a session ends: the next one goes on from the last save
+    st = next((torch.load(f, map_location="cpu", weights_only=False) for f in (state, a.state) if a.resume and f and os.path.exists(f)), None)
+    draw = Draw(w, [(data.phone, a.phone_share), (data.app, a.app_share)], 77 + a.seed + (st["step"] if st else 0))
     say(f"{len(rows)} rows, {int(data.phone.sum())} real phone regions = {float(draw.w[torch.as_tensor(data.phone)].sum() / draw.w.sum()):.0%} of the views, {int(data.app.sum())} regions of app screens = {float(draw.w[torch.as_tensor(data.app)].sum() / draw.w.sum()):.0%}; {len(hit)} boosted; held out:",
         {k: len(v) for k, v in held.items()}, "searches", sorted(out_q)[:4], "...")
     sets = {k: (Views(v, a.packs, 0.0, 0.0, 0), v) for k, v in held.items() if v}
@@ -330,7 +337,7 @@ def main(a):
     feat = Features(net.head[0].in_features, dim).to(dev)
     net = net.to(dev, memory_format=torch.channels_last)
     ema = copy.deepcopy(net).eval().requires_grad_(False)
-    run_net = Student(net, a.patch > 0)
+    run_net = Student(net, a.patch > 0, a.black)
     run_net = torch.compile(run_net) if a.compile else run_net
     tokens = Features(net.head[0].in_features // 2, 768).to(dev) if a.patch > 0 else None
     if a.compile > 1:  # the colour changes too: 8 orders of the operations, two batch sizes
@@ -371,7 +378,7 @@ def main(a):
                     xs.append(torch.stack([ts.to_u8(ts.letterbox(im)) for im in ims]))
                     ps.append(teachers(torch.stack([ts.to_u8(im.resize((224, 224), Image.BICUBIC)) for im in ims]).to(tdev), True)[0].cpu())
         return torch.cat(xs), torch.cat(ps)
-    kept = os.path.join(a.tmp, f"exam_{abs(hash((a.rows, a.teacher, a.teacher_w, a.held, a.held_public, a.held_from, a.phone_min, ts.LETTERBOX, a.exam_on_train, a.exam_cut))):x}.pt") if a.tmp else ""  # PYTHONHASHSEED=0
+    kept = os.path.join(a.tmp, f"exam_{abs(hash((a.rows, a.teacher, a.teacher_w, a.held, a.held_public, a.held_from, a.phone_min, ts.LETTERBOX, ts.SHAPE, a.exam_on_train, a.exam_cut))):x}.pt") if a.tmp else ""  # PYTHONHASHSEED=0
     if kept and os.path.exists(kept):
         exam = torch.load(kept)
     else:
@@ -383,7 +390,7 @@ def main(a):
 
     def examine(m):
         m.eval()
-        with torch.inference_mode(), torch.autocast(**amp):
+        with torch.inference_mode():  # in float32, like the PC and the phone: half precision hid f30a's trouble with black
             z = {k: torch.cat([m((x[i:i + 512].to(dev).float() / 255).to(memory_format=torch.channels_last), logits=True).float().cpu() for i in range(0, len(x), 512)]) for k, (x, _) in exam.items()}
         return {k: dict(kl=round(kl(z[k], p), 1), **needless(z[k], p)) for k, (_, p) in exam.items()}
     say("distance of the start weights from the teachers on the held-out sets:", examine(ema))
@@ -397,17 +404,17 @@ def main(a):
     net.train()
     buf = Buffer(a.buffer, dim, a.prio, dev, [float(v) for v in a.strata.split(",")] if a.strata else None, 49 if a.patch > 0 else 0)
     total, step, fresh, log, t_mark, wait, t_cal, s_cal = a.steps, 0, 0, [], time.time(), 0.0, None, 0
-    run, owed, probe, t_teach = torch.zeros(4, device=dev), 0.0, gpu, 0.0
+    run, owed, probe, t_teach = torch.zeros(6, device=dev), 0.0, gpu, 0.0
     strong = tuple(v * a.jitter for v in ts.JITTER)
     ts.JITTER = tuple(v * 0.3 for v in strong) if a.same_jitter else strong  # what every use of a view adds
     saves = [round(total * k / a.saves) for k in range(1, a.saves + 1)] if total else []
-    state = os.path.join(a.out, "state.pt")  # a cloud machine can be taken away: the next one goes on from the last save
-    if a.resume and os.path.exists(state):
-        st = torch.load(state, map_location="cpu", weights_only=False)
+    if st:
         for m, k in ((net, "net"), (ema, "ema"), (feat, "feat"), (opt, "opt")) + (((tokens, "tokens"),) if tokens else ()):
             m.load_state_dict(st[k])
         step, total, fresh, log, saves = (st[k] for k in ("step", "total", "fresh", "log", "saves"))
         say(f"goes on from step {step} of {total}")
+        del st
+    paused = False
     def scored(batch):
         """A batch of the image workers with the teachers' answers, ready for the buffer."""
         nonlocal probe, t_teach
@@ -487,8 +494,9 @@ def main(a):
                 torch._foreach_lerp_(e_p, n_p, 1 - min(a.ema, (step + 1) / (step + 10)))
                 floor = per_view(torch.logit(p_k.clamp(1e-5, 1 - 1e-5)), p_k, h_k, pw, a.distill_temp, mid, sw) * out_w
                 gap = ((each.detach() - floor) * (h_k < 0.5))[:, :6].mean(1)  # what a perfect copy of the teachers would not lose
+                new_k = (buf.used[k] == 0).float()  # the first use of a view: later uses flatter while the learning rate is high (f30a)
                 buf.note(k, gap)
-                run += torch.stack([l_out.detach(), gap.mean(), l_feat.detach(), torch.ones((), device=dev)])
+                run += torch.stack([l_out.detach(), gap.mean(), l_feat.detach(), torch.ones((), device=dev), (gap * new_k).sum(), new_k.sum()])
             step += 1
             if not total and step == a.warm // 2:
                 gpu and torch.cuda.synchronize()
@@ -501,20 +509,20 @@ def main(a):
                 say(f"{1000 * sec:.0f} ms a step = {a.bs / sec:.0f} views per s; {total} steps = {total * a.bs / 1e6:.1f}M views fit in {a.minutes:.0f} min")
             if total and a.minutes and step % 20 == 0 and time.time() - t0 > a.minutes * 60 * 1.1:
                 total = step  # slower than measured: stop in time
-            if step % a.log_every == 0 or step in saves or step == total:
+            paused = bool(a.pause and step < total and step % 20 == 0 and time.time() - t0 > a.pause * 60)
+            if step % a.log_every == 0 or step in saves or step == total or paused:
                 gpu and torch.cuda.synchronize()
                 n = float(run[3])
                 l1, l2, l3 = (run[:3] / n).tolist()
-                line = dict(step=step, views=step * a.bs, fresh=fresh, loss=round(l1, 4), gap=round(l2, 4), feat=round(l3, 4), lr=round(base[1] * f, 6), ms=round(1000 * (time.time() - t_mark) / n, 1),
+                line = dict(step=step, views=step * a.bs, fresh=fresh, loss=round(l1, 4), gap=round(l2, 4), gap_new=round(float(run[4] / run[5].clamp(min=1)), 4), feat=round(l3, 4), lr=round(base[1] * f, 6), ms=round(1000 * (time.time() - t_mark) / n, 1),
                             wait=round(1000 * wait / n, 1), teach=round(t_teach), minutes=round((time.time() - t0) / 60, 1))
                 if gpu:
                     line["gb"] = round(torch.cuda.max_memory_allocated() / 1e9, 1)
-                if step in saves or step == total:
+                if step in saves or step == total or paused:
                     def some():
                         i = buf.draw(a.bs)
                         return mirror(ts.gpu_jitter(buf.x[i], buf.wh[i], orders=ORDERS), buf.wh[i])[0].to(memory_format=torch.channels_last)
-                    with torch.autocast(**amp):
-                        settle(ema, some, a.settle)
+                    settle(ema, some, a.settle)  # float32, as it will be used
                     sd = cpu_state(ema)
                     file = os.path.join(a.out, "last_ema.pt" if step == total else f"ema_{step}.pt")
                     torch.save(sd, file + ".tmp")
@@ -528,23 +536,27 @@ def main(a):
                         if os.environ.get("LONG_STOP"):  # test: the machine is taken away here
                             say("stopped by the test at step", step)
                             os._exit(3)
-                run, t_mark, wait, probe = torch.zeros(4, device=dev), time.time(), 0.0, gpu
+                run, t_mark, wait, probe = torch.zeros(6, device=dev), time.time(), 0.0, gpu
                 log.append(line)
                 say(json.dumps(line))
                 with open(os.path.join(a.out, "log.tmp"), "w") as f_log:
                     json.dump(dict(args=vars(a), log=log, total=total), f_log, indent=1)
                 os.replace(os.path.join(a.out, "log.tmp"), os.path.join(a.out, "log.json"))
-            if total and step >= total:
+            if paused or total and step >= total:
                 break
+        if paused:
+            say(f"paused at step {step} of {total}: {state} goes on from here (--resume 1 --state)")
+            break
     if ahead:
         ahead.stop.set()
         ahead.th.join(60)
-    if os.path.exists(state):
+    if os.path.exists(state) and not paused:
         os.remove(state)
     say("uses of a view: mean", round(float(buf.used[:buf.full].mean()), 2), "never used", f"{float((buf.used[:buf.full] == 0).float().mean()):.0%}", "done")
 
 
 def parser():
+    """All options; defaults are those of the first trials, not of f30a (its settings: ml/RUNS.md)."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--rows", required=True, help="a.json,b.json of ml/modal_long.py::pack")
     ap.add_argument("--packs", default="", help="folder of the big image files (empty: the rows' own files)")
@@ -586,9 +598,12 @@ def parser():
     ap.add_argument("--tmp", default="", help="folder that keeps the held-out views and answers for the next run")
     ap.add_argument("--save-exam", default="")
     ap.add_argument("--resume", type=int, default=0, help="1: state.pt at every save, and go on from it")
+    ap.add_argument("--state", default="", help="the state.pt of an earlier job, when --out has none")
+    ap.add_argument("--pause", type=float, default=0, help="save the state and stop after this many minutes; one learning-rate curve (--steps) can so span two sessions")
     ap.add_argument("--center", type=int, default=0)
     ap.add_argument("--feat-end", type=float, default=1.0, help="the features' weight falls to this part of --feat at the end")
     ap.add_argument("--jitter", type=float, default=1.0)
+    ap.add_argument("--black", type=float, default=0.05, help="moves the normalized colours of every view by up to this much, so that no exact value of black is learned")
     ap.add_argument("--same-jitter", type=int, default=0)
     ap.add_argument("--dropout", type=float, default=0.2)
     ap.add_argument("--same-view", type=int, default=0, help="1: the teachers see the student's picture with all its damage (blur, JPEG, small size), not the clean one")

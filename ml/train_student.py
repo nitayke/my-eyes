@@ -49,12 +49,26 @@ HEB = "אבגדהוזחטיכלמנסעפצקרשת "
 LETTERBOX = os.environ.get("LETTERBOX", "pad")
 
 
+# CANVAS_SHAPE=L (with LETTERBOX=stretch): a wide or tall photo is squeezed until its long side is at most L times its short side; 1 = it always fills the whole input, as the
+# teachers see it. A 16:9 photo in a letterbox gets 180 of 320 rows, and f30a scored wide regions far too low (24 Dec 2026).
+SHAPE = float(os.environ.get("CANVAS_SHAPE", "99"))
+
+
+def fit(w, h, size):
+    """Width and height of a photo on the canvas."""
+    if LETTERBOX != "stretch":
+        f = min(1.0, size / max(w, h))
+        return max(1, round(w * f)), max(1, round(h * f))
+    if w >= h:
+        return size, max(1, round(size / min(w / h, SHAPE)))
+    return max(1, round(size / min(h / w, SHAPE))), size
+
+
 def letterbox(im, size=None):
     size = size or SIZE  # read at call time, so a caller can change train_student.SIZE
     im = im.copy()
-    if LETTERBOX == "stretch" and max(im.size) != size:
-        f = size / max(im.size)
-        im = im.resize((max(1, round(im.width * f)), max(1, round(im.height * f))), Image.BILINEAR)
+    if LETTERBOX == "stretch" and im.size != fit(*im.size, size):
+        im = im.resize(fit(*im.size, size), Image.BILINEAR)
     im.thumbnail((size, size))
     canvas = Image.new("RGB", (size, size))
     canvas.paste(im, (0, 0))

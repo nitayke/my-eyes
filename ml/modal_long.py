@@ -210,6 +210,9 @@ def check():
     rows = _load(f"{L}/rows_base.json")
     keep = {r["img"][0] for r in rows if "/phone_train/" in r["path"]} | {rows[0]["img"][0], [r for r in rows if "/kaggle/" in r["path"]][0]["img"][0]}
     rows = [r for r in rows if r["img"][0] in keep]
+    for r in [r for r in rows if "/phone_train/" not in r["path"]][:60]:  # as if they came from public app screens
+        r["path"] = "/x/app_screens/" + os.path.basename(r["path"])
+    json.dump([r["path"] for r in rows[100:140]], open("/tmp/drop.json", "w"))
     print(len(rows), "rows in", sorted(keep), flush=True)
     json.dump(rows, open("/tmp/rows.json", "w"))
     for f in keep:
@@ -218,10 +221,67 @@ def check():
     cmd = [sys.executable, "/app/train_long.py", "--rows", "/tmp/rows.json", "--packs", "/tmp/packs", "--out", "/tmp/out", "--init", _one("f29f_last_ema.pt"), "--teacher", f"{P}/{TEACHERS['ft8'][0]},{P}/{TEACHERS['ft11'][0]}",
            "--teacher-w", "1:1,1:2", "--fonts", f"{P}/f27_inputs", "--boost-ids", "/tmp/boost_ids.json", "--steps", "6", "--bs", "8", "--fresh-bs", "8", "--buffer", "56", "--reuse", "1.5", "--prio", "0.6", "--workers", "3",
            "--warm", "2", "--saves", "2", "--log-every", "2", "--held", "1", "--held-public", "40", "--mix", "0.3", "--center", "1", "--same-jitter", "1", "--feat-end", "0.2", "--tmp", "/tmp", "--same-view", "1",
-           "--phone-min", "150", "--strata", "0.35,0.2", "--soft-pos", "1,1,1,1,3,3", "--patch", "5", "--patch-from", "0,1", "--out-weight", "1,0.7,1,0.3,1.5,2", "--resume", "1"]
-    env = dict(os.environ, OUTPUTS="zones", PYTHONUNBUFFERED="1", PYTHONHASHSEED="0")
+           "--phone-min", "150", "--strata", "0.35,0.2", "--soft-pos", "1,1,1,1,3,3", "--patch", "5", "--patch-from", "0,1", "--out-weight", "1,0.7,1,0.3,1.5,2", "--resume", "1", "--drop", "/tmp/drop.json", "--app-share", "0.1", "--phone-share", "0.2"]
+    env = dict(os.environ, OUTPUTS="zones", LETTERBOX="stretch", CANVAS_SHAPE="1.25", PYTHONUNBUFFERED="1", PYTHONHASHSEED="0")
     print("exit", subprocess.run(cmd, env=dict(env, LONG_STOP="1")).returncode, "(3 = the test took the machine away after the first save)", flush=True)
     print("exit", subprocess.run(cmd, env=env).returncode, sorted(os.listdir("/tmp/out")), flush=True)
+    two = [c.replace("/tmp/out", "/tmp/two") for c in cmd]  # one curve over two sessions: pause, then go on in another folder from the state of the first
+    two[two.index("--steps") + 1] = "24"
+    print("exit", subprocess.run(two + ["--pause", "0.01"], env=env).returncode, sorted(os.listdir("/tmp/two")), flush=True)
+    three = [c.replace("/tmp/two", "/tmp/three") for c in two]
+    print("exit", subprocess.run(three + ["--state", "/tmp/two/state.pt"], env=env).returncode, sorted(os.listdir("/tmp/three")), flush=True)
+
+
+@app.function(image=gpu_image, volumes={"/data": vol}, timeout=1200, cpu=4.0, memory=16384)
+def shapes(run: str = "f30a", n: int = 420):
+    """Distance of a finished run from two teachers by the shape of the photo, with the pictures and the code of the training machine; a few photos and all answers are kept for the PC."""
+    import sys
+    import random
+    os.environ.update(OUTPUTS="zones", LOOK_FONTS=f"{P}/f27_inputs")
+    sys.path.insert(0, "/app")
+    import numpy as np
+    import torch
+    import PIL
+    import train_long as tl
+    import train_student as ts
+    print("LETTERBOX", ts.LETTERBOX, "size", ts.SIZE, "torch", torch.__version__, "pillow", PIL.__version__, flush=True)
+    torch.set_num_threads(4)
+    rows = [r for r in _load(f"{L}/rows_base.json") if r["img"][0] == "base_oi_fetch_oi_000.bin"]
+    random.Random(4).shuffle(rows)
+    data = tl.Views(rows, L, 0.0, 0.0, 0, same=True)
+    ims = [data.open(i) for i in range(1500)]
+    wide = [i for i, im in enumerate(ims) if im.width / im.height >= 1.4][:n // 3]
+    rest = [i for i, im in enumerate(ims) if im.width / im.height < 1.4][:n - len(wide)]
+    idx = wide + rest
+    views = [data[i] for i in idx]
+    nets = {k: ts.load_net(f).eval() for k, f in (("f29f", _one("f29f_last_ema.pt")), (run, f"/data/runs/{run}/last_ema.pt"))}
+    teach = [ts.load_teacher(f"{P}/{TEACHERS[k][0]}").eval() for k in ("ft8", "ft11")]
+    out, sig = {}, lambda z: 1 / (1 + np.exp(-z))
+    with torch.inference_mode():
+        for name, x, xt in (("clean", torch.stack([ts.to_u8(ts.letterbox(ims[i])) for i in idx]), torch.stack([ts.to_u8(ims[i].resize((224, 224), 3)) for i in idx])),
+                            ("views", torch.stack([v[0] for v in views]), torch.stack([v[3] for v in views]))):
+            t = np.mean([torch.cat([m.head(m.enc(pixel_values=(xt[i:i + 16].float() / 255 - .5) / .5).pooler_output)[:, :6].clamp(-7.6, 7.6) for i in range(0, len(xt), 16)]).numpy() for m in teach], 0)
+            out[f"{name}_t"] = t
+            for k, m in nets.items():
+                out[f"{name}_{k}"] = torch.cat([m(x[i:i + 32].float() / 255, logits=True)[:, :6] for i in range(0, len(x), 32)]).numpy()
+            wh = np.array([ims[i].size for i in idx], float) if name == "clean" else np.array([v[4].tolist() for v in views], float)
+            out[f"{name}_ar"] = ar = wh[:, 0] / wh[:, 1]
+            lit = (x.amax(1) > 12)
+            box = np.array([[int(v.any(0).nonzero().max()) + 1, int(v.any(1).nonzero().max()) + 1] for v in lit])
+            p = np.clip(sig(t), 1e-4, 1 - 1e-4)
+            for a, b in ((0, .8), (.8, 1.25), (1.25, 1.4), (1.4, 1.6), (1.6, 1.9), (1.9, 99)):
+                m = (ar >= a) & (ar < b)
+                if m.sum() > 4:
+                    kl = {k: 1000 * (p * np.log(p / np.clip(sig(out[f"{name}_{k}"]), 1e-4, 1 - 1e-4)) + (1 - p) * np.log((1 - p) / np.clip(1 - sig(out[f"{name}_{k}"]), 1e-4, 1)))[m].mean() for k in nets}
+                    print(f"{name} w/h {a:4.2f}-{b:5.2f} n {m.sum():3d} KL", {k: round(float(v), 1) for k, v in kl.items()}, "p(woman): teachers", round(float(p[m, 0].mean()), 3), {k: round(float(sig(out[f"{name}_{k}"])[m, 0].mean()), 3) for k in nets},
+                          "| photo on the canvas, median", np.median(box[m], 0).tolist(), flush=True)
+    buf, keep = [], idx[:60] + rest[:40]
+    for i in keep:
+        f, off, k = data.loc[i]
+        buf.append(open(os.path.join(L, data.files[f]), "rb").read()[off:off + k] if False else np.memmap(os.path.join(L, data.files[f]), np.uint8, "r")[off:off + k].tobytes())
+    at = [idx.index(i) for i in keep]
+    np.savez("/data/runs/shape_probe.npz", jpg=np.array(buf, dtype=object), **{k: v[at] for k, v in out.items() if k.startswith("clean")})
+    vol.commit()
 
 
 # ---- removing images from the big Kaggle dataset ----

@@ -279,8 +279,22 @@ def small(im, rng, pal, others):
     return c.resize((max(8, round(c.width * f)), max(8, round(c.height * f))), Image.BILINEAR)
 
 
+STRIPS = 0.12
+
+
 def look(im, rng, others=()):
-    """The photo `im` as a region of a phone screen; `others` = other photos for the cards around it."""
+    """The photo `im` as a region of a phone screen; `others` = other photos for the cards around it. STRIPS of them are cut to a strip 1.9 to 5 times as wide as it is high:
+    18% of the phone's regions are, and none of the imitated ones was (24 Dec 2026)."""
+    c = region(im, rng, others)
+    if rng.random() < STRIPS and c.width / c.height < 1.9:
+        h = max(24, round(c.width / 1.9 ** rng.uniform(1.0, 2.5)))
+        if h < c.height:
+            y = rng.randint(0, c.height - h)
+            c = c.crop((0, y, c.width, y + h))
+    return c
+
+
+def region(im, rng, others=()):
     pal = rng.choice(DARK if rng.random() < 0.55 else LIGHT)
     if rng.random() < 0.3:
         return small(im, rng, pal, others)
