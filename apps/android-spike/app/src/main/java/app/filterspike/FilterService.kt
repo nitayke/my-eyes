@@ -78,6 +78,8 @@ class FilterService : AccessibilityService() {
     private var lastFinder = ""
     /** Scores of photos already classified by the current model (worker thread only). */
     private val scoreCache = ScoreCache()
+    /** Level and sensitivity of the stored scores (worker): a close one is the mean of two views ([ModestyThresholds.isOpen]), so it holds only for them. */
+    private var scoredFor: Pair<Int, Sensitivity>? = null
     /** Classified photos by page position (worker thread); [memoryEpoch] changes (main thread) invalidate it. */
     private val photoMemory = PhotoMemory()
     @Volatile private var memoryEpoch = 0
@@ -1112,11 +1114,14 @@ class FilterService : AccessibilityService() {
                 // scroll) costs no inference and does not count against MAX_CLASSIFY.
                 val fresh = ArrayList<Pair<Rect, ByteArray>>()   // classified now: cached below
                 var invoked = 0
+                var looks = 0
                 var thumbNs = 0L
                 mod.resetTimes()
                 val todo = ArrayList<Pair<Rect, ByteArray>>()
                 // Page memory (PhotoMemory): a region inside a photo already classified at this page position, with
                 // the same pixels, reuses its scores (slices of a photo leaving the screen are never classified alone).
+                val rule = level to prefs.sensitivity
+                if (rule != scoredFor) { scoreCache.clear(); photoMemory.clear(); scoredFor = rule }
                 val epoch = memoryEpoch
                 // A second look must not reuse the scores of the first (its pixel match lets the end of a fade-in pass).
                 if (epoch != memoryEpochSeen || !canTrack() || second != null) { photoMemory.clear(); memoryEpochSeen = epoch }
@@ -1172,7 +1177,16 @@ class FilterService : AccessibilityService() {
                 while (i < todo.size) {
                     if (!budgetLeft()) { todo.subList(i, todo.size).forEach { unclassified += it.first }; break }
                     val part = todo.subList(i, i + mod.chunk(todo.size - i))
-                    val scores = mod.classify(bmp, part.map { it.first })
+                    val scores = mod.classify(bmp, part.map { it.first }).toMutableList()
+                    // Too close to call: one more view of the same photo, a bit nearer, and the mean of the two decides.
+                    val open = part.indices.filter { k -> part[k].first.let { r -> th.isOpen(level, scores[k], small = maxOf(r.width(), r.height()) <= smallLim) } }
+                    var j = 0
+                    while (j < open.size && budgetLeft()) {
+                        val again = open.subList(j, j + mod.chunk(open.size - j))
+                        val nearer = again.map { k -> Rect(part[k].first).apply { inset((width() * th.lookInset).toInt(), (height() * th.lookInset).toInt()) } }
+                        mod.classify(bmp, nearer).forEachIndexed { n, s -> scores[again[n]] = scores[again[n]].mean(s) }
+                        looks += again.size; j += again.size
+                    }
                     for ((k, rt) in part.withIndex()) {
                         modScores += rt.first to scores[k]; fresh += rt
                         val rr = rt.first
@@ -1207,7 +1221,7 @@ class FilterService : AccessibilityService() {
                 classifyMsAll = SystemClock.uptimeMillis() - classifyStart
                 if (memoryHits > 0 || grownHits > 0 || skippedSmall > 0 || kept > 0)
                     Log.d(TAG, "page memory: $memoryHits regions reused, $grownHits grown, $kept kept from memory, $skippedSmall avatar-sized skipped")
-                Log.d(TAG, "classify: $invoked invoked, cache ${scoreCache.hits}/${scoreCache.hits + scoreCache.misses} hits, " +
+                Log.d(TAG, "classify: $invoked invoked, $looks looked at twice, cache ${scoreCache.hits}/${scoreCache.hits + scoreCache.misses} hits, " +
                     "${SystemClock.uptimeMillis() - classifyStart}ms (thumb %.1f, draw %.1f, pixels %.1f, fill %.1f, run %.1f ms)".format(
                         java.util.Locale.US, thumbNs / 1e6, mod.stageNs[0] / 1e6, mod.stageNs[1] / 1e6, mod.stageNs[2] / 1e6, mod.stageNs[3] / 1e6))
                 if (unclassified.isNotEmpty()) Log.d(TAG, "unclassified: ${unclassified.size} of " +

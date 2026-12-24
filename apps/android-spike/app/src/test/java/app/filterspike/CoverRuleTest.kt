@@ -78,4 +78,28 @@ class CoverRuleTest {
         assertEquals(false, clear(1, scores(woman = 0.9f, nude = 0.05f)))
         assertEquals(false, clear(3, scores(woman = 0.1f, casual = 0.99f)))    // not covered at all
     }
+
+    /** Close to a threshold on either side: a second view decides. Far from it, or with the second view off: never. */
+    @Test fun closeDecisionsGetASecondView() {
+        val two = th.copy(lookInset = 0.12f, lookMargin = 1.5f)
+        fun open(level: Int, s: Modesty.Scores, small: Boolean = false) = two.isOpen(level, s, small)
+        assertEquals(true, open(2, scores(woman = 0.98f, strong = 0.35f)))
+        assertEquals(true, open(2, scores(woman = 0.98f, strong = 0.12f)))
+        assertEquals(false, open(2, scores(woman = 0.98f, strong = 0.05f)))
+        assertEquals(false, open(2, scores(woman = 0.98f, strong = 0.8f)))
+        assertEquals(false, open(2, scores(woman = 0.98f, strong = 0.35f, nude = 0.6f)))  // covered as nudity in any case
+        assertEquals(false, open(1, scores(woman = 0.98f, strong = 0.35f)))               // level 1 does not ask about it
+        assertEquals(true, open(1, scores(woman = 0.98f, nude = 0.03f)))
+        assertEquals(false, open(2, scores(woman = 0.2f, strong = 0.35f)))                // no woman there
+        assertEquals(true, open(2, scores(woman = 0.98f, strong = 0.4f), small = true))   // a small region needs .6
+        assertEquals(false, th.isOpen(2, scores(woman = 0.98f, strong = 0.35f), false))   // no second view in the sidecar
+    }
+
+    @Test fun twoViewsAreAveragedInLogOdds() {
+        val m = scores(woman = 0.8f, nude = 0.01f, strong = 0.5f).mean(scores(woman = 0.8f, nude = 0.01f, strong = 0.1f))
+        assertEquals(0.8f, m.woman, 1e-4f)
+        assertEquals(0.01f, m.nude, 1e-4f)
+        assertEquals(0.25f, m.strong, 1e-4f)
+        assertEquals(0.5f, scores(strong = 0f).mean(scores(strong = 1f)).strong, 1e-2f)
+    }
 }
