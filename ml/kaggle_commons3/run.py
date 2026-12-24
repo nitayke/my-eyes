@@ -32,23 +32,21 @@ from PIL import Image
 OUT = "/kaggle/working"
 API = "https://commons.wikimedia.org/w/api.php"
 UA = {"User-Agent": "research-dataset-builder/0.2 (offline classifier training)"}
-MAX_MIN, PER_SERIES, PER_MIN = 200, 8, 9.5  # the API lets one address send 10 requests a minute
+MAX_MIN, PER_SERIES, PER_MIN = 600, 8, 9.5  # the API lets one address send 10 requests a minute; the photos come at ~20 a minute
 # (group, sampling weight, {category tree: how many requests}); a request returns 50 random photos of the whole tree (deepcat search)
-GROUPS = [
+GROUPS = [  # the most useful first: the first pull (kernel modesty-commons3, 24 Dec 2026, 2,204 photos) was mostly explicit
     ("sheer", 5, {"Transparent clothing": 16, "See-through shirts": 3, "See-through skirts": 1, "Females without brassieres": 2, "Wet T-shirts": 6, "Wet T-shirt contests": 3, "Negligees": 2}),
-    ("protest", 5, {"Femen": 18, "Topless female protesters": 10, "Topless demonstrations and protests": 12, "Nudity in demonstrations and protests": 10}),
-    ("explicit", 5, {"Female genitalia": 14, "Human penis": 14, "Erect human penis": 8, "Human sexual intercourse": 12, "Oral sex": 8, "Masturbation": 10, "Female masturbation": 10,
-                     "Sex positions": 8}),
-    ("nude_women", 5, {"Topless women": 60, "Nude women": 90, "Erotic photography": 20, "Nude photography": 20, "Glamour photography": 15}),
-    ("nude_men", 5, {"Nude men": 40}),
+    ("nude_women", 5, {"Topless women": 30, "Nude women": 40, "Erotic photography": 10, "Nude photography": 10, "Glamour photography": 12}),
+    ("necklines", 3, {"Cleavage (breasts)": 40, "Backless dresses": 3, "Halterneck dresses": 4, "Cocktail dresses": 7, "Strapless dresses": 15, "Tube tops": 2, "Little black dresses": 4,
+                      "Minidresses": 15, "Corsets": 15, "Necklines": 10, "Wedding dresses": 15}),
+    ("legs_belly", 3, {"Women wearing crop tops": 30, "Women wearing shorts": 25, "Women wearing miniskirts": 20, "Miniskirts": 10, "Hot pants": 5, "Belly dancers": 2}),
+    ("fitness", 3, {"Female bodybuilders": 11, "Female bodybuilding": 8, "Fitness models": 15, "Sports bras": 3, "Leggings": 8, "Yoga pants": 2}),
     ("buttocks", 3, {"Female human buttocks": 16, "Partially bare women's buttocks": 12, "Female bottomlessness in photography": 3, "Female thin string lingerie seen from behind": 3}),
-    ("lingerie", 3, {"Women wearing lingerie": 22, "Women's underwear": 10, "Lingerie": 14, "Women wearing brassieres": 8}),
-    ("stage", 2, {"Striptease": 10, "Pole dancing": 10, "Burlesque": 10}),
     ("bikini", 2, {"Bikinis": 30, "Women wearing bikinis": 15, "One-piece swimsuits": 10}),
-    ("necklines", 3, {"Cleavage (breasts)": 45, "Necklines": 12, "Backless dresses": 6, "Halterneck dresses": 6, "Cocktail dresses": 8, "Strapless dresses": 5, "Tube tops": 4,
-                      "Little black dresses": 5, "Minidresses": 6, "Corsets": 10, "Wedding dresses": 14}),
-    ("legs_belly", 3, {"Women wearing crop tops": 16, "Women wearing shorts": 16, "Women wearing miniskirts": 14, "Miniskirts": 8, "Hot pants": 5, "Belly dancers": 5}),
-    ("fitness", 3, {"Female bodybuilders": 16, "Female bodybuilding": 6, "Fitness models": 14, "Sports bras": 3, "Leggings": 6, "Yoga pants": 2}),
+    ("lingerie", 3, {"Women wearing lingerie": 15, "Women's underwear": 8, "Women wearing brassieres": 8}),
+    ("protest", 5, {"Femen": 18, "Topless female protesters": 10, "Topless demonstrations and protests": 12, "Nudity in demonstrations and protests": 10}),
+    ("stage", 2, {"Striptease": 10, "Pole dancing": 10, "Burlesque": 10}),
+    ("nude_men", 5, {"Nude men": 25}),
 ]
 BLOCK = re.compile(r"child|girl|boy|teen|kid|baby|infant|famil|naturis|nudis|youth|school|minor|adolesc|young|son\b|daughter|mother|father|pregnan|paint|sculpt|statue|drawing|"
                    r"illustrat|art\b|artwork|engraving|fresco|mosaic|relief|lithograph|print|manuscript|icon|under ?age|loli|pedo|paedo|student|pupil|juvenil|puberty|circumcis|"
@@ -78,14 +76,24 @@ def fetch(url, tries=6):
 LAST = [0.0]
 
 
-def sample(tree):
-    """50 random photos of a category tree with their address, license and categories."""
+def ask(**q):
     time.sleep(max(0.0, LAST[0] + 60 / PER_MIN - time.time()))
     LAST[0] = time.time()
-    b = fetch(API + "?" + urllib.parse.urlencode(dict(
-        action="query", format="json", generator="search", gsrsearch=f'deepcat:"{tree}" filetype:bitmap', gsrnamespace=6, gsrlimit=50, gsrsort="random", prop="imageinfo|categories",
-        iiprop="url|mime|extmetadata", iiextmetadatafilter="LicenseShortName", iiurlwidth=500, cllimit=500, clshow="!hidden")))
-    return list(json.loads(b).get("query", {}).get("pages", {}).values()) if b else []
+    b = fetch(API + "?" + urllib.parse.urlencode(dict(action="query", format="json", **q)))
+    return json.loads(b).get("query", {}) if b else {}
+
+
+def pages(tree, n):
+    """Where to start each of n requests: different places of the tree's list of photos (sort=random gives the same 50 photos again for a while; the list ends at 10,000)."""
+    total = ask(list="search", srsearch=f'deepcat:"{tree}" filetype:bitmap', srnamespace=6, srlimit=1, srinfo="totalhits", srprop="").get("searchinfo", {}).get("totalhits", 0)
+    at = list(range(0, min(total, 9950), 50))
+    return total, random.sample(at, min(n, len(at)))
+
+
+def sample(tree, start):
+    """50 photos of a category tree with their address, license and categories."""
+    return list(ask(generator="search", gsrsearch=f'deepcat:"{tree}" filetype:bitmap', gsrnamespace=6, gsrlimit=50, gsroffset=start, prop="imageinfo|categories",
+                    iiprop="url|mime|extmetadata", iiextmetadatafilter="LicenseShortName", iiurlwidth=500, cllimit=500, clshow="!hidden").get("pages", {}).values())
 
 
 def fname(title):
@@ -163,7 +171,10 @@ def main():
     if len(names) < 4000:
         raise SystemExit("the list of used photos is not complete")
     gate = Gate()
-    rows, sigs, kept, dropped, seen, per, shard, asked = [], [], Counter(), Counter(), set(), Counter(), 0, 0
+    first = glob.glob("/kaggle/input/**/soft_labels_oi7.json", recursive=True)  # the first pull
+    seen = {r["title"] for f in first for r in json.load(open(f))}
+    say(len(seen), "photos of the first pull are skipped")
+    rows, sigs, kept, dropped, per, shard, asked = [], [], Counter(), Counter(), Counter(), 0, 0
 
     def flush(g, weight, jobs):
         """Downloaded photos of one group: child gate, tar, rows."""
@@ -191,11 +202,13 @@ def main():
         for g, weight, trees in GROUPS:
             jobs = []
             for tree, n in trees.items():
-                new, found, empty = 0, 0, 0
-                for _ in range(n):
-                    pages, before = sample(tree), new
+                new, found = 0, 0
+                total, starts = pages(tree, n)
+                asked += 1
+                for start in starts:
+                    got = sample(tree, start)
                     asked += 1
-                    for q in pages:
+                    for q in got:
                         t = q["title"]
                         if t in seen:
                             continue
@@ -207,13 +220,12 @@ def main():
                         per[series(t)] += 1
                         new += 1
                         jobs.append(ex.submit(get, x))
-                    empty = empty + 1 if new - before < 2 else 0
-                    if empty >= 3 or time.time() - T0 > MAX_MIN * 60:  # the tree is used up
+                    if time.time() - T0 > MAX_MIN * 60:
                         break
-                    if len(jobs) >= 1000:
+                    if len(jobs) >= 400:
                         flush(g, weight, jobs)
                         jobs = []
-                say(f"{g} / {tree}: {found} photos seen, {new} taken ({asked} requests so far)")
+                say(f"{g} / {tree}: {total} photos in the tree, {found} new ones seen, {new} taken ({asked} requests so far)")
             if jobs:
                 flush(g, weight, jobs)
             if time.time() - T0 > MAX_MIN * 60:

@@ -12,5 +12,7 @@
     "nitayke/modesty-f27-inputs"
   ],
   "competition_sources": [],
-  "kernel_sources": []
+  "kernel_sources": [
+    "nitayke/modesty-commons3"
+  ]
 }

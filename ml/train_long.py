@@ -210,6 +210,24 @@ def per_view(z, y, hard, pw, T, c, sw):
     return torch.where(hard > 0.5, bce(z, y, reduction="none") * (1 + (pw - 1) * y), soft)
 
 
+def settle(m, views, n):
+    """Batch-norm statistics of the averaged weights, measured with n batches of training views. While the learning rate is high, those of the running weights do not fit
+    them: f30a's first checkpoint looked three times worse than its start and was better than it (24 Dec 2026)."""
+    layers = [b for b in m.modules() if isinstance(b, torch.nn.BatchNorm2d)]
+    old = [b.momentum for b in layers]
+    m.eval()
+    for b in layers:
+        b.reset_running_stats()
+        b.momentum = None  # the plain mean over all batches
+        b.train()
+    with torch.no_grad():
+        for _ in range(n):
+            m(views())
+    for b, v in zip(layers, old):
+        b.momentum = v
+    m.eval()
+
+
 def needless(z, p):
     """The question that counts, with the teachers as judges: % of what they clearly leave alone that the student covers when it keeps 93-99% of what they clearly
     cover (mean over these recalls; it chooses its own thresholds). strong = level 2, nude = level 1 (96-99.5%)."""
@@ -474,13 +492,16 @@ def main(a):
                 if gpu:
                     line["gb"] = round(torch.cuda.max_memory_allocated() / 1e9, 1)
                 if step in saves or step == total:
-                    sd, names = cpu_state(net), {n for n, _ in ema.named_parameters()}
-                    sd.update({n: v for n, v in cpu_state(ema).items() if n in names})
+                    def some():
+                        i = buf.draw(a.bs)
+                        return mirror(ts.gpu_jitter(buf.x[i], buf.wh[i], orders=ORDERS), buf.wh[i])[0].to(memory_format=torch.channels_last)
+                    with torch.autocast(**amp):
+                        settle(ema, some, a.settle)
+                    sd = cpu_state(ema)
                     file = os.path.join(a.out, "last_ema.pt" if step == total else f"ema_{step}.pt")
                     torch.save(sd, file + ".tmp")
                     os.replace(file + ".tmp", file)
                     torch.save({n: v.half() if v.is_floating_point() else v for n, v in sd.items()}, file.replace(".pt", "_fp16.pt"))  # half the size, for a slow line
-                    ema.load_state_dict(sd)
                     line["held"] = examine(ema)
                     net.train()
                     if a.resume and step < total:
@@ -528,6 +549,7 @@ def parser():
     ap.add_argument("--wd", type=float, default=0.02)
     ap.add_argument("--ema", type=float, default=0.999)
     ap.add_argument("--warm", type=int, default=200)
+    ap.add_argument("--settle", type=int, default=40, help="batches that measure the batch-norm statistics of the averaged weights at every save")
     ap.add_argument("--saves", type=int, default=1)
     ap.add_argument("--log-every", type=int, default=50)
     ap.add_argument("--mix", type=float, default=0.0)
