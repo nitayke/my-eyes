@@ -2679,9 +2679,9 @@ f30c = f30b with "nudity with a bit of reveal". Thresholds fitted together with 
 - Level 2 may use a lower nudity threshold than level 1 since today: in one of the folds a single nude photo with a low `strong` pulled the strong threshold from .37 to .06 for everybody.
 
 ## Labels under guide v7: a limb without a clue to its owner (24 Dec 2026)
-- 319 training regions whose label counted a woman although the description names only parts of a body, labeled again by Haiku (`ml/out/label_f`, controls 25 of 27): 168 of the 285 that were level 2 or 3 now have no reason to cover,
-  132 of them "gender unknown". `ml/build_ft14.py` replaces the old labels.
-- Test: 200 of 245 phone regions of the same kind looked at again (`ml/out/label_t8`): 26 "gender unknown", 8 crowds of tiny people. A locked v8 needs the last 45 and a second vote.
+- 319 training regions whose label counted a woman although the description names only parts of a body, labeled again by Haiku (`ml/out/label_f`, controls 25 of 27): 168 of the 307 that were level 2 or 3 now have no reason to cover,
+  129 of them "gender unknown". `ml/build_ft14.py` replaces the old labels.
+- Test: 184 of 245 phone regions of the same kind looked at again (`ml/out/label_t8`): 27 "gender unknown" (three of them crowds of tiny people) and 8 more such crowds. A locked v8 needs the last 61 and a second vote.
 - Contact sheets of 9 instead of single pictures (180 known answers, 2 Haiku votes): "no woman" for 42 of 60 men and wrongly for 2 of 100 women; "not exposed" wrongly for 6 of 50. ~1,600 tokens a picture against 2,600 for the full questions, so
   only the beaches go on sheets.
 - App screens (MobileViews) against the test: 7,760 of 143,437 regions look like a test image, almost all of them blank; all are left out (`drop.json`).
