@@ -2656,3 +2656,32 @@ Five folds on the locked test (thresholds from four, numbers from the fifth), ph
 - A size of .1-.25 is about the same; a regression on all 15 outputs is no better than this one number.
 - At level 2 the same trick (strong + .15 casual) saves half a point and covers as many more bare shoulders: not used.
 - Fitting the last layer again to the teachers on 16,941 phone regions changes nothing (4.1 -> 4.0 at 95% recall): what is left is in the features.
+
+## A second view for close decisions: a third fewer needless covers at level 2, without training (24 Dec 2026)
+A region whose decision would change if its scores moved by 1.5 (log-odds) is looked at again with 12% of every side cut off; the mean of the two answers decides (`ml/second_look.py`, app: `ModestyThresholds.isOpen`).
+f30c = f30b with "nudity with a bit of reveal". Thresholds fitted together with the second view (`ml/calibrate_app.py f30c --look --folds`). All rows / five folds:
+
+| locked v7 | nudity or level-2 content found | needless on phone regions | level 1: covered of all that is not nude |
+|---|---|---|---|
+| level 1 balanced: f30b, in the app | 98.1 / 97.6 | 1.8 / 1.6 | 8.5 / 8.5 |
+| level 1 balanced: f30c + second view | 98.1 / 97.9 | **0.5 / 0.5** | **6.1 / 6.7** |
+| level 2 balanced: f30b | 91.0 / 91.0 | 3.0 / 2.9 | |
+| level 2 balanced: f30c + second view | 91.0 / 90.9 | **2.0 / 2.2** | |
+| level 3 balanced: f30b -> f30c + second view | 85.1 -> 85.3 | 8.0 -> 6.9 (folds 8.2 -> 7.4) | |
+| level 1 strict: f30b -> f30c + second view | 99.7 -> 99.6 | 5.6 -> 2.1 | 17.8 -> 13.9 |
+| level 2 strict: f30b -> f30c + second view | 97.2 -> 97.2 (folds 96.6 -> 96.3) | 8.2 -> 6.6 (7.8 -> 6.6) | |
+
+- Price: a second look for 13% of the test's phone regions (27% at strict), 5% of the 834 regions of real use; ~20 ms each on the Redmi.
+- Real use (`ml/real_use.py --app`, the teachers judge): level 2 balanced keeps the same 50 of the teachers' 54 covers with 2 needless ones instead of 4; strict 36 instead of 48; level 1 covers 9 regions instead of 13, level 3 96
+  instead of 114. The user's 54 reports: 11 covered at level 2 as before, 0 at level 1 (1), 23 at level 3 (26).
+- At strict, level 2 covers more men (7.4 -> 15.4%) because its nudity threshold without a woman went down; every setting without that costs more elsewhere.
+- How much to cut (folds, balanced level 2 needless): 5% 2.4, 8% 2.3, **12% 2.2**, 16% 2.8, 20% 2.9; mirrored 12% 2.2 but worse for men at strict; 12% and 16% together 2.3. Top half, bottom half and half resolution did not help.
+- Level 2 may use a lower nudity threshold than level 1 since today: in one of the folds a single nude photo with a low `strong` pulled the strong threshold from .37 to .06 for everybody.
+
+## Labels under guide v7: a limb without a clue to its owner (24 Dec 2026)
+- 319 training regions whose label counted a woman although the description names only parts of a body, labeled again by Haiku (`ml/out/label_f`, controls 25 of 27): 168 of the 285 that were level 2 or 3 now have no reason to cover,
+  132 of them "gender unknown". `ml/build_ft14.py` replaces the old labels.
+- Test: 200 of 245 phone regions of the same kind looked at again (`ml/out/label_t8`): 26 "gender unknown", 8 crowds of tiny people. A locked v8 needs the last 45 and a second vote.
+- Contact sheets of 9 instead of single pictures (180 known answers, 2 Haiku votes): "no woman" for 42 of 60 men and wrongly for 2 of 100 women; "not exposed" wrongly for 6 of 50. ~1,600 tokens a picture against 2,600 for the full questions, so
+  only the beaches go on sheets.
+- App screens (MobileViews) against the test: 7,760 of 143,437 regions look like a test image, almost all of them blank; all are left out (`drop.json`).

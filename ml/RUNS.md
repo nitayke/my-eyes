@@ -44,18 +44,21 @@ f29f on the same targets: L2 96.9 / 16.3, L1 99.4 / 20.3 (two nudity thresholds)
 9. **Test sets:** L2 strong is now usable (602 test positives). L1 is not (378, mostly Commons photos, few screens): ~1,450 are needed to prove the target.
 
 ## Next steps, in order
-0. **Guide v7 (user, 24 Dec 2026), before the teachers of step 2:** a body part with no clue to the gender is not a woman (was: "answer for both"). Find legs, arms and partial crops in the training rows and in
-   the new pictures, label them again, add them to the teachers' rows, and report them as their own slice of the test. Not started. `ml/sheet_round.py` / `ml/build_hard.py` answers "unsure" are left out today.
-1. **Labels for the teachers:** the round `ml/out/label_e` is done (871 screen regions, RESULTS.md; `ml/build_ft14.py` -> `ml/out/ft14_inputs/ft14_extra.json`, not uploaded yet). Next the pictures that
-   `ml/kaggle_hard_people` finds among the packed Open Images photos: men without a woman, crowded beaches with tiny people, women the teacher is unsure about.
-2. **New teachers, 26 Dec 08:00 PC time (free T4 x2, ~3.3 hours):** ft14 (SigLIP 224) and ft16 (SigLIP 2, 224) with the new labels on one GPU, ft15 (SigLIP 2 at 384 px, for small people) on the other.
-   Base: `ml/kaggle_ft12/run.py`. Score them on the PC (`ml/compare_teachers.py`, dev), choose the average.
+0. **f30c + second view = the next app version, no training** (branch `second-look`, worktree `../my-eyes-look`; model `ml/out/f30/f30c_320.tflite`; tested on the PC only, waits for the user's OK for the phone and Play). The model
+   file and `modesty_320.json` go into the assets TOGETHER: the thresholds of one are wrong for the other. Rollback: `ml/out/app_assets_beta8/`.
+1. **Labels for the teachers** (guide v7: a limb without a clue to its owner is not a woman). Done: 871 screen regions (`label_e`) and 319 regions of body parts (`label_f`) -> `ml/build_ft14.py` -> `ml/out/ft14_inputs/ft14_extra.json`,
+   not uploaded yet. Next the pictures that two Kaggle jobs find among the packed Open Images photos: `ml/kaggle_hard_people` (men, beaches, unsure women, heads, arms) and `ml/kaggle_limbs` (legs, arms):
+   `build_hard.py look DIR` -> `label_round.py` for `single.json`, `sheet_round.py` for `sheets.json` -> `build_hard.py write DIR DIR`. About 4,300 pictures; stop earlier if the quota is short (hot ones first).
+   The test needs the same: `ml/out/label_t8` parts 05 and 06, then a second vote on what changes -> locked v8, with the limbs as their own slice.
+2. **New teachers, 26 Dec 08:00 PC time (free T4 x2, ~4.5 hours):** `ml/kaggle_ft14`: ft14 (SigLIP 224) then ft16 (SigLIP 2, 224) on one GPU, ft15 (SigLIP 2 of 384 px at 320, for small people) on the other. Needs a new version of the
+   dataset `modesty-f31-inputs` (f30b.pt, drop.json, ft14_extra.json, hard_extra.json, more.json). Score them on the PC (`ml/score_teacher.py` must learn 320 px and SigLIP 2; `ml/compare_teachers.py`, dev), choose the average.
 3. **f31, the phone model, after them:** `ml/kaggle_long` on T4 x2 from f30b, fixed `--steps` ~62k over two sessions (`--pause` + `--state`: one cosine), five or six teachers online.
    - Packs: `modesty-long-pack-base` (396k rows), `-oi6` (159k new Open Images photos), `-oi7` (Commons), `-oi8` (`modesty-oi-fetch7-p0..p3`), `modesty-app-screens-p0..p3` (regions of ~20,000 Android apps from
      MobileViews, MIT, cut by the app's own finder; no labels, scored by the teachers while training).
    - Before it: leak check of the app screens and both Commons pulls against the test (`leaks7.py`) -> `--drop`.
+   - New options: `nude_mix` .15 (the teachers' nudity asks reveal too), `more` (hard pictures 2-3 times as often), `drop`.
    - The trainer was tested on CPUs only, never on two T4s: watch its first 20 minutes. Pass all of f30a's options (`make.py` passes only what it is given), `--black .05`, `--buffer` <= 12,000 (16 GB).
-4. **Then** `ml/calibrate_app.py`, the phone, Play (ask the user).
+4. **Then** `ml/mix_head.py` if it still helps, `ml/second_look.py`, `ml/calibrate_app.py NEW --look --folds`, `ml/real_use.py --app`, the phone, Play (ask the user).
 
 Also open:
 - `ml/data/domain_gap` train rows (~1,600) are not wired into training. Use ft8 soft labels but leave `t_woman` unlabeled (its recall there is 66%).

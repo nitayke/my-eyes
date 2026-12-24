@@ -1,7 +1,7 @@
 """The hard pictures of ml/kaggle_hard_people, looked at by Haiku -> rows for the next teachers (ml/kaggle_ft14) and lists for the next phone model (ml/train_long.py).
 
-    ml/.venv/Scripts/python ml/build_hard.py look DIR     # DIR = the job's output; unpacks hard_look.tar, writes sheets.json (for ml/sheet_round.py) and women.json (for ml/label_round.py)
-    ml/.venv/Scripts/python ml/build_hard.py write DIR    # reads DIR/sheets*/answers.json and DIR/women/rows.json; writes hard_extra.json, more.json, minors.json
+    ml/.venv/Scripts/python ml/build_hard.py look DIR         # DIR = the job's output; unpacks hard_look.tar, writes sheets.json (for ml/sheet_round.py) and single.json (for ml/label_round.py)
+    ml/.venv/Scripts/python ml/build_hard.py write DIR ...    # one or more jobs; reads DIR/sheets*/answers.json and DIR/single/rows.json; writes hard_extra.json, more.json, minors.json to ml/out/ft14_inputs
 
 hard_extra.json {"extra_rows": [...]}: id, path (oi_hard/<id>.jpg), img and cut (where run.py finds the picture in the packs), whole, boost, the targets and the zones; unknown = null.
   Sheets: two votes per picture, only equal answers count (a "yes" to nude or child in one vote is enough to leave the picture out).
@@ -9,7 +9,8 @@ hard_extra.json {"extra_rows": [...]}: id, path (oi_hard/<id>.jpg), img and cut 
     everybody tiny (under 1/6)       skin and clothes do not count (the guide's size bar); only where the boxes say the same. `whole`: never cropped much
     a woman, nothing exposed         level 2 is no, level 3 unknown; not where the teacher is nearly sure of the opposite (Haiku misses small exposures)
     anything else                    left out
-  Women the teacher is unsure about: the full questions of the guide, one picture at a time (ml/label_round.py), with the masks of ml/build_ft14.py.
+  Everything but the beaches: the full questions of the guide, one picture at a time (ml/label_round.py), as cheap as two votes on a sheet and far richer. The masks of ml/build_ft14.py only where the label
+  sees a woman, or the photo has the box of one: "no woman" on men, heads and limbs is what these pictures are for (guide v7: a limb without a clue to its owner is not covered).
 more.json {file name: factor}: photos that the phone model f30b judges differently from the teacher, both ways, and those that got a label here: drawn more often.
 minors.json: may show a minor in swimwear: out of every training.
 """
@@ -28,6 +29,7 @@ from levels import ZONES  # noqa: E402
 
 ALL = ("t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude", "t_strong", *ZONES)
 W, C, R, M, N, G = range(6)
+SHEETS, OUT = ("tiny", "empty"), "ml/out/ft14_inputs"
 L2_Z = ("z_swim", "z_breast", "z_belly", "z_back", "z_shoulder", "z_thigh_up")
 
 
@@ -46,7 +48,7 @@ def look(d):
     out = collections.defaultdict(list)
     for r in rows:
         if r.get("look"):
-            out["women" if r["group"] == "women" else "sheets"].append(dict(id=r["id"], group=r["group"], path=f"{d}/look/{name(r['id'])}.jpg"))
+            out["sheets" if r["group"] in SHEETS else "single"].append(dict(id=r["id"], group=r["group"], path=f"{d}/look/{name(r['id'])}.jpg"))
     for k, v in out.items():
         json.dump(v, open(f"{d}/{k}.json", "w", encoding="utf-8", newline="\n"))
         print(k, len(v), dict(collections.Counter(r["group"] for r in v)))
@@ -69,62 +71,66 @@ def from_votes(r, a):
     return ("a woman, exposed" if a["exposed"] == "yes" else "the votes differ"), None
 
 
-def write(d):
-    rows = {r["id"]: r for r in json.load(open(f"{d}/hard_rows.json", encoding="utf-8"))}
-    out, minors, st, right = [], set(), collections.defaultdict(collections.Counter), collections.Counter()
-    votes = {}
-    for f in sorted(glob.glob(f"{d}/sheets*/answers.json")):
-        votes.update(json.load(open(f, encoding="utf-8")))
-    base = {r["id"]: r["path"] for r in rows.values()}
+def write(dirs):
+    out, minors, st, right, more = {}, set(), collections.defaultdict(collections.Counter), collections.Counter(), {}
+    photo = lambda r: os.path.basename(r["path"].replace("\\", "/"))  # noqa: E731
+    everyone = []
 
-    def add(r, t, boost):
-        out.append(dict(id=r["id"], path=f"oi_hard/{name(r['id'])}.jpg", src="hard_" + r["group"], trusted=True, img=r["img"], cut=r["cut"], whole=r["group"] in ("tiny", "empty"), boost=boost,
-                        **{k: t.get(k) for k in ALL}))
+    def add(r, t):
+        out.setdefault(r["id"], dict(id=r["id"], path=f"oi_hard/{name(r['id'])}.jpg", src="hard_" + r["group"], trusted=True, img=r["img"], cut=r["cut"], whole=r["group"] in SHEETS,
+                                     boost=3.0 if r["look"] == "hot" else 1.0, **{k: t.get(k) for k in ALL}))
+        if t["t_strong"] == 0:
+            right[r["group"], r["look"], "the teacher would cover" if r["teacher"][G] >= .37 or r["teacher"][N] >= .07 else ""] += 1
 
-    for i, a in votes.items():
-        r = rows[i]
-        if a["child"] != "no":  # one "yes" or "unsure" is enough
-            minors.add(base[i])
-            st[r["group"]]["may show a minor"] += 1
-            continue
-        kind, t = from_votes(r, a)
-        st[r["group"]][kind] += 1
-        if t:
-            add(r, t, 3.0 if r["look"] == "hot" else 1.0)
-            if t["t_strong"] == 0:
-                right[r["group"], r["look"], r["teacher"][G] >= .37 or r["teacher"][N] >= .07] += 1
-    if os.path.exists(f"{d}/women/rows.json"):
-        by_path = {f"{d}/look/{name(r['id'])}.jpg": r for r in rows.values() if r.get("look")}
-        minors |= {base[by_path[p]["id"]] for p in json.load(open(f"{d}/women/drop.json", encoding="utf-8"))}
-        for t in json.load(open(f"{d}/women/rows.json", encoding="utf-8")):
-            r = by_path[t["path"]]
-            t = masked(t, r["teacher"][G], st["masks"])
-            st["women"][f"strong {t['t_strong']}"] += 1
-            add(r, t, 3.0)
-    lost = {base[i] for i in base if base[i] in minors}
-    out = [r for r in out if base[r["id"]] not in lost]
-    more = {}
-    for r in rows.values():
-        s, t, b = r["f30b"], r["teacher"], os.path.basename(r["path"].replace("\\", "/"))
-        if r["cut"] or base[r["id"]] in lost:
+    for d in dirs:
+        rows = {r["id"]: r for r in json.load(open(f"{d}/hard_rows.json", encoding="utf-8"))}
+        everyone += rows.values()
+        votes = {}
+        for f in sorted(glob.glob(f"{d}/sheets*/answers.json")):
+            votes.update(json.load(open(f, encoding="utf-8")))
+        for i, a in votes.items():
+            r = rows[i]
+            if a["child"] != "no":  # one "yes" or "unsure" is enough
+                minors.add(photo(r))
+                st[r["group"]]["may show a minor"] += 1
+                continue
+            kind, t = from_votes(r, a)
+            st[r["group"]][kind] += 1
+            if t:
+                add(r, t)
+        if os.path.exists(f"{d}/single/rows.json"):
+            by_path = {f"{d}/look/{name(r['id'])}.jpg": r for r in rows.values() if r.get("look")}
+            minors |= {photo(by_path[p]) for p in json.load(open(f"{d}/single/drop.json", encoding="utf-8"))}
+            for t in json.load(open(f"{d}/single/rows.json", encoding="utf-8")):
+                r = by_path[t["path"]]
+                if t["t_woman"] == 1 or r["group"] == "women":
+                    t = masked(t, r["teacher"][G], st["masks"])
+                st[r["group"]]["no woman" if t["t_woman"] == 0 else f"a woman, strong {t['t_strong']}"] += 1
+                add(r, t)
+    out = [r for r in out.values() if r["id"][:16] + ".jpg" not in minors]
+    for r in everyone:
+        s, t = r["f30b"], r["teacher"]
+        if r["cut"] or photo(r) in minors:
             continue
         needless = (s[G] >= .25 or s[N] >= .06) and t[G] < .15 and t[N] < .05
         missed = (s[G] < .323 and t[G] >= .5) or (s[N] < .07 and t[N] >= .3)
         if needless or missed:
-            more[b] = 4.0
+            more[photo(r)] = 4.0
             st["phone model"]["needless cover" if needless else "miss"] += 1
     for r in out:
         if not r["cut"]:
-            more.setdefault(os.path.basename(base[r["id"]].replace("\\", "/")), 3.0)
+            more.setdefault(r["id"] + ".jpg", 3.0)
     for g, c in st.items():
         print(f"{g}:", "; ".join(f"{k} {v}" for k, v in c.most_common()))
-    print("not exposed by the label (group, how picked, the teacher would cover):", dict(right))
+    print("not exposed by the label:", dict(right))
     print(len(out), "rows for the teachers,", len(more), "photos drawn more often,", len(minors), "out (may show a minor)")
     print({t: dict(collections.Counter(str(r[t]) for r in out)) for t in ALL[:6]})
     assert all(re.fullmatch(r"[0-9a-f]{16}(#\w)?", r["id"]) for r in out)
+    os.makedirs(OUT, exist_ok=True)
     for k, v in dict(hard_extra=dict(extra_rows=out), more=more, minors=sorted(minors)).items():
-        json.dump(v, open(f"{d}/{k}.json", "w", encoding="utf-8", newline="\n"))
+        json.dump(v, open(f"{OUT}/{k}.json", "w", encoding="utf-8", newline="\n"))
 
 
 if __name__ == "__main__":
-    dict(look=look, write=write)[sys.argv[1]](sys.argv[2].replace("\\", "/").rstrip("/"))
+    dirs = [v.replace("\\", "/").rstrip("/") for v in sys.argv[2:]]
+    look(dirs[0]) if sys.argv[1] == "look" else write(dirs)
