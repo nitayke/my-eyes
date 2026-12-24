@@ -1,16 +1,18 @@
 {
- "model": "f30b",
- "ckpt": "ml/out/f30/f30b.pt",
+ "model": "f30c",
+ "ckpt": "ml/out/f30/f30c.pt",
  "eval_part": "locked_v7, all rows",
  "thresholds": {
-  "t_nude": 0.024,
-  "t_nude_no_woman": 0.1,
-  "t_nude_l2": 0.07,
-  "t_nude_no_woman_l2": 0.15,
-  "t_strong": 0.323,
+  "t_nude": 0.1091,
+  "t_nude_no_woman": 0.1419,
+  "t_nude_l2": 0.0832,
+  "t_nude_no_woman_l2": 0.1824,
+  "t_strong": 0.377,
   "t_strong_small": 0.6,
-  "t_reveal": 0.24,
-  "t_casual": 0.44,
+  "t_reveal": 0.28,
+  "t_casual": 0.52,
+  "look_inset": 0.12,
+  "look_margin": 1.5,
   "t_woman": 2.0,
   "t_manpart": 2.0,
   "t_casual_at_l2": 2.0,
@@ -20,25 +22,25 @@
  },
  "presets": {
   "strict": {
-   "t_nude": 0.006,
-   "t_nude_no_woman": 0.15,
-   "t_nude_l2": 0.012,
-   "t_nude_no_woman_l2": 0.15,
-   "t_strong": 0.082,
-   "t_strong_small": 0.082,
-   "t_reveal": 0.13,
-   "t_casual": 0.12
+   "t_nude": 0.0356,
+   "t_nude_no_woman": 0.063,
+   "t_nude_l2": 0.0198,
+   "t_nude_no_woman_l2": 0.0474,
+   "t_strong": 0.15,
+   "t_strong_small": 0.15,
+   "t_reveal": 0.12,
+   "t_casual": 0.13
   },
   "relaxed": {
-   "t_nude": 0.1,
-   "t_nude_no_woman": 0.15,
-   "t_nude_l2": 0.1,
-   "t_nude_no_woman_l2": 0.3,
-   "t_strong": 0.519,
+   "t_nude": 0.1824,
+   "t_nude_no_woman": 0.2315,
+   "t_nude_l2": 0.0832,
+   "t_nude_no_woman_l2": 0.1824,
+   "t_strong": 0.557,
    "t_strong_small": 0.6,
-   "t_reveal": 0.38,
+   "t_reveal": 0.4,
    "t_casual": 0.7
   }
  },
- "note": "24 Dec 2026: f30b (mv4s, from f29f, 92 min on an A100 with five teachers, value of black repaired by ml/fix_black.py). Rule and settings: ml/calibrate_app.py. Locked v7, balanced: level 2 content 91.0%, nudity 99.4%, needless covers on phone regions 3.0% (f29f 5.6%); level 1 nudity 98.1%; level 3 content 85.1%, needless 8.0%. Strict = the paid-launch targets (97.2% / 8.2%; level 1 99.6% / 17.4%)."
+ "note": "24 Dec 2026: f30c = f30b with nudity asking a bit of reveal (ml/mix_head.py, a .2), and a second view for close decisions (ml/second_look.py). Rule and settings: ml/calibrate_app.py. Locked v7, balanced, against f30b: level 2 content 91.0%, needless covers on phone regions 2.0% (was 3.0); level 1 nudity 98.1%, needless on phone regions 0.5% (1.8), of all that is not nude 6.1% (8.5); level 3 content 85%, needless 7.0% (8.0). Strict: 97.2% / 6.6% (8.2), level 1 99.6% / 13.9% (17.8)."
 }
