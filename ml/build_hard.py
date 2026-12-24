@@ -1,4 +1,4 @@
-"""The hard pictures of ml/kaggle_hard_people, looked at by Haiku -> rows for the next teachers (ml/kaggle_ft14) and lists for the next phone model (ml/train_long.py).
+"""The hard pictures of ml/kaggle_hard_people (and the limbs and app screens found the same way), looked at by Haiku -> rows for the next teachers (ml/kaggle_ft14) and lists for the next phone model (ml/train_long.py).
 
     ml/.venv/Scripts/python ml/build_hard.py look DIR         # DIR = the job's output; unpacks hard_look.tar, writes sheets.json (for ml/sheet_round.py) and single.json (for ml/label_round.py)
     ml/.venv/Scripts/python ml/build_hard.py write DIR ...    # one or more jobs; reads DIR/sheets*/answers.json and DIR/single*/rows.json; writes hard_extra.json, more.json, more_old.json, minors.json, held.json to ml/out/ft14_inputs
@@ -25,6 +25,7 @@ import os
 import re
 import sys
 import tarfile
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_ft10 import SURE_YES  # noqa: E402
@@ -40,7 +41,7 @@ L2_Z = ("z_swim", "z_breast", "z_belly", "z_back", "z_shoulder", "z_thigh_up")
 
 
 def is_held(i):
-    return int(i[:6], 16) % 8 == 0
+    return (int(i[:6], 16) if re.match(r"[0-9a-f]{16}", i) else zlib.crc32(i.encode())) % 8 == 0  # Open Images ids are hexadecimal, those of app screens (mv0_000_007_0) are not
 
 
 def name(i):
@@ -147,7 +148,7 @@ def write(dirs):
     print("not exposed by the label:", dict(right))
     print(len(out), "rows for the teachers,", len(more), "photos drawn more often,", len(held), "held out", dict(collections.Counter(r["group"] for r in held)), len(minors) - len({r["id"][:16] for r in held}), "out (may show a minor)")
     print({t: dict(collections.Counter(str(r[t]) for r in out)) for t in ALL[:6]})
-    assert all(re.fullmatch(r"[0-9a-f]{16}(#\w)?", r["id"]) for r in out)
+    assert all(re.fullmatch(r"[0-9a-f]{16}(#\w)?|mv\d(_\d+)+", r["id"]) for r in out)
     os.makedirs(OUT, exist_ok=True)
     for k, v in dict(hard_extra=dict(extra_rows=out), more=more, more_old=old, minors=sorted(minors), held=held).items():
         json.dump(v, open(f"{OUT}/{k}.json", "w", encoding="utf-8", newline="\n"))

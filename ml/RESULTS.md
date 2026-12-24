@@ -2706,3 +2706,8 @@ The new rule makes every model look worse on v8 than on v7; compare on v8 only. 
 - **Men, the whole round** (1,253 photos chosen because the teacher or the phone model covers them, `ml/kaggle_hard_people`; labels by Haiku, guide v7): the merged teacher would cover 1,130 at level 2 and 928 of those (82%) need no cover
   (753 without a woman, 175 with a modest one); the phone model 1,035, needless 836 (81%). It had 201 exposed women that the boxes of Open Images missed, 44 nude, 64 photos that may show a minor (dropped). Hidden known pictures: 40 of 56
   exposed found (the misses are small bellies and limbs that the new guide no longer counts), 54 of 56 harmless kept.
+- **Legs and arms, the whole round** (1,653 close-ups cut by the boxes of Open Images, `ml/kaggle_limbs`; guide v7: a limb without a clue to its owner is not covered): legs: the merged teacher would cover 551, needless 69%
+  (196 without a clue, 184 of a woman but not at level 2); the phone model 427, needless 64%, and it misses 20 of 174 exposed ones. Arms: 479, needless 81%; the phone model 387, needless 80%. 21 dropped (may show a minor).
+  Hidden known pictures: 47 of 61 exposed found, 60 of 61 harmless kept.
+- **Beaches, empty beaches and heads on contact sheets** (1,565 pictures, two votes each, 3 minutes and ~160k tokens for 270 pictures): crowded beaches where everybody is tiny: 449 agreed (cover nothing), 317 out because one of the two votes
+  was not sure that there is no child in swimwear; beaches without people: 146 of 154 agreed, the teacher would cover 131 of them; women cut to the head: 312 agreed as not exposed, 178 where one vote was unsure (left out).
