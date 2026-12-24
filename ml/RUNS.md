@@ -62,6 +62,8 @@ f29f on the same targets: L2 96.9 / 16.3, L1 99.4 / 20.3 (two nudity thresholds)
 3. **f31, the phone model:** `ml/kaggle_long` on T4 x2 from f30b, fixed `--steps` ~62k over two sessions (`--pause` + `--state`: one cosine), five or six teachers online. The first session can start at once with the old teachers
    (`more` = more_old.json: photos whose label they contradict get weight 0), the second goes on with the best average of the new ones (option `teachers`, `more` = more.json).
    Tried on free CPUs on 25 Dec: all packs but oi8, 683,211 rows, 8,092 dropped; the first half stops at `--pause` and saves state.pt, a second kernel goes on from it with the same learning-rate curve.
+   The second half with OTHER teachers was tried too (25 Dec 07:36): everything goes on but the maps to the teachers' features, which start anew and learn alone for `alone` = 1,000 steps. Give it `patch_from` = the places in the
+   list of those that started from the first SigLIP at 224 (ft8, ft10, ft12, ft14; not ft11, ft13, ft15, ft16). Teachers of 224 and 320 px together work (the pictures are made at 320, the others get them reduced).
    - Packs: `modesty-long-pack-base` (396k rows), `-oi6` (159k new Open Images photos), `-oi7` (Commons), `-oi8` (`modesty-oi-fetch7-p0..p3`), `modesty-app-screens-p0..p3` (regions of ~20,000 Android apps from
      MobileViews, MIT, cut by the app's own finder; no labels, scored by the teachers while training).
    - The leak check of the app screens and both Commons pulls against the test is done (`drop.json`); `minors.json` (file names: held-out photos and those that may show a minor) goes on the same list.

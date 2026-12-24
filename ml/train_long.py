@@ -436,8 +436,18 @@ def main(a):
     strong = tuple(v * a.jitter for v in ts.JITTER)
     ts.JITTER = tuple(v * 0.3 for v in strong) if a.same_jitter else strong  # what every use of a view adds
     saves = [round(total * k / a.saves) for k in range(1, a.saves + 1)] if total else []
+    names = dict(teachers=[os.path.basename(os.path.dirname(p)).replace("teacher-", "") for p in paths], patch=list(patch))
+    scale, alone = True, 0  # scale: the teachers' features still have to be measured; alone: steps in which the maps to these features learn without moving the network
     if st:
-        for m, k in ((net, "net"), (ema, "ema"), (feat, "feat"), (opt, "opt")) + (((tokens, "tokens"),) if tokens else ()):
+        maps = ((feat, "feat"),) + (((tokens, "tokens"),) if tokens else ())
+        scale = {k: st.get(k, v) for k, v in names.items()} != names or any(st[k] is None or st[k]["mu"].shape != m.mu.shape for m, k in maps)
+        if scale:  # other teachers from here on: what was learned about the features of the old ones is worth nothing, all the rest goes on
+            own = st["opt"]["param_groups"][-1]["params"]
+            st["opt"]["state"] = {k: v for k, v in st["opt"]["state"].items() if k not in set(own)}
+            st["opt"]["param_groups"][-1]["params"] = opt.state_dict()["param_groups"][-1]["params"]
+            maps, alone = (), a.alone
+            say("other teachers than before:", st.get("teachers"), "->", names["teachers"])
+        for m, k in ((net, "net"), (ema, "ema"), (opt, "opt")) + maps:
             m.load_state_dict(st[k])
         step, total, fresh, log, saves = (st[k] for k in ("step", "total", "fresh", "log", "saves"))
         say(f"goes on from step {step} of {total}")
@@ -493,7 +503,8 @@ def main(a):
             f = lr_at(step, total or 10 ** 9, a.warm)
             for g, b in zip(opt.param_groups, peak):
                 g["lr"] = b * f
-            if step == 0:  # the scale of the teachers' features, once from many views instead of from 0 and 1
+            if scale:  # the scale of the teachers' features, once from many views instead of from 0 and 1
+                scale = False
                 for m, v in ((feat, buf.seen), (tokens, buf.tok)):
                     if m is not None:
                         v = v[:min(buf.full, 2048)].float().flatten(0, -2)
@@ -506,6 +517,8 @@ def main(a):
                 x_k = x_k.to(memory_format=torch.channels_last)
             with torch.autocast(**amp):
                 z, h, f_map = run_net(x_k, wh_k)
+            if alone:
+                h, f_map, alone = h.detach(), None if f_map is None else f_map.detach(), alone - 1
             each = per_view(z.float(), p_k, h_k, pw, a.distill_temp, mid, sw) * out_w
             l_out = each.sum() / (out_w.sum() * len(k))
             l_feat = feat(h, buf.seen[k].float())
@@ -559,7 +572,7 @@ def main(a):
                     line["held"] = examine(ema)
                     net.train()
                     if a.resume and step < total:
-                        torch.save(dict(net=net.state_dict(), ema=ema.state_dict(), feat=feat.state_dict(), opt=opt.state_dict(), tokens=tokens.state_dict() if tokens else None, step=step, total=total, fresh=fresh, log=log, saves=saves), state + ".tmp")
+                        torch.save(dict(net=net.state_dict(), ema=ema.state_dict(), feat=feat.state_dict(), opt=opt.state_dict(), tokens=tokens.state_dict() if tokens else None, **names, step=step, total=total, fresh=fresh, log=log, saves=saves), state + ".tmp")
                         os.replace(state + ".tmp", state)
                         if os.environ.get("LONG_STOP"):  # test: the machine is taken away here
                             say("stopped by the test at step", step)
@@ -650,6 +663,7 @@ def parser():
     ap.add_argument("--exam-on-train", type=int, default=0, help="1: examine rows that are trained on, of the same kinds and as many")
     ap.add_argument("--exam-sets", default="", help="only these sets, of phone,public,apps (public brings `look`, the same photos in imitated screens)")
     ap.add_argument("--exam-cut", type=int, default=0, help="examine only this many rows of each set (for a CPU)")
+    ap.add_argument("--alone", type=int, default=1000, help="after a change of teachers (--state of a run with others): steps in which only the maps to their features learn from the features")
     ap.add_argument("--two", type=int, default=1, help="1: with a second GPU the teachers work there")
     ap.add_argument("--compile", type=int, default=0)
     ap.add_argument("--seed", type=int, default=0)
