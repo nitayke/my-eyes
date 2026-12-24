@@ -1,4 +1,4 @@
-# Labeling guide: objective modesty attributes (v6, 22 Dec 2026)
+# Labeling guide: objective modesty attributes (v7, 24 Dec 2026)
 
 The single source of truth for what each level means. Labelers (people, Claude agents, VLM prompts)
 answer **only factual yes/no questions about visible skin**; the levels are derived from the answers in
@@ -20,7 +20,10 @@ Decided with the developer on 4 Dec 2026: every boundary is anatomical and measu
 - **Drawn people** (cartoon, anime, comics, flat illustration, stylized 3D) count **only** for `nudity`,
   `swimwear_or_underwear` and `breast_skin` (answer the rest false) and set `drawn`. A sexualized drawing is
   as unwelcome to the audience as a photo; a drawn woman in a T-shirt is not a problem at any level.
-- **Woman / man:** by appearance. If you cannot tell, answer for both.
+- **Woman / man:** by appearance, from everything in the image: face, hair, body shape, clothes, shoes, nails, jewelry.
+  **If nothing tells (only a bare leg, arm or other part of a body), the person does not count as a woman** (user, 24 Dec 2026; until v6:
+  "answer for both"): `woman_visible` `none` and all her zones false, unless another person decides. Write "gender unknown" in `note`.
+  Any clue that it is a woman is enough to count her. Nudity counts whoever it is: genitals or a bare buttock are `nudity` as before.
 - **Girls:** a girl who looks **12 or older** counts as a woman for `woman_visible` (a level-4 user expects
   her covered). Answer `minor` as usual (section 3). The skin-zone questions are answered for adults only.
 - **Minor:** a person who looks under 18. Answer `minor` separately (section 3); the attribute questions
@@ -114,6 +117,9 @@ stay valid for training; test labels from 4 Dec on follow this guide.
 v4 (4 Dec, review of the classes): `chest_below_collarbone` (level 3; v2 has no such field, so it is
 unknown in old labels); `unreadable` narrowed and `cut_off` added (v3 dropped 78 of 299 phone regions as
 unreadable, mostly photos cut at the screen edge); L2 recall reported as strong / shoulders-only.
+
+v7 (24 Dec, user): a body part with no clue to the gender is not a woman, so it is not covered (nudity still is). Labels made before
+v7 may say the opposite for such pictures: legs, arms and partial crops need new labels before the next teachers learn from them.
 
 v6 (22 Dec, user): `leggings_no_skirt` (level 3): leggings or tights without a skirt over them; trousers are
 not covered at any level (level 4 was cancelled on 23 Dec). Unknown (false) in older labels: the model learns it only from v6 labels (teacher round after f19).

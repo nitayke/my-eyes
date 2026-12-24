@@ -260,6 +260,10 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
   `window`, `scrolled`, `left`) and two crops (raised / dropped). `flash` = yes when a scan of the same screen dropped it within 2 s, maybe when the screen moved in
   between; `blinks` = a motion took it down and the next scan raised it again. The life-cycle rules are in `CoverTracker.kt` (pure, `src/testSpike`). No network
   code reads that folder. Limits: 3 days, 500 records, 150 MB. View: `ml/cover_log_pull.py` -> `tools/build/cover_log/report.html`. Off: `exp.txt` `coverlog=0`.
+- **Two causes of covers that come and go while scrolling (phone log, 24 Dec 2026 evening, beta8; not fixed yet).** (1) *Neighbours merged:* YouTube, a post of two photos side by side (745 + 335 px wide). `PhotoRegions` split them in some
+  scans and returned one 1080 px region in others, with the same page position. Split, level 3 covers both (reveal .29-.38 and .94); merged, the score is .11-.15 and both covers drop. `PhotoMemory.put` also deletes the remembered photos inside
+  the wider region. So the covers settled ~5 s after the photos came in, while each scan took 0.16-0.6 s. 6 of the 13 YouTube flashes among the last 60 cover-log records ended with a wider region. (2) *Sideways swipes:* `ScrollTracker` has no x and
+  `PhotoMemory` is keyed by page position, so in a Facebook carousel each cut of a photo is classified again (strong .25 at rest, .33-.69 mid-swipe, threshold .323) and a ~180 px strip at the edge scored .93, then 0 once more of it showed.
 - **A playing video is looked at without events (24 Dec 2026, `VideoWatch.kt`, spike only, tested on the PC, not yet on the phone).** Scans came only from events, and a
   full-screen video sends few: in the cover log wrong covers on a YouTube film stayed 1.7-1.8 s, until a touch. Now every finished scan plans the next look (scan reason `watch`): 1 s while the picture
   moves, 0.5 s for the first 6 looks under a cover, a still screen twice more and then no more (every 4 s while `AudioManager.isMusicActive`). A look is a window capture plus the `frameSig` comparison;

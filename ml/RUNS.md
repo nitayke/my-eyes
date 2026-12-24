@@ -44,6 +44,8 @@ f29f on the same targets: L2 96.9 / 16.3, L1 99.4 / 20.3 (two nudity thresholds)
 9. **Test sets:** L2 strong is now usable (602 test positives). L1 is not (378, mostly Commons photos, few screens): ~1,450 are needed to prove the target.
 
 ## Next steps, in order
+0. **Guide v7 (user, 24 Dec 2026), before the teachers of step 2:** a body part with no clue to the gender is not a woman (was: "answer for both"). Find legs, arms and partial crops in the training rows and in
+   the new pictures, label them again, add them to the teachers' rows, and report them as their own slice of the test. Not started. `ml/sheet_round.py` / `ml/build_hard.py` answers "unsure" are left out today.
 1. **Labels for the teachers:** the round `ml/out/label_e` is done (871 screen regions, RESULTS.md; `ml/build_ft14.py` -> `ml/out/ft14_inputs/ft14_extra.json`, not uploaded yet). Next the pictures that
    `ml/kaggle_hard_people` finds among the packed Open Images photos: men without a woman, crowded beaches with tiny people, women the teacher is unsure about.
 2. **New teachers, 26 Dec 08:00 PC time (free T4 x2, ~3.3 hours):** ft14 (SigLIP 224) and ft16 (SigLIP 2, 224) with the new labels on one GPU, ft15 (SigLIP 2 at 384 px, for small people) on the other.
