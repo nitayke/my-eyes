@@ -2488,3 +2488,40 @@ regions in its own training and the public photos about once, so its phone numbe
 - 700 steps heat the model up and do not cool it below f29f on public photos: the differences between recipes are small against that, and the needless covers swing by +-3 points between like recipes.
 - What repeats: imitated phone screens get closer in every trial (the new `phone_look.py`), and the teachers' view = the student's view helps exactly there. Centring the loss and drawing by loss do not help nudity.
 - **Speed: 235-250 ms per step of 512 views, a view used 5 times = 2,050-2,180 views a second, $3.02 an hour.**
+
+## f30a: the long training (24 Dec 2026, `ml/train_long.py`, Modal A100-40GB, 92 minutes, from f29f)
+24,425 steps = 12.5M views, 2.5M of them fresh, one cosine down to 0; 388,771 rows (no new photos); recipe of t2_patch (the teachers see the student's damaged picture, 25% exposed + 20% unsure
+views, stretched like the app, patch tokens, the features' weight falls to 30%). f30a cost $4.2, with the seven trials $7.0 of the $8 that the user allowed. The month stands at $28.11 of the free $30.
+
+| teachers as judges, KL (1/1000 nat) / needless % at 93-99% strong recall / at 96-99.5% nudity recall | real phone regions (1,671) | public photos (6,000) | the same in imitated phone screens |
+|---|---|---|---|
+| f29f (had seen the phone regions) | 51.5 / 4.0 | 62.6 / 10.6 / 7.8 | 66.5 / 14.5 |
+| **f30a** | 47.8 / 4.5 | **39.6 / 5.4 / 2.5** | **30.6 / 6.5** |
+
+| real use (834 regions of the user's phone, thresholds of beta7) | covers | of the teachers' 54 | needless | the 50 false-cover reports still covered (needless) | distance small / larger |
+|---|---|---|---|---|---|
+| f29f | 69 | 52 | 17 | 19 (14) | 26.6 / 45.7 |
+| step 2,714 / 5,428 / 8,142 / 16,283, statistics measured again | 65 / 66 / 61 / 59 | 51 / 50 / 51 / 51 | 14 / 16 / 10 / 8 | 14 / 14 / 14 / 12 | 9.3 / 48.2, 16.1 / 41.6, 14.0 / 34.6, 12.5 / 29.1 |
+| **f30a** | 50 | 48 | **2** | **11 (5)** | 11.5 / 39.8 |
+| f30a, thresholds .6 lower (logits) = as many of the teachers' covers as f29f | 58 | 52 | 6 | 17 (11) | |
+
+**Locked v7** (`ml/out/f30/*_f30a.log`):
+
+| | f29f | f30a |
+|---|---|---|
+| real phone regions (test part), strong head: needless covers at 90 / 95 / 97 / 98% recall | 3.1 / 9.9 / 13.8 / 16.9 | **2.1 / 3.7 / 6.2 / 9.3** (the last three significant; ft8 alone 2.9 / 5.4 / 9.5 / 12.7) |
+| app, strict, level 2: nudity / level-2 recall / needless on phone regions (target 97 / 20) | 99.6 / 97.1 / 16.6 | 99.6 / 97.1 / **7.0** |
+| app, strict, level 1: nudity recall / covers of what is not nude (target 99.5 / 25) | 99.6 / 20.3 | 99.6 / 19.2 |
+| app, balanced, level 2: level-2 recall (small regions) / needless on phone regions | 91.2 / 5.6 | 91.0 (81.8) / **3.3** (no person 1.0, modest women 8.1, men 8.6) |
+
+The app rows are `ml/calibrate_app.py f30a --compare f29f`: thresholds chosen on the rows they are reported on, for both models alike. Closer to the teachers in every group of phone regions
+(modest women 94.8 -> 74.4, men 46.7 -> 19.3, no person 41.1 -> 31.5, exposed 64.5 -> 52.3) and on web photos (76.5 -> 64.1), all significant.
+
+- **f30a covers less at the same thresholds, so it needs thresholds of its own** before the two can be compared as an app.
+- **A mid-run exam lies while the learning rate is high:** the averaged weights were paired with the batch-norm statistics of the running weights (KL 139-182 at steps 2,714-8,142; f29f 51). Measuring
+  the statistics again (`settle()` in the trainer) removes it.
+- **The training gap lies too:** it fell to .055 and rose to .073 while the learning rate went to 0, yet the held-out exam was best at the very end. A view is used up to 5 times within ~400 steps, and
+  a high learning rate remembers it for that long. Judge by the held-out exam.
+- **More different pictures come first.** The same exam on 400 + 400 pictures that are trained on and as many that are not (step 5,428, free CPU jobs): phone 61.2 -> 37.1 on trained ones, 47.8 -> 67.6 on
+  held-out ones; public 55.2 -> 46.0 against 59.9 -> 60.8. To be repeated with the final weights and 1,500 pictures.
+- Filling the letterbox's black part with repeated or mirrored copies at test time makes it worse (distance 66 -> 79 / 86).

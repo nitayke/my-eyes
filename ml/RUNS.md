@@ -12,15 +12,16 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 - **f29f is the best phone model:** 78 minutes from f24, three teachers score every view online and their pooled features are learned too. At both paid targets inside the noise; the paid
   operating point is the app's STRICT setting, the default (BALANCED) keeps f19's recall with fewer needless covers.
 - **Thong-type garments at level 2 instead of level 1** is still open (user); no longer urgent, f29f is under the level-1 limit without it.
-- **The long training runs now (user's OK of 24 Dec, 10:21 PC time: Modal, at most $8 of the free credit in all; then go on improving, with the user's false-cover reports first).** Branch `fast-data`:
-  `ml/train_long.py` (trainer), `ml/modal_long.py` (`sync`, `pack`, `train`, `check`; data on the volume under `/data/packs`, packed for training under `/data/long`, results under `/data/runs/<name>`).
-  - What is new against f29: every view is scored once by all five teachers, kept in a buffer on the GPU and used ~5 times (new jitter, mirror); 1,650-2,300 views a second on an A100-40GB = ~2.5M views per
-    dollar (f29f saw .36M in all); imitated phone screens as sharp as the phone's; held-out photos measured on the GPU (`needless`: covers of what the teachers leave alone at equal recall).
-  - Five trials first (`t_base`, `t_center`, `t_prio`, `t_quiet`, `t_feat`; 24 Dec 11:11), one change each, ~$1.
-  - After it: `ml/compare_students.py NEW --ref f29f`, `ml/teacher_distance.py` (locked v7), `ml/real_use.py` (834 regions of real use and the reports). Better: `ml/calibrate_app.py`, export, ask before the phone.
-  - Kaggle's GPU hours are back on 26 Dec 08:00 PC time: the same trainer on a T4 continues from the best checkpoint, for free.
-- **Still running on Kaggle (24 Dec, PC time):** `modesty-oi-fetch6-p0..p3` (free CPU, since 07:07): 250k more Open Images photos, child gate inside; `modesty-tpu-probe` (TPU, QUEUED since 05:25);
-  `modesty-commons3` (stuck on the 10-requests-a-minute limit, ends by itself ~14:16; its replacement `ml/kaggle_commons3` = `modesty-commons3b` was not pushed yet).
+- **f30a, the long training, is done (24 Dec, 13:38; RESULTS.md): 12.5M views, $4.2; $7.0 of the $8 that the user allowed on Modal are used.** Locked v7: both paid targets with room (strict level 2: 97.1% / 7.0% needless instead of 16.6; level 1: 99.6 / 19.2). Real use: 2 needless covers instead of 17, 11 of the 50
+  reports instead of 19 (beta7's thresholds). Weights: `ml/out/f30/f30a_final_fp16.pt` (Modal volume `runs/f30a/last_ema.pt`). **Not on the phone yet: calibrate, export, then ask the user.**
+  No more GPU on Modal without a new OK (about $1.9 of free credit until 1 January).
+- **Next: f31 on Kaggle's free T4 x2 from 26 Dec 08:00 PC time** (`ml/kaggle_long`, branch `fast-data`), from f30a, with more DIFFERENT pictures (the exam says that they come first):
+  - packs ready: `modesty-long-pack-base` (396k rows), `modesty-long-pack-oi6` (159k new Open Images photos). Running, free CPU: `modesty-app-screens-p0..p3` (regions of ~20,000 Android apps from
+    MobileViews, MIT, cut by the app's own finder, child gate inside, <= 400 minutes each; scored by the teachers while training, no labels), `modesty-commons3b` (exposed Commons photos the training lacks).
+  - before it: leak check of the app screens and of both Commons pulls against the test (`leaks7.py`) -> `--drop`; pack Commons with `modesty-long-pack-oi7`; upload f30a's weights to `modesty-f31-inputs`.
+  - trainer fixes that an audit found: `--buffer` <= 12,000 on a T4 (16 GB); f30a's options must be passed (`make.py` passes only what it is given); a pause that keeps `state.pt` and `total`, so one
+    cosine can span two sessions; a resumed run repeats the row order (`77 + a.seed`); wide strips (w/h 2-5) are 17% of the phone's regions and 4% of the imitated ones (`phone_look.py`).
+  - `modesty-tpu-probe` is QUEUED since 24 Dec 05:25.
 - **Judge students with** `ml/teacher_distance.py` (choose a recipe: far less noise) and `ml/compare_students.py NEW --ref f29f` (decide). Teachers: `ml/score_teacher.py`, `ml/compare_teachers.py`.
 - Locked test **v7** (24 Dec; v6 after a second look at the labels that the models dispute, RESULTS.md) decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
 
