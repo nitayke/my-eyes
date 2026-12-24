@@ -176,7 +176,7 @@ service stays idle until the user taps "I agree" (`DisclosureActivity`). It stan
 with other data disclosures, so the statistics choice is a page of its own after it (24 Dec 2026). Consent can be withdrawn
 in the app.
 
-**Video link:** [קישור YouTube לא רשום, ראו סעיף 4]
+**Video link:** https://www.youtube.com/watch?v=KNn7O0fAB1c (unlisted, 24 Dec 2026, filmed on 0.6.0)
 
 > נבדק במסמכי Google (15 בדצמבר 2026): ההצהרה נדרשת לכל אפליקציה שמכוונת ל-API 31 ומעלה עם AccessibilityService, ולא לפי מסלול. "Permission requests are evaluated during the release process" (answer/9859455). אין במסמכים פטור מפורש לבדיקה פנימית ואין זמני ביקורת להצהרה. לכן מניחים שגם הבדיקה הפנימית מחכה לאישור ההצהרה.
 
