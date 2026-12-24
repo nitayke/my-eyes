@@ -52,10 +52,10 @@ if PACK == "base":
     jobs = [(a, "") for s in SHARDS for a in archives(s, ".shard")] + [(a, "/kaggle/tmp/") for s in TARS for a in archives(s, ".tar")]
 else:
     rows = []
-    first, slugs = {"oi6": ("soft_labels_oi6", [f"oi-fetch6-p{k}" for k in range(4)]), "oi7": ("soft_labels_oi7", ["commons3", "commons3b"]),
+    first, slugs = {"oi6": ("soft_labels_oi6", [f"oi-fetch6-p{k}" for k in range(4)]), "oi7": ("soft_labels_oi7", ["commons3", "commons3b-out"]),
                     "oi8": ("soft_labels_oi7_p", [f"oi-fetch7-p{k}" for k in range(4)])}[PACK]
     extra = sorted(p for f, ps in where.items() if f.startswith(first) and f.endswith(".json") for p in ps)
-    jobs = [(a, "/kaggle/tmp/") for s in slugs for a in archives(s, ".tar")]
+    jobs = [(a, "/kaggle/tmp/") for s in slugs for a in archives(s, ".tar") + archives(s, ".shard")]  # commons3b ran out of its time, so its photos came back as a dataset of .shard files
 gone = set(load(one("zone_labels.json"))["drop"]) | set(load(one("ft10_extra.json"))["drop"])  # the second list: may show a minor
 have, n0 = {r["path"] for r in rows}, len(rows)
 for f in extra:

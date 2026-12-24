@@ -1,15 +1,15 @@
 """The hard pictures of ml/kaggle_hard_people, looked at by Haiku -> rows for the next teachers (ml/kaggle_ft14) and lists for the next phone model (ml/train_long.py).
 
     ml/.venv/Scripts/python ml/build_hard.py look DIR         # DIR = the job's output; unpacks hard_look.tar, writes sheets.json (for ml/sheet_round.py) and single.json (for ml/label_round.py)
-    ml/.venv/Scripts/python ml/build_hard.py write DIR ...    # one or more jobs; reads DIR/sheets*/answers.json and DIR/single/rows.json; writes hard_extra.json, more.json, minors.json to ml/out/ft14_inputs
+    ml/.venv/Scripts/python ml/build_hard.py write DIR ...    # one or more jobs; reads DIR/sheets*/answers.json and DIR/single*/rows.json; writes hard_extra.json, more.json, minors.json to ml/out/ft14_inputs
 
 hard_extra.json {"extra_rows": [...]}: id, path (oi_hard/<id>.jpg), img and cut (where run.py finds the picture in the packs), whole, boost, the targets and the zones; unknown = null.
   Sheets: two votes per picture, only equal answers count (a "yes" to nude or child in one vote is enough to leave the picture out).
     no woman, or no person at all    every answer is no
     everybody tiny (under 1/6)       skin and clothes do not count (the guide's size bar); only where the boxes say the same. `whole`: never cropped much
-    a woman, nothing exposed         level 2 is no, level 3 unknown; not where the teacher is nearly sure of the opposite (Haiku misses small exposures)
+    a woman, nothing exposed         level 2 is no, level 3 unknown; not where the teacher is nearly sure of the opposite (Haiku misses small exposures), except the heads: their picture ends at the chin
     anything else                    left out
-  Everything but the beaches: the full questions of the guide, one picture at a time (ml/label_round.py), as cheap as two votes on a sheet and far richer. The masks of ml/build_ft14.py only where the label
+  Everything but the beaches and the heads: the full questions of the guide, one picture at a time (ml/label_round.py), as cheap as two votes on a sheet and far richer. The masks of ml/build_ft14.py only where the label
   sees a woman, or the photo has the box of one: "no woman" on men, heads and limbs is what these pictures are for (guide v7: a limb without a clue to its owner is not covered).
 more.json {file name: factor}: photos that the phone model f30b judges differently from the teacher, both ways, and those that got a label here: drawn more often.
 minors.json: may show a minor in swimwear: out of every training.
@@ -29,7 +29,7 @@ from levels import ZONES  # noqa: E402
 
 ALL = ("t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude", "t_strong", *ZONES)
 W, C, R, M, N, G = range(6)
-SHEETS, OUT = ("tiny", "empty"), "ml/out/ft14_inputs"
+SHEETS, WHOLE, OUT = ("tiny", "empty", "heads"), ("tiny", "empty"), "ml/out/ft14_inputs"
 L2_Z = ("z_swim", "z_breast", "z_belly", "z_back", "z_shoulder", "z_thigh_up")
 
 
@@ -62,10 +62,10 @@ def from_votes(r, a):
     no = dict(t, **dict.fromkeys([k for k in ALL if k != "t_manpart"], 0))
     if a["people"] == "none" or a["woman"] == "no":
         return "no person" if a["people"] == "none" else "no woman", no
-    if a["people"] == "tiny" and r["group"] in ("tiny", "empty"):
+    if a["people"] == "tiny" and r["group"] in WHOLE:
         return "tiny people", dict(no, t_woman=None)
     if a["exposed"] == "no" and a["woman"] == "yes":
-        if r["teacher"][G] >= SURE_YES:
+        if r["teacher"][G] >= SURE_YES and r["group"] != "heads":
             return "not exposed, but the teacher is nearly sure it is", None
         return "a woman, not exposed", dict(t, t_woman=1, t_reveal=0, t_nude=0, t_strong=0, **dict.fromkeys(L2_Z, 0))
     return ("a woman, exposed" if a["exposed"] == "yes" else "the votes differ"), None
@@ -77,13 +77,13 @@ def write(dirs):
     everyone = []
 
     def add(r, t):
-        out.setdefault(r["id"], dict(id=r["id"], path=f"oi_hard/{name(r['id'])}.jpg", src="hard_" + r["group"], trusted=True, img=r["img"], cut=r["cut"], whole=r["group"] in SHEETS,
+        out.setdefault(r["id"], dict(id=r["id"], path=f"oi_hard/{name(r['id'])}.jpg", src="hard_" + r["group"], trusted=True, img=r["img"], cut=r["cut"], whole=r["group"] in WHOLE,
                                      boost=3.0 if r["look"] == "hot" else 1.0, **{k: t.get(k) for k in ALL}))
         if t["t_strong"] == 0:
             right[r["group"], r["look"], "the teacher would cover" if r["teacher"][G] >= .37 or r["teacher"][N] >= .07 else ""] += 1
 
-    for d in dirs:
-        rows = {r["id"]: r for r in json.load(open(f"{d}/hard_rows.json", encoding="utf-8"))}
+    jobs = {d: {r["id"]: r for r in json.load(open(f"{d}/hard_rows.json", encoding="utf-8"))} for d in dirs}
+    for d, rows in jobs.items():
         everyone += rows.values()
         votes = {}
         for f in sorted(glob.glob(f"{d}/sheets*/answers.json")):
@@ -98,10 +98,10 @@ def write(dirs):
             st[r["group"]][kind] += 1
             if t:
                 add(r, t)
-        if os.path.exists(f"{d}/single/rows.json"):
-            by_path = {f"{d}/look/{name(r['id'])}.jpg": r for r in rows.values() if r.get("look")}
-            minors |= {photo(by_path[p]) for p in json.load(open(f"{d}/single/drop.json", encoding="utf-8"))}
-            for t in json.load(open(f"{d}/single/rows.json", encoding="utf-8")):
+        for one in sorted(glob.glob(f"{d}/single*/rows.json")):
+            by_path = {f"{q}/look/{name(i)}.jpg": r for q in dirs for i, r in jobs[q].items() if r.get("look")}  # the arms of one job were looked at together with the limbs of the other
+            minors |= {photo(by_path[p]) for p in json.load(open(os.path.join(os.path.dirname(one), "drop.json"), encoding="utf-8"))}
+            for t in json.load(open(one, encoding="utf-8")):
                 r = by_path[t["path"]]
                 if t["t_woman"] == 1 or r["group"] == "women":
                     t = masked(t, r["teacher"][G], st["masks"])

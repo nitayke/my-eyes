@@ -10,11 +10,11 @@
   "enable_internet": false,
   "dataset_sources": [
     "nitayke/modesty-zone-labels",
-    "nitayke/modesty-ft10-inputs"
+    "nitayke/modesty-ft10-inputs",
+    "nitayke/modesty-commons3b-out"
   ],
   "competition_sources": [],
   "kernel_sources": [
-    "nitayke/modesty-commons3",
-    "nitayke/modesty-commons3b"
+    "nitayke/modesty-commons3"
   ]
 }
