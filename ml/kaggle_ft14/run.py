@@ -341,7 +341,7 @@ def train(gpu, seed, name, model, size, rows, w, test):
                              {"params": net.head.parameters(), "lr": 1e-3}], weight_decay=0.05)
     steps = EPOCHS * (per_epoch // bs // acc)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=[2e-5, 1e-3], total_steps=steps, pct_start=0.1)
-    scaler = torch.cuda.amp.GradScaler()
+    scaler = torch.amp.GradScaler("cuda") if hasattr(torch.amp, "GradScaler") else torch.cuda.amp.GradScaler()
     bce = torch.nn.BCEWithLogitsLoss(pos_weight=pw, reduction="none")
     t0 = time.time()
     for ep in range(1, EPOCHS + 1):

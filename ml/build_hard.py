@@ -1,7 +1,7 @@
 """The hard pictures of ml/kaggle_hard_people, looked at by Haiku -> rows for the next teachers (ml/kaggle_ft14) and lists for the next phone model (ml/train_long.py).
 
     ml/.venv/Scripts/python ml/build_hard.py look DIR         # DIR = the job's output; unpacks hard_look.tar, writes sheets.json (for ml/sheet_round.py) and single.json (for ml/label_round.py)
-    ml/.venv/Scripts/python ml/build_hard.py write DIR ...    # one or more jobs; reads DIR/sheets*/answers.json and DIR/single*/rows.json; writes hard_extra.json, more.json, minors.json to ml/out/ft14_inputs
+    ml/.venv/Scripts/python ml/build_hard.py write DIR ...    # one or more jobs; reads DIR/sheets*/answers.json and DIR/single*/rows.json; writes hard_extra.json, more.json, more_old.json, minors.json, held.json to ml/out/ft14_inputs
 
 hard_extra.json {"extra_rows": [...]}: id, path (oi_hard/<id>.jpg), img and cut (where run.py finds the picture in the packs), whole, boost, the targets and the zones; unknown = null.
   Sheets: two votes per picture, only equal answers count (a "yes" to nude or child in one vote is enough to leave the picture out).
@@ -11,7 +11,9 @@ hard_extra.json {"extra_rows": [...]}: id, path (oi_hard/<id>.jpg), img and cut 
     anything else                    left out
   Everything but the beaches and the heads: the full questions of the guide, one picture at a time (ml/label_round.py), as cheap as two votes on a sheet and far richer. The masks of ml/build_ft14.py only where the label
   sees a woman, or the photo has the box of one: "no woman" on men, heads and limbs is what these pictures are for (guide v7: a limb without a clue to its owner is not covered).
-more.json {file name: factor}: photos that the phone model f30b judges differently from the teacher, both ways, and those that got a label here: drawn more often.
+more.json {file name: factor}: photos drawn more often: those that the phone model f30b would cover and the teacher not, and those that got a label here. For the teachers that learned these labels.
+more_old.json: the same for the teachers of f30: a photo whose label they contradict gets 0 (never drawn; leaving it out of the rows would change which photos are held out for the exam).
+  A photo that the teacher would cover, the phone model not, and nobody looked at, is on neither list: of the men that the teacher would cover, 79% need no cover.
 minors.json: may show a minor in swimwear: out of every training.
 held.json: every eighth photo, with its label and the picture on this PC: never trained (minors.json holds their names too, so it is the whole list of photos to drop). It shows whether a new teacher or phone model
   learned the subject (men, beaches, limbs without a clue); it says nothing about the old teachers, whose mistakes chose these pictures.
@@ -80,7 +82,7 @@ def from_votes(r, a):
 
 
 def write(dirs):
-    out, held, minors, st, right, more = {}, [], set(), collections.defaultdict(collections.Counter), collections.Counter(), {}
+    out, held, minors, st, right, more, old = {}, [], set(), collections.defaultdict(collections.Counter), collections.Counter(), {}, {}
     photo = lambda r: os.path.basename(r["path"].replace("\\", "/"))  # noqa: E731
     everyone = []
 
@@ -129,14 +131,17 @@ def write(dirs):
         s, t = r["f30b"], r["teacher"]
         if r["cut"] or photo(r) in minors:
             continue
-        needless = (s[G] >= .25 or s[N] >= .06) and t[G] < .15 and t[N] < .05
-        missed = (s[G] < .323 and t[G] >= .5) or (s[N] < .07 and t[N] >= .3)
-        if needless or missed:
-            more[photo(r)] = 4.0
-            st["phone model"]["needless cover" if needless else "miss"] += 1
+        if (s[G] >= .25 or s[N] >= .06) and t[G] < .15 and t[N] < .05:
+            more[photo(r)] = old[photo(r)] = 4.0
+            st["phone model"]["needless cover"] += 1
+    teacher = {r["id"]: r["teacher"] for r in everyone}
     for r in out:
         if not r["cut"]:
+            label = 1 if 1 in (r["t_strong"], r["t_nude"]) else 0 if r["t_strong"] == r["t_nude"] == 0 else None
+            covers = int(teacher[r["id"]][G] >= .37 or teacher[r["id"]][N] >= .07)
             more.setdefault(r["id"] + ".jpg", 3.0)
+            old[r["id"] + ".jpg"] = 0.0 if label is not None and label != covers else more[r["id"] + ".jpg"]
+            st["photos with a label"]["the teacher is wrong" if label is not None and label != covers else "the teacher is right" if label is not None else "unclear"] += 1
     for g, c in st.items():
         print(f"{g}:", "; ".join(f"{k} {v}" for k, v in c.most_common()))
     print("not exposed by the label:", dict(right))
@@ -144,7 +149,7 @@ def write(dirs):
     print({t: dict(collections.Counter(str(r[t]) for r in out)) for t in ALL[:6]})
     assert all(re.fullmatch(r"[0-9a-f]{16}(#\w)?", r["id"]) for r in out)
     os.makedirs(OUT, exist_ok=True)
-    for k, v in dict(hard_extra=dict(extra_rows=out), more=more, minors=sorted(minors), held=held).items():
+    for k, v in dict(hard_extra=dict(extra_rows=out), more=more, more_old=old, minors=sorted(minors), held=held).items():
         json.dump(v, open(f"{OUT}/{k}.json", "w", encoding="utf-8", newline="\n"))
 
 

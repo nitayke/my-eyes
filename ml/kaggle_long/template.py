@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 RUN = __RUN__
 CODE = __CODE__
-TEACHERS = [("ft8", "1:1"), ("ft10", "1:2"), ("ft11", "1:2"), ("ft12", "1:2"), ("ft13", "1:2")]
+TEACHERS = [t.split("=") for t in RUN.pop("teachers", "ft8=1:1,ft10=1:2,ft11=1:2,ft12=1:2,ft13=1:2").split(",")]  # name=temperature:weight
 T0 = time.time()
 
 

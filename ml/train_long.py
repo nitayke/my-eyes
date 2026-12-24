@@ -295,10 +295,10 @@ def main(a):
     rows = []
     for f in a.rows.split(","):
         rows += json.load(open(f, encoding="utf-8"))
-    if a.drop:  # near-copies of test pictures
+    if a.drop:  # near-copies of test pictures, and photos that are held out or may show a minor (ml/build_hard.py: file names without a folder)
         out = {q for f in a.drop.split(",") for q in json.load(open(f, encoding="utf-8"))}
         n = len(rows)
-        rows = [r for r in rows if r["path"] not in out]
+        rows = [r for r in rows if r["path"] not in out and os.path.basename(r["path"].replace("\\", "/")) not in out]
         say(f"{n - len(rows)} rows are on the drop lists ({len(out)} names)")
     # held out: the phone regions of whole searches, and public photos
     name = {r["path"]: re.sub(r"(_\d+)+\.\w+$", "", os.path.basename(r["path"].replace("\\", "/"))) for r in rows if "/phone_train/" in r["path"].replace("\\", "/")}
@@ -645,7 +645,7 @@ def parser():
     ap.add_argument("--patch-from", default="0,1,3", help="teachers whose tokens are averaged (same starting weights)")
     ap.add_argument("--held-from", default="", help="the public photos of the exam come from these files only, e.g. those that the start weights never saw")
     ap.add_argument("--app-share", type=float, default=0.0, help="share of the views that come from app screens (rows with /app_screens/ in their path)")
-    ap.add_argument("--drop", default="", help="a.json,b.json: lists of paths that must not be used")
+    ap.add_argument("--drop", default="", help="a.json,b.json: lists of paths, or of file names, that must not be used")
     ap.add_argument("--exam-only", default="", help="a.pt,b.pt: only measure these weights")
     ap.add_argument("--exam-on-train", type=int, default=0, help="1: examine rows that are trained on, of the same kinds and as many")
     ap.add_argument("--exam-sets", default="", help="only these sets, of phone,public,apps (public brings `look`, the same photos in imitated screens)")
