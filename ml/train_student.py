@@ -529,13 +529,26 @@ def load_teacher(ckpt):
         def forward(self, x):
             return self.head(self.enc(pixel_values=x).pooler_output)
 
+    class OnDirection(nn.Module):
+        """The last layer of a teacher that was never fine-tuned (ml/probe_teacher.py): it reads the direction of the vector, scaled to one length."""
+
+        def __init__(self, head, length):
+            super().__init__()
+            self.head, self.length = head, length
+
+        def forward(self, v):
+            return self.head(v / v.float().norm(dim=-1, keepdim=True).to(v.dtype) * self.length)
+
     sd = torch.load(ckpt, map_location="cpu")
-    sd = sd.get("model", sd)
+    sd = dict(sd.get("model", sd))
+    unit = sd.pop("unit", None)
     if sd["head.weight"].shape[0] != len(TARGETS):
         raise SystemExit(f"teacher has {sd['head.weight'].shape[0]} outputs, student targets {len(TARGETS)} (OUTPUTS=zones?)")
     table = next(v for k, v in sd.items() if k.endswith("position_embedding.weight"))
     net = Teacher(sd["head.weight"].shape[0], round(len(table) ** 0.5) * 16)
     net.load_state_dict(sd)
+    if unit is not None:
+        net.head = OnDirection(net.head, float(unit))
     return net.eval()
 
 

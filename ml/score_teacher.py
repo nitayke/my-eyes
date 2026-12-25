@@ -20,7 +20,9 @@ def free_gb():
 class Net(torch.nn.Module):
     def __init__(s, n, size):
         super().__init__(); s.enc = SiglipVisionModel(SiglipVisionConfig.from_pretrained("google/siglip-base-patch16-224", image_size=size)); s.head = torch.nn.Linear(s.enc.config.hidden_size, n)
-    def forward(s, x): return s.head(s.enc(pixel_values=x).pooler_output)
+    def forward(s, x):
+        v = s.enc(pixel_values=x).pooler_output
+        return s.head(v if unit is None else v / v.norm(dim=-1, keepdim=True) * unit)  # unit: ml/probe_teacher.py
 def weights(p):
     v = torch.load(p, map_location="cpu", mmap=True); return v.get("model", v)
 sd = weights(ckpt.split("+")[0])
@@ -30,13 +32,14 @@ if "+" in ckpt:  # a.pt+b.pt: one network with the average of their weights (onl
         for k, v in weights(p).items():
             if v.is_floating_point(): sd[k] += v
     sd = {k: v / n if v.is_floating_point() else v for k, v in sd.items()}
+sd = dict(sd); unit = sd.pop("unit", None)
 size = 16 * round(next(v for k, v in sd.items() if k.endswith("position_embedding.weight")).shape[0] ** .5)
 with torch.device("meta"): net = Net(sd["head.weight"].shape[0], size)
 miss = net.load_state_dict(sd, strict=False, assign=True); assert not miss.unexpected_keys, miss.unexpected_keys[:3]
 for k in miss.missing_keys: assert k.endswith("position_ids"), k
 for m in net.modules():  # position_ids is a buffer that is not in the file
     if hasattr(m, "position_ids") and m.position_ids is not None and m.position_ids.is_meta: m.position_ids = torch.arange(m.num_positions).expand((1, -1))
-net.eval(); tf = T.Compose([T.Resize((size, size)), T.ToTensor(), T.Normalize([0.5] * 3, [0.5] * 3)])
+net.float().eval(); tf = T.Compose([T.Resize((size, size)), T.ToTensor(), T.Normalize([0.5] * 3, [0.5] * 3)])
 def score(p):
     with torch.inference_mode(): return [round(float(v), 4) for v in torch.sigmoid(net(tf(Image.open(p).convert("RGB"))[None]))[0][:6].numpy().round(3)]
 version = max(int(re.search(r"_v(\d+)\.jsonl", f)[1]) for f in glob.glob("ml/locked_test_v*.jsonl"))
