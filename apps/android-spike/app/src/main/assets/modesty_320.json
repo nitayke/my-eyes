@@ -1,13 +1,13 @@
 {
- "model": "f30d",
- "ckpt": "ml/out/f30/f30d.pt",
+ "model": "f30g",
+ "ckpt": "ml/out/f30/f30g.pt",
  "eval_part": "locked_test_v8, all rows",
  "thresholds": {
   "t_nude": 0.0954,
   "t_nude_no_woman": 0.0954,
   "t_nude_l2": 0.0547,
   "t_nude_no_woman_l2": 0.1824,
-  "t_strong": 0.394,
+  "t_strong": 0.116,
   "t_strong_small": 0.6,
   "t_reveal": 0.12,
   "t_casual": 0.3744,
@@ -26,8 +26,8 @@
    "t_nude_no_woman": 0.0725,
    "t_nude_l2": 0.0474,
    "t_nude_no_woman_l2": 0.0474,
-   "t_strong": 0.164,
-   "t_strong_small": 0.164,
+   "t_strong": 0.032,
+   "t_strong_small": 0.032,
    "t_reveal": 0.0462,
    "t_casual": 0.07
   },
@@ -36,11 +36,11 @@
    "t_nude_no_woman": 0.2315,
    "t_nude_l2": 0.2315,
    "t_nude_no_woman_l2": 0.2315,
-   "t_strong": 0.557,
+   "t_strong": 0.206,
    "t_strong_small": 0.6,
-   "t_reveal": 0.24,
-   "t_casual": 0.38
+   "t_reveal": 0.28,
+   "t_casual": 0.3744
   }
  },
- "note": "f30b with nudity mixed with a bit of reveal, and casual and reveal fitted on our own labels of phone regions (no training); second view for close decisions; fitted on the locked test v8 (25 Dec 2026)"
+ "note": "f30d, level 2 fitted on our labels of phone regions, app screens and hard photos"
 }
