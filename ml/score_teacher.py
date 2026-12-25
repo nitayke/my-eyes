@@ -52,6 +52,8 @@ rows.sort(key=lambda r: ({"phone4": 0, "phone": 0}.get(r["set"], 1), r["part"] !
 if name == "--check":
     ref = json.load(open("ml/out/locked_v5_scores_ft8.json")); t = time.time(); d = [max(abs(a - b) for a, b in zip(score(r["path"]), ref[r["sha1"]])) for r in CHK]
     print(f"input {size} | max difference from the cached ft8 scores on {len(d)} images: {max(d):.4f} | {(time.time() - t) / len(d):.2f} s per image | free RAM {free_gb():.2f} GB"); sys.exit()
+only = os.environ.get("ROWS", "")  # ROWS=dev: the dev part only; ROWS=phone-dev: its phone regions, enough for level 2 (8 minutes for a teacher with 224 input)
+rows = [r for r in rows if not only or r["part"] == "dev" and ("phone" not in only or r["set"].startswith("phone"))]
 cache = f"ml/out/locked_v6_scores_{name}.json"; have = json.load(open(cache)) if os.path.exists(cache) else {}; todo = [r for r in rows if r["sha1"] not in have]; t = time.time()
 def save(): json.dump(have, open(cache + ".tmp", "w")); os.replace(cache + ".tmp", cache)
 for k, r in enumerate(todo, 1):

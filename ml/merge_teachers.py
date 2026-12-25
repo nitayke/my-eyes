@@ -11,7 +11,8 @@ import sys
 
 import torch
 
-WHERE = {"ft8": "ml/out/ft8/ft_last.pt", "ft10": "ml/out/ft10_kaggle/ft_last.pt", "ft11": "ml/out/ft11_kaggle/ft_last.pt", "ft12": "ml/out/ft12_kaggle/ft12/ft_last.pt", "ft13": "ml/out/ft12_kaggle/ft13/ft_last.pt"}
+WHERE = {"ft8": "ml/out/ft8/ft_last.pt", "ft10": "ml/out/ft10_kaggle/ft_last.pt", "ft11": "ml/out/ft11_kaggle/ft_last.pt", "ft12": "ml/out/ft12_kaggle/ft12/ft_last.pt", "ft13": "ml/out/ft12_kaggle/ft13/ft_last.pt",
+         **{f"ft{k}": f"ml/out/ft14_kaggle/ft{k}/ft_last.pt" for k in range(14, 19)}}
 HEADS = "ml/out/ft14_inputs/probe_heads.pt"
 
 
