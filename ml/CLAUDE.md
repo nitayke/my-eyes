@@ -213,6 +213,8 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - After every student: `ml/mix_head.py` (nudity + a bit of reveal), `ml/head_feats.py` + `ml/refit_head.py` (level 3 fitted on our labels of phone regions, then level 2 on these and the labeled hard pictures, `--also`), then the thresholds. No training, minutes on this PC (RESULTS.md, 24 and 25 Dec 2026).
 - App thresholds are written next to the model: `ml/calibrate_app.py NEW --compare OLD --write` -> `assets/modesty_320.json` (three levels x three sensitivities, the same rule as
   `ModestyThresholds.coverKind`; `ml/calibrate.py` is the older one-threshold version).
+- **Git Bash's `ps -ef` shows no arguments**, so `ps -ef | grep my_script | kill` finds nothing and the old copy goes on (25 Dec 2026: three copies of one queue ran side by side and ate the memory).
+  Find a script with PowerShell: `Get-CimInstance Win32_Process | ? CommandLine -match 'my_script'`, then `Stop-Process -Id`.
 - ML on this PC: no CUDA; SigLIP-base embeds ~5 img/s; use Kaggle for heavy work. Disk is tight (~20GB):
   store images at max side 512, delete archives after extraction.
 - transformers 5: image/text features return an object, use `.pooler_output`; SigLIP text needs
