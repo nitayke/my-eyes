@@ -4,6 +4,7 @@ Every output becomes a * old + hidden @ d + b, d held close to 0 (--lam): no new
 
     ml/.venv/Scripts/python ml/head_feats.py ml/out/f30/f30b.pt ml/out/f30/feats_f30b phone=ml/out/auto/list_phone_rows.json locked locked:0.12
     ml/.venv/Scripts/python ml/refit_head.py ml/out/f30/f30c.pt ml/out/f30/f30d.pt ml/out/f30/feats_f30b      # also writes the locked scores of f30d, both views
+    ... refit_head.py ml/out/f30/f30c.pt ml/out/f30/f30e.pt ml/out/f30/feats_f30b --targets t_woman,t_casual,t_reveal,t_strong --also hard2.npz=ml/out/auto/list_hard2.json   # with the app screens and hard photos
 """
 import argparse
 import json
@@ -53,6 +54,7 @@ def main():
     ap.add_argument("feats", help="folder of ml/head_feats.py, made with src or with a model that differs from it in the last layer only")
     ap.add_argument("--targets", default="t_casual,t_reveal")
     ap.add_argument("--lam", type=float, default=0.03)
+    ap.add_argument("--also", default="", help="more pictures with labels: files of ml/head_feats.py and their lists, whose rows carry the targets, a group and an id: hard2.npz=ml/out/auto/list_hard2.json,nude.npz=...")
     a = ap.parse_args()
     sd = torch.load(a.src, map_location="cpu")
     net = sd.get("model", sd)
@@ -61,7 +63,15 @@ def main():
     lab = {r["path"]: r for r in json.load(open(ROWS, encoding="utf-8"))["extra_rows"]}
     rows, x = [lab.get(str(p), {}) for p in f["paths"]], hidden(f["h"], net)
     word = [re.sub(r"_\d+(_\d+)?\.jpg$", "", str(p).split("/")[-1]) for p in f["paths"]]
-    names = sorted(set(word))
+    kind = ["phone"] * len(rows)
+    for spec in filter(None, a.also.split(",")):
+        f, lst = spec.split("=")
+        f, lst = np.load(f"{a.feats}/{f}"), {r["path"]: r for r in json.load(open(lst, encoding="utf-8"))}
+        more = [lst[str(p)] for p in f["paths"]]
+        rows, x = rows + more, np.concatenate([x, hidden(f["h"], net)])
+        kind += [r["group"] if r["group"] in ("apps", "nudity pool") else "hard photos" for r in more]
+        word += [r["id"][:7] if r["id"].startswith("mv") else r["id"][:60] for r in more]  # neighbouring screens (often one app), one photo or one series of photos
+    kind, names = np.array(kind), sorted(set(word))
     part = dict(zip(names, np.random.default_rng(1).integers(0, 5, len(names))))
     fold = np.array([part[v] for v in word])
     for t in filter(None, a.targets.split(",")):  # --targets "" only writes the scores
@@ -71,8 +81,13 @@ def main():
         for q in range(5):
             d, b, s = fit(x[m & (fold != q)], z0[m & (fold != q)], y[m & (fold != q)], a.lam)
             out[fold == q] = s * z0[fold == q] + x[fold == q] @ d + b
-        print(f"{t}: {(y == 1).sum()} yes, {(y == 0).sum()} no; needless answers at 88% / 95% recall, out of fold: "
-              + " / ".join(f"{needless(z0[m], y[m], g):.1%} -> {needless(out[m], y[m], g):.1%}" for g in (.88, .95)))
+        home, want = ("nudity pool", (.98, .995)) if t == "t_nude" else ("phone", (.88, .95))  # the phone regions hold 66 nude ones
+        p = m & (kind == home)
+        print(f"{t}: {(y[p] == 1).sum()} yes, {(y[p] == 0).sum()} no; needless answers on {home} at {want[0]:.1%} / {want[1]:.1%} recall, out of fold: "
+              + " / ".join(f"{needless(z0[p], y[p], g):.1%} -> {needless(out[p], y[p], g):.1%}" for g in want))
+        for e in sorted(set(kind[m]) - {home}):  # at the threshold of the second recall
+            q, at = m & (kind == e), [np.sort(v[p & (y == 1)])[::-1][int(np.ceil(want[1] * (p & (y == 1)).sum())) - 1] for v in (z0, out)]
+            print(f"  {e}: {(y[q] == 1).sum()} yes, {(y[q] == 0).sum()} no; needless " + " -> ".join(f"{(v[q & (y == 0)] >= h).mean():.1%} (found {(v[q & (y == 1)] >= h).mean():.1%})" for v, h in zip((z0, out), at)))
         d, b, s = fit(x[m], z0[m], y[m], a.lam)
         net["head.3.weight"][k] = s * w[k] + torch.tensor(d, dtype=w.dtype)
         net["head.3.bias"][k] = s * b0[k] + b

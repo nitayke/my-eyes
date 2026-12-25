@@ -279,6 +279,14 @@ def main():
     if any(r["path"] in have for r in new["extra_rows"]):
         raise SystemExit("a new row was already in ft8's data")
     print("level-3 labels without a reason but a sleeve, now unknown:", drop_sleeves(rows), flush=True)
+    fix, fixed = json.load(open(one("fix_old.json"), encoding="utf-8")), 0  # ml/build_fix.py: photos that only their Commons category calls nude
+    for r in rows:
+        if r["path"] in fix:
+            r.update(fix[r["path"]])
+            fixed += 1
+    if not fixed:  # 18 on 25 Dec: most of the corrected photos are in the sets of TEACHER_EXCLUDE
+        raise SystemExit("none of the corrected rows was found")
+    print("older nudity labels corrected:", fixed, "of a list of", len(fix), flush=True)
     leg, masked = set(new["mask_casual"]), 0
     for r in rows:
         if r["path"] in leg and r.get("t_casual") == 0:

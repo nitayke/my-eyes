@@ -2760,3 +2760,37 @@ So at level 2 our labels are used up for the features that the phone model has: 
 - **More women, 1,561 of 1,600 usable** (39 may show a minor; known pictures: 49 of 65 and 61 of 64): the merged teacher would cover 688 at level 2, needless 635 (92%), and misses 8 of 61 exposed ones; the phone model 653, needless 602.
   They were picked where the teacher is unsure (strong .3-.85) or covers at level 3 only: strong .37-.6 is exposed in 3%, .6-.95 in 14%. Of the 786 that it would cover at level 3 only, 73% are modest. 824 modest women with labels, against
   2,452 in all of the teachers' older rows. Of 138 disputed ones (strong >= .74) seen by the main session, 17 are unclear, the others modest.
+
+## f30g: level 2 fitted on app screens and hard photos too, without training (25 Dec 2026)
+f30g = f30d with the last layer's row of `strong` (level 2) fitted on the 8,884 phone regions and on 8,632 pictures of the labeling rounds of 24-25 Dec (2,743 app regions, 5,889 hard photos):
+`ml/refit_head.py ... --targets t_strong --also hard2.npz=...`. On phone regions alone this row had gained nothing; there it still gains nothing out of fold (needless at 88% / 95% recall 3.6 -> 3.7% / 7.0 -> 6.9%), but
+at the threshold that finds 95% there, needless answers on app regions fall from 18.5 to 12.2% (found 86 -> 84%) and on hard photos from 25.9 to 11.9% (found 83 -> 77%). (The model's own suspicion picked those pictures, which
+flatters any other model; the count below is the fair one.)
+
+| locked v8, all rows (five folds) | f30b, in the app | f30d + second view | f30g + second view |
+|---|---|---|---|
+| level 1 balanced: nudity / covered of what is not nude / needless on phone regions | 98.1 / 8.5 / 2.3 | 98.1 / 6.8 / .9 | 98.1 / 6.8 / .9 (97.5 / 7.0 / .8) |
+| level 2 balanced: level-2 content / needless | 91.9 / 3.8 | 92.0 / 2.9 | 92.2 / **2.6** (92.2 / 2.7) |
+| level 3 balanced: level-3 content / needless | 88.2 / 9.1 | 88.2 / 7.5 | 88.2 / 7.4 (86.8 / 7.7) |
+| level 1 strict | 99.7 / 17.7 / 6.5 | 99.6 / 14.4 / 2.9 | 99.6 / 14.4 / 2.9 (99.4 / 14.6) |
+| level 2 strict | 97.2 / 9.4 | 97.2 / 6.9 | 97.1 / **6.2** (96.3 / 6.4) |
+| level 3 strict | 95.5 / 16.8 | 95.2 / 14.4 | 95.2 / 14.3 (94.1 / 14.4) |
+| level 2 relaxed | 87.5 / 2.3 | 87.6 / 1.8 | 87.6 / **1.3** (87.6 / 1.4) |
+
+- Paired bootstrap, needless covers on phone regions, f30b -> f30g: level 2 balanced -1.24 points (-1.82..-.66), strict -3.14 (-4.03..-2.29), relaxed -1.02 (-1.42..-.62); level 3 balanced -1.64 (-2.42..-.93), strict -2.48 (-3.46..-1.52).
+  f30d -> f30g: level 2 balanced -.35 (-.71..-.04), strict -.62 (-1.06..-.22). What it finds does not change.
+- **The user's reports** (61 with an image, 7 new ones), covered at level 2: f30b 15, f30d 15, **f30g 9** (3 of them needless for the teachers); strict 31 -> 26 -> 22, relaxed 10 -> 10 -> 6; level 3 31 -> 28 -> 26. A new kind among them: drawn
+  horses score .39 for nudity and stay covered at every level; two of the five teachers are wrong there too.
+- Real use (834 regions, the teachers cover 54): level 2 balanced 54 -> 53 -> 51 covers (needless 4 -> 3 -> 3), strict 102 -> 86 -> 85, level 3 114 -> 92 -> 91.
+- **All 135,677 app regions** (`ml/kaggle_app_count`, one view): level 2 balanced f30b 1,370, f30d 1,329, f30g 1,195 covers, of those labeled needless 726, 696, 601 and exposed 295, 292, 289; strict 2,528, 2,265, 1,992; relaxed 947, 856,
+  731 (needless 438 -> 296, exposed 279 -> 269); level 1 balanced 916 -> 584 -> 584.
+- What needless covers f30g has left at level 2 balanced on phone regions: no person 24 of 1,538 (16 by `strong` alone, 5 by the nudity gate), modest women 26 of 557, men 8 of 163; at strict 17 of the 24 men by the nudity gate alone.
+
+Tried on top of it and rejected:
+- Level 3 (casual, reveal) or `woman` fitted on the new pictures too (f30e, f30f): worse on phone regions, and men covered 4-5 -> 11%, because the nudity rule uses `woman`.
+- The whole head (1,920 -> 256 -> 15) trained on all labels: `strong` 3.4 / 5.35 / 7.8% needless at 88 / 92 / 95% recall against 3.7 / 5.1 / 6.9% of the last layer alone. Another threshold for small regions: no difference.
+- **`nude` fitted on phone regions, the new pictures and 12,837 training photos with a nudity label** (f30h). Out of fold it looked great (phone regions 13.6 -> 4.6% needless at 98% of the pool's nudity), on the locked test it covered more men
+  (level 1 balanced 5.5 -> 21%, strict 11 -> 57%): the pool's labels are wrong for men. Without the 877 doubtful ones it is a tie: balanced 6.8 -> 6.1% covered of what is not nude (folds 7.0 -> 6.4), strict 14.4 -> 15.5 (folds 14.6 -> 15.8).
+  Lesson: "out of fold" on a pool of our own photos says nothing when the pool's labels are wrong; the locked test caught it.
+- **Commons categories are not labels:** of 1,519 photos that are nude by their category, 83 are certainly not (hikers without shoes, judo, lifeguards, boats) and 145 doubtful, nearly all of them in `ext_commons2`; 387 made-up phone screens show them. Students before
+  f30 learned from these; the teachers leave both sets out, only 18 of the corrected rows are theirs. `ml/build_fix.py` writes `fix_old.json`, `ml/kaggle_ft14` applies it.

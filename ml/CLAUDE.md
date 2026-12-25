@@ -195,6 +195,7 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 ## Wikimedia Commons
 - **At most 10 API requests a minute** (more = HTTP 429 with Retry-After), one at a time. `deepcat:"Tree" filetype:bitmap` with `generator=search` gives 50 photos with sizes and categories per request:
   far better than walking the category tree (`ml/kaggle_commons3`).
+- **A category is not a label** (25 Dec 2026): one in six photos under "nude men/women" of the second pull (`ext_commons2`) shows nobody nude (83 for sure: hikers without shoes, judo, boats) or is doubtful (145). `ml/build_fix.py` lists them.
 
 ## Export and PC facts
 - onnx2tf downloads a pickled calibration `.npy` unless one exists in its cwd (`export_tflite.py` writes one):
@@ -202,7 +203,7 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **onnx2tf turns torch's Hardsigmoid (MobileNetV3) into `RELU_0_TO_1`, which the GPU delegate does not run**
   (18 of 118 ops on the GPU, 35 ms vs 11 ms per region). `export_tflite.py` rewrites the activations with ReLU6
   and fails if `RELU_0_TO_1` remains. Check any new model with `apps/android-spike/tools/bench_phone.sh`.
-- After every student: `ml/mix_head.py` (nudity + a bit of reveal), `ml/head_feats.py` + `ml/refit_head.py` (level 3 fitted on our own labels), then the thresholds. No training, minutes on this PC (RESULTS.md, 24 and 25 Dec 2026).
+- After every student: `ml/mix_head.py` (nudity + a bit of reveal), `ml/head_feats.py` + `ml/refit_head.py` (level 3 fitted on our labels of phone regions, then level 2 on these and the labeled hard pictures, `--also`), then the thresholds. No training, minutes on this PC (RESULTS.md, 24 and 25 Dec 2026).
 - App thresholds are written next to the model: `ml/calibrate_app.py NEW --compare OLD --write` -> `assets/modesty_320.json` (three levels x three sensitivities, the same rule as
   `ModestyThresholds.coverKind`; `ml/calibrate.py` is the older one-threshold version).
 - ML on this PC: no CUDA; SigLIP-base embeds ~5 img/s; use Kaggle for heavy work. Disk is tight (~20GB):
