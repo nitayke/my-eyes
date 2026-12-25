@@ -2789,7 +2789,7 @@ flatters any other model; the count below is the fair one.)
 Tried on top of it and rejected:
 - Level 3 (casual, reveal) or `woman` fitted on the new pictures too (f30e, f30f): worse on phone regions, and men covered 4-5 -> 11%, because the nudity rule uses `woman`.
 - A second view that looks mostly at what would be covered (margins of 1.5 / 0, 3 / 0 and 2.5 / .75 log-odds above / below the threshold instead of 1.5 / 1.5): level 2 needless, folds, balanced 3.4, 3.3, 2.6% against 2.7%, strict 7.4, 7.3, 6.6% against 6.4%.
-  The same number of regions of the locked test looks odd by shape or size: narrow strips (wider than 3:1) .8% needless, photos a bit wider than high 5.1%, no rule to be had.
+  By shape they are spread (level 2 balanced: .8% of the strips wider than 3:1, 5.1% of the photos 1.05-1.5 times as wide as high): no rule to be had.
 - The whole head (1,920 -> 256 -> 15) trained on all labels: `strong` 3.4 / 5.35 / 7.8% needless at 88 / 92 / 95% recall against 3.7 / 5.1 / 6.9% of the last layer alone. Another threshold for small regions: no difference.
 - **`nude` fitted on phone regions, the new pictures and 12,837 training photos with a nudity label** (f30h). Out of fold it looked great (phone regions 13.6 -> 4.6% needless at 98% of the pool's nudity), on the locked test it covered more men
   (level 1 balanced 5.5 -> 21%, strict 11 -> 57%): the pool's labels are wrong for men. Without the 877 doubtful ones it is a tie: balanced 6.8 -> 6.1% covered of what is not nude (folds 7.0 -> 6.4), strict 14.4 -> 15.5 (folds 14.6 -> 15.8).
