@@ -1,0 +1,2 @@
+{"_": "Beats at 100 BPM (0.6 s). Read by scene.py, compose.py and ../video-remotion/scripts/music.py. music.py needs end = lock + 26.",
+ "bpm": 100, "fps": 24, "total": 44, "ad": 5, "lock": 11, "chips": 25, "pushBack": 25, "end": 37}

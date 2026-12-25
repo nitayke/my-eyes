@@ -7,9 +7,10 @@ file the picture uses, so hits land on the cut by construction.
   the ad the music sinks under a low-pass and slows down; sub hit, uneasy drone, reversed swell, a breath of silence
   lock   the full groove opens on the exact frame the cover lands: drums, side-chained bass, wide chords, arpeggio
   chips  drums thin out and build              end card: open C major with a bell motif
-Usage (from the repo root): ml/.venv/Scripts/python docs/play/video-remotion/scripts/music.py
+Usage (from the repo root): ml/.venv/Scripts/python docs/play/video-remotion/scripts/music.py [cues.json out.wav]
 """
 import json
+import sys
 import wave
 from pathlib import Path
 
@@ -17,7 +18,8 @@ import numpy as np
 from scipy.signal import butter, fftconvolve, sosfilt
 
 ROOT = Path(__file__).resolve().parent.parent
-CUE = json.loads((ROOT / "src" / "cues.json").read_text(encoding="utf-8"))
+CUES, WAV = (Path(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (ROOT / "src" / "cues.json", ROOT / "public" / "music.wav")
+CUE = json.loads(CUES.read_text(encoding="utf-8"))
 SR = 48000
 BEAT = 60 / CUE["bpm"]
 N = int(CUE["total"] * BEAT * SR)
@@ -272,7 +274,7 @@ t = np.arange(N) / SR
 mix *= np.clip((N / SR - t) / 1.2, 0, 1) * np.clip(t / 0.02, 0, 1)
 mix = np.tanh(mix * 1.15 / np.percentile(np.abs(mix), 99.9)) * 0.8
 
-with wave.open(str(ROOT / "public" / "music.wav"), "wb") as w:
+with wave.open(str(WAV), "wb") as w:
     w.setnchannels(2)
     w.setsampwidth(2)
     w.setframerate(SR)
