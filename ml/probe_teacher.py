@@ -4,6 +4,7 @@ learn wrong labels by heart, so its mistakes are not those of the fine-tuned tea
     ml/.venv/Scripts/python ml/probe_teacher.py NAME google/siglip-base-patch16-224 VECTORS.npz[,VECTORS.npz...] [--hard 1] [--lam .008] [--no-file]
         -> ml/out/locked_v7_scores_NAME.json, and unless --no-file ml/out/probes/NAME/ft_last.pt (the teachers' format and one more key, `unit`: train_student.load_teacher) and NAME_raw/ft_last.pt (without it:
            a plain layer for the usual length of a vector, for averages of weights, ml/score_teacher.py a.pt+b.pt)
+model = a name on Hugging Face, or a file with the weights of its picture half (keys `enc.*`), e.g. ml/out/probes/siglip2/siglip2_vision.pt (the whole of SigLIP 2 is 1.5 GB).
 VECTORS hold `paths` and `emb` of the teachers' rows and the locked test (ml/out/emb_siglip.npz) and of the hard pictures (ml/out/auto/list_hard_all.json; every eighth is held out and only judged).
 """
 import json
@@ -90,8 +91,11 @@ def main():
             print(f"  held-out hard pictures, {t}: {int((y == 1).sum())} yes, {int((y == 0).sum())} no, right order {float((s[y == 1][:, None] > s[y == 0][None]).mean()):.3f}")
     if "no-file" in opt:
         return
-    from transformers import SiglipVisionModel
-    sd = {f"enc.{k}": v.half() if v.is_floating_point() else v for k, v in SiglipVisionModel.from_pretrained(model).state_dict().items()}
+    if model.endswith(".pt"):
+        sd = {k: v for k, v in torch.load(model, map_location="cpu").items() if k.startswith("enc.")}
+    else:
+        from transformers import SiglipVisionModel
+        sd = {f"enc.{k}": v.half() if v.is_floating_point() else v for k, v in SiglipVisionModel.from_pretrained(model).state_dict().items()}
     usual = float(np.mean(length)) if length else 14.3
     for folder, head, more in ((name, A, {"unit": torch.tensor(UNIT)}), (f"{name}_raw", A * UNIT / usual, {})):
         os.makedirs(f"ml/out/probes/{folder}", exist_ok=True)
