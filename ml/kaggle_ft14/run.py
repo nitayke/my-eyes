@@ -1,14 +1,17 @@
-"""Kaggle T4 x2 job: three teachers in one session (24 Dec 2026). GPU 0: ft14 (SigLIP base, 224) and then ft16 (SigLIP 2 base, 224); GPU 1: ft15 (SigLIP 2 base, 320).
+"""Kaggle T4 x2 job: five teachers in one session (24 Dec 2026). GPU 0: ft14 (SigLIP base, 224), then ft17 and ft18; GPU 1: ft15 (SigLIP 2 base, 320), then ft16 (SigLIP 2 base, 224).
 The recipe is ft12's (ml/kaggle_ft12/run.py). What is new:
   - labels: 621 more phone regions on which the five teachers hesitate and 36 corrected ones (ml/build_ft14.py), and the pictures of ml/kaggle_hard_people that the teachers get wrong: men
     without a woman, crowded beaches with tiny people, women they are unsure about, empty beaches, women cut to the head, close-ups of arms (hard_extra.json, ml/build_hard.py);
   - `whole` rows (tiny people) are never cropped much: the size of a person in the picture decides their label;
   - ft15 sees 320 x 320 pixels, as many as the phone model, instead of 224 x 224: small people and small pictures inside a region. Its position table is interpolated from the 384 one;
-  - no scoring of the student's images: the long training asks the teachers online.
+  - ft17 and ft18 (25 Dec) do not start from the public weights but from the mean of the weights of earlier teachers (ft8 + ft10 + ft12; ft11 + ft13), which is as good as the mean of their answers at level 2.
+    They go on for three short epochs at a low learning rate, with the new pictures twice as often: the old knowledge and the new labels in one network;
+  - no scoring of the student's images: the long training asks the teachers online. The files are saved in half precision.
 ft8, ft10, ft12 and ft14 start from the same weights, so do ft11, ft13 and ft16: each family can be averaged into one network. A teacher joins the average only if the locked dev part improves
 (ml/compare_teachers.py, on the PC).
-Output: <name>/ft_last.pt, <name>/ft_scores_e{k}.json, status.json.
+Output: <name>/ft_last.pt, <name>/ft_scores_e{k}.json, status.json (exit codes: look at them, the job itself ends well even if a teacher failed, so that the others are kept).
 """
+import gc
 import glob
 import json
 import os
@@ -20,8 +23,12 @@ import torch
 import torchvision.transforms as T
 from PIL import Image
 
-RUNS = [[("ft14", "google/siglip-base-patch16-224", 224), ("ft16", "google/siglip2-base-patch16-224", 224)],  # one list per GPU, one after the other
-        [("ft15", "google/siglip2-base-patch16-384", 320)]]
+SOUP = dict(epochs=3, lr=1e-5, head_lr=2e-4, new_x=2.0)
+RUNS = [[("ft14", "google/siglip-base-patch16-224", 224, {}),  # one list per GPU, one after the other
+         ("ft17", "google/siglip-base-patch16-224", 224, dict(SOUP, start=("ft8", "ft10", "ft12"))),
+         ("ft18", "google/siglip2-base-patch16-224", 224, dict(SOUP, start=("ft11", "ft13")))],
+        [("ft15", "google/siglip2-base-patch16-384", 320, {}), ("ft16", "google/siglip2-base-patch16-224", 224, {})]]
+LAST_START_MIN = 215  # no new teacher after this: the job is stopped from outside at 5 hours, and then nothing is kept
 TARGETS = ["t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude"]
 # OUTPUTS=zones (guide v4): also t_strong and one output per body zone (keep in sync with ml/levels.py ZONES).
 if os.environ.get("OUTPUTS", "zones") == "zones":  # kernels take no env: zones is the default from 4 Dec (ft3)
@@ -78,6 +85,19 @@ def one(name):
     if not hits:
         raise SystemExit(f"missing input file: {name}")
     return hits[0]
+
+
+def soup(names):
+    """The mean of the weights of earlier teachers; they started from the same network."""
+    out = {}
+    for n in names:
+        hits = [f for f in glob.glob("/kaggle/input/**/ft_last.pt", recursive=True) if f.endswith((f"teacher-{n}/ft_last.pt", f"/{n}/ft_last.pt"))]
+        if len(hits) != 1:
+            raise SystemExit(f"teacher {n}: {hits}")
+        sd = torch.load(hits[0], map_location="cpu")
+        for k, v in sd.get("model", sd).items():
+            out[k] = out.get(k, 0) + v.float() / len(names)
+    return out
 
 
 def unpack(path, where):
@@ -229,8 +249,9 @@ def hard_rows(root):
 
 
 def main():
+    import shutil
     import subprocess
-    gpus = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True).stdout.count("GPU ")  # not torch: it would break the fork
+    gpus = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True).stdout.count("GPU ") if shutil.which("nvidia-smi") else 0  # not torch: it would break the fork
     if gpus < len(RUNS) and not os.environ.get("DRY"):
         raise SystemExit(f"{gpus} GPUs, {len(RUNS)} needed")
     base, root = find_root()
@@ -292,13 +313,13 @@ def main():
         if r["path"] in leg and r.get("t_casual") == 0:
             r["t_casual"] = None
             masked += 1
-    rows += new["extra_rows"]
+    rows += [dict(r, new=1) for r in new["extra_rows"]]
     boost.update(new["boost"])
     hard = hard_rows(root)
     ids, n = {r["id"] for r in hard if not r["cut"]}, len(rows)  # the photo may be in the older rows too: the label of a look wins
     rows = [r for r in rows if os.path.splitext(os.path.basename(r["path"]))[0] not in ids]
     print("older rows of the same photos, taken out:", n - len(rows), flush=True)
-    rows += hard
+    rows += [dict(r, new=1) for r in hard]
     boost.update({r["path"]: r["boost"] for r in hard})
     print("possible leggings, level 3 now unknown:", masked, "| new phone rows:", len(new["extra_rows"]), flush=True)
     rows = [r for r in rows if any(r.get(t) is not None for t in TARGETS)]
@@ -316,18 +337,24 @@ def main():
     for j in jobs:
         j.join()
     codes = [j.exitcode for j in jobs]
-    print("training exit codes:", codes, f"at {(time.time() - T0) / 60:.0f} min", flush=True)
-    json.dump(dict(runs=RUNS, rows=len(rows), hard=len(hard), codes=codes, minutes=round((time.time() - T0) / 60, 1)), open(f"{OUT}/status.json", "w"))
-    if any(codes):
-        raise SystemExit("a teacher failed")
+    done = [n for g in RUNS for n, *_ in g if os.path.exists(f"{OUT}/{n}/ft_last.pt")]
+    print("training exit codes:", codes, "teachers saved:", done, f"at {(time.time() - T0) / 60:.0f} min", "" if not any(codes) else "A TEACHER FAILED", flush=True)
+    json.dump(dict(runs=RUNS, rows=len(rows), hard=len(hard), codes=codes, done=done, minutes=round((time.time() - T0) / 60, 1)), open(f"{OUT}/status.json", "w"))
 
 
 def train_all(gpu, runs, rows, w, test):
-    for k, (name, model, size) in enumerate(runs):
-        train(gpu, 10 * k + gpu, name, model, size, rows, w, test)
+    for k, (name, model, size, opt) in enumerate(runs):
+        if (time.time() - T0) / 60 > LAST_START_MIN:
+            print(name, "is left out: too late to start", flush=True)
+            continue
+        train(gpu, 10 * k + gpu, name, model, size, opt, rows, w, test)
+        gc.collect()  # the finished network, before the next one comes in
+        torch.cuda.empty_cache()
 
 
-def train(gpu, seed, name, model, size, rows, w, test):
+def train(gpu, seed, name, model, size, opt, rows, w, test):
+    epochs, lr, head_lr = opt.get("epochs", EPOCHS), opt.get("lr", 2e-5), opt.get("head_lr", 1e-3)
+    w = w * np.where([bool(r.get("new")) for r in rows], opt.get("new_x", 1.0), 1.0)
     torch.cuda.set_device(gpu)
     random.seed(seed)
     np.random.seed(seed)
@@ -345,14 +372,18 @@ def train(gpu, seed, name, model, size, rows, w, test):
     sampler = torch.utils.data.WeightedRandomSampler(w, per_epoch, replacement=True)
     dl = torch.utils.data.DataLoader(TrainDS(rows, size), batch_size=bs, sampler=sampler, num_workers=4, drop_last=True)
     net = Net(model, size).cuda()
-    opt = torch.optim.AdamW([{"params": net.enc.parameters(), "lr": 2e-5},
-                             {"params": net.head.parameters(), "lr": 1e-3}], weight_decay=0.05)
-    steps = EPOCHS * (per_epoch // bs // acc)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=[2e-5, 1e-3], total_steps=steps, pct_start=0.1)
+    if opt.get("start"):
+        net.load_state_dict(soup(opt["start"]))
+        report(evaluate(net, test, size), test, 0, name)
+    print(name, "share of the new pictures in the views:", round(float(w[[bool(r.get("new")) for r in rows]].sum() / w.sum()), 3), flush=True)
+    adam = torch.optim.AdamW([{"params": net.enc.parameters(), "lr": lr},
+                              {"params": net.head.parameters(), "lr": head_lr}], weight_decay=0.05)
+    steps = epochs * (per_epoch // bs // acc)
+    sched = torch.optim.lr_scheduler.OneCycleLR(adam, max_lr=[lr, head_lr], total_steps=steps, pct_start=0.1)
     scaler = torch.amp.GradScaler("cuda") if hasattr(torch.amp, "GradScaler") else torch.cuda.amp.GradScaler()
     bce = torch.nn.BCEWithLogitsLoss(pos_weight=pw, reduction="none")
     t0 = time.time()
-    for ep in range(1, EPOCHS + 1):
+    for ep in range(1, epochs + 1):
         for k, (x, y) in enumerate(dl):
             if k >= per_epoch // bs // acc * acc:
                 break
@@ -363,9 +394,9 @@ def train(gpu, seed, name, model, size, rows, w, test):
             loss = (bce(z, y.clamp(min=0)) * mask).sum() / mask.sum().clamp(min=1)
             scaler.scale(loss / acc).backward()
             if (k + 1) % acc == 0:
-                scaler.step(opt)
+                scaler.step(adam)
                 scaler.update()
-                opt.zero_grad()
+                adam.zero_grad()
                 sched.step()
             if ep == 1 and k in (50, 500):
                 print(f"{name}: {(k + 1) * bs / (time.time() - t0):.0f} pictures a second, {torch.cuda.max_memory_allocated() / 2**30:.1f} GB", flush=True)
@@ -374,9 +405,10 @@ def train(gpu, seed, name, model, size, rows, w, test):
         json.dump({r["path"]: {"whole": p[i, 0].round(4).tolist(), "tiles": p[i, 1:].round(4).tolist()}
                    for i, r in enumerate(test)}, open(f"{OUT}/{name}/ft_scores_e{ep}.json", "w"))
         print(f"{name} epoch {ep} done {time.time() - t0:.0f}s loss {loss.item():.3f}", flush=True)
-        if ep == 1 and (time.time() - t0) * EPOCHS > TRAIN_LIMIT_MIN[size] * 60:
-            raise SystemExit(f"too slow: {EPOCHS} epochs would take more than {TRAIN_LIMIT_MIN[size]} min")
-    torch.save(net.state_dict(), f"{OUT}/{name}/ft_last.pt")
+        if ep == 1 and (time.time() - t0) * epochs > TRAIN_LIMIT_MIN[size] * 60:
+            print(f"{name}: too slow, {epochs} epochs would take more than {TRAIN_LIMIT_MIN[size]} min: left out", flush=True)
+            return
+    torch.save({k: v.half() if v.is_floating_point() else v for k, v in net.state_dict().items()}, f"{OUT}/{name}/ft_last.pt")
     print(f"{name} saved at {(time.time() - T0) / 60:.0f} min", flush=True)
 
 
