@@ -41,6 +41,13 @@ data class ModestyThresholds(
     val nudeNoWomanL2: Float = nudeNoWoman,
     /** `strong` for small regions (FilterService.SMALL_STRONG_DP; user, 19 Dec 2026). */
     val strongSmall: Float = strong,
+    /**
+     * A second view for close decisions (24 Dec 2026): this share of every side of the region is cut off, the model looks once more, and the mean of the two answers decides
+     * ([isOpen], [Modesty.Scores.mean]). On the locked regions it takes away a third of level 2's needless covers at the same recall (ml/RESULTS.md). 0 = off.
+     */
+    val lookInset: Float = 0f,
+    /** Close = the decision would change if the scores moved by this much (log-odds). */
+    val lookMargin: Float = 1.5f,
 ) {
     /** The nudity part of the rule: enough nudity for this level, and (older models) a person in the picture. */
     fun nudeHit(level: Int, s: Modesty.Scores): Boolean {
@@ -70,12 +77,19 @@ data class ModestyThresholds(
         }
     }
 
-    /** The same thresholds, each raised by [CLEAR_MARGIN] in log-odds. */
-    private val raised: ModestyThresholds by lazy {
-        fun up(p: Float) = if (p <= 0f || p >= 1f) p else (1 / (1 + kotlin.math.exp(-(kotlin.math.ln(p / (1 - p)) + CLEAR_MARGIN))))
-        copy(reveal = up(reveal), casual = up(casual), nude = up(nude), strong = up(strong), nudeNoWoman = up(nudeNoWoman),
-            nudeL2 = up(nudeL2), nudeNoWomanL2 = up(nudeNoWomanL2), strongSmall = up(strongSmall))
+    /** The same thresholds moved by [d] in log-odds; 0, 1 and above mean "off" and stay. */
+    private fun moved(d: Float): ModestyThresholds {
+        fun m(p: Float) = if (p <= 0f || p >= 1f) p else (1 / (1 + kotlin.math.exp(-(kotlin.math.ln(p / (1 - p)) + d))))
+        return copy(reveal = m(reveal), casual = m(casual), nude = m(nude), strong = m(strong), nudeNoWoman = m(nudeNoWoman),
+            nudeL2 = m(nudeL2), nudeNoWomanL2 = m(nudeNoWomanL2), strongSmall = m(strongSmall))
     }
+    private val raised: ModestyThresholds by lazy { moved(CLEAR_MARGIN) }
+    private val stricterLook: ModestyThresholds by lazy { moved(-lookMargin) }
+    private val looserLook: ModestyThresholds by lazy { moved(lookMargin) }
+
+    /** Too close to call from one view: covered with thresholds a bit lower, not covered with thresholds a bit higher. */
+    fun isOpen(level: Int, s: Modesty.Scores, small: Boolean): Boolean =
+        lookInset > 0f && stricterLook.coverKind(level, s, small) != null && looserLook.coverKind(level, s, small) == null
 
     /** The scores cover by a margin, not by a hair: such a cover needs no second look ([CoverHold]). */
     fun isClear(level: Int, s: Modesty.Scores, small: Boolean): Boolean = raised.coverKind(level, s, small) != null
@@ -121,6 +135,7 @@ data class ModestyThresholds(
                     nudeSure = base.nudeSure, nudePerson = base.nudePerson, womanSeen = base.womanSeen,
                     nudeNoWoman = minOf(s.nudeNoWoman, base.nudeNoWoman), nudeL2 = minOf(s.nudeL2, base.nudeL2),
                     nudeNoWomanL2 = minOf(s.nudeNoWomanL2, base.nudeNoWomanL2), strongSmall = minOf(s.strongSmall, base.strongSmall),
+                    lookInset = base.lookInset, lookMargin = base.lookMargin,
                 )
             }
             val relaxed = preset("relaxed").let { r ->
@@ -131,6 +146,7 @@ data class ModestyThresholds(
                     nudeSure = base.nudeSure, nudePerson = base.nudePerson, womanSeen = base.womanSeen,
                     nudeNoWoman = maxOf(r.nudeNoWoman, base.nudeNoWoman), nudeL2 = maxOf(r.nudeL2, base.nudeL2),
                     nudeNoWomanL2 = maxOf(r.nudeNoWomanL2, base.nudeNoWomanL2), strongSmall = maxOf(r.strongSmall, base.strongSmall),
+                    lookInset = base.lookInset, lookMargin = base.lookMargin,
                 )
             }
             Log.i("FilterSpike", "thresholds: balanced $base, strict $strict, relaxed $relaxed")
@@ -150,6 +166,7 @@ data class ModestyThresholds(
                 womanSeen = f("t_woman_seen", d.womanSeen), nudeNoWoman = f("t_nude_no_woman", nude),
                 nudeL2 = f("t_nude_l2", nude), nudeNoWomanL2 = f("t_nude_no_woman_l2", nude),
                 strongSmall = f("t_strong_small", strong),
+                lookInset = f("look_inset", d.lookInset), lookMargin = f("look_margin", d.lookMargin),
             )
         }
     }

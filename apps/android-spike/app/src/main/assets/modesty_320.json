@@ -1,16 +1,18 @@
 {
- "model": "f30b",
- "ckpt": "ml/out/f30/f30b.pt",
- "eval_part": "locked_v7, all rows",
+ "model": "f30g",
+ "ckpt": "ml/out/f30/f30g.pt",
+ "eval_part": "locked_test_v8, all rows",
  "thresholds": {
-  "t_nude": 0.024,
-  "t_nude_no_woman": 0.1,
-  "t_nude_l2": 0.07,
-  "t_nude_no_woman_l2": 0.15,
-  "t_strong": 0.323,
+  "t_nude": 0.0954,
+  "t_nude_no_woman": 0.0954,
+  "t_nude_l2": 0.0547,
+  "t_nude_no_woman_l2": 0.1824,
+  "t_strong": 0.116,
   "t_strong_small": 0.6,
-  "t_reveal": 0.24,
-  "t_casual": 0.44,
+  "t_reveal": 0.12,
+  "t_casual": 0.3744,
+  "look_inset": 0.12,
+  "look_margin": 1.5,
   "t_woman": 2.0,
   "t_manpart": 2.0,
   "t_casual_at_l2": 2.0,
@@ -20,25 +22,25 @@
  },
  "presets": {
   "strict": {
-   "t_nude": 0.006,
-   "t_nude_no_woman": 0.15,
-   "t_nude_l2": 0.012,
-   "t_nude_no_woman_l2": 0.15,
-   "t_strong": 0.082,
-   "t_strong_small": 0.082,
-   "t_reveal": 0.13,
-   "t_casual": 0.12
+   "t_nude": 0.0308,
+   "t_nude_no_woman": 0.0725,
+   "t_nude_l2": 0.0474,
+   "t_nude_no_woman_l2": 0.0474,
+   "t_strong": 0.032,
+   "t_strong_small": 0.032,
+   "t_reveal": 0.0462,
+   "t_casual": 0.07
   },
   "relaxed": {
-   "t_nude": 0.1,
-   "t_nude_no_woman": 0.15,
-   "t_nude_l2": 0.1,
-   "t_nude_no_woman_l2": 0.3,
-   "t_strong": 0.519,
+   "t_nude": 0.2058,
+   "t_nude_no_woman": 0.2315,
+   "t_nude_l2": 0.2315,
+   "t_nude_no_woman_l2": 0.2315,
+   "t_strong": 0.206,
    "t_strong_small": 0.6,
-   "t_reveal": 0.38,
-   "t_casual": 0.7
+   "t_reveal": 0.28,
+   "t_casual": 0.3744
   }
  },
- "note": "24 Dec 2026: f30b (mv4s, from f29f, 92 min on an A100 with five teachers, value of black repaired by ml/fix_black.py). Rule and settings: ml/calibrate_app.py. Locked v7, balanced: level 2 content 91.0%, nudity 99.4%, needless covers on phone regions 3.0% (f29f 5.6%); level 1 nudity 98.1%; level 3 content 85.1%, needless 8.0%. Strict = the paid-launch targets (97.2% / 8.2%; level 1 99.6% / 17.4%)."
+ "note": "f30d, level 2 fitted on our labels of phone regions, app screens and hard photos"
 }

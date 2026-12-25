@@ -29,7 +29,14 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
      * without "bare shoulders only"). Older models report nude = 0 (4 outputs) and strong = 0 (5 outputs).
      */
     data class Scores(val woman: Float, val casual: Float, val reveal: Float, val manPartial: Float, val nude: Float,
-                      val strong: Float = 0f)
+                      val strong: Float = 0f) {
+        /** The middle of two answers about the same photo, in log-odds (as ml/second_look.py). */
+        fun mean(o: Scores) = Scores(mid(woman, o.woman), mid(casual, o.casual), mid(reveal, o.reveal), mid(manPartial, o.manPartial),
+            mid(nude, o.nude), mid(strong, o.strong))
+
+        private fun logit(p: Float): Float { val q = p.coerceIn(1e-6f, 1 - 1e-6f); return kotlin.math.ln(q / (1 - q)) }
+        private fun mid(a: Float, b: Float): Float = 1 / (1 + kotlin.math.exp(-(logit(a) + logit(b)) / 2))
+    }
 
     /** Cover thresholds shipped with this model, per sensitivity setting (assets/modesty_320.json, ml/calibrate.py). */
     private val thresholdSets: Map<Sensitivity, ModestyThresholds> = ModestyThresholds.load(context)
