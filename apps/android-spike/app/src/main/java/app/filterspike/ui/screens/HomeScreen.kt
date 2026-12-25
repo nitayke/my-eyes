@@ -1,6 +1,7 @@
 package app.filterspike.ui.screens
 
 import android.icu.text.MessageFormat
+import android.icu.text.NumberFormat
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
@@ -49,11 +50,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -226,33 +229,38 @@ fun HomeScreen(
     val mainScroll = rememberScrollState()
 
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // Coming back finds a page as it was left (where it was scrolled to, the numbers); the settings opened from home start at the top.
+    val pages = rememberSaveableStateHolder()
+    LaunchedEffect(page) { if (page == HomePage.Main) pages.removeState(HomePage.Settings) }
     AnimatedContent(
         targetState = page,
         transitionSpec = {
             // Inner pages come in from the end side (the left in Hebrew) and leave the same way.
-            val forward = targetState != HomePage.Main
+            val forward = targetState.ordinal > initialState.ordinal
             val sign = (if (forward) 1 else -1) * (if (rtl) -1 else 1)
             (slideInHorizontally(NiMotion.page()) { w -> sign * w / 4 } + fadeIn(NiMotion.page()))
                 .togetherWith(slideOutHorizontally(NiMotion.page()) { w -> -sign * w / 8 } + fadeOut(NiMotion.page()))
         },
         label = "homePage",
     ) { p ->
-        when (p) {
-            HomePage.Main -> MainPage(
-                state, actions, lensOn = state.status == FilterStatus.Running && introDone,
-                playEntrance = playEntrance, scroll = mainScroll, flavorSlot = flavorSlot,
-                onOpen = { page = it },
-            )
-            HomePage.Settings -> SettingsPage(
-                state, actions,
-                onOpenMetrics = { page = HomePage.Metrics },
-                onOpenExcluded = { page = HomePage.ExcludedApps },
-            ) {
-                page = HomePage.Main
+        pages.SaveableStateProvider(p) {
+            when (p) {
+                HomePage.Main -> MainPage(
+                    state, actions, lensOn = state.status == FilterStatus.Running && introDone,
+                    playEntrance = playEntrance, scroll = mainScroll, flavorSlot = flavorSlot,
+                    onOpen = { page = it },
+                )
+                HomePage.Settings -> SettingsPage(
+                    state, actions,
+                    onOpenMetrics = { page = HomePage.Metrics },
+                    onOpenExcluded = { page = HomePage.ExcludedApps },
+                ) {
+                    page = HomePage.Main
+                }
+                HomePage.ExcludedApps -> ExcludedAppsPage(state, actions) { page = HomePage.Settings }
+                HomePage.Metrics -> MetricsPage(state, actions) { page = HomePage.Settings }
+                HomePage.Info -> InfoPage(state, actions) { page = HomePage.Main }
             }
-            HomePage.ExcludedApps -> ExcludedAppsPage(state, actions) { page = HomePage.Settings }
-            HomePage.Metrics -> MetricsPage(state, actions) { page = HomePage.Settings }
-            HomePage.Info -> InfoPage(state, actions) { page = HomePage.Main }
         }
     }
 }
@@ -297,6 +305,7 @@ private fun MainPage(
             Spacer(Modifier.height(8.dp))
             NiHeroEmblem(
                 isProtected = lensOn,
+                height = if (LocalConfiguration.current.screenHeightDp < 720) 168.dp else 240.dp,   // small phones: the card under it comes up
                 modifier = Modifier.align(Alignment.CenterHorizontally).riseIn(0, playEntrance),
                 contentDescription = stringResource(statusTitle(state)),
             )
@@ -529,7 +538,10 @@ private fun LevelQuestion(level: Int, onKeep: () -> Unit, onChoose: () -> Unit) 
             style = NiType.BodyStrong,
         )
         Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (LocalDensity.current.fontScale >= 1.3f) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {   // half a card is too narrow for large text
+            NiSecondaryButton(stringResource(R.string.home_level_keep), onKeep)
+            NiSecondaryButton(stringResource(R.string.home_level_choose), onChoose)
+        } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             NiSecondaryButton(stringResource(R.string.home_level_keep), onKeep, Modifier.weight(1f))
             NiSecondaryButton(stringResource(R.string.home_level_choose), onChoose, Modifier.weight(1f))
         }
@@ -595,8 +607,9 @@ private fun Metric(value: Int, label: String, style: TextStyle, modifier: Modifi
     var target by rememberSaveable { mutableStateOf(0) }
     LaunchedEffect(value) { target = value }
     val shown by animateIntAsState(target, tween(1100), label = "metric")
+    val language = stringResource(R.string.ui_language)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(shown.toString(), style = style)
+        Text(remember(shown, language) { NumberFormat.getIntegerInstance(Locale.forLanguageTag(language)).format(shown) }, style = style)
         Spacer(Modifier.height(2.dp))
         Text(label, style = NiType.Caption, textAlign = TextAlign.Center)
     }
@@ -635,7 +648,7 @@ private fun NavCard(state: HomeUiState, onOpen: (HomePage) -> Unit, onContact: (
         NiNavRow(
             R.drawable.ic_sliders,
             stringResource(R.string.nav_settings_title),
-            stringResource(R.string.status_level, state.level, stringResource(levelTitle(state.level))),
+            stringResource(R.string.nav_settings_subtitle),
             onClick = { onOpen(HomePage.Settings) },
         )
         NiDivider(startIndent = 56.dp)

@@ -105,7 +105,7 @@ Define these in `ui/theme/Color.kt` and use ONLY these tokens:
 
 ### A. Home Screen 3D Hero Emblem (`NiHeroEmblem`)
 - Uses two matching 1:1 drawables on pure black: `R.drawable.hero_lens_active` (sapphire glow) and `R.drawable.hero_lens_paused` (monochrome charcoal/silver).
-- Center a `220.dp`–`240.dp` `Box` on `BgPureBlack`.
+- Center a `220.dp`–`240.dp` `Box` on `BgPureBlack`; on phones lower than 720dp the box is `168.dp` high (the image is cropped: only black above and below the eye goes).
 - **The lens images are opaque (RGB on pure black).** A glow drawn *behind* them (`drawBehind`) is hidden completely by the image's black pixels (this was the case until 11 Dec 2026). Draw it *after* the content (`drawWithContent`) with `BlendMode.Screen`: an oval (`scale(1.2f, 0.78f)`, like the eye) radial gradient of `TecheletLight` at 14% (centre) / 20% (middle) / transparent (edge).
 - Transition between states with `Crossfade(targetState = isProtected, animationSpec = tween(500))`.
 - When `isProtected == true`, apply a very slow, calm breath (`3500ms`, `RepeatMode.Reverse`) via `rememberInfiniteTransition()`: the lens scales `1.0f` to `1.03f` and the glow brightens from 70% to 100% with it.
@@ -144,7 +144,7 @@ Every button and clickable card MUST use this custom modifier instead of Materia
 - **Count-Up Numbers:** Animate numeric stats smoothly when loaded or updated instead of snapping abruptly.
 
 ### G. Controls (as built)
-- **Toggle:** muted track + grey (`TextTertiary`) thumb when off; techelet gradient track + white thumb when on.
+- **Toggle:** muted track + grey (`TextTertiary`) thumb when off; techelet gradient track + white thumb when on, with the gradient's dark end under the thumb in both directions of writing.
 - **Segmented:** dark track; the chosen segment is a raised `BgSurfaceMuted` pill with a `BorderHighlight` hairline and a white label; the others are `TextTertiary`.
 - **Level ladder (`NiLevelLadder`):** one row per level joined by a 2dp rail. Levels add up, so every step up to the chosen one is lit: the chosen node is a full `TecheletLight` disc (black number), the levels it includes are `TecheletSoft` discs with a `BorderActive` ring, stricter levels an outline only; the rail between lit nodes is techelet. Each row is a radio button with a `SegmentTick`.
 - **Rows inside a card** (`NiToggleRow`, `NiNavRow`): 40dp icon chip, Body Strong title, Caption subtitle; dividers are indented 56dp so they start under the text. A row that opens a page ends in a `TextTertiary` chevron (auto-mirrored).

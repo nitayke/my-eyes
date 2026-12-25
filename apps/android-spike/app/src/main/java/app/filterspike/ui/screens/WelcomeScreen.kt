@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.filterspike.R
+import app.filterspike.ui.components.NiBottomBar
 import app.filterspike.ui.components.NiPrimaryButton
 import app.filterspike.ui.theme.NiColors
 import app.filterspike.ui.theme.NiDimens
@@ -48,8 +49,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(NiColors.BgPureBlack)
-            .safeDrawingPadding()
-            .padding(horizontal = NiDimens.ScreenPadding),
+            .safeDrawingPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
@@ -57,7 +57,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(top = 24.dp, bottom = 20.dp),
+                .padding(start = NiDimens.ScreenPadding, end = NiDimens.ScreenPadding, top = 24.dp, bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -87,11 +87,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
             )
         }
 
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 20.dp),
-        ) {
+        NiBottomBar {
             NiPrimaryButton(
                 text = stringResource(R.string.welcome_start),
                 onClick = onStart,

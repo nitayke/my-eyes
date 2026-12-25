@@ -263,6 +263,7 @@
 
     <!-- Home: the two pages behind the main page (all settings live on the first, privacy and about on the second) -->
     <string name="nav_settings_title">הגדרות הסינון</string>
+    <string name="nav_settings_subtitle">רמה, רגישות ואפליקציות</string>
     <string name="nav_info_title">פרטיות ומידע</string>
     <!-- The address in docs/play/play-console.md and the privacy policy. Empty hides the "write to us" row. -->
     <string name="contact_email" translatable="false">enay.app@gmail.com</string>

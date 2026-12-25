@@ -76,6 +76,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.filterspike.R
 import app.filterspike.ui.theme.NiColors
@@ -152,6 +153,7 @@ fun NiHeroEmblem(
     isProtected: Boolean,
     modifier: Modifier = Modifier,
     size: Dp = 240.dp,
+    height: Dp = size,   // the eye is wider than tall: less than [size] cuts only black above and below it
     contentDescription: String? = null,
 ) {
     val breath = rememberInfiniteTransition(label = "heroBreath")
@@ -168,12 +170,12 @@ fun NiHeroEmblem(
     )
     Box(
         modifier = modifier
-            .size(size)
+            .size(size, height)
             .background(NiColors.BgPureBlack)
             .drawWithContent {
                 drawContent()
                 if (glowAlpha > 0f) {
-                    val r = this.size.minDimension / 2f
+                    val r = this.size.width / 2f
                     // Wider than tall, like the eye; reaches a little past the image on both sides.
                     scale(scaleX = 1.2f, scaleY = 0.78f, pivot = center) {
                         drawCircle(
@@ -198,7 +200,7 @@ fun NiHeroEmblem(
             Image(
                 painter = painterResource(if (on) R.drawable.hero_lens_active else R.drawable.hero_lens_paused),
                 contentDescription = contentDescription,
-                contentScale = ContentScale.Fit,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
                     .scale(if (on) 1f + 0.03f * phase else 1f),
@@ -345,8 +347,8 @@ fun NiStatusPill(
 ) {
     val pulse = rememberInfiniteTransition(label = "statusPulse")
     val pulseAlpha by pulse.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.35f,
+        initialValue = 0.35f,
+        targetValue = 1f,   // where it stays with the phone's animations off
         animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "statusDot",
     )
@@ -473,7 +475,9 @@ fun NiToggle(checked: Boolean, modifier: Modifier = Modifier) {
             .clip(CircleShape)
             .background(NiColors.BgSurfaceMuted)
             .drawBehind {
-                if (onAlpha > 0f) drawRect(Brush.horizontalGradient(NiColors.TecheletGradient), alpha = onAlpha)
+                // The thumb rests at the end side: the dark end of the gradient goes there, or white lies on light blue.
+                val track = if (layoutDirection == LayoutDirection.Rtl) NiColors.TecheletGradient.reversed() else NiColors.TecheletGradient
+                if (onAlpha > 0f) drawRect(Brush.horizontalGradient(track), alpha = onAlpha)
             }
             .padding(4.dp),
     ) {
