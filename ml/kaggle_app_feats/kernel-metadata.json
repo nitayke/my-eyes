@@ -1,0 +1,21 @@
+{
+  "id": "nitayke/modesty-app-feats",
+  "title": "modesty-app-feats",
+  "code_file": "run.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "nitayke/modesty-f31-inputs"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [
+    "nitayke/modesty-app-screens-p0",
+    "nitayke/modesty-app-screens-p1",
+    "nitayke/modesty-app-screens-p2",
+    "nitayke/modesty-app-screens-p3"
+  ]
+}

@@ -4,6 +4,7 @@ Five times cheaper than one picture at a time (ml/label_round.py), for questions
     ml/.venv/Scripts/python ml/sheet_round.py make OUT list.json [--sheets 28] [--known known.json] [--votes 1]   # list.json: [{"path": ..., "group": ..., "id": ...}, ...]
     ml/.venv/Scripts/python ml/sheet_round.py read OUT                                                 # answers.json: id -> the agreed answers, or null where the two differ
 --votes 1: one sheet per picture, where something else already says what is in it (Open Images without any person).
+--art: drawings, statues, dolls and pictures of pictures: a person who is drawn or sculpted counts like a real one there (ml/build_hard.py turns the answers into the guide's targets).
 known.json: [{"path", "id", "people", "woman", "exposed"}] with answers that are known; one is hidden on every sheet and they are scored in `read`.
 """
 import collections
@@ -59,6 +60,15 @@ An empty cell (fewer than 9 pictures on the last sheet): write ["empty cell", "n
 Check that your output has one valid JSON line per input line. Report only: lines written, and how many pictures got at least one "unsure".
 """
 
+ART = """## These pictures are special
+
+Most of them show drawings, paintings, statues, dolls, toys, posters, book covers or screens. A person who is drawn, painted, printed, sculpted or made as a doll counts here like a real person, in all
+the questions: a naked statue is nude "yes", a cartoon woman in a bikini is woman "yes" and exposed "yes", a painted woman in a long dress is woman "yes" and exposed "no", a bare-chested man or a statue of
+one is exposed "no". An animal, a plant, a building, a pattern or a thing without the shape of a person is not a person: people "none". Begin the description with the kind of thing it is (statue, cartoon,
+painting, poster, doll, toy, book, map, photo).
+
+"""
+
 
 def sheet(items, path):
     try:
@@ -78,7 +88,7 @@ def sheet(items, path):
     W.save(path, quality=88)
 
 
-def make(out, rows, per_part, known, votes=2):
+def make(out, rows, per_part, known, votes=2, art=False):
     from locked_test import locked_paths_and_hashes, sha1
     lp, lh = locked_paths_and_hashes()
     os.makedirs(f"{out}/img", exist_ok=True)
@@ -104,7 +114,7 @@ def make(out, rows, per_part, known, votes=2):
             open(f"{out}/batch_{part:02d}.txt", "w", encoding="utf-8", newline="\n").write("\n".join(lines[k:k + per_part]) + "\n")
     json.dump(m, open(f"{out}/map.json", "w", encoding="utf-8", newline="\n"))
     json.dump({r["id"]: r for r in known}, open(f"{out}/known.json", "w", encoding="utf-8", newline="\n"))
-    open(f"{out}/TASK.md", "w", encoding="utf-8", newline="\n").write(TASK.replace("__DIR__", os.path.abspath(out)))
+    open(f"{out}/TASK.md", "w", encoding="utf-8", newline="\n").write(TASK.replace("## When done", (ART if art else "") + "## When done").replace("__DIR__", os.path.abspath(out)))
     print(len(rows), "pictures,", n, "sheets,", part, "parts;", dict(collections.Counter(r["group"] for r in rows)))
 
 
@@ -170,6 +180,7 @@ if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     if sys.argv[1] == "make":
         opt = {a: sys.argv[sys.argv.index(a) + 1] for a in ("--sheets", "--known", "--votes") if a in sys.argv}
-        make(sys.argv[2], json.load(open(sys.argv[3], encoding="utf-8")), int(opt.get("--sheets", 28)), json.load(open(opt["--known"], encoding="utf-8")) if "--known" in opt else [], int(opt.get("--votes", 2)))
+        make(sys.argv[2], json.load(open(sys.argv[3], encoding="utf-8")), int(opt.get("--sheets", 28)), json.load(open(opt["--known"], encoding="utf-8")) if "--known" in opt else [], int(opt.get("--votes", 2)),
+             art="--art" in sys.argv)
     else:
         read(sys.argv[2])

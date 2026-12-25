@@ -14,6 +14,8 @@ Three settings, each defined by the recalls it must keep on the locked test; the
   strict     the paid-launch targets of spec 2.3.4 (nudity 99.5%, level-2 content on phone regions 97%);
   balanced   the default: what the app catches today (f30b in 0.5.0-beta8 on the locked test v8), so a new version never catches less and everything gained goes to fewer needless covers;
   relaxed    fewer covers still.
+--apps CKPT: covers on 135,677 regions of app screens (ml/app_eval.py) count too when the thresholds are chosen: drawings, icons and game art are rare in the locked test, so it hardly notices a nudity threshold that covers them
+(25 Dec 2026: two last layers that are equal on the locked test covered 1,139 and 1,277 of these regions, only because of the thresholds). The recalls are kept on the locked test alone.
 The app never lets strict be looser than balanced, nor relaxed stricter (ModestyThresholds.load), so the fitted thresholds are clamped the same way before they are measured."""
 import argparse
 import itertools
@@ -39,6 +41,25 @@ MODES = {  # recalls: nudity at level 1, nudity at level 2, level-2 content on p
 }
 
 
+APPS = None  # --apps: (scores of the app regions that a threshold could cover, {level: what a cover of each one costs})
+APP_COST = 4e-5  # of one needless cover there, on the scale of the share of needless covers on the locked phone regions: at level 2 both parts of the cost are about equal
+APP_WEIGHT = {"drawn or a figure": (1, 1, 1), "no person": (1, 1, 1), "modest woman": (1, 1, 1), "man": (1, 1, 1), "level 3 content": (.3, .3, 0), "exposed": (.3, 0, 0), "not labeled": (.5, .5, .5), "unknown": (.3, .3, .3)}
+
+
+def load_apps(ckpt):
+    from app_eval import FEATS, labels, scores
+    d, lab = np.load(FEATS), labels()
+    x, kind = scores(d["h"], ckpt), [lab.get(str(i), "not labeled") for i in d["ids"]]
+    hot = (x[:, N] > 3e-4) | ((x[:, W] >= WG) & ((x[:, G] > .005) | (x[:, R] > .02) | (x[:, C] > .02)))
+    kind = np.array(kind)[hot]
+    return x[hot], {k: np.array([APP_WEIGHT[v][k - 1] for v in kind]) for k in (1, 2, 3)}
+
+
+def on_apps(level, t):
+    """What the covers of these thresholds on the app screens cost (one view, no small regions)."""
+    return 0.0 if APPS is None else APP_COST * float(APPS[1][level][cover(APPS[0], np.zeros(len(APPS[0]), bool), level, t)].sum())
+
+
 def nude_rule(x, tn, tm):
     return np.where(x[:, W] >= WG, x[:, N] >= tn, x[:, N] >= tm)
 
@@ -59,8 +80,10 @@ def fit1(x, small, g, mode, t):
     for tn in GRID:
         for tm in GRID[GRID >= tn]:
             c = nude_rule(x, tn, tm)
-            if c[g["nude"]].mean() >= mode["nude1"] - 1e-9 and (best is None or c[g["notnude"]].mean() < best[0]):
-                best = (c[g["notnude"]].mean(), tn, tm)
+            if c[g["nude"]].mean() >= mode["nude1"] - 1e-9:
+                v = c[g["notnude"]].mean() + on_apps(1, dict(t_nude=tn, t_nude_no_woman=tm))
+                if best is None or v < best[0]:
+                    best = (v, tn, tm)
     return dict(t_nude=float(best[1]), t_nude_no_woman=float(best[2]))
 
 
@@ -77,7 +100,7 @@ def fit2(x, small, g, mode, t):
             by = nude_rule(x, tn, tm)
             ts = min(highest(g["strong"], mode["strong"], by), highest(g["nude"], mode["nude2"], by))
             if ts > 0:
-                v = (by | (s >= ts))[g["annoy"]].mean()
+                v = (by | (s >= ts))[g["annoy"]].mean() + on_apps(2, dict(t_nude_l2=tn, t_nude_no_woman_l2=tm, t_strong=ts, t_strong_small=ts))
                 if best is None or v < best[0]:
                     best = (v, tn, tm, ts)
     return dict(t_nude_l2=float(best[1]), t_nude_no_woman_l2=float(best[2]), t_strong=best[3], t_strong_small=float(max(mode["small"], best[3])))
@@ -115,7 +138,7 @@ def fit_views(x0, x1, small, g, mode, rounds=4):
 
         def cost(q):
             c = looked(x0, mean, small, level, q)
-            return 1000 * sum(max(0.0, mode[goal] - 1e-9 - c[g[n]].mean()) for n, goal in goals) + c[g[bad]].mean()
+            return 1000 * sum(max(0.0, mode[goal] - 1e-9 - c[g[n]].mean()) for n, goal in goals) + c[g[bad]].mean() + on_apps(level, q)
         for _ in range(rounds):
             t.update(new)
             v = cost(t)
@@ -151,6 +174,7 @@ def main():
     ap.add_argument("--folds", action="store_true")
     ap.add_argument("--compare", default="", help="the model that is in the app: with its own sidecar")
     ap.add_argument("--sidecar", default="apps/android-spike/app/src/main/assets/modesty_320.json", help="thresholds of --compare")
+    ap.add_argument("--apps", default="", metavar="CKPT", help="the model's weights: count its covers on app screens too (needs ml/out/app_feats/feats.npz of its trunk)")
     ap.add_argument("--ckpt", default="")
     ap.add_argument("--note", default="")
     ap.add_argument("--write", default="")
@@ -185,6 +209,8 @@ def main():
         print(f"{a.compare}, in the app until now" + (f", second view {look}" if look else ""))
         for name in MODES:
             table(name, full(old[name], get(a.compare), get(a.compare, cache(a.compare, look)) if look else None))
+    global APPS
+    APPS = load_apps(a.apps) if a.apps else None
     x, near = get(a.model), get(a.model, cache(a.model, a.inset)) if a.look else None
     out = clamp({name: fit_views(x, near, small, g, mode) for name, mode in MODES.items()})
     print(f"{a.model}" + (", with a second view for close decisions" if a.look else ""))

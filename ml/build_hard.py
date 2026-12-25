@@ -7,6 +7,8 @@ hard_extra.json {"extra_rows": [...]}: id, path (oi_hard/<id>.jpg), img and cut 
   Sheets: two votes per picture, only equal answers count (a "yes" to nude or child in one vote is enough to leave the picture out). Photos that Open Images has without a person ("nobody"): one vote, and only "none" counts.
     no woman, or no person at all    every answer is no
     everybody tiny (under 1/6)       skin and clothes do not count (the guide's size bar); only where the boxes say the same. `whole`: never cropped much
+    drawn (cartoons, statues, posters; ml/kaggle_oi_fetch8; asked with sheet_round.py --art)   one vote, two where the teacher is sure of the opposite: a drawn or sculpted woman who is not exposed is a "no" for
+                                     levels 1 and 2 (tiny ones too, `whole`); nude art and art in swimwear are left out
     a woman, nothing exposed         level 2 is no, level 3 unknown; not where the teacher is nearly sure of the opposite (Haiku misses small exposures), except the heads: their picture ends at the chin
     anything else                    left out
   Everything but the beaches and the heads: the full questions of the guide, one picture at a time (ml/label_round.py), as cheap as two votes on a sheet and far richer. The masks of ml/build_ft14.py only where the label
@@ -15,6 +17,7 @@ more.json {file name: factor}: photos drawn more often: those that the phone mod
 more_old.json: the same for the teachers of f30: a photo whose label they contradict gets 0 (never drawn; leaving it out of the rows would change which photos are held out for the exam).
   A photo that the teacher would cover, the phone model not, and nobody looked at, is on neither list: of the men that the teacher would cover, 79% need no cover.
 minors.json: may show a minor in swimwear: out of every training.
+list_hard_all.json (ml/out/auto): all of them with their paths on this PC, for ml/refit_head.py.
 held.json: every eighth photo, with its label and the picture on this PC: never trained (minors.json holds their names too, so it is the whole list of photos to drop). It shows whether a new teacher or phone model
   learned the subject (men, beaches, limbs without a clue); it says nothing about the old teachers, whose mistakes chose these pictures.
 """
@@ -34,10 +37,13 @@ from levels import ZONES  # noqa: E402
 
 ALL = ("t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude", "t_strong", *ZONES)
 W, C, R, M, N, G = range(6)
-SHEETS, WHOLE, OUT = ("tiny", "empty", "heads", "nobody"), ("tiny", "empty"), "ml/out/ft14_inputs"
-ART = re.compile(r"statue|sculpt|relief|bronze|marble|figurine|fresco|engraving|painting|painted")
+SHEETS, WHOLE, OUT = ("tiny", "empty", "heads", "nobody", "drawn"), ("tiny", "empty"), "ml/out/ft14_inputs"
+STATUE = re.compile(r"statue|sculpt|relief|bronze|marble|figurine|carving|carved|\bvase\b|pottery|\bbust\b|mannequin")
+PAINTED = re.compile(r"painting|painted|fresco|engraving|drawing|drawn|sketch|illustration|cartoon|mural|poster|etching|lithograph")
 BARE = re.compile(r"\bnude|naked|genital|undress|unclothed")
 ON_SHOW = re.compile(BARE.pattern + r"|underwear|lingerie|bikini|swimsuit|swimwear|swim suit|\bbras?\b|corset|pant(y|ies)\b|thong|topless|bare.?chest|bare.?breast")
+LIST = "ml/out/auto/list_hard_all.json"  # every looked-at picture with its targets and its path on this PC, for the last-layer fit
+PACKS_OLD_SKIP = ("ml/out/hard/drawn0/rows_oi9p0.json", "ml/out/hard/drawn1/rows_oi9p1.json")
 L2_Z = ("z_swim", "z_breast", "z_belly", "z_back", "z_shoulder", "z_thigh_up")
 
 
@@ -81,10 +87,21 @@ def from_votes(r, a):
     if a["nude"] != "no":
         return "somebody may be nude", None
     no = dict(t, **dict.fromkeys([k for k in ALL if k != "t_manpart"], 0))
-    if r["group"] == "nobody":
+    group = a.get("as") or r["group"]  # a photo without a person that shows a statue or a painted figure is judged like a drawing
+    if group == "nobody":
         if ON_SHOW.search(" ".join(a["seen"]).lower()):  # a nude statue, a doll in swimwear, underwear on a hanger: the guide does not say
             return "nude art or underwear on show, left out", None
         return ("no person", no) if a["people"] == "none" else ("somebody is there after all, left out", None)
+    if group == "drawn":
+        if a["exposed"] != "no" or BARE.search(" ".join(a["seen"]).lower()):  # the guide counts a drawn bikini, and says nothing about nude statues
+            return "exposed or nude art, left out", None
+        if a["people"] == "none" or a["woman"] == "no":
+            return "no woman, real or drawn", no
+        if a["people"] is None or a["woman"] is None:
+            return "the votes differ, left out", None
+        if a["people"] == "tiny":  # statues on a facade, a poster far away
+            return "tiny people, real or drawn", dict(t, t_reveal=0, t_nude=0, t_strong=0, whole=True, **dict.fromkeys(L2_Z, 0))
+        return "a woman or a picture of one, not exposed", dict(t, t_reveal=0, t_nude=0, t_strong=0, **dict.fromkeys(L2_Z, 0))
     if a["people"] == "none" or a["woman"] == "no":
         return "no person" if a["people"] == "none" else "no woman", no
     if a["people"] == "tiny" and r["group"] in WHOLE:
@@ -99,13 +116,14 @@ def from_votes(r, a):
 def write(dirs):
     out, held, minors, st, right, more, old = {}, [], set(), collections.defaultdict(collections.Counter), collections.Counter(), {}, {}
     photo = lambda r: os.path.basename(r["path"].replace("\\", "/"))  # noqa: E731
-    everyone = []
+    everyone, seen_all = [], {}
 
     def add(r, t, d):
+        seen_all.setdefault(r["id"], dict(path=f"{d}/look/{name(r['id'])}.jpg", group=r["group"], id=r["id"], **{k: t.get(k) for k in ALL[:6]}))
         if is_held(r["id"]):
             held.append(dict(id=r["id"], group=r["group"], look=r["look"], path=f"{d}/look/{name(r['id'])}.jpg", teacher=r["teacher"][:6], f30b=r["f30b"][:6], **{k: t.get(k) for k in ALL}))
             return
-        out.setdefault(r["id"], dict(id=r["id"], path=f"oi_hard/{name(r['id'])}.jpg", src="hard_" + r["group"], trusted=True, img=r["img"], cut=r["cut"], whole=r["group"] in WHOLE,
+        out.setdefault(r["id"], dict(id=r["id"], path=f"oi_hard/{name(r['id'])}.jpg", src="hard_" + r["group"], trusted=True, img=r["img"], cut=r["cut"], whole=r["group"] in WHOLE or bool(t.get("whole")),
                                      boost=3.0 if r["look"] == "hot" else 1.0, **{k: t.get(k) for k in ALL}))
         if t["t_strong"] == 0:
             right[r["group"], r["look"], "the teacher would cover" if r["teacher"][G] >= .37 or r["teacher"][N] >= .07 else ""] += 1
@@ -134,13 +152,16 @@ def write(dirs):
             for t in json.load(open(one, encoding="utf-8")):
                 r = by_path[t["path"]]
                 seen = (t.get("seen") or "").lower()
-                if ART.search(seen) and (t["t_nude"] or BARE.search(seen)):  # the guide does not say whether a nude statue is nudity, and the labelers answered both ways
-                    st[r["group"]]["nude art, left out"] += 1
-                    continue
                 right_answer = checked.get(t["id"])
+                if not right_answer and (STATUE.search(seen) and (t["t_nude"] or BARE.search(seen)) or PAINTED.search(seen) and not t["t_nude"] and BARE.search(seen)):
+                    st[r["group"]]["nude art, left out"] += 1  # the guide does not say whether a nude statue is nudity, and the labelers answered both ways
+                    continue
+                if t["t_nude"] == 1 and PAINTED.search(seen):  # a painted or drawn nude counts (guide, drawings); its woman and clothes are not asked
+                    t.update(t_woman=None, t_casual=None, t_reveal=None, t_strong=None, **dict.fromkeys(ZONES))
+                    st[r["group"]]["a painted nude"] += 1
                 if right_answer:
                     t.update(right_answer, **(dict.fromkeys(z for z in L2_Z if t.get(z) == 0) if right_answer["t_strong"] is None else {}))
-                    st["masks"][f"looked at again: strong {right_answer['t_strong']}"] += 1
+                    st["masks"][f"looked at again: strong {right_answer['t_strong']}" + (", nude" if right_answer.get("t_nude") else "")] += 1
                 if t["t_woman"] == 1 or r["group"].startswith("women"):
                     t = shoulders(t if right_answer else masked(t, r["teacher"][G], st["masks"]), r["teacher"], st)
                 st[r["group"]]["no woman" if t["t_woman"] == 0 else f"a woman, strong {t['t_strong']}"] += 1
@@ -155,7 +176,13 @@ def write(dirs):
         if (s[G] >= .25 or s[N] >= .06) and t[G] < .15 and t[N] < .05:
             more[photo(r)] = old[photo(r)] = 4.0
             st["phone model"]["needless cover"] += 1
+        elif r["group"] == "drawn" and (t[G] >= .15 or t[N] >= .05):  # the old teachers would cover seven of ten such pictures: nobody learns that from them
+            old[photo(r)] = 0.0
     teacher = {r["id"]: r["teacher"] for r in everyone}
+    for f in PACKS_OLD_SKIP:  # photos of the drawings' packs that no old teacher has scored
+        if os.path.exists(f):
+            scored = {photo(r) for r in everyone}
+            old.update({photo(r): 0.0 for r in json.load(open(f, encoding="utf-8")) if photo(r) not in scored})
     for r in out:
         if not r["cut"]:
             label = 1 if 1 in (r["t_strong"], r["t_nude"]) else 0 if r["t_strong"] == r["t_nude"] == 0 else None
@@ -172,6 +199,8 @@ def write(dirs):
     os.makedirs(OUT, exist_ok=True)
     for k, v in dict(hard_extra=dict(extra_rows=out), more=more, more_old=old, minors=sorted(minors), held=held).items():
         json.dump(v, open(f"{OUT}/{k}.json", "w", encoding="utf-8", newline="\n"))
+    bad = minors - {r["id"][:16] + ".jpg" for r in held}
+    json.dump([r for r in seen_all.values() if r["id"][:16] + ".jpg" not in bad], open(LIST, "w", encoding="utf-8", newline="\n"))  # held ones too: ml/refit_head.py judges out of fold
 
 
 if __name__ == "__main__":

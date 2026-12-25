@@ -2796,3 +2796,28 @@ Tried on top of it and rejected:
   Lesson: "out of fold" on a pool of our own photos says nothing when the pool's labels are wrong; the locked test caught it.
 - **Commons categories are not labels:** of 1,519 photos that are nude by their category, 83 are certainly not (hikers without shoes, judo, lifeguards, boats) and 145 doubtful, nearly all of them in `ext_commons2`; 387 made-up phone screens show them. Students before
   f30 learned from these; the teachers leave both sets out, only 18 of the corrected rows are theirs. `ml/build_fix.py` writes `fix_old.json`, `ml/kaggle_ft14` applies it.
+
+## A quarter of Fashionpedia's "level 2" labels were wrong (25 Dec 2026, `ml/audit_old.py`)
+The teachers' older rows (62,437) hold 7,503 yeses for level 2, half of them (3,812) from Fashionpedia's clothes attributes ("mini", "plunging", ...). The teachers know these by heart (.95-1), so their own doubt says nothing.
+A linear model on public SigLIP vectors that never saw a label of the row's source (Fashionpedia) or fold (the others) doubted 3,989 rows; Haiku looked at 2,917 of them (22 parts), the rest follows.
+- **1,108 Fashionpedia "women" that look like none: 561 are clothes without anybody** (flat, on a hanger, a mannequin) **and 509 are men in T-shirts**; a woman in about 29. By eye (120 pictures): right nearly everywhere.
+- **1,809 doubted level 2 labels: Haiku calls four of five of Fashionpedia's not exposed** (tunics over leggings, coats, hoodies, dresses to the knee). 701 turned off, 60 on, 442 now unknown.
+- Rule: a label is turned around only when both say so and the independent score is sure (< .3 or >= .8), else it becomes unknown. Four pictures to a sheet (`label_round.py make ... --grid`) cost 2.5 times less than one by one, but
+  Haiku finds only 23 of 34 exposed controls on them (34 of 34 modest ones right): good enough against a second judge, not for new labels.
+- With the 1,803 made-up phone screens that show these photos, 4,294 rows change (`fix_old.json`, read by `ml/kaggle_ft14`).
+- **What it did to the app's model:** at the threshold that finds 95% on phone regions, f30's `strong` answers yes to 87% of the 751 modest women among them and to 23% of the clothes and men.
+
+## The teachers call art and plants nude (25 Dec 2026, `ml/kaggle_oi_fetch8`, `ml/kaggle_hard_more`)
+Drawings, statues, posters, dolls and pictures without anybody, picked because a teacher or f30b would cover them, looked at by Haiku nine to a sheet, the doubtful ones twice (the second time with the question "does it show a nude figure?", `--art`):
+of 4,310 that are neither nude nor exposed the teachers (merged ft8 + ft10 + ft12) give nudity over .07 to 75% (drawings) and 95% (no person), over .5 to 8% and 40%. Elephants, penguins, plants and maps get .92-.99. No label in the older rows said "a drawing
+without nudity" or "an object that looks like skin". They are in the next teachers' rows (nude = 0); nude paintings as the other side come from `ml/kaggle_commons_art`.
+
+## The last layer has nothing more to give (25 Dec 2026)
+f30g covers 1,195 of 135,677 regions of app screens at level 2 balanced (`ml/app_eval.py`): exposed 285, drawings and figures 250, level-3 content 170, no person 141, modest women 58, men 15, not labeled 276. Most drawings and objects (172 of 250 + 141)
+come in by the nudity rule alone; only 8 of the 285 exposed ones need it.
+- Fitted again with 12,000 more labels (`strong` and `nude`; both views of every picture, `refit_head.py --two`), out of fold at equal recall (88 / 95%): app regions 21.1 / 38.9 -> 15.6 / 26.5% needless, hard photos 34.9 / 63.4 -> 22.7 / 37.2%, phone regions 3.6 / 7.0 -> 3.6 / 7.7%.
+  App screens: level 1 balanced 584 -> 431 covers, level 2 balanced 1,195 -> 1,050-1,150, strict 1,992 -> 1,620-1,710.
+- **But the locked test, the reports and the real-use screens do not move:** level 2 balanced 92.2 / 2.6 -> 92.0-92.4 / 3.0-3.2, level 1 6.8 -> 7.3% of what is not nude, reports 9 -> 9-10 of 61. With the `woman` row fitted too: men 11 -> 28% at level 1 strict. Not shipped.
+- A quarter of the hard labels gives most of the gain (photos at 90% recall 46.8 -> 32.5%, all of them 30.3%): more labels help the teachers, not this layer.
+- One output for the whole decision (exposed or nude) instead of the rule of three: worse (needless 7% at the same recalls, because nude men need a low threshold).
+- **Thresholds:** two last layers that were equal on the locked test covered 1,139 and 1,277 app regions, by the luck of the nudity thresholds. `calibrate_app.py --apps CKPT` lets covers on app screens count when thresholds are chosen (the recalls still come from the locked test).

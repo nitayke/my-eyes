@@ -75,6 +75,10 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   **Two Haiku votes are not independent** (25 Dec): of 27 regions that both moved out of level 2, 6 were wrong (small bare backs and bellies that both missed) and 9 unclear. Before a TEST row changes, the main session looks at it (contact sheets).
   Tiny people and faces go 9 to a contact sheet with one known picture (`ml/sheet_round.py`): a quarter of the tokens. Say in the prompt that a statue is not a person.
   **Haiku misses bare shoulders in crowds and in black-and-white pictures** (25 Dec: wrong in 6 of 9 where the teachers' reveal was >= .88, never below that): such a "no" becomes unknown (`build_hard.shoulders`).
+  **Four single pictures to a sheet (`label_round.py make ... --grid`)** cost 2.5 times less, but Haiku found only 23 of 34 exposed controls there (all 34 modest ones right): for checking old labels against a second judge, not for new ones.
+  Nude statues: the guide does not decide, the labelers answer both ways, so such pictures stay out; drawings and statues need `sheet_round.py --art`.
+- **An attribute of a public dataset is not a guide label** (25 Dec 2026): a quarter of Fashionpedia's "level 2" rows were tunics, coats and leggings, 561 of its "women" clothes without anybody, 509 men. Before a new source goes in, let a linear model that never saw
+  this source doubt it (`ml/audit_old.py doubt`) and look at 50 of the doubted ones. The teachers' own scores say nothing about rows they learned.
 - Fast-loop check after each batch; stop a source when it stops helping. **Never generate images with Gemini for data** (design art for the app is allowed, root `CLAUDE.md`).
   Gemini may refuse nude images: nudity labels come from Commons categories. Don't spend on more plain web crops.
 - Gemini API prices (older batches): Flash ~$0.0017/image, Flash-Lite ~$0.0008/image. Two models disagree ~2% with the
@@ -195,6 +199,7 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 ## Wikimedia Commons
 - **At most 10 API requests a minute** (more = HTTP 429 with Retry-After), one at a time. `deepcat:"Tree" filetype:bitmap` with `generator=search` gives 50 photos with sizes and categories per request:
   far better than walking the category tree (`ml/kaggle_commons3`).
+- **Pictures too: one download at a time, 1-4 s apart.** Since 25 Dec 2026 the picture server answers 429 with Retry-After 600 after ~100 quick ones and refuses everything while somebody keeps asking: wait as long as it says (`fetch` in `ml/kaggle_commons_art/template.py`).
 - **A category is not a label** (25 Dec 2026): one in six photos under "nude men/women" of the second pull (`ext_commons2`) shows nobody nude (83 for sure: hikers without shoes, judo, boats) or is doubtful (145). `ml/build_fix.py` lists them.
 
 ## Export and PC facts

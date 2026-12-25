@@ -23,9 +23,10 @@ def hidden(h, net):
     return x * np.clip(x + 3, 0, 6) / 6  # Hardswish
 
 
-def fit(x, z0, y, lam):
+def fit(x, z0, y, lam, w=None):
     """(d, b, a) of the new output a * z0 + x @ d + b: logistic regression, d on standardized inputs and pulled to 0."""
     x, z0, y = (torch.tensor(np.asarray(v), dtype=torch.float32) for v in (x, z0, y))
+    w = None if w is None else torch.tensor(w / w.mean(), dtype=torch.float32)
     mu, sd = x.mean(0), x.std(0).clamp(min=1e-2)
     g = (x - mu) / sd
     d, b, a = torch.zeros(x.shape[1], requires_grad=True), torch.zeros(1, requires_grad=True), torch.ones(1, requires_grad=True)
@@ -33,7 +34,7 @@ def fit(x, z0, y, lam):
 
     def loss():
         opt.zero_grad()
-        v = torch.nn.functional.binary_cross_entropy_with_logits(a * z0 + g @ d + b, y) + lam * (d ** 2).sum() + 0.01 * ((a - 1) ** 2).sum()
+        v = torch.nn.functional.binary_cross_entropy_with_logits(a * z0 + g @ d + b, y, weight=w) + lam * (d ** 2).sum() + 0.01 * ((a - 1) ** 2).sum()
         v.backward()
         return v
 
@@ -54,41 +55,54 @@ def main():
     ap.add_argument("feats", help="folder of ml/head_feats.py, made with src or with a model that differs from it in the last layer only")
     ap.add_argument("--targets", default="t_casual,t_reveal")
     ap.add_argument("--lam", type=float, default=0.03)
+    ap.add_argument("--phone-x", type=float, default=1.0, help="weight of a phone region in the fit against a picture of --also")
     ap.add_argument("--also", default="", help="more pictures with labels: files of ml/head_feats.py and their lists, whose rows carry the targets, a group and an id: hard2.npz=ml/out/auto/list_hard2.json,nude.npz=...")
+    ap.add_argument("--two", action="store_true", help="fit on both views of every picture (the app's second look): needs the :0.12 files of ml/head_feats.py for all of them")
     a = ap.parse_args()
     sd = torch.load(a.src, map_location="cpu")
     net = sd.get("model", sd)
     w, b0 = net["head.3.weight"].clone(), net["head.3.bias"].clone()
     f = np.load(f"{a.feats}/phone.npz")
+    near = lambda n: [hidden(np.load(f"{a.feats}/{n}_inner12.npz")["h"], net)] if a.two else []  # noqa: E731
+    xi = near("phone")
     lab = {r["path"]: r for r in json.load(open(ROWS, encoding="utf-8"))["extra_rows"]}
     rows, x = [lab.get(str(p), {}) for p in f["paths"]], hidden(f["h"], net)
     word = [re.sub(r"_\d+(_\d+)?\.jpg$", "", str(p).split("/")[-1]) for p in f["paths"]]
     kind = ["phone"] * len(rows)
     for spec in filter(None, a.also.split(",")):
         f, lst = spec.split("=")
+        xi += near(f[:-4])
         f, lst = np.load(f"{a.feats}/{f}"), {r["path"]: r for r in json.load(open(lst, encoding="utf-8"))}
-        more = [lst[str(p)] for p in f["paths"]]
+        more = [lst.get(str(p), dict(group="no label", id=os.path.basename(str(p)))) for p in f["paths"]]  # a picture that got no label (left out, doubtful) plays no part
         rows, x = rows + more, np.concatenate([x, hidden(f["h"], net)])
-        kind += [r["group"] if r["group"] in ("apps", "nudity pool") else "hard photos" for r in more]
+        kind += [r["group"] if r["group"] in ("apps", "nudity pool", "drawn", "nobody", "clothes", "older photos") else "hard photos" for r in more]
         word += [r["id"][:7] if r["id"].startswith("mv") else r["id"][:60] for r in more]  # neighbouring screens (often one app), one photo or one series of photos
+    xi = np.concatenate(xi) if xi else None
+    assert xi is None or len(xi) == len(x)
     kind, names = np.array(kind), sorted(set(word))
+    wt = np.where(kind == "phone", a.phone_x, 1.0)
     part = dict(zip(names, np.random.default_rng(1).integers(0, 5, len(names))))
     fold = np.array([part[v] for v in word])
     for t in filter(None, a.targets.split(",")):  # --targets "" only writes the scores
         k = PLACE[t]
         y = np.array([-1 if r.get(t) is None else r[t] for r in rows])
         z0, m, out = x @ w[k].float().numpy() + float(b0[k]), y >= 0, np.zeros(len(y))
+
+        def fitted(u):
+            if xi is None:
+                return fit(x[u], z0[u], y[u], a.lam, wt[u])
+            return fit(np.concatenate([x[u], xi[u]]), np.concatenate([z0[u], xi[u] @ w[k].float().numpy() + float(b0[k])]), np.tile(y[u], 2), a.lam, np.tile(wt[u], 2))
         for q in range(5):
-            d, b, s = fit(x[m & (fold != q)], z0[m & (fold != q)], y[m & (fold != q)], a.lam)
+            d, b, s = fitted(m & (fold != q))
             out[fold == q] = s * z0[fold == q] + x[fold == q] @ d + b
         home, want = ("nudity pool", (.98, .995)) if t == "t_nude" else ("phone", (.88, .95))  # the phone regions hold 66 nude ones
         p = m & (kind == home)
         print(f"{t}: {(y[p] == 1).sum()} yes, {(y[p] == 0).sum()} no; needless answers on {home} at {want[0]:.1%} / {want[1]:.1%} recall, out of fold: "
               + " / ".join(f"{needless(z0[p], y[p], g):.1%} -> {needless(out[p], y[p], g):.1%}" for g in want))
-        for e in sorted(set(kind[m]) - {home}):  # at the threshold of the second recall
+        for e in sorted(e for e in set(kind[m]) - {home} if (kind[m] == e).sum() > 9):  # at the threshold of the second recall
             q, at = m & (kind == e), [np.sort(v[p & (y == 1)])[::-1][int(np.ceil(want[1] * (p & (y == 1)).sum())) - 1] for v in (z0, out)]
-            print(f"  {e}: {(y[q] == 1).sum()} yes, {(y[q] == 0).sum()} no; needless " + " -> ".join(f"{(v[q & (y == 0)] >= h).mean():.1%} (found {(v[q & (y == 1)] >= h).mean():.1%})" for v, h in zip((z0, out), at)))
-        d, b, s = fit(x[m], z0[m], y[m], a.lam)
+            print(f"  {e}: {(y[q] == 1).sum()} yes, {(y[q] == 0).sum()} no; needless " + " -> ".join(f"{(v[q & (y == 0)] >= h).mean():.1%}" + (f" (found {(v[q & (y == 1)] >= h).mean():.1%})" if (y[q] == 1).any() else "") for v, h in zip((z0, out), at)))
+        d, b, s = fitted(m)
         net["head.3.weight"][k] = s * w[k] + torch.tensor(d, dtype=w.dtype)
         net["head.3.bias"][k] = s * b0[k] + b
     torch.save(sd, a.dst)
