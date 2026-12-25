@@ -149,11 +149,12 @@ Every button and clickable card MUST use this custom modifier instead of Materia
 - **Level ladder (`NiLevelLadder`):** one row per level joined by a 2dp rail. Levels add up, so every step up to the chosen one is lit: the chosen node is a full `TecheletLight` disc (black number), the levels it includes are `TecheletSoft` discs with a `BorderActive` ring, stricter levels an outline only; the rail between lit nodes is techelet. Each row is a radio button with a `SegmentTick`.
 - **Rows inside a card** (`NiToggleRow`, `NiNavRow`): 40dp icon chip, Body Strong title, Caption subtitle; dividers are indented 56dp so they start under the text. A row that opens a page ends in a `TextTertiary` chevron (auto-mirrored).
 - **Folded notice** (battery): one line with an amber dot and a down chevron; a tap unfolds the text and its button.
+- **Large text:** heights are minimums (`heightIn`), never fixed, and the text scrolls while the buttons stay on the screen (`NiBottomBar`, dialogs). Only the two big numbers and the segment labels stop growing.
 - **Lists inside a text** (the disclosure's "•" lines) render as rows with a 5dp dot; the words stay exactly the string's.
 
 ## 6. Home Information Architecture (11 Dec 2026)
 The home screen is three pages in one activity (system back returns to the main page):
-- **Main:** status pill + name, the lens, the status (Display) with a level chip, the setup steps and main button while off, today's two numbers (shown once the filter has run), the folded battery note (only while the service runs or was stopped by the system), the collector card, and one card with two rows: "filter settings" and "privacy and info".
+- **Main:** status pill + name, the lens, the status (Display) with a level chip, the setup steps until the filter worked once, today's two numbers (checked, covered) with the last check under them, the one-time question about the level, the folded battery note (only while the service is on), the collector card, and one card with three rows: "filter settings", "privacy and info" and "write to us". The main button is pinned under the page (`NiBottomBar`); there is none while the filter works.
 - **Settings:** the level ladder, the options, the scroll cover, and "turn off in accessibility settings" as a quiet text button at the bottom (always one tap away, spec 1.2.3).
 - **Info:** the privacy promise (the techelet-bordered card), beta, then withdraw consent, licenses, the spike panel and the version.
 

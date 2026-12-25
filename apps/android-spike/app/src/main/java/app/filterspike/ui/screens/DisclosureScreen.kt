@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,12 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -48,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.filterspike.R
+import app.filterspike.ui.components.NiBottomBar
 import app.filterspike.ui.components.NiBulletText
 import app.filterspike.ui.components.NiCard
 import app.filterspike.ui.components.NiIconChip
@@ -68,9 +65,10 @@ import app.filterspike.ui.theme.noOrphan
  * disclosure to be combined with another one, so [MetricsChoiceScreen] follows it.
  */
 @Composable
-fun DisclosureScreen(onAgree: () -> Unit, onDecline: () -> Unit) {
+fun DisclosureScreen(inSetup: Boolean, onAgree: () -> Unit, onDecline: () -> Unit) {
     ConsentPage(
         title = R.string.disclosure_title,
+        inSetup = inSetup,
         buttons = {
             NiPrimaryButton(stringResource(R.string.disclosure_agree), onClick = onAgree, strongHaptic = true)
             NiSecondaryButton(stringResource(R.string.disclosure_decline), onClick = onDecline)
@@ -90,11 +88,12 @@ fun DisclosureScreen(onAgree: () -> Unit, onDecline: () -> Unit) {
  * off; [onContinue] gets that choice. The summary is always visible, only the field-by-field details are folded.
  */
 @Composable
-fun MetricsChoiceScreen(onContinue: (metrics: Boolean) -> Unit) {
+fun MetricsChoiceScreen(inSetup: Boolean, onContinue: (metrics: Boolean) -> Unit) {
     var metrics by rememberSaveable { mutableStateOf(true) }
     var details by rememberSaveable { mutableStateOf(false) }
     ConsentPage(
         title = R.string.disclosure_metrics_title,
+        inSetup = inSetup,
         buttons = {
             NiPrimaryButton(stringResource(R.string.disclosure_metrics_continue), onClick = { onContinue(metrics) }, strongHaptic = true)
         },
@@ -124,9 +123,17 @@ fun MetricsChoiceScreen(onContinue: (metrics: Boolean) -> Unit) {
     }
 }
 
-/** The page both screens share: step label, title, scrolling [content], and [buttons] pinned under it. */
+/**
+ * The page both screens share: step label (only on the way through the setup, not when someone agrees again), title, scrolling
+ * [content], and [buttons] pinned under it.
+ */
 @Composable
-private fun ConsentPage(@StringRes title: Int, buttons: @Composable () -> Unit, content: @Composable () -> Unit) {
+private fun ConsentPage(
+    @StringRes title: Int,
+    inSetup: Boolean,
+    buttons: @Composable ColumnScope.() -> Unit,
+    content: @Composable () -> Unit,
+) {
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Column(
             Modifier
@@ -136,7 +143,7 @@ private fun ConsentPage(@StringRes title: Int, buttons: @Composable () -> Unit, 
                 .padding(top = 32.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
+            if (inSetup) Text(
                 stringResource(R.string.guide_step_of, 1, 3),
                 style = NiType.Label.copy(color = NiColors.TecheletLight),
                 modifier = Modifier
@@ -152,24 +159,7 @@ private fun ConsentPage(@StringRes title: Int, buttons: @Composable () -> Unit, 
             )
             content()
         }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                // The text fades into the black above the buttons instead of being cut by a hard edge.
-                .drawBehind {
-                    val fade = 32.dp.toPx()
-                    drawRect(
-                        Brush.verticalGradient(listOf(Color.Transparent, NiColors.BgPureBlack), startY = -fade, endY = 0f),
-                        topLeft = Offset(0f, -fade),
-                        size = Size(size.width, fade),
-                    )
-                }
-                .background(NiColors.BgPureBlack)
-                .padding(horizontal = NiDimens.ScreenPadding, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            buttons()
-        }
+        NiBottomBar(content = buttons)
     }
 }
 

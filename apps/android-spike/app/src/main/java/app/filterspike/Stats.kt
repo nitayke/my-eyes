@@ -3,33 +3,51 @@ package app.filterspike
 import android.content.Context
 import android.content.SharedPreferences
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Two numbers for the home screen, kept on the phone only (never uploaded, never logged per app):
- * photos covered today, and days in a row the filter ran. "Covered" counts a photo when it is
- * classified fresh and covered, so the same photo seen again from the cache is not counted twice;
- * scrolling far back may count it again. Written by the service, read by the home screen
- * (same process: the home screen listens for changes and rolls the number up live).
+ * The home screen's signs of life, kept on the phone only (never uploaded, never logged per app): photos checked and
+ * covered today, when the last check was, and days in a row the filter ran. A photo counts when it is classified fresh, so
+ * the same photo seen again from the cache is not counted twice; scrolling far back may count it again. Written by the
+ * service, read by the home screen (same process: the home screen listens for changes and rolls the numbers up live).
  */
 object Stats {
     const val FILE = "stats"
-    private const val DAY = "day"            // epoch day of [COVERED]
+    private const val DAY = "day"            // epoch day of [CHECKED] and [COVERED]
+    private const val CHECKED = "checked"
     private const val COVERED = "covered"
+    private const val LAST_CHECK = "lastCheck"   // epoch ms
     private const val LAST_ACTIVE = "lastActive"
     private const val STREAK = "streak"
+    private const val SAVE_EVERY_MS = 60_000L
 
     @Volatile private var markedDay = -1L
+    /** Photos checked since the file was last written, and the time of the last check, both exact while the process lives. */
+    private val unsaved = AtomicInteger()
+    @Volatile private var checkedAt = 0L
 
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     private fun today() = LocalDate.now().toEpochDay()
 
+    private fun numbers(sp: SharedPreferences) =
+        DayNumbers(sp.getLong(DAY, -1), sp.getInt(CHECKED, 0), sp.getInt(COVERED, 0)).on(today())
+
+    /** One more photo was classified ([ScoreCache.put]). */
+    fun photoChecked() { unsaved.incrementAndGet() }
+
+    /**
+     * A scan ended and covered [n] new photos. The service calls it after every scan, also with 0: that is the "last check".
+     * Without a new cover the file is written at most once a minute, since a scan follows almost every move of the screen.
+     */
+    @Synchronized
     fun addCovered(c: Context, n: Int) {
-        if (n <= 0) return
+        val now = System.currentTimeMillis()
+        checkedAt = now
         val sp = prefs(c)
-        val d = today()
-        val base = if (sp.getLong(DAY, -1) == d) sp.getInt(COVERED, 0) else 0
-        sp.edit().putLong(DAY, d).putInt(COVERED, base + n).apply()
+        if (n <= 0 && now - sp.getLong(LAST_CHECK, 0L) in 0 until SAVE_EVERY_MS) return
+        val d = numbers(sp).add(unsaved.getAndSet(0), n)
+        sp.edit().putLong(DAY, d.day).putInt(CHECKED, d.checked).putInt(COVERED, d.covered).putLong(LAST_CHECK, now).apply()
     }
 
     /**
@@ -42,10 +60,14 @@ object Stats {
         sp.edit().putInt(k, sp.getInt(k, 0) + 1).apply()
     }
 
-    fun coveredToday(c: Context): Int {
-        val sp = prefs(c)
-        return if (sp.getLong(DAY, -1) == today()) sp.getInt(COVERED, 0) else 0
-    }
+    /** Today's photos, checked and covered. (A version without [CHECKED] may have covered some earlier today.) */
+    fun today(c: Context): DayNumbers = numbers(prefs(c)).add(unsaved.get(), 0).let { it.copy(checked = maxOf(it.checked, it.covered)) }
+
+    /** When the last check was (epoch ms), 0 = never. */
+    fun lastCheck(c: Context): Long = checkedAt.takeIf { it > 0L } ?: prefs(c).getLong(LAST_CHECK, 0L)
+
+    /** The filter ran on this phone before: when it is off now, that is not an unfinished setup. */
+    fun everActive(c: Context): Boolean = prefs(c).getLong(LAST_ACTIVE, -1) >= 0
 
     /** The filter ran a scan today. Cheap after the first call of the day. */
     fun markActive(c: Context) {

@@ -1,5 +1,6 @@
 package app.filterspike.ui.screens
 
+import android.icu.text.MessageFormat
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
@@ -21,6 +22,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -29,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,16 +54,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import app.filterspike.BackgroundStep
+import app.filterspike.FilterStatus
+import app.filterspike.HomeStatus
 import app.filterspike.Motion
 import app.filterspike.R
+import app.filterspike.SinceCheck
+import app.filterspike.ui.components.NiBottomBar
 import app.filterspike.ui.components.NiCard
 import app.filterspike.ui.components.NiDivider
 import app.filterspike.ui.components.NiHeroEmblem
@@ -84,23 +95,25 @@ import app.filterspike.ui.theme.NiMotion
 import app.filterspike.ui.theme.NiType
 import app.filterspike.ui.theme.noOrphan
 import app.filterspike.ui.theme.balanced
+import java.util.Locale
 import kotlinx.coroutines.delay
 
-/** Where the filter stands, in the order the home screen checks it. */
-enum class FilterStatus { NoConsent, ServiceOff, ServiceKilled, Running }
-
 /** Everything the home screen shows. Built by HomeActivity from Prefs, Stats and the service. */
-/** Setup step 3: the filter runs, but the phone may still stop it to save battery. */
-private val HomeUiState.batteryStepPending: Boolean
-    get() = status == FilterStatus.Running && batteryRestricted && !batteryStepLater
-
 data class HomeUiState(
     val status: FilterStatus,
+    /** The filter worked on this phone before: when it is off now, it was turned off, and the setup steps stay away. */
+    val ranBefore: Boolean,
     val level: Int,
+    /** The user never said whether the level the app came with fits: ask, once. */
+    val askLevel: Boolean = false,
+    val checkedToday: Int,
     val coveredToday: Int,
+    /** null = never. */
+    val lastCheck: SinceCheck? = null,
     val streak: Int,
-    val batteryRestricted: Boolean,
-    /** The user put off setup step 3 (battery); then only the folded battery card reminds. */
+    /** What still lets the phone stop the filter (setup step 3). */
+    val background: BackgroundStep,
+    /** The user put that step off; then only the folded card reminds. */
     val batteryStepLater: Boolean = false,
     val showWithdraw: Boolean,
     val showPrivacyPolicy: Boolean,
@@ -119,16 +132,28 @@ data class HomeUiState(
     /** Apps the user does not filter (spec 3.2.4.1), and whether that list differs from the default. */
     val excludedApps: Set<String> = emptySet(),
     val excludedEdited: Boolean = false,
+    /** There is an address to write to. */
+    val showContact: Boolean = false,
 )
+
+/** Setup step 3 comes now: the filter runs, but the phone may still stop it in the background. */
+private val HomeUiState.backgroundStepPending: Boolean
+    get() = status == FilterStatus.Running && background != BackgroundStep.None && !batteryStepLater
+
+/** The service's switch is on, whether or not the filter works. */
+private val HomeUiState.switchedOn: Boolean
+    get() = status != FilterStatus.NoConsent && status != FilterStatus.ServiceOff
 
 /** What the home screen can ask for. HomeActivity wires each one to the same calls as before. */
 class HomeActions(
     val onMainAction: () -> Unit,
     val onTurnOff: () -> Unit,
-    /** Opens the battery guide (setup step 3), which then opens the system page. */
+    /** Opens the guide for [HomeUiState.background] (setup step 3), which then opens the system page. */
     val onBatterySettings: () -> Unit,
     val onBatteryLater: () -> Unit = {},
     val onLevel: (Int) -> Unit,
+    /** Either answer to the one-time question about the level. */
+    val onLevelAnswered: () -> Unit = {},
     val onBlurCovers: (Boolean) -> Unit,
     val onRevealButton: (Boolean) -> Unit,
     val onAutoSkip: (Boolean) -> Unit,
@@ -149,6 +174,8 @@ class HomeActions(
     val loadIcon: suspend (String) -> androidx.compose.ui.graphics.ImageBitmap? = { null },
     val onAppExcluded: (String, Boolean) -> Unit = { _, _ -> },
     val onExcludedReset: () -> Unit = {},
+    /** Opens a mail to us in the phone's mail app. */
+    val onContact: () -> Unit = {},
 )
 
 /** The home screen's pages: the calm main page, the two pages its rows open, and "what was sent" under Settings. */
@@ -167,9 +194,9 @@ private fun levelTitle(level: Int) = levelTitles[level.coerceIn(1, levelTitles.s
 
 /**
  * Launcher screen, three pages in one place (system back returns to the main page):
- * - Main: the lens with the filter's status, the setup steps while it is off, today's numbers, the
- *   battery note, the collector's card ([flavorSlot], plain Views; empty in other flavors) and two rows
- *   that open the other pages.
+ * - Main: the lens with the filter's status, the setup steps until it worked once, today's numbers and the last check, the
+ *   one-time question about the level, the battery note, the collector's card ([flavorSlot], plain Views; empty in other
+ *   flavors) and the rows that open the other pages and a mail to us. The main button is pinned under it.
  * - Settings: level, options, the scroll cover, and turning the filter off.
  * - Info: privacy, beta, withdrawing consent, licenses, the spike panel and the version.
  */
@@ -230,18 +257,20 @@ fun HomeScreen(
     }
 }
 
-/** Column every page scrolls in: stops at the status bar, ends above the nav bar. */
+/** Column every page scrolls in: stops at the status bar, ends above the nav bar ([aboveBar]: above the pinned button). */
 @Composable
 private fun PageColumn(
     scroll: ScrollState,
-    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    aboveBar: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        Modifier
+        modifier
             .fillMaxSize()
             .statusBarsPadding()
             .verticalScroll(scroll)
-            .navigationBarsPadding()
+            .then(if (aboveBar) Modifier else Modifier.navigationBarsPadding())
             .padding(horizontal = NiDimens.ScreenPadding)
             .padding(top = 12.dp, bottom = 40.dp),
         content = content,
@@ -261,79 +290,134 @@ private fun MainPage(
     flavorSlot: @Composable () -> Unit,
     onOpen: (HomePage) -> Unit,
 ) {
-    val running = state.status == FilterStatus.Running
-    PageColumn(scroll) {
-        TopRow(state.status, Modifier.riseIn(0, playEntrance))
-        Spacer(Modifier.height(8.dp))
-        NiHeroEmblem(
-            isProtected = lensOn,
-            modifier = Modifier.align(Alignment.CenterHorizontally).riseIn(0, playEntrance),
-            contentDescription = stringResource(statusTitle(state.status)),
-        )
-        StatusBlock(state, actions, onOpenSettings = { onOpen(HomePage.Settings) },
-            modifier = Modifier.riseIn(1, playEntrance))
+    val button = mainButton(state)
+    Column(Modifier.fillMaxSize()) {
+        PageColumn(scroll, Modifier.weight(1f), aboveBar = button != null) {
+            TopRow(state, Modifier.riseIn(0, playEntrance))
+            Spacer(Modifier.height(8.dp))
+            NiHeroEmblem(
+                isProtected = lensOn,
+                modifier = Modifier.align(Alignment.CenterHorizontally).riseIn(0, playEntrance),
+                contentDescription = stringResource(statusTitle(state)),
+            )
+            StatusBlock(state, onOpenSettings = { onOpen(HomePage.Settings) }, modifier = Modifier.riseIn(1, playEntrance))
 
-        if (running || state.coveredToday > 0 || state.streak > 0) {
-            Spacer(Modifier.height(36.dp))
-            StatsRow(state.coveredToday, state.streak, Modifier.riseIn(2, playEntrance))
-        }
-
-        Spacer(Modifier.height(36.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(NiDimens.SectionGap)) {
-            // The battery note matters once the service runs (and when the system stopped it).
-            val batteryMatters = running || state.status == FilterStatus.ServiceKilled
-            AnimatedVisibility(
-                visible = state.batteryRestricted && batteryMatters && !state.batteryStepPending,
-                enter = fadeIn(NiMotion.default()) + expandVertically(NiMotion.default()),
-                exit = fadeOut(NiMotion.default()) + shrinkVertically(NiMotion.default()),
-            ) {
-                BatteryCard(
-                    startOpen = state.status == FilterStatus.ServiceKilled,
-                    onOpen = actions.onBatterySettings,
-                )
+            if (state.checkedToday > 0 || state.lastCheck != null) {
+                Spacer(Modifier.height(36.dp))
+                Column(Modifier.fillMaxWidth().riseIn(2, playEntrance), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (state.checkedToday > 0) StatsRow(state.checkedToday, state.coveredToday)
+                    if (state.lastCheck != null) LastCheck(state.lastCheck, state.streak)
+                }
             }
-            flavorSlot()
-            NavCard(state.level, onOpen, Modifier.riseIn(3, playEntrance))
+
+            Spacer(Modifier.height(36.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(NiDimens.SectionGap)) {
+                AnimatedVisibility(
+                    visible = state.askLevel && state.status == FilterStatus.Running && !state.backgroundStepPending,
+                    enter = fadeIn(NiMotion.default()) + expandVertically(NiMotion.default()),
+                    exit = fadeOut(NiMotion.default()) + shrinkVertically(NiMotion.default()),
+                ) {
+                    LevelQuestion(state.level, onKeep = actions.onLevelAnswered) {
+                        actions.onLevelAnswered()
+                        onOpen(HomePage.Settings)
+                    }
+                }
+                // The battery note matters once the service is on.
+                AnimatedVisibility(
+                    visible = state.background != BackgroundStep.None && state.switchedOn && !state.backgroundStepPending,
+                    enter = fadeIn(NiMotion.default()) + expandVertically(NiMotion.default()),
+                    exit = fadeOut(NiMotion.default()) + shrinkVertically(NiMotion.default()),
+                ) {
+                    BatteryCard(state.background, onOpen = actions.onBatterySettings)
+                }
+                flavorSlot()
+                NavCard(state, onOpen, actions.onContact, Modifier.riseIn(3, playEntrance))
+            }
         }
+        if (button != null) NiBottomBar(Modifier.navigationBarsPadding()) {
+            NiPrimaryButton(
+                text = stringResource(button),
+                onClick = if (state.backgroundStepPending) actions.onBatterySettings else actions.onMainAction,
+                strongHaptic = true,
+            )
+            if (state.backgroundStepPending) NiTextButton(
+                stringResource(R.string.action_later),
+                actions.onBatteryLater,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
+    }
+}
+
+/** The one main button: what to do next. None while the filter works, or is about to. */
+private fun mainButton(state: HomeUiState): Int? = when (state.status) {
+    FilterStatus.NoConsent -> R.string.action_enable
+    FilterStatus.ServiceOff -> if (state.ranBefore) R.string.action_turn_on_again else R.string.action_open_settings
+    FilterStatus.Starting -> null
+    FilterStatus.ServiceKilled, FilterStatus.ModelFailed -> R.string.action_restart
+    FilterStatus.Running -> when {
+        !state.backgroundStepPending -> null
+        state.background == BackgroundStep.Autostart -> R.string.action_autostart_step
+        else -> R.string.action_battery_step
     }
 }
 
 @StringRes
-private fun statusTitle(s: FilterStatus) = when (s) {
-    FilterStatus.NoConsent -> R.string.status_no_consent_title
-    FilterStatus.ServiceOff -> R.string.status_service_off_title
+private fun statusTitle(state: HomeUiState) = when (state.status) {
+    FilterStatus.NoConsent -> R.string.status_off_title
+    FilterStatus.ServiceOff -> if (state.ranBefore) R.string.status_off_title else R.string.status_service_off_title
+    FilterStatus.Starting -> R.string.status_starting_title
     FilterStatus.ServiceKilled -> R.string.status_service_killed_title
+    FilterStatus.ModelFailed -> R.string.status_failed_title
     FilterStatus.Running -> R.string.status_on_title
+}
+
+/** The sentence under the title; none when there is nothing to explain. */
+private fun statusBody(state: HomeUiState): Int? = when (state.status) {
+    FilterStatus.NoConsent -> if (state.ranBefore) R.string.status_withdrawn else R.string.setup_intro
+    FilterStatus.ServiceOff -> if (state.ranBefore) R.string.status_off else R.string.setup_intro
+    FilterStatus.Starting -> R.string.status_starting
+    FilterStatus.ServiceKilled -> R.string.status_service_killed
+    FilterStatus.ModelFailed -> R.string.status_failed
+    FilterStatus.Running -> when {
+        !state.backgroundStepPending -> null
+        state.background == BackgroundStep.Autostart -> R.string.setup_autostart_intro
+        else -> R.string.setup_battery_intro
+    }
+}
+
+/** Which of the three setup steps is next; null when the setup is over. */
+private fun setupStep(state: HomeUiState): Int? = when (state.status) {
+    FilterStatus.NoConsent -> if (state.ranBefore) null else 1
+    FilterStatus.ServiceOff -> if (state.ranBefore) null else 2
+    else -> if (state.backgroundStepPending) 3 else null
 }
 
 /** The name at the start, the status pill at the end. */
 @Composable
-private fun TopRow(status: FilterStatus, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun TopRow(state: HomeUiState, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.app_name), style = NiType.Overline)
         Spacer(Modifier.weight(1f))
         NiStatusPill(
             label = stringResource(
-                when (status) {
+                when (state.status) {
                     FilterStatus.Running -> R.string.status_pill_on
+                    FilterStatus.Starting -> R.string.status_pill_starting
                     FilterStatus.NoConsent -> R.string.status_pill_off
-                    else -> R.string.status_pill_action
+                    FilterStatus.ServiceOff -> if (state.ranBefore) R.string.status_pill_off else R.string.status_pill_action
+                    FilterStatus.ServiceKilled, FilterStatus.ModelFailed -> R.string.status_pill_action
                 }
             ),
-            isActive = status == FilterStatus.Running,
-            warning = status == FilterStatus.ServiceOff || status == FilterStatus.ServiceKilled,
+            isActive = state.status == FilterStatus.Running,
+            warning = state.status == FilterStatus.ServiceOff || state.status == FilterStatus.ServiceKilled ||
+                state.status == FilterStatus.ModelFailed,
         )
     }
 }
 
 @Composable
-private fun StatusBlock(
-    state: HomeUiState,
-    actions: HomeActions,
-    onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val serviceLabel = stringResource(R.string.service_label)
+private fun StatusBlock(state: HomeUiState, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     AnimatedContent(
         targetState = state.status,
         transitionSpec = {
@@ -343,69 +427,34 @@ private fun StatusBlock(
         modifier = modifier,
         label = "status",
     ) { status ->
+        val shown = state.copy(status = status)   // the one fading out keeps its own words
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                stringResource(statusTitle(status)),
+                stringResource(statusTitle(shown)),
                 style = if (status == FilterStatus.Running) NiType.DisplayMetallic else NiType.Display,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() },
             )
             Spacer(Modifier.height(12.dp))
-            when (status) {
-                FilterStatus.Running -> if (state.batteryStepPending) {
-                    Text(
-                        stringResource(R.string.setup_battery_intro).noOrphan(),
-                        style = NiType.Body.balanced(),
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(28.dp))
-                    SetupSteps(current = 3)
-                    Spacer(Modifier.height(24.dp))
-                    NiPrimaryButton(
-                        text = stringResource(R.string.action_battery_step),
-                        onClick = actions.onBatterySettings,
-                        strongHaptic = true,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    NiTextButton(stringResource(R.string.action_later), onClick = actions.onBatteryLater)
-                } else {
-                    LevelChip(
-                        stringResource(R.string.status_level, state.level, stringResource(levelTitle(state.level))),
-                        onClick = onOpenSettings,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        stringResource(R.string.off_anytime),
-                        style = NiType.Caption.balanced(),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                FilterStatus.ServiceKilled -> Text(
-                    stringResource(R.string.status_service_killed, serviceLabel).noOrphan(),
-                    style = NiType.Body.balanced(),
+            val body = statusBody(shown)
+            if (body != null) {
+                Text(stringResource(body).noOrphan(), style = NiType.Body.balanced(), textAlign = TextAlign.Center)
+            } else {
+                LevelChip(
+                    stringResource(R.string.status_level, state.level, stringResource(levelTitle(state.level))),
+                    onClick = onOpenSettings,
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    stringResource(R.string.off_anytime),
+                    style = NiType.Caption.balanced(),
                     textAlign = TextAlign.Center,
                 )
-                else -> Text(stringResource(R.string.setup_intro).noOrphan(), style = NiType.Body.balanced(), textAlign = TextAlign.Center)
             }
-
-            if (status == FilterStatus.NoConsent || status == FilterStatus.ServiceOff) {
+            val step = setupStep(shown)
+            if (step != null) {
                 Spacer(Modifier.height(28.dp))
-                SetupSteps(current = if (status == FilterStatus.NoConsent) 1 else 2)
-            }
-
-            if (status != FilterStatus.Running) {
-                Spacer(Modifier.height(24.dp))
-                NiPrimaryButton(
-                    text = stringResource(
-                        when (status) {
-                            FilterStatus.NoConsent -> R.string.action_enable
-                            FilterStatus.ServiceOff -> R.string.action_open_settings
-                            else -> R.string.action_restart_service
-                        }
-                    ),
-                    onClick = actions.onMainAction,
-                    strongHaptic = true,
-                )
+                SetupSteps(step, autostart = step == 3 && state.background == BackgroundStep.Autostart)
             }
         }
     }
@@ -416,12 +465,12 @@ private fun StatusBlock(
 private fun LevelChip(text: String, onClick: () -> Unit) {
     Row(
         Modifier
-            .height(38.dp)
+            .heightIn(min = 38.dp)
             .tactileClick(onClick = onClick)
             .clip(CircleShape)
             .background(NiColors.BgSurface)
             .border(1.dp, NiColors.BorderSubtle, CircleShape)
-            .padding(start = 18.dp, end = 12.dp),
+            .padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, style = NiType.Supporting.copy(color = NiColors.TextPrimary))
@@ -435,15 +484,22 @@ private fun LevelChip(text: String, onClick: () -> Unit) {
     }
 }
 
-/** The three setup steps. Done steps get the techelet check, the current one a raised disc, later ones an outline. */
+/**
+ * The three setup steps. Done steps get the techelet check, the current one a raised disc, later ones an outline. [autostart]: the
+ * battery half of step 3 is done, and Xiaomi's second switch is left.
+ */
 @Composable
-private fun SetupSteps(current: Int) {
+private fun SetupSteps(current: Int, autostart: Boolean) {
     NiCard(Modifier.fillMaxWidth()) {
         StepRow(1, current, stringResource(R.string.step_consent_title), stringResource(R.string.step_consent_sub))
         Spacer(Modifier.height(20.dp))
         StepRow(2, current, stringResource(R.string.step_enable_title), stringResource(R.string.step_enable_sub))
         Spacer(Modifier.height(20.dp))
-        StepRow(3, current, stringResource(R.string.step_battery_title), stringResource(R.string.step_battery_sub))
+        StepRow(
+            3, current,
+            stringResource(if (autostart) R.string.step_autostart_title else R.string.step_battery_title),
+            stringResource(if (autostart) R.string.step_autostart_sub else R.string.step_battery_sub),
+        )
     }
 }
 
@@ -464,14 +520,26 @@ private fun StepRow(n: Int, current: Int, title: String, sub: String) {
     }
 }
 
-/**
- * Battery restriction, folded to one line with an amber dot; a tap unfolds the explanation and the
- * button. Opens unfolded when the system already stopped the service (the status text points here).
- */
+/** Asked once, after the setup: does the level the app came with fit? */
 @Composable
-private fun BatteryCard(startOpen: Boolean, onOpen: () -> Unit) {
-    var open by rememberSaveable { mutableStateOf(startOpen) }
-    LaunchedEffect(startOpen) { if (startOpen) open = true }
+private fun LevelQuestion(level: Int, onKeep: () -> Unit, onChoose: () -> Unit) {
+    NiCard(Modifier.fillMaxWidth()) {
+        Text(
+            stringResource(R.string.home_level_question, level, stringResource(levelTitle(level))).noOrphan(),
+            style = NiType.BodyStrong,
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            NiSecondaryButton(stringResource(R.string.home_level_keep), onKeep, Modifier.weight(1f))
+            NiSecondaryButton(stringResource(R.string.home_level_choose), onChoose, Modifier.weight(1f))
+        }
+    }
+}
+
+/** What still lets the phone stop the filter, folded to one line with an amber dot; a tap unfolds the explanation and the button. */
+@Composable
+private fun BatteryCard(step: BackgroundStep, onOpen: () -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
     val turn by animateFloatAsState(if (open) 180f else 0f, NiMotion.default(), label = "batteryChevron")
     NiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
         Row(
@@ -497,7 +565,10 @@ private fun BatteryCard(startOpen: Boolean, onOpen: () -> Unit) {
             exit = fadeOut(NiMotion.default()) + shrinkVertically(NiMotion.default()),
         ) {
             Column(Modifier.padding(bottom = 16.dp)) {
-                Text(stringResource(R.string.battery_body).noOrphan(), style = NiType.Supporting)
+                Text(
+                    stringResource(if (step == BackgroundStep.Autostart) R.string.autostart_body else R.string.battery_body).noOrphan(),
+                    style = NiType.Supporting,
+                )
                 Spacer(Modifier.height(16.dp))
                 NiSecondaryButton(stringResource(R.string.battery_action), onClick = onOpen)
             }
@@ -507,35 +578,64 @@ private fun BatteryCard(startOpen: Boolean, onOpen: () -> Unit) {
 
 /** Today's two numbers, light and large on the black, rolling up when they change. */
 @Composable
-private fun StatsRow(covered: Int, streak: Int, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-        Metric(covered, stringResource(R.string.stats_covered_today), Modifier.weight(1f))
+private fun StatsRow(checked: Int, covered: Int) {
+    // A size in dp: they are large as they are, and growing with the phone's text size would push them out of their half.
+    val size = with(LocalDensity.current) { HomeStatus.numberSize(checked).dp.toSp() }
+    val style = NiType.HeroMetricMetallic.copy(fontSize = size, lineHeight = size * 1.08f, letterSpacing = (-0.03).em)
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+        Metric(checked, stringResource(R.string.stats_checked_today), style, Modifier.weight(1f))
         Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 8.dp).background(NiColors.DividerSubtle))
-        Metric(streak, stringResource(R.string.stats_streak), Modifier.weight(1f))
+        Metric(covered, stringResource(R.string.stats_covered_today), style, Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun Metric(value: Int, label: String, modifier: Modifier) {
+private fun Metric(value: Int, label: String, style: TextStyle, modifier: Modifier) {
     // Counts up from 0 on first show, then rolls between values.
     var target by rememberSaveable { mutableStateOf(0) }
     LaunchedEffect(value) { target = value }
     val shown by animateIntAsState(target, tween(1100), label = "metric")
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(shown.toString(), style = NiType.HeroMetricMetallic)
+        Text(shown.toString(), style = style)
         Spacer(Modifier.height(2.dp))
-        Text(label, style = NiType.Caption)
+        Text(label, style = NiType.Caption, textAlign = TextAlign.Center)
     }
 }
 
-/** The two rows that open the inner pages. */
+/** One quiet line under the numbers: when the last check was, and from the second day also the days in a row. */
 @Composable
-private fun NavCard(level: Int, onOpen: (HomePage) -> Unit, modifier: Modifier = Modifier) {
+private fun LastCheck(since: SinceCheck, streak: Int) {
+    val ago = when (since.span) {
+        SinceCheck.Span.Moment -> stringResource(R.string.stats_ago_moment)
+        SinceCheck.Span.Minutes -> counted(R.string.stats_ago_minutes, since.n)
+        SinceCheck.Span.Hours -> counted(R.string.stats_ago_hours, since.n)
+        SinceCheck.Span.Days -> counted(R.string.stats_ago_days, since.n)
+    }
+    val last = stringResource(R.string.stats_last_check, ago)
+    Text(
+        if (streak < 2) last else stringResource(R.string.stats_last_check_streak, last, counted(R.string.stats_streak, streak)),
+        style = NiType.Caption.balanced(),
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** An ICU plural by the rules of the language our texts are in (`ui_language`), which may not be the phone's. */
+@Composable
+private fun counted(@StringRes pattern: Int, n: Int): String {
+    val text = stringResource(pattern)
+    val language = stringResource(R.string.ui_language)
+    return remember(text, language, n) { MessageFormat(text, Locale.forLanguageTag(language)).format(mapOf("n" to n)) }
+}
+
+/** The rows that open the inner pages, and one quiet row to write to us. */
+@Composable
+private fun NavCard(state: HomeUiState, onOpen: (HomePage) -> Unit, onContact: () -> Unit, modifier: Modifier = Modifier) {
     NiCard(modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
         NiNavRow(
             R.drawable.ic_sliders,
             stringResource(R.string.nav_settings_title),
-            stringResource(R.string.status_level, level, stringResource(levelTitle(level))),
+            stringResource(R.string.status_level, state.level, stringResource(levelTitle(state.level))),
             onClick = { onOpen(HomePage.Settings) },
         )
         NiDivider(startIndent = 56.dp)
@@ -545,6 +645,15 @@ private fun NavCard(level: Int, onOpen: (HomePage) -> Unit, modifier: Modifier =
             stringResource(R.string.home_privacy_headline),
             onClick = { onOpen(HomePage.Info) },
         )
+        if (state.showContact) {
+            NiDivider(startIndent = 56.dp)
+            NiNavRow(
+                R.drawable.ic_mail,
+                stringResource(R.string.contact_title),
+                stringResource(R.string.contact_sub),
+                onClick = onContact,
+            )
+        }
     }
 }
 
@@ -576,6 +685,11 @@ private fun SettingsPage(
                 }
             }
             Group(stringResource(R.string.home_sensitivity_title)) {
+                Text(
+                    stringResource(R.string.home_sensitivity_intro).noOrphan(),
+                    style = NiType.Caption,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                )
                 NiSegmented(
                     options = listOf(
                         stringResource(R.string.home_sensitivity_relaxed),
@@ -652,7 +766,7 @@ private fun SettingsPage(
                     }
                 }
             }
-            if (state.status == FilterStatus.Running) {
+            if (state.switchedOn) {
                 // Always one tap away, never hidden (spec 1.2.3), just not the loudest thing on the screen.
                 NiTextButton(
                     stringResource(R.string.action_turn_off),
@@ -719,7 +833,7 @@ private fun ReportBox(body: String) {
 private fun Group(
     caption: String,
     trailing: String? = null,
-    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(NiDimens.CaptionGap)) {
         NiSectionTitle(caption, trailing = trailing)
@@ -745,10 +859,11 @@ private fun InfoPage(state: HomeUiState, actions: HomeActions, onBack: () -> Uni
                         modifier = Modifier.weight(1f).semantics { heading() })
                 }
                 Spacer(Modifier.height(14.dp))
-                Text(stringResource(R.string.home_about_note).noOrphan(), style = NiType.Supporting)
+                Text(stringResource(R.string.home_about_note, stringResource(R.string.contact_email)).noOrphan(), style = NiType.Supporting)
             }
             Spacer(Modifier.height(8.dp))
-            Footer(state, actions)
+            // Back to the main page, which says that the filter is off now.
+            Footer(state, actions, onWithdraw = { actions.onWithdraw(); onBack() })
         }
     }
 }
@@ -773,13 +888,19 @@ private fun PrivacyCard(showPolicy: Boolean, onPolicy: () -> Unit) {
 }
 
 @Composable
-private fun Footer(state: HomeUiState, actions: HomeActions) {
+private fun Footer(state: HomeUiState, actions: HomeActions, onWithdraw: () -> Unit) {
     var showLicenses by rememberSaveable { mutableStateOf(false) }
-    if (showLicenses)
-        NiNoteDialog(R.string.home_licenses_title, R.string.home_licenses_note) { showLicenses = false }
+    if (showLicenses) NiDialog(R.string.home_licenses_title, R.string.home_licenses_note, onDismiss = { showLicenses = false }) {
+        NiPrimaryButton(stringResource(R.string.ok), onClick = { showLicenses = false })
+    }
+    var askWithdraw by rememberSaveable { mutableStateOf(false) }
+    if (askWithdraw) NiDialog(R.string.withdraw_title, R.string.withdraw_body, onDismiss = { askWithdraw = false }) {
+        NiPrimaryButton(stringResource(R.string.withdraw_confirm), onClick = { askWithdraw = false; onWithdraw() })
+        NiSecondaryButton(stringResource(R.string.withdraw_keep), onClick = { askWithdraw = false })
+    }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (state.showWithdraw)
-            NiTextButton(stringResource(R.string.home_withdraw), actions.onWithdraw, color = NiColors.StatusDanger)
+            NiTextButton(stringResource(R.string.home_withdraw), { askWithdraw = true }, color = NiColors.StatusDanger)
         NiTextButton(stringResource(R.string.home_licenses_title), { showLicenses = true })
         if (state.showSpikePanel)
             NiTextButton(stringResource(R.string.home_spike_panel), actions.onSpikePanel)
@@ -793,9 +914,14 @@ private fun Footer(state: HomeUiState, actions: HomeActions) {
     }
 }
 
-/** Plain dialog for the licenses note, in the same dark surfaces (no Material AlertDialog look). */
+/** A dialog in the same dark surfaces (no Material AlertDialog look). A long or large text scrolls, the [buttons] stay. */
 @Composable
-private fun NiNoteDialog(@StringRes title: Int, @StringRes body: Int, onDismiss: () -> Unit) {
+private fun NiDialog(
+    @StringRes title: Int,
+    @StringRes body: Int,
+    onDismiss: () -> Unit,
+    buttons: @Composable ColumnScope.() -> Unit,
+) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier
@@ -805,11 +931,13 @@ private fun NiNoteDialog(@StringRes title: Int, @StringRes body: Int, onDismiss:
                 .border(1.dp, NiColors.BorderHighlight, RoundedCornerShape(NiDimens.CardRadius))
                 .padding(24.dp),
         ) {
-            Text(stringResource(title), style = NiType.Subheading)
-            Spacer(Modifier.height(12.dp))
-            Text(stringResource(body).noOrphan(), style = NiType.Supporting)
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                Text(stringResource(title), style = NiType.Subheading, modifier = Modifier.semantics { heading() })
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(body).noOrphan(), style = NiType.Supporting)
+            }
             Spacer(Modifier.height(24.dp))
-            NiPrimaryButton(stringResource(R.string.ok), onClick = onDismiss)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = buttons)
         }
     }
 }

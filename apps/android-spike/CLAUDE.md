@@ -9,7 +9,7 @@ File roles, converter setup and install steps: `apps/android-spike/README.md`.
 
 ## Pipeline (as of 17 Dec 2026)
 - Our classifier (`Modesty.kt`, FP16 weights, dynamic `inputSize` read from TFLite tensor shape, LiteRT `1.4.2`) on every photo region: up to `MAX_CLASSIFY`=12 inferences within
-  800 ms; leftovers are skipped uncovered (user, 16 Dec 2026); `ScoreCache` reuses scores of photos seen before a short scroll; no
+  800 ms; leftovers stay uncovered (user, 16 Dec 2026) until the next scan, which starts at once (`ScanPlan`, 25 Dec 2026); `ScoreCache` reuses scores of photos seen before a short scroll; no
   corner sub-tiles since 6 Dec (they added false covers).
 - **Backend & latency findings on Redmi 13 (17 Dec 2026):**
   - **`conv-medium` is ruled out as the primary on-device model** (even at 256 px): on GPU (46–56 ms/region, ~180 ms batch 4) it causes noticeable scroll jank; on CPU XNNPACK 4t + LiteRT `1.4.2` during real Facebook scrolling it takes 240–280 ms/region (Facebook occupies the 2 big cores). Ship `conv-small` (`mv4s`).
@@ -53,8 +53,9 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   collector's home card is hosted in Compose through `AndroidView` (`FlavorHooks.onHomeCreate`).
 - Setup (16 Dec 2026): three steps on Home (consent, accessibility, battery). `GuideActivity`/`GuideScreen` shows a gentle
   "what to tap and why" page before the accessibility and battery settings; the accessibility guide opens only after the
-  disclosure's agree. Step 3 shows while the service runs and `Ui.backgroundRestricted` is true, until "later"
-  (`Prefs.batteryStepLater`). Since 23 Dec 2026 the welcome's button opens the disclosure directly (`play`; spike has no consent
+  disclosure's agree, and not when the switch is already on. Step 3 shows while the filter runs and `Ui.backgroundStep` is not
+  None, until "later" (`Prefs.batteryStepLater`). Steps 1 and 2 are only for a phone where the filter never ran
+  (`Stats.everActive`). Since 23 Dec 2026 the welcome's button opens the disclosure directly (`play`; spike has no consent
   gate and goes home), and privacy is explained only on the disclosure: do not repeat it on the welcome, home steps or guides.
   HyperOS battery "No restrictions" does flip `isIgnoringBatteryOptimizations` (17 Dec 2026).
 - **Xiaomi Autostart (phone, 17 Dec 2026):** clearing Recents (swiping our card = `SwipeUpClean`, "clear all" =
@@ -62,7 +63,7 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   `excludeFromRecents` (tried, reverted). Android then lists the service under "Crashed services" and, with MIUI op
   10008 (Autostart) off, never restarts it (100 s, no restart attempt logged); with it on, `ActivityManager` restarts
   the crashed service in ~50 s. So step 3 also shows while `Ui.autostartAllowed` is false (hidden
-  `AppOpsManager.checkOpNoThrow(10008, ...)`, Xiaomi only), and once battery is fine the guide's button opens
+  `AppOpsManager.checkOpNoThrow(10008, ...)`, Xiaomi only), and once battery is fine its own guide (`GuideKind.Autostart`) opens
   `com.miui.securitycenter/com.miui.permcenter.autostart.AutoStartManagementActivity` (HyperOS app info has no Autostart
   switch). Tests: `cmd appops set <pkg> 10008 allow|ignore` works; the Autostart list UI may not reflect an adb change.
 - HyperOS enable path (Redmi 13, 16 Dec 2026, collector build): Accessibility opens on the "General" tab; our service is
@@ -71,6 +72,9 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   ticked and "אישור" unlocks after a 10 s countdown; no second AOSP dialog follows. Back to the app = 3 "back" presses,
   so `FilterService.returnToSetup()` brings Home back when the guide opened Settings < 10 min ago (`Prefs.a11yGuideOpenedAt`;
   not yet seen on the phone, HyperOS may block background starts). The collector asks for notifications on return.
+- **What home says (25 Dec 2026):** `HomeStatus` (pure, tested) decides; "active" only when `ModelState` says that the model is loaded. A
+  service that is switched on but does not run is "starting" for a minute (3 s with Autostart off), then "stopped", with a guide to
+  switch it off and on. "Checked today" counts `ScoreCache.put`; the last check is every `Stats.addCovered` call, also with 0.
 - Home is three pages in one activity (`HomeScreen`: Main / Settings / Info; system back returns to Main). Every
   setting and action of the old single page is still there, only moved (design-system.md section 6, branch `ui-luxury`).
 - The hero lens PNGs are opaque RGB: anything drawn *behind* them is invisible. The glow is drawn on top with
@@ -143,6 +147,8 @@ It pushes `tools/battery_phone.sh`, which runs on the phone under `setsid nohup`
 build by default (`SVC=`), removes every build of ours from the accessibility list in both arms, aborts below 40%, and
 restores the list, auto-brightness and media volume. `pull` runs `tools/battery_report.py`. Static content still scans:
 content events are rate-limited to one scan per `CONTENT_MIN_GAP_MS` (800 ms) with no "screen unchanged" check.
+Since 25 Dec 2026 (`ScanPlan`, battery not measured) an event inside the gap gets one scan when the gap ends, and every content scan that
+finds the same screen makes the gap longer, up to 2 s; a touch, scroll or new window sets it back.
 
 First run (17 Dec 2026, spike build, `tools/build/battery_20261218_0345/`): sysfs `current_now` is permission-denied on
 HyperOS, so the charge counter of `dumpsys battery` is used (~29.5 units per %). Scrolling: on 12.8 %/h, off 8.5 %/h,
@@ -328,6 +334,11 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
   window change ~145-160 ms vs ~240; static screen touches 6 of 6 skipped as unchanged; scans while scrolling 122 -> 98
   (median latency 221 -> 233 ms, within one-run noise). 80 ms for touch was too short: the scroll's first
   accessibility event comes ~130 ms after finger down, so the touch scan took the capture from 13 of 15 scrolls.
+  Until 25 Dec 2026 the settle timer (100 ms) replaced the planned touch scan and undid that wait; now it leaves a planned scan alone.
+- **From the code review of 25 Dec 2026, not yet checked on a phone:** an exception in a scan ends that scan only (`onWorker`), and a GPU error
+  while the model runs moves it to the CPU until the process ends (`Modesty.GpuError`; a native driver crash still kills the process).
+  `TYPE_WINDOWS_CHANGED` names no package: it tells that the shade hid the app window (covers go) or that the app is back (`onWindowsChanged`).
+  Known gap: a cover on a photo that goes on behind the keyboard hides the keys. Clipping it would uncover the photo when the keyboard closes.
 - Accessibility-tree walks are IPC (over 1 s in Chrome): never on the scan path (`treeWorker`, 40ms budget).
 - **litert-gpu-api 1.0.1 has no targetSdk in its manifest**, so the merger adds `READ_PHONE_STATE` and storage
   permissions; the main manifest strips them. Check `merged_manifest/playRelease` after any dependency

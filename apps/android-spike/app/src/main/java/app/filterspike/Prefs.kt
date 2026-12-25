@@ -55,6 +55,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("modestyLevel", 2).coerceIn(1, 3)
         set(v) = sp.edit().putInt("modestyLevel", v).apply()
 
+    /** The user picked a level, or answered home's one-time question about the level the app came with. */
+    var levelChosen: Boolean
+        get() = sp.getBoolean("levelChosen", false) || sp.contains("modestyLevel")
+        set(v) = sp.edit().putBoolean("levelChosen", v).apply()
+
     /**
      * The user accepted the prominent disclosure (spec 8.4.2). Until then the service does
      * nothing. The spike flavor (internal testing) does not ask.
@@ -99,6 +104,11 @@ class Prefs(context: Context) {
     var revealButton: Boolean
         get() = sp.getBoolean("revealButton", true)
         set(v) = sp.edit().putBoolean("revealButton", v).apply()
+
+    /** The first eye on a cover was explained once ([Overlay]). */
+    var eyeHintShown: Boolean
+        get() = sp.getBoolean("eyeHintShown", false)
+        set(v) = sp.edit().putBoolean("eyeHintShown", v).apply()
 
     /**
      * Short-video feeds: move on to the next video when the current one is covered.

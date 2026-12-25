@@ -63,6 +63,7 @@ class Overlay(
         }
     }
     private var buttonsShown = false
+    private var eyeExplained = false
     /** Our own reveal buttons were pressed: that finger-down is not a motion of the app. */
     private var ownTouchAt = 0L
     private val placeButtonsRunnable = Runnable { placeButtons() }
@@ -287,6 +288,17 @@ class Overlay(
             }
         }
         buttonsShown = picks.isNotEmpty()
+        if (buttons.any { it.visibility == View.VISIBLE && it.mode == RevealMode.REVEAL }) explainEye()
+    }
+
+    /** The first eye that a tap opens: say what it is for, once. */
+    private fun explainEye() {
+        if (eyeExplained) return
+        eyeExplained = true
+        val prefs = Prefs(context)
+        if (prefs.eyeHintShown) return
+        prefs.eyeHintShown = true
+        showNotice(context.getString(R.string.reveal_eye_hint), EYE_HINT_MS)
     }
 
     private fun hideButton(b: RevealButton, p: LP) {
@@ -592,7 +604,11 @@ class Overlay(
         fun bind(c: CoverRect, m: RevealMode) {
             target = c
             if (mode != m) { mode = m; cancelHold(); invalidate() }
-            contentDescription = context.getString(if (m == RevealMode.RECOVER) R.string.recover_photo else R.string.reveal_photo)
+            contentDescription = context.getString(when (m) {
+                RevealMode.RECOVER -> R.string.recover_photo
+                RevealMode.HOLD -> R.string.reveal_photo_hold
+                else -> R.string.reveal_photo
+            })
         }
 
         fun cancelHold() {
@@ -679,6 +695,7 @@ class Overlay(
         const val REVEAL_FADE_MS = 160L
         const val HOLD_MS = 2000L
         const val HINT_MS = 1600L
+        const val EYE_HINT_MS = 5000L
         const val MAX_REVEALED = 24
         /** A cover of a later scan is the same revealed photo above this overlap. */
         const val REVEAL_IOU = 0.5f

@@ -31,19 +31,21 @@ class DisclosureActivity : AppCompatActivity() {
         )
         super.onCreate(savedInstanceState)
         val prefs = Prefs(this)
+        val inSetup = !Stats.everActive(this)   // read once: agreeing starts a service that is already on
         setContent {
             NiTheme {
                 var metricsPage by rememberSaveable { mutableStateOf(false) }
-                if (metricsPage) MetricsChoiceScreen { metrics ->
+                if (metricsPage) MetricsChoiceScreen(inSetup) { metrics ->
                     DailyMetrics.setConsent(this, metrics)
-                    toGuide()
+                    next()
                 } else DisclosureScreen(
+                    inSetup = inSetup,
                     onAgree = {
                         prefs.consented = true
                         // The service may already be on (switched on in Settings first): start it now.
                         FilterService.instance?.onConsentChanged()
                         // The statistics are a separate choice on their own page (spec 6.2.8, Google's disclosure rules).
-                        if (DailyMetrics.available) metricsPage = true else toGuide()
+                        if (DailyMetrics.available) metricsPage = true else next()
                     },
                     onDecline = {
                         finish()
@@ -55,9 +57,12 @@ class DisclosureActivity : AppCompatActivity() {
         }
     }
 
-    /** Next: the guide to the accessibility switch (it opens the settings itself). */
-    private fun toGuide() {
-        GuideActivity.open(this, GuideKind.Accessibility)
+    /**
+     * Next: the guide to the accessibility switch (it opens the settings itself). With the switch already on (someone who agrees
+     * again) its steps would turn the filter off, so back to home, which shows that it works.
+     */
+    private fun next() {
+        if (!Ui.isServiceEnabled(this)) GuideActivity.open(this, GuideKind.Accessibility)
         finish()
     }
 

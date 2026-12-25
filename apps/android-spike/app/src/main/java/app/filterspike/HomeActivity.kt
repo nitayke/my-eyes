@@ -3,8 +3,13 @@ package app.filterspike
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.widget.LinearLayout
+import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,10 +23,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import java.text.Collator
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.viewinterop.AndroidView
-import app.filterspike.ui.screens.FilterStatus
 import app.filterspike.ui.screens.GuideKind
 import app.filterspike.ui.screens.HomeActions
 import app.filterspike.ui.screens.HomeScreen
@@ -30,8 +35,8 @@ import app.filterspike.ui.screens.InstalledApp
 import app.filterspike.ui.theme.NiTheme
 
 /**
- * Launcher screen ([HomeScreen], Compose): the lens with the filter's status, the setup steps while it is
- * off, today's numbers ([Stats]), level, options, the scroll cover, privacy and licenses. All text comes
+ * Launcher screen ([HomeScreen], Compose): the lens with the filter's status ([HomeStatus]), the setup steps until it worked
+ * once, today's numbers and the last check ([Stats]), level, options, the scroll cover, privacy and licenses. All text comes
  * from string resources, so a new language is only a values-xx folder. First launch opens
  * [WelcomeActivity] on top. The spike flavor adds a link to the old measurement panel ([MainActivity]);
  * the collector flavor adds its report card through [FlavorHooks] (plain Views inside the Compose screen).
@@ -46,6 +51,8 @@ class HomeActivity : AppCompatActivity() {
     private val statsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         runOnUiThread { refresh() }
     }
+    private val main = Handler(Looper.getMainLooper())
+    private val recheck = Runnable { refresh() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -60,9 +67,13 @@ class HomeActivity : AppCompatActivity() {
         val actions = HomeActions(
             onMainAction = ::mainAction,
             onTurnOff = { Ui.openAccessibilitySettings(this) },
-            onBatterySettings = { GuideActivity.open(this, GuideKind.Battery) },
+            onBatterySettings = {
+                val autostart = Ui.backgroundStep(this) == BackgroundStep.Autostart
+                GuideActivity.open(this, if (autostart) GuideKind.Autostart else GuideKind.Battery)
+            },
             onBatteryLater = { prefs.batteryStepLater = true; refresh() },
             onLevel = { prefs.modestyLevel = it; refresh() },
+            onLevelAnswered = { prefs.levelChosen = true; refresh() },
             onBlurCovers = { prefs.blurCovers = it; refresh() },
             onRevealButton = { prefs.revealButton = it; refresh() },
             onAutoSkip = { prefs.autoSkip = it; refresh() },
@@ -86,6 +97,7 @@ class HomeActivity : AppCompatActivity() {
             loadIcon = ::loadIcon,
             onAppExcluded = { pkg, exclude -> prefs.setAppExcluded(pkg, exclude); refresh() },
             onExcludedReset = { prefs.resetExcludedApps(); refresh() },
+            onContact = ::writeToUs,
         )
 
         setContent {
@@ -126,6 +138,8 @@ class HomeActivity : AppCompatActivity() {
             introPending = false
             playIntro = Motion.enabled
         }
+        // The service connected, or its model was loaded, failed or was closed.
+        ModelState.onChange = { runOnUiThread { refresh() } }
         refresh()
         Stats.prefs(this).registerOnSharedPreferenceChangeListener(statsListener)
         FlavorHooks.onHomeResume(this)
@@ -135,32 +149,74 @@ class HomeActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         Stats.prefs(this).unregisterOnSharedPreferenceChangeListener(statsListener)
+        ModelState.onChange = null
+        main.removeCallbacks(recheck)
     }
 
-    private fun status(): FilterStatus = when {
-        !prefs.consented -> FilterStatus.NoConsent
-        !Ui.isServiceEnabled(this) -> FilterStatus.ServiceOff
-        FilterService.instance == null -> FilterStatus.ServiceKilled
-        else -> FilterStatus.Running
+    /** For how long this process has seen the service switched on but not running. */
+    private fun downMs(): Long {
+        val now = SystemClock.elapsedRealtime()
+        if (FilterService.instance != null || !Ui.isServiceEnabled(this)) downSince = 0L
+        else if (downSince == 0L) downSince = now
+        return if (downSince == 0L) 0L else now - downSince
     }
 
+    private fun status(): FilterStatus {
+        val connected = FilterService.instance != null
+        val comesBack = Ui.autostartAllowed(this) != false
+        val down = downMs()
+        val status = HomeStatus.status(prefs.consented, Ui.isServiceEnabled(this), connected, ModelState.ready, down, comesBack)
+        // A service that does not come back sends no event: look again once, when the wait for it is over.
+        main.removeCallbacks(recheck)
+        if (status == FilterStatus.Starting && !connected) main.postDelayed(recheck, HomeStatus.patienceMs(comesBack) - down + 100L)
+        return status
+    }
+
+    /** The pinned main button, for the status it was drawn with. */
     private fun mainAction() {
-        when (status()) {
+        when (uiState?.status) {
             FilterStatus.NoConsent -> DisclosureActivity.open(this)
             FilterStatus.ServiceOff -> GuideActivity.open(this, GuideKind.Accessibility)
-            FilterStatus.ServiceKilled -> Ui.openAccessibilitySettings(this)
-            FilterStatus.Running -> {}
+            FilterStatus.ServiceKilled, FilterStatus.ModelFailed -> GuideActivity.open(this, GuideKind.Restart)
+            FilterStatus.Starting, FilterStatus.Running, null -> {}
+        }
+    }
+
+    /**
+     * Opens the phone's mail app with a mail to us: a subject, and what helps to understand a mistake (version, level, phone model).
+     * The user reads it, changes it and sends it; nothing from the screen is in it, and it asks not to attach pictures.
+     */
+    private fun writeToUs() {
+        val address = getString(R.string.contact_email)
+        val sensitivity = getString(
+            when (prefs.sensitivity) {
+                Sensitivity.RELAXED -> R.string.home_sensitivity_relaxed
+                Sensitivity.BALANCED -> R.string.home_sensitivity_balanced
+                Sensitivity.STRICT -> R.string.home_sensitivity_strict
+            }
+        )
+        val subject = getString(R.string.contact_subject, getString(R.string.app_name))
+        val body = getString(R.string.contact_body, BuildConfig.VERSION_NAME, prefs.modestyLevel, sensitivity,
+            "${Build.MANUFACTURER} ${Build.MODEL}", Build.VERSION.RELEASE)
+        val mail = Uri.parse("mailto:$address?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}")
+        runCatching { startActivity(Intent(Intent.ACTION_SENDTO, mail)) }.onFailure {
+            Toast.makeText(this, getString(R.string.contact_no_mail_app, address), Toast.LENGTH_LONG).show()
         }
     }
 
     /** Reads everything the screen shows; Compose redraws what changed. */
     private fun refresh() {
+        val today = Stats.today(this)
         uiState = HomeUiState(
             status = status(),
+            ranBefore = Stats.everActive(this),
             level = prefs.modestyLevel,
-            coveredToday = Stats.coveredToday(this),
+            askLevel = !prefs.levelChosen,
+            checkedToday = today.checked,
+            coveredToday = today.covered,
+            lastCheck = HomeStatus.sinceCheck(Stats.lastCheck(this), System.currentTimeMillis(), ZoneId.systemDefault()),
             streak = Stats.streak(this),
-            batteryRestricted = Ui.backgroundRestricted(this),
+            background = Ui.backgroundStep(this),
             batteryStepLater = prefs.batteryStepLater,
             showWithdraw = BuildConfig.REQUIRE_CONSENT && prefs.consented,
             showPrivacyPolicy = PRIVACY_POLICY_URL.isNotEmpty(),
@@ -176,6 +232,7 @@ class HomeActivity : AppCompatActivity() {
             metricsOn = DailyMetrics.consented(this),
             excludedApps = prefs.excludedApps,
             excludedEdited = prefs.excludedAppsEdited,
+            showContact = getString(R.string.contact_email).isNotEmpty(),
         )
     }
 
@@ -229,5 +286,8 @@ class HomeActivity : AppCompatActivity() {
     companion object {
         /** Public URL of docs/play/privacy-policy (set once it is hosted). Empty hides the link. */
         const val PRIVACY_POLICY_URL = "https://nitayke.github.io/enay-app/privacy.html"
+
+        /** See [downMs]; 0 = it runs, or is switched off. Outlives the activity, so that reopening it does not restart the wait. */
+        private var downSince = 0L
     }
 }

@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import android.view.Display
 import android.view.WindowInsets
@@ -70,6 +71,9 @@ class FilterService : AccessibilityService() {
     /** The protected kind first refused at [secureSeenAt]: the question waits [SECURE_GRACE_MS] for splash screens. */
     private var secureSeenKind: String? = null
     private var secureSeenAt = 0L
+    /** The protected kind the service last left by itself or on request, see [leaveSecureScreen]. */
+    private var secureLeftKind: String? = null
+    private var secureLeftAt = 0L
     @Volatile private var modesty: Modesty? = null
     /** Photo-cell map model for PhotoRegions (Prefs.regionFinder); null = colour rules only. Worker thread only. */
     private var cellMap: CellMap? = null
@@ -92,6 +96,13 @@ class FilterService : AccessibilityService() {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<Bitmap, Rect>>) = size > 24
     }
     private var excluded = false
+    /**
+     * The app behind each window, as its events told it (a window in [getWindows] does not say): a window of an app that is
+     * never filtered is not captured, even while another app counts as the current one.
+     */
+    private val windowPkgs = object : LinkedHashMap<Int, String>(16, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<Int, String>) = size > 64
+    }
     private var lastMotionAt = 0L
     private var lastMotionKind = "start"
     private var lastDetectionAt = 0L
@@ -103,6 +114,16 @@ class FilterService : AccessibilityService() {
      */
     @Volatile private var regionsDense = false
     private var lastContentScanAt = 0L
+    /** The latest content event that came too early for a scan ([ScanPlan.contentWait]); [missedContent] makes up for it, once. */
+    private var missedContentAt = 0L
+    private val missedContent = Runnable { onMissedContent() }
+    /** The generation whose last scan left photos without a score, and how many scans since the last motion only went on with such photos. */
+    private var restGen = -1
+    private var restScans = 0
+    /** The covers went because there was no window to scan (an open shade, the lock screen): look again when there is one ([onWindowsChanged]). */
+    private var appHidden = false
+    /** Failed captures in a row (not the refused ones: too soon, or a protected screen). */
+    private var captureFailures = 0
 
     /** Vertical scroll offset from scroll events: covers ride along with it instead of a veil. */
     private val scroll = ScrollTracker()
@@ -181,18 +202,20 @@ class FilterService : AccessibilityService() {
             if (intent?.action == Intent.ACTION_SCREEN_ON) { DailyMetrics.onScreen(this@FilterService, true); return }
             if (intent?.action != Intent.ACTION_SCREEN_OFF) return
             DailyMetrics.onScreen(this@FilterService, false)
-            main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable); main.removeCallbacks(watchRunnable)
+            cancelScans()
             generation++
             // Nothing from before the screen went off may carry over: scroll offsets, saved veil frames (they
             // hold screen pixels), and a pending protected-screen grace period.
             scroll.settle()
             appFrames.clear()
-            secureSeenKind = null
+            // An open question would lie on the lock screen and take its touches. It comes back with the first refused capture.
+            if (::secureGate.isInitialized && secureGate.isShown) secureGate.hide() else secureSeenKind = null
             if (::overlay.isInitialized) {
                 overlay.clearRects()
                 overlay.hideVeil(immediate = true)
                 overlay.setVeilFrame(null, null)
             }
+            appHidden = true
         }
     }
 
@@ -247,13 +270,15 @@ class FilterService : AccessibilityService() {
     private var lastAppWindowId = NO_WINDOW_ID
     /** While `windows` is empty and window capture fails, fall back to display capture until this uptime. */
     private var windowCaptureFallbackUntil = 0L
+    /** The GPU failed while the model ran ([useCpu]); until the process ends the model stays on the CPU. Worker thread only. */
+    private var gpuBroken = false
     @Volatile private var modelsLoading = false
     @Volatile private var lastModelLoadAttemptAt = 0L
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (!started) return
-        main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable)
+        cancelScans()
         generation++
         scroll.settle()
         appFrames.clear()
@@ -261,6 +286,7 @@ class FilterService : AccessibilityService() {
             overlay.clearRects()
             overlay.hideVeil(immediate = true)
             overlay.setVeilFrame(null, null)
+            onMotion("window", WINDOW_DEBOUNCE_MS)   // an app that handles the change by itself may send no event
         }
     }
 
@@ -293,7 +319,7 @@ class FilterService : AccessibilityService() {
     /** A report screen opened (main thread): drop the covers and stop scanning until [resumeAfterReport]. */
     fun pauseForReport() {
         if (!started) return
-        main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable)
+        cancelScans()
         generation++
         overlay.clearRects()
         overlay.hideVeil(immediate = true)
@@ -318,10 +344,7 @@ class FilterService : AccessibilityService() {
         worker.execute {
             try {
                 scoreCache.clear()
-                modesty = runCatching { Modesty.createBest(this) }
-                    .onSuccess { Log.i(TAG, "modesty model loaded (${it.backend}), nudity output: ${it.hasNude}") }
-                    .onFailure { Metrics.lastError = "מודל הצניעות לא נטען: ${it.message}"; Log.e(TAG, "modesty model", it) }
-                    .getOrNull()
+                loadModesty()
                 cellMap?.close()
                 cellMap = runCatching { CellMap(this) }
                     .onFailure { Log.e(TAG, "cellmap model (colour rules stay)", it) }
@@ -329,7 +352,7 @@ class FilterService : AccessibilityService() {
                 warmUpRegions()
                 modesty?.let { m -> runCatching { m.batchSelfCheck() }
                     .onSuccess { d -> if (d != null) Log.i(TAG, "modesty batch vs single: max score diff %.4f".format(java.util.Locale.US, d)) }
-                    .onFailure { Log.e(TAG, "modesty batch check", it) } }
+                    .onFailure { Log.e(TAG, "modesty batch check", it); if (it is Modesty.GpuError) useCpu() } }
                 // Spike experiment (exp.txt "selfbench=1"): 30 back-to-back invokes on this worker thread, to tell
                 // "slow in the app process" from "slow only next to a scrolling app".
                 if (Exp.int("selfbench", 0) == 1) modesty?.let { m -> runCatching {
@@ -351,7 +374,24 @@ class FilterService : AccessibilityService() {
             } finally {
                 modelsLoading = false
             }
+            // The scans asked for meanwhile were skipped, and a still screen sends no other event.
+            if (modesty != null) main.post { if (started && !excluded && currentPkg.isNotEmpty()) scheduleScan(captureWait(), "start") }
         }
+    }
+
+    /** Worker thread. */
+    private fun loadModesty() {
+        modesty = runCatching { Modesty.createBest(this, gpu = !gpuBroken) }
+            .onSuccess { Log.i(TAG, "modesty model loaded (${it.backend}), nudity output: ${it.hasNude}") }
+            .onFailure { Metrics.lastError = "מודל הצניעות לא נטען: ${it.message}"; Log.e(TAG, "modesty model", it) }
+            .getOrNull()
+    }
+
+    /** Worker thread: the GPU failed while the model ran, so the CPU takes over. */
+    private fun useCpu() {
+        gpuBroken = true
+        runCatching { modesty?.close() }
+        loadModesty()
     }
 
     /**
@@ -389,7 +429,7 @@ class FilterService : AccessibilityService() {
             runCatching { unregisterReceiver(screenOffReceiver) }
             screenOffRegistered = false
         }
-        main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable); main.removeCallbacks(watchRunnable)
+        cancelScans()
         generation++
         overlay.detach()
         secureGate.hide()
@@ -423,11 +463,15 @@ class FilterService : AccessibilityService() {
 
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         if (!ensureStarted()) return
+        if (e.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) return onWindowsChanged()   // it names no package
         val pkg = e.packageName?.toString() ?: return
+        if (pkg in OVERLAY_PKGS && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) onSystemWindow()
         // System overlays (status bar, HyperOS floating plugins, keyboards) are not the app the
         // user is in: letting them change currentPkg broke per-app logic such as auto-skip in
         // YouTube Shorts (miui.systemui.plugin took over, phone, 5 Dec 2026).
         if (pkg == packageName || pkg in OVERLAY_PKGS || pkg.contains("inputmethod")) return
+        // Most keyboards do not have it in their name (Samsung's, SwiftKey): one that opened over a bank ended its exclusion.
+        if (pkg != currentPkg && pkg == keyboardPackage(Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD))) return
 
         // Keep currentPkg accurate even if a late window event from the previous app arrived
         // or the foreground app only sent scroll/content events (phone, 5 Dec 2026: YouTube stayed
@@ -453,17 +497,7 @@ class FilterService : AccessibilityService() {
                 onMotion("window", WINDOW_DEBOUNCE_MS)
             }
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> onScrolled(e)
-            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
-                // While a touch or window change settles, content events mean the screen is still drawing.
-                if (main.hasCallbacks(settleRunnable)) noteActivity()
-                // Content changing without motion (carousels, lazy-loaded images). Rate-limited.
-                val now = SystemClock.uptimeMillis()
-                // A second look is already scheduled and sees this change too; a content scan would only postpone it.
-                if (now - lastMotionAt > CONTENT_QUIET_MS && now - lastContentScanAt > contentGapMs && held?.gen != generation) {
-                    lastContentScanAt = now
-                    scheduleScan(CONTENT_DEBOUNCE_MS, "content")
-                }
-            }
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> onContentChanged()
         }
         // After the app switch above, so onAppChanged's reset does not wipe it.
         rememberAppWindow(pkg, e)
@@ -472,9 +506,12 @@ class FilterService : AccessibilityService() {
     /**
      * Window id for the empty-`windows` fallback, taken only from the app the user is in: a late
      * event from the previous app must not make the fallback capture that app's (old) window.
+     * The same for [windowPkgs]: a widget's events carry the home screen's window id and the widget's package.
      */
     private fun rememberAppWindow(pkg: String, e: AccessibilityEvent) {
-        if (pkg == currentPkg && e.windowId != NO_WINDOW_ID) lastAppWindowId = e.windowId
+        if (pkg != currentPkg || e.windowId == NO_WINDOW_ID) return
+        lastAppWindowId = e.windowId
+        windowPkgs[e.windowId] = pkg
     }
 
     private fun onAppChanged(pkg: String) {
@@ -494,12 +531,53 @@ class FilterService : AccessibilityService() {
         val wasExcluded = excluded
         excluded = isExcluded(pkg)
         if (excluded) {
-            main.removeCallbacks(scanRunnable); main.removeCallbacks(settleRunnable); main.removeCallbacks(watchRunnable)
+            cancelScans()
             generation++
             overlay.detach()
         } else if (wasExcluded) {
             overlay.attach()
         }
+    }
+
+    /** A window of System UI opened (the shade, the volume panel): covers must not float over it when it hides the app. */
+    private fun onSystemWindow() {
+        if (!excluded && overlay.isAttached && overlay.currentRects.isNotEmpty()) scheduleScan(WINDOW_DEBOUNCE_MS, "content")
+    }
+
+    /** The shade opened over the covers or closed again, the phone was unlocked: often no event of the app itself tells. */
+    private fun onWindowsChanged() {
+        if (excluded || !overlay.isAttached || !appHidden && overlay.currentRects.isEmpty()) return
+        val appSeen = windowToScan(windows) != null
+        if (appSeen == !appHidden) return
+        if (appSeen) onMotion("window", WINDOW_DEBOUNCE_MS) else scheduleScan(0L, "content")
+    }
+
+    /** Content changing without motion (carousels, lazy-loaded images). Rate-limited. */
+    private fun onContentChanged() {
+        if (excluded || !overlay.isAttached) return
+        // While a touch or window change settles, content events mean the screen is still drawing.
+        if (main.hasCallbacks(settleRunnable)) noteActivity()
+        val now = SystemClock.uptimeMillis()
+        // A second look is already scheduled and sees this change too; a content scan would only postpone it.
+        val wait = max(if (held?.gen == generation) CAPTURE_GAP_MS else 0L,
+            ScanPlan.contentWait(now, lastMotionAt, lastContentScanAt, contentGapMs))
+        if (wait == 0L) {
+            lastContentScanAt = now
+            scheduleScan(CONTENT_DEBOUNCE_MS, "content")
+        } else {
+            // Too early. No other event may follow (a photo that loads late), so look once when the time comes.
+            missedContentAt = now
+            if (!main.hasCallbacks(missedContent)) main.postDelayed(missedContent, wait)
+        }
+    }
+
+    private fun onMissedContent() {
+        if (excluded || !overlay.isAttached) return
+        // A scan that is planned, or that started after the event, sees the change by itself.
+        if (main.hasCallbacks(scanRunnable) || main.hasCallbacks(settleRunnable) || lastScanStartAt > missedContentAt + SETTLE_QUIET_MS / 2) return
+        val now = SystemClock.uptimeMillis()
+        lastContentScanAt = now
+        scheduleScan(max(captureWait(), missedContentAt + CONTENT_DEBOUNCE_MS - now), "content")
     }
 
     /** Applies the user's settings that the overlay reads directly. */
@@ -512,8 +590,7 @@ class FilterService : AccessibilityService() {
     private fun onMotion(kind: String, debounceMs: Long) {
         if (excluded || !overlay.isAttached) return
         syncPrefs()
-        lastMotionAt = SystemClock.uptimeMillis()
-        lastMotionKind = kind
+        noteMotion(kind)
         peekWhy = null
         generation++
         memoryEpoch++   // untracked motion: page positions are no longer comparable
@@ -521,6 +598,13 @@ class FilterService : AccessibilityService() {
         overlay.clearRects()
         if (shouldVeil()) overlay.showVeil()
         if (kind == "scroll") scheduleScan(debounceMs, kind) else scanNowAndSettle(kind)
+    }
+
+    private fun noteMotion(kind: String) {
+        lastMotionAt = SystemClock.uptimeMillis()
+        lastMotionKind = kind
+        restScans = 0
+        contentGapMs = CONTENT_MIN_GAP_MS   // what the user does usually brings new content
     }
 
     /**
@@ -556,8 +640,8 @@ class FilterService : AccessibilityService() {
         main.removeCallbacks(settleRunnable)   // a scroll has its own scans while moving and when it stops
         if (!canTrack()) return onMotion("scroll", SCROLL_DEBOUNCE_MS)
         val kind = scroll.onScroll(e)
-        Log.d(TAG, "scroll $kind pkg=$currentPkg cls=${e.className} d=${e.scrollDeltaX},${e.scrollDeltaY} " +
-            "pos=${e.scrollY}/${e.maxScrollY} y=${scroll.y.toInt()} v=${scroll.velocity.toInt()}")
+        logDebug { "scroll $kind pkg=$currentPkg cls=${e.className} d=${e.scrollDeltaX},${e.scrollDeltaY} " +
+            "pos=${e.scrollY}/${e.maxScrollY} y=${scroll.y.toInt()} v=${scroll.velocity.toInt()}" }
         when (kind) {
             ScrollTracker.Kind.UNKNOWN -> return onMotion("scroll", SCROLL_DEBOUNCE_MS)
             ScrollTracker.Kind.VERTICAL -> onContentMoved()
@@ -570,8 +654,7 @@ class FilterService : AccessibilityService() {
         else if (peekWhy == "touch") peekWhy = null   // that finger-down was the start of this scroll
         releaseHeld("scroll")   // no second look at a moving photo: cover it now, the cover rides along
         syncPrefs()
-        lastMotionAt = SystemClock.uptimeMillis()
-        lastMotionKind = "scroll"
+        noteMotion("scroll")
         // Rescan while scrolling slowly enough to read; a fling waits for the settle scan.
         val now = SystemClock.uptimeMillis()
         if (!scanInFlight && now - lastScanStartAt >= SCROLL_SCAN_GAP_MS &&
@@ -613,8 +696,7 @@ class FilterService : AccessibilityService() {
         if (keyboardShown()) { Metrics.touchSkipped++; Log.d(TAG, "touch: keyboard up, no scan"); return }
         if (!canTrack()) return onMotion("touch", TOUCH_DEBOUNCE_MS)
         syncPrefs()
-        lastMotionAt = SystemClock.uptimeMillis()
-        lastMotionKind = "touch"
+        noteMotion("touch")
         // A covered video goes on under its cover, unseen: a tap looks at it again.
         if (soundPlays()) doubtCovers("touch")
         scanNowAndSettle("touch")
@@ -644,8 +726,10 @@ class FilterService : AccessibilityService() {
     }
 
     private fun onSettled() {
-        // A scan that started after the last event already saw the settled screen.
-        if (peekWhy == null && lastScanStartAt > lastActivityAt + SETTLE_QUIET_MS / 2 && !main.hasCallbacks(scanRunnable)) {
+        // A planned scan sees the settled screen too. Taking its place here ended the touch scan's wait for a scroll.
+        if (main.hasCallbacks(scanRunnable)) return
+        // So did a scan that started after the last event.
+        if (peekWhy == null && lastScanStartAt > lastActivityAt + SETTLE_QUIET_MS / 2) {
             Log.d(TAG, "settle: covered by a later scan")
             return
         }
@@ -679,6 +763,11 @@ class FilterService : AccessibilityService() {
         main.postDelayed(scanRunnable, delayMs)
     }
 
+    /** Drops every scan and look that is planned. */
+    private fun cancelScans() {
+        for (r in arrayOf(scanRunnable, settleRunnable, watchRunnable, missedContent)) main.removeCallbacks(r)
+    }
+
     /** No motion by the user behind this scan: the app's content changed, or the service looked by itself. */
     private fun quiet(reason: String) = reason == "content" || reason == WATCH
 
@@ -707,11 +796,12 @@ class FilterService : AccessibilityService() {
         startScan()
     }
 
-    /** What the last scan left open: a scan asked for meanwhile, a second look, a doubtful cover, or a video to watch. */
+    /** What the last scan left open: a scan asked for meanwhile, a second look, a doubtful cover, photos without a score, or a video to watch. */
     private fun afterScan(reason: String, changed: Boolean) {
         if (scanPending) { scanPending = false; scheduleScan(captureWait(), "pending") }
         else if (held?.gen == generation) scheduleScan(captureWait(), "second look")
         else if (doubtGen == generation && !main.hasCallbacks(scanRunnable)) scheduleScan(captureWait(), WATCH)
+        else if (restGen == generation && !main.hasCallbacks(scanRunnable)) { restScans++; scheduleScan(captureWait(), REST) }
         else if (peekWhy != null && overlay.drawn().isNotEmpty()) {
             // A scan or a settle that is already planned takes the look; else plan one.
             if (!main.hasCallbacks(scanRunnable) && !main.hasCallbacks(settleRunnable))
@@ -734,7 +824,7 @@ class FilterService : AccessibilityService() {
                 "modesty=${modesty != null}")
             overlay.hideVeil(); return
         }
-        Log.d(TAG, "scan start: reason=$scanReason pkg=$currentPkg veil=${overlay.veilShown}")
+        logDebug { "scan start: reason=$scanReason pkg=$currentPkg veil=${overlay.veilShown}" }
         if (scanInFlight) {
             scanPending = true
             if (scanStuck()) {
@@ -755,21 +845,26 @@ class FilterService : AccessibilityService() {
         val motionAt = if (reason == WATCH) scanStart else lastMotionAt   // no motion to measure the latency from
         lastScanStartAt = scanStart
 
-        if (Build.VERSION.SDK_INT >= 34 && prefs.captureMode == CaptureMode.AUTO) {
-            val all = windows
-            if (all.isNotEmpty()) {
+        val all = windows
+        val window = windowToScan(all)
+        // First-enable HyperOS bug: `windows` is completely empty (not even SystemUI).
+        // Re-apply flags, and keep scanning via rootInActiveWindow / event windowId or
+        // display capture so the user does not have to toggle the service off and on.
+        val noList = all.isEmpty()
+        if (noList && scanStart - lastReapplyAt > 2000L) {
+            lastReapplyAt = scanStart
+            Log.w(TAG, "window list empty: re-applying service flags")
+            reapplyServiceInfo()
+        }
+        val root = if (noList) runCatching { rootInActiveWindow }.getOrNull() else null
+        val noApp = if (noList) isKeyguardLocked() || currentPkg.isEmpty() || root?.packageName?.let { isExcluded(it.toString()) } == true
+            else window == null
+        if (noApp) return nothingToScan()
+        appHidden = false
+
+        if (!usesDisplayCapture()) {
+            if (window != null) {
                 windowCaptureFallbackUntil = 0L
-                val window = pickAppWindow(all)
-                if (window == null) {
-                    // Only SystemUI / notification shade / lock screen is visible (no TYPE_APPLICATION
-                    // window): never fall back to captureDisplay(), which scanned the clock & shade
-                    // and drew covers over system UI (phone, 5 Dec 2026).
-                    scanInFlight = false
-                    held = null
-                    overlay.clearRects()
-                    overlay.hideVeil(immediate = true)
-                    return
-                }
                 // Window capture excludes our own overlays: the veil stays up, nothing is exposed.
                 val bounds = Rect().also { window.getBoundsInScreen(it) }
                 captureWindow(window.id) { bmp, err ->
@@ -778,23 +873,7 @@ class FilterService : AccessibilityService() {
                     onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, scroll.y)
                 }
             } else {
-                // First-enable HyperOS bug: `windows` is completely empty (not even SystemUI).
-                // Re-apply flags, and keep scanning via rootInActiveWindow / event windowId or
-                // display capture so the user does not have to toggle the service off and on.
                 val now = SystemClock.uptimeMillis()
-                if (now - lastReapplyAt > 2000L) {
-                    lastReapplyAt = now
-                    Log.w(TAG, "window list empty: re-applying service flags")
-                    reapplyServiceInfo()
-                }
-                if (isKeyguardLocked() || currentPkg.isEmpty()) {
-                    scanInFlight = false
-                    held = null
-                    overlay.clearRects()
-                    overlay.hideVeil(immediate = true)
-                    return
-                }
-                val root = runCatching { rootInActiveWindow }.getOrNull()
                 val rootOk = root != null && root.windowId != NO_WINDOW_ID &&
                     root.packageName?.toString() == currentPkg
                 val fallbackId = if (rootOk) root!!.windowId else lastAppWindowId
@@ -813,7 +892,7 @@ class FilterService : AccessibilityService() {
                     }
                 } else {
                     if (now >= windowCaptureFallbackUntil) {
-                        Log.w(TAG, "window list empty (pkg=$currentPkg): falling back to display capture")
+                        Log.w(TAG, "window list empty: falling back to display capture")
                     }
                     windowCaptureFallbackUntil = now + WINDOW_FALLBACK_RETRY_MS
                     startDisplayCapture(gen, reason, trigger, motionAt, scanStart)
@@ -822,6 +901,20 @@ class FilterService : AccessibilityService() {
         } else {
             startDisplayCapture(gen, reason, trigger, motionAt, scanStart)
         }
+    }
+
+    /**
+     * Only SystemUI / notification shade / lock screen is visible (no TYPE_APPLICATION window), or a window we never capture
+     * ([windowToScan]): the covers go, and [onWindowsChanged] looks again. Never fall back to captureDisplay() here, which
+     * scanned the clock & shade and drew covers over system UI (phone, 5 Dec 2026).
+     */
+    private fun nothingToScan() {
+        scanInFlight = false
+        held = null
+        lastSig = null   // the covers are gone: the same picture of the app needs them again
+        appHidden = true
+        overlay.clearRects()
+        overlay.hideVeil(immediate = true)
     }
 
     private fun startDisplayCapture(gen: Int, reason: String, trigger: String, motionAt: Long, scanStart: Long) {
@@ -886,18 +979,23 @@ class FilterService : AccessibilityService() {
             } else if (err == "secure") {
                 secureOkStreak = 0
                 held = null
-                Log.d(TAG, "capture refused: protected screen ${secureKindKey()}")
+                logDebug { "capture refused: protected screen ${secureKindKey()}" }
                 onSecureScreen()
             } else {
                 Log.w(TAG, "capture failed ($kind): $err")
                 Metrics.lastError = err
                 releaseHeld("capture failed")   // no second look: the first one decides
                 doubtGen = -1
-                scheduleWatch(reason, changed = false)   // a video goes on; bounded, since a failure counts as a still look
+                // No other event may come (and `play` has no watch): try again, but not for ever.
+                if (captureFailures < ScanPlan.MAX_CAPTURE_RETRIES && !main.hasCallbacks(scanRunnable)) {
+                    captureFailures++
+                    scheduleScan(max(captureWait(), THROTTLE_RETRY_MS), reason)
+                } else scheduleWatch(reason, changed = false)   // a video goes on; bounded, since a failure counts as a still look
                 overlay.hideVeil()
             }
             return
         }
+        captureFailures = 0
         // A window capture worked: the screen is not protected (any more).
         if (kind == "window") {
             // One lucky capture is not enough: while the avatar popup turns into the photo viewer, a
@@ -916,7 +1014,7 @@ class FilterService : AccessibilityService() {
             return
         } else if (mayShowSecureScreens(currentPkg) && isBlackFrame(bmp, contentRect(displayBounds()))) {
             // API 30-33: a protected screen captures as pure black, with no error (spec 4.3.6).
-            Log.d(TAG, "black display frame: protected screen ${secureKindKey()}")
+            logDebug { "black display frame: protected screen ${secureKindKey()}" }
             scanInFlight = false
             onSecureScreen()
             return
@@ -930,7 +1028,7 @@ class FilterService : AccessibilityService() {
         val confirm = doubtGen == gen
         val coveredNow = overlay.currentRects.isNotEmpty() && own == null   // under a cover in the frame nothing can be found clean
         val tracked = kind == "display" && tracksInDisplay()
-        worker.execute {
+        onWorker(bmp, reason) {
             val t0 = SystemClock.uptimeMillis()
             // Same pixels as the last applied scan, nothing cleared or moved since (same generation, same scroll):
             // its covers are still right, so skip regions, cell map and classifier (most touch / settle / content
@@ -950,11 +1048,12 @@ class FilterService : AccessibilityService() {
                 main.post {
                     scanInFlight = false
                     Metrics.unchanged++
+                    if (reason == "content") contentGapMs = ScanPlan.longerGap(contentGapMs)
                     if (second != null && held === second) releaseHeld("same screen")   // the first look was of the settled screen
                     Log.d(TAG, "scan: screen unchanged ($reason), ${SystemClock.uptimeMillis() - t0}ms")
                     afterScan(reason, changed = false)
                 }
-                return@execute
+                return@onWorker
             }
             // The service's own look: the same scene of a video, classified a moment ago, does not need the model again.
             if (reason == WATCH && sameLayout && sig != null && prev != null && second == null && !confirm) {
@@ -968,7 +1067,7 @@ class FilterService : AccessibilityService() {
                         Log.d(TAG, "watch: same scene, %.2f changed, no model".format(java.util.Locale.US, share))
                         afterScan(reason, changed = true)
                     }
-                    return@execute
+                    return@onWorker
                 }
             }
             // Only pixels inside the last scan's regions changed (a playing video, an animated photo): the layout
@@ -1070,7 +1169,7 @@ class FilterService : AccessibilityService() {
             }
             // Exposure classifier on every photo region, largest first. Past [MAX_CLASSIFY] regions
             // or [CLASSIFY_BUDGET_MS], the rest are left uncovered (user, 16 Dec 2026: never cover
-            // content blindly without a classification score).
+            // content blindly without a classification score) until the next scan, which follows at once.
             val level = prefs.modestyLevel
             // A model without a nudity output (v1) cannot do level 1 on its own: level 1 then
             // falls back to the "revealing" output (recall first: also covers swimwear).
@@ -1201,9 +1300,9 @@ class FilterService : AccessibilityService() {
                     for ((k, rt) in part.withIndex()) {
                         modScores += rt.first to scores[k]; fresh += rt
                         val rr = rt.first
-                        Log.d(TAG, "classified: ${rr.width()}x${rr.height()} at ${rr.left},${rr.top} cut=" +
+                        logDebug { "classified: ${rr.width()}x${rr.height()} at ${rr.left},${rr.top} cut=" +
                             (if (rr.top <= local.top + 2) "T" else "") + (if (rr.bottom >= local.bottom - 2) "B" else "") +
-                            " ahash=%016x".format(scoreCache.ahash(rt.second)) + " woman=%.2f".format(java.util.Locale.US, scores[k].woman))
+                            " ahash=%016x".format(scoreCache.ahash(rt.second)) + " woman=%.2f".format(java.util.Locale.US, scores[k].woman) }
                     }
                     invoked += part.size; i += part.size
                 }
@@ -1259,9 +1358,9 @@ class FilterService : AccessibilityService() {
                     clear = nudeByReveal || th.isClear(level, s, small = maxOf(r.width(), r.height()) <= smallLim),
                     openTop = r.top <= local.top + Overlay.dp(this, OPEN_EDGE_DP), openBottom = r.bottom >= local.bottom - Overlay.dp(this, OPEN_EDGE_DP))
             }
-            if (modScores.isNotEmpty()) Log.d(TAG, "modesty: " + modScores.joinToString { (r, s) ->
+            if (modScores.isNotEmpty()) logDebug { "modesty: " + modScores.joinToString { (r, s) ->
                 "[${r.left},${r.top} ${r.width()}x${r.height()}] w%.2f c%.2f r%.2f m%.2f n%.2f".format(
-                    java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude) } + " (${mod?.lastInvokeMs}ms)")
+                    java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude) } + " (${mod?.lastInvokeMs}ms)" }
             Stats.markActive(this)
             Stats.addCovered(this, newlyCovered)
             DailyMetrics.markActive(this)
@@ -1344,7 +1443,7 @@ class FilterService : AccessibilityService() {
                             .map { i -> onScreen[i].copy(rect = Rect(covered[i][0], covered[i][1], covered[i][2], covered[i][3])) }
                     doubtGen = if (kept.isEmpty()) -1 else gen
                     if (kept.isNotEmpty()) Log.d(TAG, "watch: ${kept.size} covers look clean, one more look decides")
-                    if (kind == "display" && !tracked && (quiet(reason) || second != null)) {
+                    if (kind == "display" && !tracked && (quiet(reason) || reason == REST || second != null)) {
                         // Self-capture guard (spec 3.3.8): with no motion since the last scan the
                         // rects are still up, and a display capture sees them as plain matte
                         // boxes. Such a scan may add rects but never remove them.
@@ -1358,13 +1457,15 @@ class FilterService : AccessibilityService() {
                     }
                     if (waiting.isNotEmpty()) {
                         Metrics.heldScans++
-                        Log.d(TAG, "second look: ${waiting.size} of ${rects.size} covers wait ($reason): " + waiting.joinToString { it.reason })
+                        logDebug { "second look: ${waiting.size} of ${rects.size} covers wait ($reason): " + waiting.joinToString { it.reason } }
                     } else if (second != null) {
                         val confirmed = second.waiting.count { w -> rects.any { CoverHold.samePhoto(ints(it.rect), ints(w)) } }
                         Log.d(TAG, "second look: $confirmed of ${second.waiting.size} waiting covers confirmed")
                     }
                     if (coverScan != null) FlavorHooks.onCovers(this, coverScan, coverPixels, overlay.coversAt(anchorY), waiting.map { ints(it.rect) })
-                    lastSig = sig
+                    // Photos past the limits of one scan get the next one, so this screen does not count as done.
+                    lastSig = if (unclassified.isEmpty()) sig else null
+                    restGen = if (ScanPlan.scanRest(unclassified.size, scored = newRegions - unclassified.size, restScans)) gen else -1
                     lastRegions = seen.map { Rect(it) }
                     lastModelAt = SystemClock.uptimeMillis()
                     contentGapMs = if (regionOnly) CONTENT_VIDEO_GAP_MS else CONTENT_MIN_GAP_MS
@@ -1404,7 +1505,39 @@ class FilterService : AccessibilityService() {
         }
     }
 
+    /**
+     * Runs a scan's work on the worker. An exception there ends that scan, never the process: HyperOS did not start a killed
+     * service again.
+     */
+    private fun onWorker(bmp: Bitmap, reason: String, work: () -> Unit) {
+        val job = Runnable {
+            try { work() } catch (e: Throwable) {
+                bmp.recycle()
+                Log.e(TAG, "scan failed", e)
+                Metrics.lastError = "scan failed: $e"
+                val gpu = e is Modesty.GpuError
+                if (gpu) useCpu()
+                main.post { onScanFailed(reason, again = gpu) }
+            }
+        }
+        // A capture that comes after onDestroy finds the worker closed.
+        runCatching { worker.execute(job) }.onFailure { bmp.recycle() }
+    }
+
+    /** The covers stay as they are. [again]: the model changed over to the CPU, look now; else the next event brings the next try. */
+    private fun onScanFailed(reason: String, again: Boolean) {
+        scanInFlight = false
+        releaseHeld("scan failed")
+        doubtGen = -1; restGen = -1
+        lastSig = null
+        overlay.hideVeil()
+        if (again && !main.hasCallbacks(scanRunnable)) scheduleScan(captureWait(), reason) else afterScan(reason, changed = false)
+    }
+
     private fun ints(r: Rect) = intArrayOf(r.left, r.top, r.right, r.bottom)
+
+    /** For log lines with an app's name, a window's title or a score: `play` does not write what the user looks at. */
+    private inline fun logDebug(line: () -> String) { if (BuildConfig.DEBUG_TOOLS) Log.d(TAG, line()) }
 
     /** Shows the covers that waited for a second look, when that look cannot change the answer or will not come. Main thread. */
     private fun releaseHeld(why: String) {
@@ -1488,9 +1621,9 @@ class FilterService : AccessibilityService() {
                 .onFailure { Log.w(TAG, "auto-skip: scroll failed", it) }.getOrDefault(false)
             Log.d(TAG, "auto-skip: tree ${SystemClock.uptimeMillis() - t0}ms scrolled=$scrolled")
             main.post {
-                if (pkg != currentPkg) { Log.d(TAG, "auto-skip: app changed ($pkg -> $currentPkg)"); return@post }
+                if (pkg != currentPkg) { logDebug { "auto-skip: app changed ($pkg -> $currentPkg)" }; return@post }
                 val done = scrolled || swipeToNext(content)
-                Log.i(TAG, "auto-skip: scrolled=$scrolled done=$done why=$why streak=$skipStreak")
+                logDebug { "auto-skip: scrolled=$scrolled done=$done why=$why streak=$skipStreak" }
                 overlay.showNotice(getString(if (done) R.string.skip_done else R.string.skip_failed, why))
             }
         }
@@ -1571,7 +1704,7 @@ class FilterService : AccessibilityService() {
 
     /**
      * The current screen refused a capture (FLAG_SECURE): nothing on it can be classified. Cover it
-     * whole and ask (user, 15 Dec 2026), unless the user already answered for this kind of screen:
+     * whole and ask (user, 15 Dec 2026), unless the user already answered for good ([secureAnswerKey]):
      * "show" lets it through, "back" leaves it at once. Self-control: the user can always choose to
      * see it (spec 1.2.3). Main thread.
      */
@@ -1580,36 +1713,54 @@ class FilterService : AccessibilityService() {
         // but hold nothing we could cover: asking "show this protected screen?" there is a false alarm
         // (phone, 17 Dec 2026). Leave it uncovered and let the next scan try again.
         if (isHomeOrSystemPackage(currentPkg)) {
-            Log.i(TAG, "protected screen ignored (home/system): $currentPkg")
-            return
+            logDebug { "protected screen ignored (home/system): $currentPkg" }
+            return overlay.hideVeil()
         }
         val kind = secureKindKey()
-        if (secureShownKind == kind || secureGate.key == kind) return
+        if (secureShownKind == kind || secureGate.key == kind) return overlay.hideVeil()
         // A splash screen (TikTok's opening screen is FLAG_SECURE) must not raise the question every launch
         // (user, 18 Dec 2026): ask only when the same kind of screen is still protected after a grace period.
         val now = SystemClock.uptimeMillis()
         if (secureSeenKind != kind) { secureSeenKind = kind; secureSeenAt = now }
         val left = SECURE_GRACE_MS - (now - secureSeenAt)
         if (left > 0) {
-            Log.d(TAG, "protected screen $kind: waiting ${left}ms before asking")
+            logDebug { "protected screen $kind: waiting ${left}ms before asking" }
             main.removeCallbacks(scanRunnable)
             main.postDelayed(scanRunnable, left + 50)
             return
         }
         overlay.clearRects()
+        lastSig = null
         overlay.hideVeil(immediate = true)
         val name = secureKindName(kind)
-        when (prefs.secureAnswer(kind)) {
+        val answer = prefs.secureAnswer(secureAnswerKey(kind)) ?: prefs.secureAnswer(kind)   // the second: kept per screen until 25 Dec 2026
+        when (answer) {
             true -> { secureShownKind = kind; secureGate.hide() }
             false -> {
                 // Cover first: the question flashes for the moment it takes the app to go back.
                 secureGate.show(kind, name) { show, remember -> onSecureAnswer(kind, show, remember) }
-                performGlobalAction(GLOBAL_ACTION_BACK)
-                overlay.showNotice(getString(R.string.secure_went_back, name))
+                // Still protected right after a "back" (the page before it is protected too): the question stays, no press after press.
+                if (secureLeftKind != kind || now - secureLeftAt > SECURE_LEAVE_AGAIN_MS) {
+                    leaveSecureScreen(kind)
+                    overlay.showNotice(getString(R.string.secure_went_back), SECURE_NOTICE_MS)
+                }
             }
             null -> secureGate.show(kind, name) { show, remember -> onSecureAnswer(kind, show, remember) }
         }
-        Log.i(TAG, "protected screen: kind=$kind answer=${prefs.secureAnswer(kind)}")
+        logDebug { "protected screen: kind=$kind answer=$answer" }
+    }
+
+    /**
+     * Goes back from a protected screen. The cover stays until a capture works again (the next screen) or the app changes.
+     * A display capture only shows our own question, so there it goes by itself after a moment and the screen is scanned again.
+     */
+    private fun leaveSecureScreen(kind: String) {
+        secureLeftKind = kind
+        secureLeftAt = SystemClock.uptimeMillis()
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        if (usesDisplayCapture()) main.postDelayed({
+            if (secureGate.key == kind) { secureGate.hide(); scheduleScan(captureWait(), "window") }
+        }, SECURE_BACK_MS)
     }
 
     /** True for the home-screen app(s) (any CATEGORY_HOME handler, e.g. com.miui.home) and SystemUI overlays. */
@@ -1629,21 +1780,19 @@ class FilterService : AccessibilityService() {
         BROWSER_PKGS.any { pkg.startsWith(it) } || SECURE_APP_PKGS.any { pkg.startsWith(it) }
 
     private fun onSecureAnswer(kind: String, show: Boolean, remember: Boolean) {
-        if (remember) prefs.setSecureAnswer(kind, show)
-        Log.i(TAG, "protected screen answer: kind=$kind show=$show remember=$remember")
+        if (remember) prefs.setSecureAnswer(secureAnswerKey(kind), show)
+        logDebug { "protected screen answer: kind=$kind show=$show remember=$remember" }
         if (show) {
             secureShownKind = kind
             secureGate.hide()
-        } else {
-            // The cover stays until a capture works again (the next screen) or the app changes.
-            performGlobalAction(GLOBAL_ACTION_BACK)
-        }
+        } else leaveSecureScreen(kind)
     }
 
     /**
-     * The kind of protected screen, the unit "don't ask again" applies to. Whole-app DRM players
+     * The kind of protected screen, the unit one question is about. Whole-app DRM players
      * and browsers (incognito) are one kind per app; elsewhere the app's screen class, so
      * WhatsApp's profile photo viewer and its view-once viewer are asked about separately.
+     * What "don't ask again" is kept for: [secureAnswerKey].
      */
     private fun secureKindKey(): String = when {
         SECURE_APP_PKGS.any { currentPkg.startsWith(it) } || BROWSER_PKGS.any { currentPkg.startsWith(it) } -> currentPkg
@@ -1708,8 +1857,22 @@ class FilterService : AccessibilityService() {
     private fun pickAppWindow(all: List<AccessibilityWindowInfo>): AccessibilityWindowInfo? {
         val pick = all.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
             .let { apps -> apps.firstOrNull { it.isActive } ?: apps.firstOrNull() }
-        if (pick == null) Log.d(TAG, "no app window in ${all.map { "${it.type}/${it.title}/active=${it.isActive}" }}")
+        if (pick == null) logDebug { "no app window in ${all.map { "${it.type}/${it.title}/active=${it.isActive}" }}" }
         return pick
+    }
+
+    /**
+     * The app window to scan, if there is one that may be captured. Not one that is known to belong to an app that is never
+     * filtered: the last event may have named another app (a keyboard, a system dialog over a bank), and right after leaving a
+     * bank the list may still have its window. A picture of the whole display must not have a bank in it at all (split screen).
+     */
+    private fun windowToScan(all: List<AccessibilityWindowInfo>): AccessibilityWindowInfo? {
+        val pick = pickAppWindow(all) ?: return null
+        fun ownerIs(w: AccessibilityWindowInfo, never: (String) -> Boolean) = windowPkgs[w.id]?.let { never(it) } == true
+        if (ownerIs(pick) { isExcluded(it) }) return null
+        val bankSeen = usesDisplayCapture() &&
+            all.any { w -> w.type == AccessibilityWindowInfo.TYPE_APPLICATION && ownerIs(w) { isExcludedPackage(it) } }
+        return if (bankSeen) null else pick
     }
 
     // ---- screen geometry and context ----------------------------------------------------
@@ -1770,7 +1933,7 @@ class FilterService : AccessibilityService() {
      * Never reads text or contentDescription — only className and bounds. When a ListView or
      * RecyclerView is present (chat / chat list / gallery), keeps only ImageView descendants
      * inside it, which cleanly excludes the chat doodle wallpaper and toolbar/FAB icons.
-     * Returns null to fall back to [PhotoRegions] if the tree is unavailable or exceeds budget.
+     * Returns null to fall back to [PhotoRegions] if the tree is unavailable, exceeds budget or is too big to read whole.
      */
     private fun whatsAppImageRegions(content: Rect, off: Rect, bmpW: Int, bmpH: Int): List<Rect>? = runCatching {
         val root = rootInActiveWindow ?: return null
@@ -1802,6 +1965,10 @@ class FilterService : AccessibilityService() {
             }
             for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it to childInList) }
         }
+        if (queue.isNotEmpty()) {
+            Log.d(TAG, "wa tree: more than $MAX_NODES nodes")
+            return null   // photos may be among the rest: fall back to PhotoRegions
+        }
         val res = if (hasList) {
             // Chat / chat list: only images inside the list (excludes chat wallpaper & chrome).
             val inside = found.filter { it.second }.map { it.first }
@@ -1828,11 +1995,23 @@ class FilterService : AccessibilityService() {
         internal fun isTreeImageClass(className: String): Boolean =
             className.endsWith("ImageView") ||
                 className.contains("PhotoView") || className.contains("Thumbnail")
+        /**
+         * What "don't ask again" is kept for. The question names the app, so the answer holds for all its screens; only in
+         * WhatsApp does it name a kind of screen (a profile photo, a protected photo).
+         */
+        internal fun secureAnswerKey(kind: String): String =
+            kind.substringBefore('/').let { pkg -> if (isWhatsAppPackage(pkg)) kind else pkg }
+
+        /** The package of the default keyboard, from the setting's "package/.Service" form. */
+        internal fun keyboardPackage(defaultInputMethod: String?): String? =
+            defaultInputMethod?.substringBefore('/')?.takeIf { it.isNotEmpty() }
+
+        /** Without regard to case: the lists are in lower case, but some real ids are not (com.MizrahiTefahot.nh). */
         internal fun isExcludedPackage(pkg: String): Boolean =
-            pkg in EXCLUDE_PACKAGES || matchesExcludeBrand(pkg)
+            pkg.lowercase().let { it in EXCLUDE_PACKAGES || matchesExcludeBrand(it) }
 
         /**
-         * A bank/HMO/government brand as a whole dot-separated segment of the package name (or, for brands of
+         * A bank/HMO/government brand as a whole dot-separated segment of the (lower case) package name (or, for brands of
          * 6+ letters, the start of one, so "isracardmobile" matches "isracard"), never in the middle of a word: a
          * plain substring match would exclude any app that merely contains "fibi" or "otsar".
          */
@@ -1888,7 +2067,7 @@ class FilterService : AccessibilityService() {
         const val MAX_CLASSIFY = 12
         /** Regions whose long side is at most this (dp) use [ModestyThresholds.strongSmall] for level 2's strong rule. 110 dp = 302 px on the Redmi 13. */
         const val SMALL_STRONG_DP = 110
-        /** Stop classifying after this long; the remaining regions are skipped unclassified. */
+        /** Stop classifying after this long; the remaining regions wait for the next scan ([ScanPlan.scanRest]). */
         const val CLASSIFY_BUDGET_MS = 800L
         const val WINDOW_DEBOUNCE_MS = 150L
         const val CONTENT_DEBOUNCE_MS = 250L
@@ -1907,6 +2086,8 @@ class FilterService : AccessibilityService() {
         const val SCREEN_REPLACED = 0.4f
         /** Scan reason: no event, the service looks by itself ([VideoWatch]). */
         const val WATCH = "watch"
+        /** Scan reason: go on with the photos the last scan left without a score ([ScanPlan.scanRest]). */
+        const val REST = "rest"
         /** A changed sample this close to a known region still counts as inside it (progress bar, caption). */
         const val CONTENT_REGION_MARGIN_DP = 24
         const val THROTTLE_RETRY_MS = 120L
@@ -1953,6 +2134,12 @@ class FilterService : AccessibilityService() {
         }
         /** A protected screen must stay protected this long before the question shows (TikTok's splash is secure). */
         const val SECURE_GRACE_MS = 1500L
+        /** After "back": the app has shown the screen before by then (display capture only). */
+        const val SECURE_BACK_MS = 400L
+        /** The same kind of screen again within this time: a remembered "back" is not pressed a second time. */
+        const val SECURE_LEAVE_AGAIN_MS = 3000L
+        /** The notice after a remembered "back" lies under the question for its first moments. */
+        const val SECURE_NOTICE_MS = 5000L
         private const val BLACK_STEP = 12
         private const val BLACK_FRAC = 0.99
 
@@ -2004,12 +2191,12 @@ class FilterService : AccessibilityService() {
             "isracard", "leumicard", "creditcard", "bankyahav", "bankmassad", "mercantile",
         )
 
-        /** System screens and exact Israeli banking/credit/HMO/government apps: no overlay at all. */
+        /** System screens and exact Israeli banking/credit/HMO/government apps: no overlay at all. Lower case only. */
         val EXCLUDE_PACKAGES = setOf(
             // System / Play / permissions
             "com.android.settings", "com.android.vending", "com.google.android.packageinstaller",
             "com.android.packageinstaller", "com.android.permissioncontroller",
-            "com.android.permissioncontroller",
+            "com.google.android.permissioncontroller",
             // Israeli banks & digital banks
             "com.ideomobile.hapoalim", "com.bankhapoalim.bit", "com.leumi.leumiwallet",
             "il.co.leumi.mobile", "com.mizrahi.tefahot", "il.co.mizrahi.tefahot",
@@ -2017,14 +2204,20 @@ class FilterService : AccessibilityService() {
             "il.co.fibi.mobile", "com.otsar.mobile", "com.pepper.bank", "il.co.onezero.mobile",
             "com.bankyahav.mobile", "il.co.bankmassad.mobile", "il.co.mercantile.mobile",
             "il.co.ubi.mobile", "com.unionbank.il",
+            // Seen on the store pages (25 Dec 2026), not covered by a brand above: Pepper, ONE ZERO, esh, Yahav, Massad, Pagi,
+            // U-Bank, Jerusalem, Hapoalim's trading app, Discount for businesses.
+            "com.pepper.ldb", "il.co.firstdigitalbank", "com.esh.bank_il", "il.co.yahav.mobbanking", "com.masad.nativeapp",
+            "com.pagi.nativeapp", "com.ubank.nativeapp", "com.bankjerusalem", "com.ideomobile.hmarket", "com.ideomobile.discountbusiness",
             // Credit cards & wallets
             "com.payboxapp", "com.isracard.mobile", "com.cal.mobile", "com.max.mobile",
             "com.leumicard.mobile", "com.isracard.hatavot", "com.bnhp.payments.paymentsapp",
             "com.google.android.apps.walletnfcrel", "com.samsung.android.spay",
+            "com.onoapps.cal4u", "com.americanexpress.android", "com.paypal.android.p2pmobile", "com.paypal.merchant.client",
+            "com.revolut.revolut", "com.transferwise.android", "com.payoneer.android", "com.remitly.androidapp",
             // HMOs & government
             "com.maccabi.health", "il.co.maccabi4u", "com.clalit.mobile", "il.co.clalit.app",
             "com.meuhedet.mobile", "il.co.meuhedet", "com.leumit.mobile", "il.co.leumit",
-            "il.gov.mygov", "il.gov.btl",
+            "il.gov.mygov", "il.gov.btl", "com.govil.mygov", "com.police.civilapp", "com.myjourney",
         )
     }
 }

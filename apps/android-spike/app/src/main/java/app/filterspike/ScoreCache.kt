@@ -67,7 +67,9 @@ class ScoreCache(private val capacity: Int = 64) {
         return null
     }
 
+    /** The scores of a photo that was just classified (the home screen's "checked today" counts these). */
     fun put(region: Rect, thumb: ByteArray, scores: Modesty.Scores) {
+        Stats.photoChecked()
         entries.addFirst(Entry(region.width(), region.height(), thumb, scores))
         while (entries.size > capacity) entries.removeLast()
     }
