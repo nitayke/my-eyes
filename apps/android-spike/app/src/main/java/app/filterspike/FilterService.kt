@@ -143,6 +143,8 @@ class FilterService : AccessibilityService() {
     private var scanPending = false
 
     private val scanRunnable = Runnable { startScan() }
+    /** When the planned [scanRunnable] starts. */
+    private var scanDueAt = 0L
 
     // Smart debounce (16 Dec 2026): a touch or a new window scans as soon as the screenshot interval allows, then
     // once more when the app's events go quiet (the screen settled), instead of one scan after a fixed wait.
@@ -469,9 +471,7 @@ class FilterService : AccessibilityService() {
         // System overlays (status bar, HyperOS floating plugins, keyboards) are not the app the
         // user is in: letting them change currentPkg broke per-app logic such as auto-skip in
         // YouTube Shorts (miui.systemui.plugin took over, phone, 5 Dec 2026).
-        if (pkg == packageName || pkg in OVERLAY_PKGS || pkg.contains("inputmethod")) return
-        // Most keyboards do not have it in their name (Samsung's, SwiftKey): one that opened over a bank ended its exclusion.
-        if (pkg != currentPkg && pkg == keyboardPackage(Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD))) return
+        if (pkg != currentPkg && isNoApp(pkg)) return
 
         // Keep currentPkg accurate even if a late window event from the previous app arrived
         // or the foreground app only sent scroll/content events (phone, 5 Dec 2026: YouTube stayed
@@ -574,7 +574,7 @@ class FilterService : AccessibilityService() {
     private fun onMissedContent() {
         if (excluded || !overlay.isAttached) return
         // A scan that is planned, or that started after the event, sees the change by itself.
-        if (main.hasCallbacks(scanRunnable) || main.hasCallbacks(settleRunnable) || lastScanStartAt > missedContentAt + SETTLE_QUIET_MS / 2) return
+        if (scanIsNear() || main.hasCallbacks(settleRunnable) || lastScanStartAt > missedContentAt + SETTLE_QUIET_MS / 2) return
         val now = SystemClock.uptimeMillis()
         lastContentScanAt = now
         scheduleScan(max(captureWait(), missedContentAt + CONTENT_DEBOUNCE_MS - now), "content")
@@ -727,7 +727,7 @@ class FilterService : AccessibilityService() {
 
     private fun onSettled() {
         // A planned scan sees the settled screen too. Taking its place here ended the touch scan's wait for a scroll.
-        if (main.hasCallbacks(scanRunnable)) return
+        if (scanIsNear()) return
         // So did a scan that started after the last event.
         if (peekWhy == null && lastScanStartAt > lastActivityAt + SETTLE_QUIET_MS / 2) {
             Log.d(TAG, "settle: covered by a later scan")
@@ -759,9 +759,17 @@ class FilterService : AccessibilityService() {
     private fun scheduleScan(delayMs: Long, reason: String) {
         // A motion-triggered scan must not be downgraded to "content" by a later content event.
         if (reason != "content" || !main.hasCallbacks(scanRunnable)) scanReason = reason
+        planScan(delayMs)
+    }
+
+    private fun planScan(delayMs: Long) {
         main.removeCallbacks(scanRunnable)
         main.postDelayed(scanRunnable, delayMs)
+        scanDueAt = SystemClock.uptimeMillis() + delayMs
     }
+
+    /** A scan starts in a moment. The next look at a protected screen is planned far ahead: it does not stand for a look at what changed meanwhile. */
+    private fun scanIsNear() = main.hasCallbacks(scanRunnable) && scanDueAt - SystemClock.uptimeMillis() <= CAPTURE_GAP_MS
 
     /** Drops every scan and look that is planned. */
     private fun cancelScans() {
@@ -856,8 +864,13 @@ class FilterService : AccessibilityService() {
             Log.w(TAG, "window list empty: re-applying service flags")
             reapplyServiceInfo()
         }
-        val root = if (noList) runCatching { rootInActiveWindow }.getOrNull() else null
-        val noApp = if (noList) isKeyguardLocked() || currentPkg.isEmpty() || root?.packageName?.let { isExcluded(it.toString()) } == true
+        val root = if (noList || currentPkg.isEmpty()) runCatching { rootInActiveWindow }.getOrNull() else null
+        if (currentPkg.isEmpty()) {
+            // The service started over an app that was already open, and no event has told which one: it may be a bank.
+            root?.packageName?.toString()?.let { if (!isNoApp(it)) onAppChanged(it) }
+            if (excluded) { scanInFlight = false; return }   // the covers left with the overlay
+        }
+        val noApp = currentPkg.isEmpty() || if (noList) isKeyguardLocked() || root?.packageName?.let { isExcluded(it.toString()) } == true
             else window == null
         if (noApp) return nothingToScan()
         appHidden = false
@@ -975,12 +988,12 @@ class FilterService : AccessibilityService() {
             if (err == "throttled") {
                 Metrics.throttled++
                 DailyMetrics.onThrottled(this)
-                main.postDelayed(scanRunnable, THROTTLE_RETRY_MS)
+                planScan(THROTTLE_RETRY_MS)
             } else if (err == "secure") {
                 secureOkStreak = 0
                 held = null
                 logDebug { "capture refused: protected screen ${secureKindKey()}" }
-                onSecureScreen()
+                onRefused(gen)
             } else {
                 Log.w(TAG, "capture failed ($kind): $err")
                 Metrics.lastError = err
@@ -1006,7 +1019,7 @@ class FilterService : AccessibilityService() {
             if (openKind != null && (secureOkStreak >= 2 || secureKindKey() != openKind)) {
                 secureShownKind = null
                 secureGate.hide()
-            }
+            } else if (secureGate.isShown && !main.hasCallbacks(scanRunnable)) scheduleScan(captureWait(), "window")   // the second good capture that hides the question
         } else if (secureGate.isShown) {
             // A display capture shows our own question window: nothing to classify, and it is not
             // a sign the screen changed (window events end the question on this path).
@@ -1016,7 +1029,7 @@ class FilterService : AccessibilityService() {
             // API 30-33: a protected screen captures as pure black, with no error (spec 4.3.6).
             logDebug { "black display frame: protected screen ${secureKindKey()}" }
             scanInFlight = false
-            onSecureScreen()
+            onRefused(gen)
             return
         }
         secureSeenKind = null   // a capture worked: any protected-screen grace period starts over
@@ -1725,8 +1738,7 @@ class FilterService : AccessibilityService() {
         val left = SECURE_GRACE_MS - (now - secureSeenAt)
         if (left > 0) {
             logDebug { "protected screen $kind: waiting ${left}ms before asking" }
-            main.removeCallbacks(scanRunnable)
-            main.postDelayed(scanRunnable, left + 50)
+            planScan(left + 50)
             return
         }
         overlay.clearRects()
@@ -1750,6 +1762,12 @@ class FilterService : AccessibilityService() {
         logDebug { "protected screen: kind=$kind answer=$answer" }
     }
 
+    /** A refusal that comes late belongs to the screen before: it must not ask over the lock screen, or push away the scan of the next app. */
+    private fun onRefused(gen: Int) {
+        if (gen == generation) return onSecureScreen()
+        if (scanPending) { scanPending = false; scheduleScan(captureWait(), "pending") }
+    }
+
     /**
      * Goes back from a protected screen. The cover stays until a capture works again (the next screen) or the app changes.
      * A display capture only shows our own question, so there it goes by itself after a moment and the screen is scanned again.
@@ -1759,7 +1777,8 @@ class FilterService : AccessibilityService() {
         secureLeftAt = SystemClock.uptimeMillis()
         performGlobalAction(GLOBAL_ACTION_BACK)
         if (usesDisplayCapture()) main.postDelayed({
-            if (secureGate.key == kind) { secureGate.hide(); scheduleScan(captureWait(), "window") }
+            // The next frame must not show the question any more: it would pass for a good capture of the page behind it.
+            if (secureGate.key == kind) { secureGate.hide(); scheduleScan(max(captureWait(), VEIL_DOWN_SETTLE_MS), "window") }
         }, SECURE_BACK_MS)
     }
 
@@ -1984,6 +2003,10 @@ class FilterService : AccessibilityService() {
     }.getOrNull()
 
     /** The fixed bank/government list (spec 3.2.4) or the user's own list of unfiltered apps (spec 3.2.4.1). */
+    /** Ours, the system's and the keyboard's windows. Most keyboards do not have it in their name (Samsung's, SwiftKey): one that opened over a bank ended its exclusion. */
+    private fun isNoApp(pkg: String): Boolean = pkg == packageName || pkg in OVERLAY_PKGS || pkg.contains("inputmethod") ||
+        pkg == keyboardPackage(Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD))
+
     private fun isExcluded(pkg: String): Boolean = isExcludedPackage(pkg) || pkg in prefs.excludedApps
 
     companion object {

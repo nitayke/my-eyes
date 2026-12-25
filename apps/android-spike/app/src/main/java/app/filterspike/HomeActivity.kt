@@ -168,7 +168,8 @@ class HomeActivity : AppCompatActivity() {
         val status = HomeStatus.status(prefs.consented, Ui.isServiceEnabled(this), connected, ModelState.ready, down, comesBack)
         // A service that does not come back sends no event: look again once, when the wait for it is over.
         main.removeCallbacks(recheck)
-        if (status == FilterStatus.Starting && !connected) main.postDelayed(recheck, HomeStatus.patienceMs(comesBack) - down + 100L)
+        // In the other states only the time of the last check gets old.
+        main.postDelayed(recheck, if (status == FilterStatus.Starting && !connected) HomeStatus.patienceMs(comesBack) - down + 100L else REDRAW_MS)
         return status
     }
 
@@ -284,6 +285,9 @@ class HomeActivity : AppCompatActivity() {
     }
 
     companion object {
+        /** How often the open screen is drawn again when nothing happens, for the time of the last check. */
+        private const val REDRAW_MS = 60_000L
+
         /** Public URL of docs/play/privacy-policy (set once it is hosted). Empty hides the link. */
         const val PRIVACY_POLICY_URL = "https://nitayke.github.io/enay-app/privacy.html"
 
