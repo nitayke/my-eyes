@@ -47,6 +47,10 @@ f29f on the same targets: L2 96.9 / 16.3, L1 99.4 / 20.3 (two nudity thresholds)
 0. **f30g + second view IS IN THE APP since 25 Dec (0.6.1: the user's phone and Play internal testing; asked for by the user), no training** (model `ml/out/f30/f30g_320.tflite` = f30c with level 3 fitted on our labels of phone regions (f30d) and
    level 2 on those and the pictures of the labeling rounds, `ml/refit_head.py`). Fit again when more labels are in. The model
    file and `modesty_320.json` go into the assets TOGETHER: the thresholds of one are wrong for the other. Rollback: `ml/out/app_assets_beta8/`.
+   **Overnight of 25-26 Dec (the user is away until Saturday evening; no phone, no Play):** (a) labels `women3` (49 parts, one Haiku coordinator on `ml/out/auto/label_queue3.md`), then `label_round.py read`, a look at the surprising ones,
+   `build_hard.py write ...`; the old rows are done (`fix_old.json` 6,090 rows, 5,475 of them from the audit); (b) SigLIP 2 vectors: Kaggle `modesty-probe-feats-p0..p4` and `ml/out/auto/embed_sl2.sh` (starts when the labels are complete)
+   -> `probe_teacher.py lp2`; (c) before 07:30 the lists to `modesty-f31-inputs`, `make_check.py` and the rehearsal; (d) 08:01 the teachers' training; (e) app fixes from two reviews (`ml/out/auto/reviews/code.md`, `ux.md`) in the
+   separate working copy `../my-eyes-app`, branch `app-polish`: not merged before a test on the phone. Wake-ups are set for 21:22, 02:22, 07:24, 08:03, 12:31, 17:31.
 1. **Labels for the teachers** (guide v7: a limb without a clue to its owner is not a woman). Done: 871 screen regions (`label_e`) and 319 regions of body parts (`label_f`) -> `ml/build_ft14.py` -> `ml/out/ft14_inputs/ft14_extra.json`.
    The rounds since then, all in `ml/out/hard` (answers are files: the state is always `wc -l` of them; five Haiku agents at once, a sixth one hands out the parts of `ml/out/auto/label_queue3.md`):
    | folder | what | state, 25 Dec 13:10 |
