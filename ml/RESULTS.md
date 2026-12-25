@@ -2821,3 +2821,24 @@ come in by the nudity rule alone; only 8 of the 285 exposed ones need it.
 - A quarter of the hard labels gives most of the gain (photos at 90% recall 46.8 -> 32.5%, all of them 30.3%): more labels help the teachers, not this layer.
 - One output for the whole decision (exposed or nude) instead of the rule of three: worse (needless 7% at the same recalls, because nude men need a low threshold).
 - **Thresholds:** two last layers that were equal on the locked test covered 1,139 and 1,277 app regions, by the luck of the nudity thresholds. `calibrate_app.py --apps CKPT` lets covers on app screens count when thresholds are chosen (the recalls still come from the locked test).
+
+## 25 Dec 2026: a teacher that was never fine-tuned makes the average better
+
+The five teachers learned the same rows by heart, wrong labels included, so their mistakes are the same mistakes. A linear layer on the vector of the PUBLIC SigLIP network, with a strong pull to zero
+(`ml/probe_teacher.py`, "lp1"), is alone about as good as ft8, but errs elsewhere. Needless covers on the locked v8 test, level 2 on phone regions at 92 / 95 / 97 / 98% recall, nudity on everything at 98 / 99 / 99.5%:
+
+| teacher | dev level 2 | dev nudity | test level 2 | test nudity |
+|---|---|---|---|---|
+| five teachers (as in f30) | 2.2 3.7 5.3 6.1 | 4.3 6.6 9.2 | 1.7 3.1 4.5 5.6 | 2.8 11.8 18.0 |
+| lp1 alone | 2.7 4.0 4.1 5.6 | 9.2 16.6 21.9 | 3.6 4.6 6.9 8.0 | 6.5 17.0 18.3 |
+| five + lp1 with weight .3 | 1.3 1.3 3.0 4.9 | 4.8 7.2 7.8 | 1.7 2.6 3.4 5.3 | 2.1 8.2 16.4 |
+| five + lp1 with weight .45 | 1.1 1.6 2.5 2.5 | 4.2 7.7 10.2 | 1.4 2.4 3.6 4.8 | 2.8 7.5 14.7 |
+| ONE network: mean weights of ft8, ft10, ft12 | 1.3 2.2 4.5 5.3 | 4.4 8.7 15.3 | 2.5 3.8 4.7 6.3 | 7.9 25.2 40.7 |
+| ONE network: the same + 25% public network and lp1's layer | 1.0 1.0 1.3 9.2 | 4.1 6.1 10.2 | 2.7 4.0 4.8 5.7 | 3.0 13.5 20.3 |
+| ONE network: the same + 40% | 1.0 1.1 1.1 9.6 | 4.2 7.7 9.1 | 2.5 3.6 5.6 5.8 | 3.9 13.5 18.6 |
+
+- Weight .3 against the five, dev and test together at 97%: -1.35 points [-2.35, -0.13] (paired bootstrap); dev and test point the same way, neither is significant alone. The gain hardly depends on the pull (.002-.03), the weight
+  of the phone rows (1-10) or of the hard pictures (0-3).
+- The user's 61 false-cover reports at equal recall: at 92% (nudity 97%) the five cover 5, with the judge 3; at 97% (99%) 15 and 8. Part of that is selection: the reports come from a phone model that learned from the five.
+- The corrected old labels alone (`ml/audit_old.py`) lift the judge from .9876 to .9894; needless covers at 92% 4.5 -> 3.4%.
+- Averaging WEIGHTS with the public network repairs the nudity of an averaged network (25.2 -> 13.5% at 99%): one network is then nearly as good as five. For the long training that means fewer teacher networks for the same quality.

@@ -79,6 +79,8 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   Nude statues: the guide does not decide, the labelers answer both ways, so such pictures stay out; drawings and statues need `sheet_round.py --art`.
 - **An attribute of a public dataset is not a guide label** (25 Dec 2026): a quarter of Fashionpedia's "level 2" rows were tunics, coats and leggings, 561 of its "women" clothes without anybody, 509 men. Before a new source goes in, let a linear model that never saw
   this source doubt it (`ml/audit_old.py doubt`) and look at 50 of the doubted ones. The teachers' own scores say nothing about rows they learned.
+  Who made the wrong "exposed" labels (rows turned off + unclear, of all their "exposed" rows; only doubted ones were looked at, so these are the least): Fashionpedia's attributes 731 + 460 of 3,812 (nobody had looked at them: 8 of the 731 were
+  ever seen by Claude), Gemini's older labels 232 + 80 of 1,590, Claude's votes 16 + 3 of 303, Open Images' verified labels 29 + 14 of 1,585. No source goes in again without this check (user, 25 Dec 2026).
 - Fast-loop check after each batch; stop a source when it stops helping. **Never generate images with Gemini for data** (design art for the app is allowed, root `CLAUDE.md`).
   Gemini may refuse nude images: nudity labels come from Commons categories. Don't spend on more plain web crops.
 - Gemini API prices (older batches): Flash ~$0.0017/image, Flash-Lite ~$0.0008/image. Two models disagree ~2% with the
