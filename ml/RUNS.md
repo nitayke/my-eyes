@@ -44,8 +44,8 @@ f29f on the same targets: L2 96.9 / 16.3, L1 99.4 / 20.3 (two nudity thresholds)
 9. **Test sets:** L2 strong is now usable (602 test positives). L1 is not (378, mostly Commons photos, few screens): ~1,450 are needed to prove the target.
 
 ## Next steps, in order
-0. **f30g + second view = the next app version, no training** (branch `second-look`, worktree `../my-eyes-look`, spike APK built there on 25 Dec 08:17; model `ml/out/f30/f30g_320.tflite` = f30c with level 3 fitted on our labels of phone regions (f30d) and
-   level 2 on those and the pictures of the labeling rounds, `ml/refit_head.py`; tested on the PC only, waits for the user's OK for the phone and Play). Fit again when more labels are in. The model
+0. **f30g + second view IS IN THE APP since 25 Dec (0.6.1: the user's phone and Play internal testing; asked for by the user), no training** (model `ml/out/f30/f30g_320.tflite` = f30c with level 3 fitted on our labels of phone regions (f30d) and
+   level 2 on those and the pictures of the labeling rounds, `ml/refit_head.py`). Fit again when more labels are in. The model
    file and `modesty_320.json` go into the assets TOGETHER: the thresholds of one are wrong for the other. Rollback: `ml/out/app_assets_beta8/`.
 1. **Labels for the teachers** (guide v7: a limb without a clue to its owner is not a woman). Done: 871 screen regions (`label_e`) and 319 regions of body parts (`label_f`) -> `ml/build_ft14.py` -> `ml/out/ft14_inputs/ft14_extra.json`.
    Next the pictures that two Kaggle jobs find among the packed Open Images photos: `ml/kaggle_hard_people` (men, beaches, unsure women, heads, arms) and `ml/kaggle_limbs` (legs, arms):
