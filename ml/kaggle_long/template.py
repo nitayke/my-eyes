@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 RUN = __RUN__
 CODE = __CODE__
-TEACHERS = [t.split("=") for t in RUN.pop("teachers", "ft8=1:1,ft10=1:2,ft11=1:2,ft12=1:2,ft13=1:2").split(",")]  # name=temperature:weight
+TEACHERS = [t.split("=") for t in RUN.pop("teachers", "ft8=1:1,ft10=1:2,ft11=1:2,ft12=1:2,ft13=1:2").split(",")]  # name=weight:weight of casual and reveal; a name can be a mean of weights (ml/merge_teachers.py)
 T0 = time.time()
 
 
@@ -42,6 +42,11 @@ def one(name):
 
 
 def teacher(n):
+    if "+" in n or n.startswith("lp"):
+        sys.path.insert(0, app)
+        import merge_teachers as mt
+        say("one network:", n)
+        return mt.build(n, lambda v: mt.public(v, one("probe_heads.pt")) if v.startswith("lp") else mt.load(teacher(v)), f"/tmp/merged/{n.replace('*', 'x').replace('+', '_')}/ft_last.pt")
     hits = [f for f in glob.glob("/kaggle/input/**/ft_last.pt", recursive=True) if f.endswith((f"teacher-{n}/ft_last.pt", f"/{n}/ft_last.pt"))]
     if len(hits) != 1:
         raise SystemExit(f"teacher {n}: {hits}")

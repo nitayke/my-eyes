@@ -14,7 +14,7 @@ import sys
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CODE = ["train_long.py", "train_tpu.py", "train_student.py", "phone_look.py", "dataset.py", "levels.py", "exp0_eval.py"]
+CODE = ["merge_teachers.py", "train_long.py", "train_tpu.py", "train_student.py", "phone_look.py", "dataset.py", "levels.py", "exp0_eval.py"]
 run = json.loads(sys.argv[1])
 more, gpu = run.pop("kernels", []), run.pop("gpu", 0)
 b = io.BytesIO()

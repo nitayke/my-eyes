@@ -2842,3 +2842,22 @@ The five teachers learned the same rows by heart, wrong labels included, so thei
 - The user's 61 false-cover reports at equal recall: at 92% (nudity 97%) the five cover 5, with the judge 3; at 97% (99%) 15 and 8. Part of that is selection: the reports come from a phone model that learned from the five.
 - The corrected old labels alone (`ml/audit_old.py`) lift the judge from .9876 to .9894; needless covers at 92% 4.5 -> 3.4%.
 - Averaging WEIGHTS with the public network repairs the nudity of an averaged network (25.2 -> 13.5% at 99%): one network is then nearly as good as five. For the long training that means fewer teacher networks for the same quality.
+
+## A second teacher that was never fine-tuned, and two merged networks instead of five (25 Dec 2026, locked v8)
+Needless covers in %, level 2 on phone regions at recall 92/95/97/98, nudity on everything at 98/99/99.5. `lp2` = public SigLIP 2 base (224) + one linear layer (`ml/probe_teacher.py`: 44,618 older rows, 8,884 phone rows,
+12,545 hard pictures). `A` = one network with the mean weights of ft8 + ft10 + ft12 + public SigLIP with lp1's layer (1:1:1:1); `B` = ft11 + ft13 + public SigLIP 2 with lp2's layer (3:3:2) (`ml/merge_teachers.py`).
+
+| Teacher | networks | dev level 2 | dev nudity | test level 2 | test nudity |
+|---|---|---|---|---|---|
+| five fine-tuned teachers (f30's) | 5 | 2.2 / 3.7 / 5.3 / 6.1 | 4.3 / 6.6 / 9.2 | 1.7 / 3.1 / 4.5 / 5.6 | 2.8 / 11.8 / 18.0 |
+| lp1 alone | 1 | 2.7 / 4.0 / 4.1 / 5.6 | 9.2 / 16.6 / 21.9 | 3.6 / 4.6 / 6.9 / 8.0 | 6.5 / 17.0 / 18.3 |
+| **lp2 alone** | 1 | 1.4 / 2.7 / 3.5 / 6.5 | 7.1 / 13.0 / 15.4 | 2.1 / 3.4 / 4.4 / 5.3 | 9.9 / 14.5 / 17.1 |
+| five + lp1 and lp2 (x.45) | 7 | 1.3 / 1.3 / 1.6 / 2.5 | 3.9 / 5.8 / 8.5 | 1.3 / 2.1 / 3.5 / 4.0 | 2.1 / 8.4 / 12.9 |
+| A | 1 | 1.0 / 1.0 / 1.3 / 9.2 | 4.1 / 6.1 / 10.2 | 2.7 / 4.0 / 4.8 / 5.7 | 3.0 / 13.5 / 20.3 |
+| B | 1 | 1.6 / 3.8 / 8.3 / 9.4 | 2.3 / 6.4 / 12.9 | 2.1 / 3.6 / 4.9 / 6.2 | 3.0 / 4.8 / 6.9 |
+| A + B | 2 | 1.3 / 1.8 / 2.1 / 2.7 | 3.5 / 5.9 / 8.2 | 1.8 / 3.4 / 4.3 / 5.5 | 2.1 / 8.4 / 13.0 |
+| **A + B + lp2 (35:35:30)** | 3 | 1.0 / 1.3 / 1.8 / 2.4 | 2.8 / 6.3 / 8.9 | 1.2 / 2.8 / 4.2 / 5.2 | 2.5 / 7.6 / 9.4 |
+
+- A public network that never saw our pictures, with a linear layer on corrected labels, is as good at level 2 as five fine-tuned teachers together; only nudity needs the fine-tuned ones. Fine-tuning mostly learned our wrong labels.
+- Three networks are better than f30's five and cost three fifths of the time in the long training. More of the public network in B (half instead of a quarter) changes nothing that is outside the noise.
+- lp1 does not depend on how a picture is made smaller (Hugging Face's way or torchvision's): the same numbers within .8 points.
