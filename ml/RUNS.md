@@ -52,10 +52,11 @@ f29f on the same targets: L2 96.9 / 16.3, L1 99.4 / 20.3 (two nudity thresholds)
    -> `probe_teacher.py lp2`; (c) before 07:30 the lists to `modesty-f31-inputs`, `make_check.py` and the rehearsal; (d) 08:01 the teachers' training; (e) app fixes from two reviews (`ml/out/auto/reviews/code.md`, `ux.md`) in the
    separate working copy `../my-eyes-app`, branch `app-polish`: not merged before a test on the phone. Wake-ups are set for 21:22, 02:22, 07:24, 08:03, 12:31, 17:31.
    **The trainer is fixed and tested on this PC (25 Dec, commit 1dc81af; review: `ml/out/auto/reviews/trainer.md`)**: two T4s, pictures of the buffer in the computer's memory, compile with two threads, pause and resume with another
-   length. It has never run on real T4s. **Order on 26 Dec:** (1) 08:01 the teachers' training (`ml/kaggle_ft14`) and, as the second GPU session, a probe of f31: 300 steps, `saves 1, log_every 50`, `-t 2700`; look at `ms` (<= 1,000), `gb` (<= 14.5),
-   `fresh` (>= 100 a second with three networks), finite loss. (2) If it is good: f31, first half with today's teachers, `pause` ~210 minutes. (3) ~12:30: choose the teachers on DEV among ft14-ft18, merged with the public networks, and lp1, lp2;
-   the second half goes on from `state.pt` with them (`--state`; the trainer learns the maps to new features first). About 45,000 steps in all.
-   Today's teachers for `make.py`: `"teachers": "ft8+ft10+ft12+lp1_raw=35:35,ft11*3+ft13*3+lp2_raw*2=35:35,lp2=30:30"`, `"patch_from": "0"` (needs `probe_heads.pt` in `modesty-f31-inputs`; numbers: the end of RESULTS.md).
+   length. It has never run on real T4s. **All jobs of f31 come from `ml/kaggle_long/f31.py`** (`check|a|b|c`).
+   **Order on 26 Dec:** (1) 08:01 the teachers' training (`ml/kaggle_ft14`, `-t 18000`) and, as the second GPU session, `long-f31a` (`-t 6000`): the first 25 minutes of the real training, a line every 50 steps.
+   Look at `ms` (<= 1,000), `gb` (<= 14.5), `fresh` (>= 100 a second with three networks), finite loss. (2) If it is good, `long-f31b` (`-t 32400`) goes on from its `state.pt` for 290 minutes with the same teachers.
+   (3) ~13:30: choose the teachers on DEV among ft14-ft18, merged with the public networks, and lp1, lp2; `long-f31c` goes on with them (`f31.py c TEACHERS`; the trainer learns the maps to new features first). 45,000 steps in all.
+   Today's teachers (in `f31.py`): `"teachers": "ft8+ft10+ft12+lp1_raw=35:35,ft11*3+ft13*3+lp2_raw*2=35:35,lp2=30:30"`, `"patch_from": "0"` (needs `probe_heads.pt` in `modesty-f31-inputs`; numbers: the end of RESULTS.md).
 1. **Labels for the teachers** (guide v7: a limb without a clue to its owner is not a woman). Done: 871 screen regions (`label_e`) and 319 regions of body parts (`label_f`) -> `ml/build_ft14.py` -> `ml/out/ft14_inputs/ft14_extra.json`.
    The rounds since then, all in `ml/out/hard` (answers are files: the state is always `wc -l` of them; five Haiku agents at once, a sixth one hands out the parts of `ml/out/auto/label_queue3.md`):
    | folder | what | state, 25 Dec 13:10 |
