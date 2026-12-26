@@ -3,6 +3,7 @@ from it in the last layer only, so a new last layer is counted here in seconds. 
 "not labeled" is what a new model covers and nobody has looked at yet.
 
     ml/.venv/Scripts/python ml/app_eval.py f30g=ml/out/f30/f30g.pt@ml/out/app_assets_061/modesty_320.json NEW=ml/out/f30/NEW.pt@ml/out/f30/NEW_320.json      # name=weights@thresholds
+    ... f31=ml/out/f31/f31.pt@ml/out/f31/f31.json@ml/out/app_feats_f31/feats.npz      # a model with another trunk brings its own features (ml/kaggle_app_feats/f31)
 """
 import collections
 import glob
@@ -42,15 +43,19 @@ def scores(h, ckpt):
 
 
 def main():
-    d = np.load(FEATS)
-    ids, h, lab = [str(i) for i in d["ids"]], d["h"], labels()
-    kind = np.array([lab.get(i, "not labeled") for i in ids])
+    d, lab = np.load(FEATS), labels()
+    ids = [str(i) for i in d["ids"]]
+    kind, feats = np.array([lab.get(i, "not labeled") for i in ids]), {FEATS: d["h"]}
     print(len(ids), "regions,", int((kind != "not labeled").sum()), "labeled:", dict(collections.Counter(kind[kind != "not labeled"])))
     none = np.zeros(len(ids), bool)
     for spec in sys.argv[1:]:
         name, rest = spec.split("=")
-        ckpt, side = rest.split("@")
-        s, j = scores(h, ckpt), json.load(open(side, encoding="utf-8"))
+        ckpt, side, own = (rest.split("@") + [FEATS])[:3]
+        if own not in feats:  # the same regions in the order of the first file
+            e = np.load(own)
+            at = {str(i): k for k, i in enumerate(e["ids"])}
+            feats[own] = e["h"][[at[i] for i in ids]]
+        s, j = scores(feats[own], ckpt), json.load(open(side, encoding="utf-8"))
         for level in (1, 2, 3):
             for mode in ("balanced", "strict", "relaxed"):
                 c = cover(s, none, level, j["thresholds"] if mode == "balanced" else j["presets"][mode])
