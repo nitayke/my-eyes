@@ -157,6 +157,7 @@ reuses those regions and sets the next content gap to `CONTENT_VIDEO_GAP_MS` (2 
 Re-run `battery_20261218_1051/`: on 372/500, off 378/376 units/h, ~+2 %/h, within noise; YouTube jank equal on/off; our CPU
 per video minute about halved. The charge counter moves in ~1% steps (29.5 units), so a 15 min phase resolves ~4 %/h only.
 TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the script now answers it (`clear_gate`).
+GPU + `f30g` + `cellmap_ph5` scroll run (26 Dec 2026, spike build, `tools/build/battery_20261226_2018/`): on 11.6 %/h (251 / 379 mAh/h, 93->91% and 85->82%, max 39 C), off 9.2 %/h (252 / 252 mAh/h, 90->88% and 87->85%), extra **+2.3 %/h (+25%)** vs +4.3 %/h (+50%) on CPU in Dec 17; Facebook jank 3.23/5.00% on vs 1.89/1.95% off, YouTube jank 4.60% on vs 2.17% off; PSS 208–221 MB. Active phases completed cleanly; `accelerometer_rotation` was turned on by a feed app and reset to 0 after.
 
 ## Hard-won facts (don't rediscover these)
 - **Protected screens (`SecureGate`, 15 Dec 2026, phone):** `takeScreenshotOfWindow` fails with
