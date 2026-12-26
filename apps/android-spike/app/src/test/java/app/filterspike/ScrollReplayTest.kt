@@ -16,10 +16,10 @@ import org.junit.Test
  */
 class ScrollReplayTest {
 
-    private fun both(motions: List<Motion>): Pair<Score, Score> {
+    private fun both(motions: List<Motion>, bars: Boolean = false): Pair<Score, Score> {
         val before = Score(); val after = Score()
         for ((i, m) in motions.withIndex()) for (hz in intArrayOf(60, 90)) {
-            val t = tape(m, hz, 100L + i); val f = first(t)
+            val t = tape(m, hz, 100L + i, bars); val f = first(t)
             before.add(play(t, Before(f), f)); after.add(play(t, After(f), f))
         }
         return before to after
@@ -47,5 +47,14 @@ class ScrollReplayTest {
         assertTrue("distance ${b.mean} -> ${a.mean}", a.mean < b.mean * 0.55)
         assertTrue("slips ${b.slips} -> ${a.slips}", a.slips < b.slips * 0.25)
         assertTrue("shows ${b.shows} -> ${a.shows}", a.shows < b.shows * 0.25)
+    }
+
+    /** Bars of the app cut the photos, and nobody told where: the covers learn it from the first scans. */
+    @Test
+    fun photosThatComeInFromBehindAnAppsBarAreCoveredAsTheyCome() {
+        val (b, a) = both(ScrollReplay.recordedGestures().filter { it.name == "feed" }, bars = true)
+        println("== feed with bars\n  before ${b.line()}\n  after  ${a.line()}")
+        assertTrue("shows ${b.shows} -> ${a.shows}", a.shows < b.shows * 0.7)
+        assertTrue("shows of whole photos ${b.wholeShows} -> ${a.wholeShows}", a.wholeShows <= b.wholeShows)
     }
 }

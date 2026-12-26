@@ -96,4 +96,16 @@ class ScrollTrackerTest {
         )
         assertEquals(230f, t.y, 0.01f)
     }
+
+    @Test
+    fun theWayBetweenTheEventsStartsWhereTheyWereSent() {
+        val t = ScrollTracker()
+        fun list(dy: Int, sent: Long, came: Long) = t.onScrollEvent(windowId = 5, className = "androidx.recyclerview.widget.RecyclerView", dx = 0, dy = dy, scrollY = 0,
+            maxScrollY = 0, maxScrollX = 0, now = came, sentAt = sent)
+        list(200, 1000L, 1006L); list(200, 1113L, 1150L)
+        assertEquals(400f, t.y, 0.01f)
+        assertEquals("a late event tells where the content was when it was sent", 400f, t.path.offset(1113.0, 1150.0), 0.5f)
+        assertEquals("content goes on", 485f, t.path.offset(1163.0), 25f)
+        assertEquals("and stands when nothing more comes", 400f, t.path.offset(1113.0 + ScrollPath.SURE_MS), 0f)
+    }
 }

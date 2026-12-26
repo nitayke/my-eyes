@@ -66,16 +66,29 @@ class RevealedPhotos(private val capacity: Int = 64) {
         /** The mean difference is at most this part of [Print.content]: pictures without much in them must be nearly equal. */
         private const val CONTENT_TOL = 0.15f
         private const val SHAPE_TOL = 0.04
+        private const val SCENE_TOL = 18f
+        private const val SCENE_CONTENT_TOL = 0.4f
 
         internal fun same(a: Print, b: Print): Boolean {
             if (abs(a.w.toDouble() * b.h - b.w.toDouble() * a.h) > SHAPE_TOL * max(a.w.toDouble() * b.h, b.w.toDouble() * a.h)) return false
-            val d = IntArray(T * T) { i ->
-                var m = 0
-                for (ch in 0..2) m = max(m, abs((a.cells[3 * i + ch].toInt() and 0xFF) - (b.cells[3 * i + ch].toInt() and 0xFF)))
-                m
-            }
+            val d = far(a, b)
             val mean = meanOfNearest(d)   // sorts d
             return d[T * T - 1 - DROPPED] <= CELL_TOL && mean <= min(MEAN_TOL, CONTENT_TOL * min(a.content, b.content))
+        }
+
+        /**
+         * The same scene, a moment later: a playing video too. Much looser than [same], so only for two pictures at one place on the screen ([CoverBoard]).
+         */
+        fun sameScene(a: Print, b: Print): Boolean {
+            if (abs(a.w.toDouble() * b.h - b.w.toDouble() * a.h) > SHAPE_TOL * max(a.w.toDouble() * b.h, b.w.toDouble() * a.h)) return false
+            return meanOfNearest(far(a, b)) <= min(SCENE_TOL, SCENE_CONTENT_TOL * min(a.content, b.content))
+        }
+
+        /** How far each cell of [a] is from the same cell of [b]. */
+        private fun far(a: Print, b: Print) = IntArray(T * T) { i ->
+            var m = 0
+            for (ch in 0..2) m = max(m, abs((a.cells[3 * i + ch].toInt() and 0xFF) - (b.cells[3 * i + ch].toInt() and 0xFF)))
+            m
         }
 
         /** Sorts [d]; its mean without the [DROPPED] largest. */

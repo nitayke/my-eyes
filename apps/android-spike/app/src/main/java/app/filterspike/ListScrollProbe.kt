@@ -19,6 +19,8 @@ class ListScrollProbe {
     private var bottoms = IntArray(0)
     private val r = Rect()
     private val list = Rect()
+    /** When the item behind the last answer was measured (uptimeMillis): the list goes on moving while we ask. */
+    var measuredAt = 0L; private set
 
     /** Pixels the content moved up since the previous event of the same list; null if unknown. */
     fun measure(e: AccessibilityEvent): Int? {
@@ -28,8 +30,10 @@ class ListScrollProbe {
         val n = minOf(src.childCount, PROBE_ITEMS)
         val t = IntArray(n) { UNKNOWN }
         val b = IntArray(n) { UNKNOWN }
+        val at = LongArray(n)
         for (i in 0 until n) src.getChild(i)?.let { c ->
             c.getBoundsInScreen(r)
+            at[i] = android.os.SystemClock.uptimeMillis()
             // Bounds are clipped to the list: an edge on the list's own edge is not the item's.
             if (r.top > list.top) t[i] = r.top
             if (r.bottom < list.bottom) b[i] = r.bottom
@@ -39,8 +43,8 @@ class ListScrollProbe {
             for (i in 0 until n) {
                 val j = e.fromIndex + i - from          // the same item in the previous probe
                 if (j !in tops.indices) continue
-                if (t[i] != UNKNOWN && tops[j] != UNKNOWN) { dy = tops[j] - t[i]; break }
-                if (b[i] != UNKNOWN && bottoms[j] != UNKNOWN) { dy = bottoms[j] - b[i]; break }
+                if (t[i] != UNKNOWN && tops[j] != UNKNOWN) { dy = tops[j] - t[i]; measuredAt = at[i]; break }
+                if (b[i] != UNKNOWN && bottoms[j] != UNKNOWN) { dy = bottoms[j] - b[i]; measuredAt = at[i]; break }
             }
         }
         key = k; from = e.fromIndex; tops = t; bottoms = b

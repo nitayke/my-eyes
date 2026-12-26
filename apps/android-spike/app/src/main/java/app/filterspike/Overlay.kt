@@ -14,13 +14,16 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams as LP
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /**
  * Three TYPE_ACCESSIBILITY_OVERLAY windows. Accessibility overlays are trusted windows,
  * so touches pass through them even when they are opaque (unlike TYPE_APPLICATION_OVERLAY
  * on Android 12+).
  *
- * - rects: the covers over photos (opaque, rounded, a small "hidden" mark). Never touchable.
+ * - rects: the covers over photos (opaque). Never touchable. While the content moves they are placed anew for every frame
+ *   ([CoverGlide], [CoverBoard]); when it stands nothing runs.
  * - veil: one fixed full-screen opaque "curtain" shown while the screen moves, in the app's
  *   calm theme color (follows light/dark), with a short fade. Replaced the frosted blur-behind,
  *   which looked washed-out and broken (user, 3 Dec 2026).
@@ -39,6 +42,8 @@ import android.view.WindowManager.LayoutParams as LP
  */
 class Overlay(
     private val context: Context,
+    /** Where the app's content is, between two scroll events too ([ScrollTracker.path]). */
+    private val path: ScrollPath,
     /** The app on screen now, for the opt-in metrics' per-app split ([ReportApps]; any other app is "other"). */
     private val pkgNow: () -> String = { "" },
     private val onTouchDown: () -> Unit,
@@ -48,8 +53,18 @@ class Overlay(
     private val density = context.resources.displayMetrics.density
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
-    /** Every cover of the last scan, revealed ones included (the view draws the others). */
+    /** Every cover of the last scan, revealed ones included (the view draws the others), and the scroll offset its frame was taken at. */
     private var covers: List<CoverRect> = emptyList()
+    private var anchorY = 0f
+    /** How far off the boxes may be only because the content moved when they were measured ([ScrollPath.wobble]). */
+    private var wobble = 0f
+    /** The covers as they are drawn: the same ones from scan to scan, at their place on this frame. */
+    private val board = CoverBoard<CoverRect> { a, b -> a.print != null && b.print != null && RevealedPhotos.sameScene(a.print, b.print) }
+    private val glide = CoverGlide(path)
+    private var ticking = false
+    private val tick = android.view.Choreographer.FrameCallback { ns -> ticking = false; step(ns / 1e6) }
+    /** Covers that are not needed any more fade out. Not where a screenshot shows our own covers ([OwnCovers]): half a cover in it would be taken for a photo. */
+    var fades = true
     /** A photo the user opened: its place in content coordinates (the cover rect shifted by the anchor it was measured at), and what it looked like. */
     private class Revealed(val at: RectF, val print: RevealedPhotos.Print?)
     private val revealed = ArrayList<Revealed>()
@@ -133,9 +148,9 @@ class Overlay(
         rectView.visibility = View.GONE
         @SuppressLint("ClickableViewAccessibility")
         touchView.setOnTouchListener { _, e ->
-            if (touchEnabled &&
-                (e.actionMasked == MotionEvent.ACTION_OUTSIDE || e.actionMasked == MotionEvent.ACTION_DOWN)
-            ) {
+            val down = e.actionMasked == MotionEvent.ACTION_OUTSIDE || e.actionMasked == MotionEvent.ACTION_DOWN
+            if (down) path.held(e.eventTime.toDouble())   // a finger stops a running fling, and with it the covers
+            if (touchEnabled && down) {
                 // A press on a reveal button reaches this window too (as ACTION_OUTSIDE), in either
                 // order: wait a moment and drop it if it was ours, so revealing never raises the
                 // veil or clears the covers (untracked devices).
@@ -186,19 +201,21 @@ class Overlay(
         attached = false
         veilShown = false
         veilView.animate().cancel()
-        rectView.rects = emptyList()
+        board.clear()
+        refresh()
     }
 
     val isAttached get() = attached
 
     /**
-     * [anchorY]: the [ScrollTracker] offset when the frame these rects come from was captured.
-     * Rects are drawn shifted by how far the content scrolled since (see [setScroll]).
+     * The covers of a scan. [anchorY]: the content's offset in the frame they were found in ([ScrollPath.offset]); they are drawn shifted by how far it went since.
+     * [wobble]: how far off they may be because it was moving then.
      */
-    fun setRects(rects: List<CoverRect>, anchorY: Float = rectView.contentY) {
+    fun setRects(rects: List<CoverRect>, anchorY: Float = this.anchorY, wobble: Float = 0f) {
         rectView.showLabels = showLabels
         covers = rects
-        rectView.anchorY = anchorY
+        this.anchorY = anchorY
+        this.wobble = wobble
         followRevealed()
         applyRevealed()
         // Still screen with buttons up (a content rescan): update them in place, no blink.
@@ -207,9 +224,11 @@ class Overlay(
 
     /** The covers on screen now (revealed ones too), in the screen coordinates of a frame captured at scroll offset [anchorY]. */
     fun coversAt(anchorY: Float): List<IntArray> {
-        val dy = (rectView.anchorY - anchorY).toInt()
-        return covers.map { intArrayOf(it.rect.left, it.rect.top + dy, it.rect.right, it.rect.bottom + dy) }
+        return covers.map { val dy = shift(it, anchorY); intArrayOf(it.rect.left, it.rect.top + dy, it.rect.right, it.rect.bottom + dy) }
     }
+
+    /** How far cover [c] is from where it was measured, when the content's offset is [offset]. */
+    private fun shift(c: CoverRect, offset: Float): Int = if (board.pieces.any { it.fixed && it.cover === c }) 0 else (anchorY - offset).toInt()
 
     /** A photo that was opened while a part of it was still outside the screen: now that more of it is seen, that is the place and the look to remember. */
     private fun followRevealed() {
@@ -223,28 +242,37 @@ class Overlay(
 
     /** Draws every cover except the revealed ones. */
     private fun applyRevealed() {
-        rectView.rects = if (revealed.isEmpty() && opened.isEmpty) covers else covers.filterNot { isRevealed(it) }
-        refresh()
+        val shown = if (revealed.isEmpty() && opened.isEmpty) covers else covers.filterNot { isRevealed(it) }
+        val now = android.os.SystemClock.uptimeMillis().toDouble()
+        if (board.pieces.isEmpty()) glide.start(now)
+        board.put(shown.map { CoverBoard.Ask(it, intArrayOf(it.rect.left, it.rect.top, it.rect.right, it.rect.bottom), it.openTop, it.openBottom) },
+            anchorY, wobble, now, soft = fades && Motion.enabled)
+        // Placed at once, and again on the next frame if anything moves: a cover is never drawn at an old place.
+        step(now)
     }
 
-    private fun contentRect(c: CoverRect) = RectF(c.rect).apply { offset(0f, rectView.anchorY) }
+    /** One frame of the covers' way. Asks for the next one only while something is on its way: nothing runs over a still screen. */
+    private fun step(now: Double) {
+        val gliding = glide.frame(now)
+        val busy = board.frame(now, glide)
+        refresh()
+        if ((gliding || busy) && rectView.visibility == View.VISIBLE && !ticking) {
+            ticking = true
+            android.view.Choreographer.getInstance().postFrameCallback(tick)
+        }
+    }
+
+    private fun contentRect(c: CoverRect) = RectF(c.rect).apply { offset(0f, anchorY) }
 
     private fun isRevealed(c: CoverRect): Boolean {
         val k = contentRect(c)
         return revealed.any { iou(it.at, k) >= REVEAL_IOU } || c.print?.let(opened::has) == true
     }
 
-    /**
-     * The content's current scroll offset, and how much to stretch each cover towards the side
-     * new content comes from ([leadPx] > 0: content moves up, so covers grow upwards).
-     */
-    fun setScroll(scrollY: Float, leadPx: Int) {
-        if (scrollY == rectView.contentY && leadPx == rectView.leadPx) return
-        val moved = scrollY != rectView.contentY
-        rectView.contentY = scrollY
-        rectView.leadPx = leadPx
-        if (rectView.visibility == View.VISIBLE) rectView.invalidate()
-        if (moved) hideButtons()
+    /** The content went on ([path] has the new offset): the covers go with it, from the next frame on. */
+    fun onMoved() {
+        if (!ticking && rectView.visibility == View.VISIBLE) step(android.os.SystemClock.uptimeMillis().toDouble())
+        hideButtons()
         scheduleButtons()
     }
 
@@ -257,6 +285,7 @@ class Overlay(
     fun clearRects() {
         rectView.debugBoxes = emptyList()
         revealed.clear()   // untracked motion: content positions are no longer comparable
+        board.clear()      // another screen: no cover fades out over it
         setRects(emptyList())
         FlavorHooks.onCoversCleared()
     }
@@ -275,14 +304,14 @@ class Overlay(
         // Never rebind a button under the finger (a hold in progress would switch photos).
         if (buttons.any { it.busy }) { scheduleButtons(); return }
         val screen = wm.currentWindowMetrics.bounds
-        val dy = rectView.anchorY - rectView.contentY
+        val offset = path.offset(android.os.SystemClock.uptimeMillis().toDouble())
         val minSide = MIN_COVER_DP * density
         val inset = (BUTTON_INSET_DP * density).toInt()
         // The visible part of each cover: a cover cut by the screen edge gets its button in the
         // corner of what is on screen.
         val picks = covers.asSequence()
             .filter { it.revealable }
-            .map { c -> c to Rect(c.rect).apply { offset(0, dy.toInt()); if (!intersect(screen)) setEmpty() } }
+            .map { c -> c to Rect(c.rect).apply { offset(0, shift(c, offset)); if (!intersect(screen)) setEmpty() } }
             .filter { (_, r) -> !r.isEmpty && minOf(r.width(), r.height()) >= minSide }
             .sortedByDescending { (_, r) -> r.width().toLong() * r.height() }
             .take(MAX_BUTTONS).toList()
@@ -351,19 +380,9 @@ class Overlay(
                 revealed += Revealed(contentRect(c), c.print)
                 c.print?.let(opened::add)
                 while (revealed.size > MAX_REVEALED) revealed.removeAt(0)
-                // A short fade of this one cover, then it is gone; the button turns into "cover again".
-                rectView.fading = c
-                android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
-                    duration = REVEAL_FADE_MS
-                    addUpdateListener { rectView.fadeAlpha = it.animatedValue as Float; rectView.invalidate() }
-                    addListener(object : android.animation.AnimatorListenerAdapter() {
-                        override fun onAnimationEnd(a: android.animation.Animator) {
-                            rectView.fading = null; rectView.fadeAlpha = 1f
-                            applyRevealed(); placeButtons()
-                        }
-                    })
-                    start()
-                }
+                // The cover fades out (see [CoverBoard]) and the button turns into "cover again".
+                applyRevealed()
+                placeButtons()
             }
         }
     }
@@ -376,24 +395,21 @@ class Overlay(
         if (rectView.peek == on) return
         rectView.peek = on
         if (on) hideButtons() else scheduleButtons()
-        refresh()
+        if (on) refresh() else step(android.os.SystemClock.uptimeMillis().toDouble())
     }
 
-    /** Covers drawn now (not the revealed ones), and where: screen coordinates, stretched as they are while the content moves. */
-    fun drawn(): List<Pair<CoverRect, Rect>> {
-        val dy = (rectView.anchorY - rectView.contentY).toInt()
-        val lead = rectView.leadPx
-        return rectView.rects.map { c -> c to Rect(c.rect.left, c.rect.top + dy - maxOf(lead, 0), c.rect.right, c.rect.bottom + dy - minOf(lead, 0)) }
-    }
+    /** Covers drawn now (not the revealed ones), and where: screen coordinates, as they are while the content moves. */
+    fun drawn(): List<Pair<CoverRect, Rect>> = board.pieces.filter { !it.leaving }.map { it.cover to Rect(it.left.toInt(), floor(it.top).toInt(), it.right.toInt(), ceil(it.bottom).toInt()) }
 
     /** How far the rects given to [setRects] are drawn from where they were measured, for a frame captured at offset [anchorY]. */
-    fun shiftTo(anchorY: Float): Int = (rectView.anchorY - anchorY).toInt()
+    fun shiftTo(anchorY: Float): Int = (this.anchorY - anchorY).toInt()
 
     private fun refresh() {
         // GONE when empty, so the window costs nothing to composite.
-        val empty = rectView.peek || (rectView.rects.isEmpty() && rectView.debugBoxes.isEmpty())
-        rectView.visibility = if (empty) View.GONE else View.VISIBLE
-        rectView.invalidate()
+        val empty = rectView.peek || (board.pieces.isEmpty() && rectView.debugBoxes.isEmpty())
+        val want = if (empty) View.GONE else View.VISIBLE
+        if (rectView.visibility != want) rectView.visibility = want
+        if (!empty) rectView.show(board.pieces, anchorY - glide.middle)
     }
 
     /**
@@ -480,19 +496,26 @@ class Overlay(
      * when the cover is big enough. Coordinates are display coordinates (window at 0,0).
      */
     private class RectView(context: Context) : View(context) {
-        var rects: List<CoverRect> = emptyList()
+        private var pieces: List<CoverBoard.Piece<CoverRect>> = emptyList()
+        /** How far the content went since the boxes were measured. */
+        private var shift = 0f
         var debugBoxes: List<Rect> = emptyList()
+            set(v) { if (field.isEmpty() && v.isEmpty()) return; field = v; invalidate() }
         var showLabels = true
-        /** Scroll offset the rects were measured at, and the current one (see [ScrollTracker]). */
-        var anchorY = 0f
-        var contentY = 0f
-        /** Signed: > 0 stretches covers upwards (content moving up), < 0 downwards. */
-        var leadPx = 0
         /** Not drawn at the moment ([Overlay.setPeek]). */
         var peek = false
-        /** The cover being revealed, drawn at [fadeAlpha] while it fades out. */
-        var fading: CoverRect? = null
-        var fadeAlpha = 1f
+        /** What the last drawing showed: a frame in which no cover moved by a pixel costs nothing. */
+        private var drawnAs = 0L
+
+        fun show(p: List<CoverBoard.Piece<CoverRect>>, dy: Float) {
+            pieces = p; shift = dy
+            var h = p.size.toLong()
+            for (c in p) {
+                h = h * 31 + System.identityHashCode(c); h = h * 31 + c.left.toInt(); h = h * 31 + floor(c.top).toInt()
+                h = h * 31 + c.right.toInt(); h = h * 31 + ceil(c.bottom).toInt(); h = h * 31 + (c.alpha * 255).toInt()
+            }
+            if (h != drawnAs) { drawnAs = h; invalidate() }
+        }
         private val d = context.resources.displayMetrics.density
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.cover) }
         /** Draws the blur muted: 60% saturation, 88% brightness. */
@@ -535,17 +558,19 @@ class Overlay(
             // If the window was placed below a cutout or similar, shift into display coordinates.
             getLocationOnScreen(loc)
             canvas.translate(-loc[0].toFloat(), -loc[1].toFloat())
-            // Content scrolled down by (contentY - anchorY) since capture: everything moved up.
-            canvas.translate(0f, anchorY - contentY)
-            for (b in debugBoxes) canvas.drawRect(RectF(b), outline)
+            if (debugBoxes.isNotEmpty()) {
+                canvas.save(); canvas.translate(0f, shift)
+                for (b in debugBoxes) canvas.drawRect(RectF(b), outline)
+                canvas.restore()
+            }
             val sw = resources.displayMetrics.widthPixels
-            for (c in rects) {
-                val rf = RectF(c.rect)
-                if (leadPx > 0) rf.top -= leadPx else rf.bottom -= leadPx
-                val layer = if (c === fading) canvas.saveLayerAlpha(rf, (fadeAlpha * 255).toInt()) else -1
+            for (p in pieces) {
+                val c = p.cover
+                val rf = RectF(p.left, floor(p.top), p.right, ceil(p.bottom))
+                val layer = if (p.alpha < 1f) canvas.saveLayerAlpha(rf, (p.alpha * 255).toInt()) else -1
                 // Edge to edge covers (a full-screen video) get square corners: a rounded card
                 // inset from nothing looked like a glitch. Smaller covers are soft cards.
-                val full = c.rect.width() >= sw - 2 * d
+                val full = rf.width() >= sw - 2 * d
                 val r = if (full) 0f else 14 * d
                 if (!full) canvas.drawRoundRect(rf, r, r, shadow)
                 val blur = c.blur
@@ -581,9 +606,9 @@ class Overlay(
                 // written reason looked amateurish). The glass itself says "hidden"; the reveal button
                 // sits in the corner, and the reason stays in the skip notice.
                 if (showLabels) {
-                    var y = c.rect.top + 16 * d
+                    var y = rf.top + 16 * d
                     for (line in c.reason.lines()) {
-                        canvas.drawText(line, c.rect.left + 10 * d, y, text); y += 13 * d
+                        canvas.drawText(line, rf.left + 10 * d, y, text); y += 13 * d
                     }
                 }
                 if (layer >= 0) canvas.restoreToCount(layer)
@@ -712,7 +737,6 @@ class Overlay(
         /** The screen must be still this long before the buttons appear. */
         const val BUTTON_DELAY_MS = 450L
         const val BUTTON_FADE_MS = 180L
-        const val REVEAL_FADE_MS = 160L
         const val HOLD_MS = 2000L
         const val HINT_MS = 1600L
         const val EYE_HINT_MS = 5000L

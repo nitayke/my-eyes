@@ -85,4 +85,12 @@ class RevealedPhotosTest {
         assertFalse("both sides grew: not one photo at the edge of the screen", isMoreOf(half, box(0, 600, 1080, 1900)))
         assertFalse("found together with its neighbour", isMoreOf(box(0, 1000, 536, 1500), box(0, 1000, 1080, 1500)))
     }
+
+    @Test
+    fun aVideoAMomentLater_isTheSameScene() {
+        // The picture moved by 3% and got a little brighter.
+        assertTrue(RevealedPhotos.sameScene(photo(1), photo(1, off = .03, contrast = 76.0)))
+        for (other in 2..9) assertFalse("picture $other", RevealedPhotos.sameScene(photo(1), photo(other)))
+        assertFalse("another shape", RevealedPhotos.sameScene(photo(1), photo(1, w = 800, h = 600)))
+    }
 }

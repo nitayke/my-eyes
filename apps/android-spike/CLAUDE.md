@@ -97,6 +97,23 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   not a user permission) to the merged manifest; no other permission changed. Debug APK 49 -> 63 MB, Play AAB ~20 MB
   (R8 still off).
 
+## Covers in motion (27 Dec 2026, branch `cover-ux`; measured in a replay on the PC, not yet on the phone)
+- **What Android tells:** `View` sends one scroll event 100 ms after the first motion the last one did not count, plus a frame (111 ms at 90 Hz, 117 at 60).
+  So covers that move with the events take ~9 steps a second and trail by up to 100 ms of motion, and the first ~110 ms of a gesture are blind. But the event
+  says exactly where the content was when it was sent (`eventTime`, uptimeMillis = the clock of the Choreographer), and no event for ~160 ms proves that it
+  stands where the last one said.
+- **`ScrollPath`** foretells the way between events (mean error on recorded gestures 9 px, holding the last offset 44) and knows where the content was a moment ago.
+  A finger down (`touchView`) stops a fling, so it stops the forecast at once. **`CoverGlide`** makes two offsets of it, for upper and lower edges, with
+  room for a wrong guess: outwards at once, inwards softly. **`CoverBoard`** keeps covers from scan to scan: the more exact measurement of each edge wins, a cover that
+  a scan takes back fades out in 140 ms, a photo that comes in at an edge is covered as it comes (up to 4:5), bars of the app are learned from photos that
+  they cut, and the same picture at the same place although the content went on (a player above a list) no longer moves with the list.
+- **The frame of a screenshot** shows the content ~15 ms before the capture was asked for, not at its callback 50-100 ms later: anchors are `path.offset(frameTime())`,
+  taken again when the covers are applied (events that came since make it more exact). At the callback they were 40 px off on average while scrolling.
+- **`ScrollReplayTest`** plays 126 recorded gestures and 84 made-up ones with the way of 26 Dec and today's, and fails if any kind of gesture shows more of a photo than before.
+  In a feed: edges off their photos 31 -> 14 px (p95 137 -> 68), slips over 5 dp 17% -> 2.6% of the frames, photo that shows 121 -> 17 px. Change the constants only with it.
+- **Cost:** covers are drawn anew on every frame while content moves *and* a cover is on the screen (before: ~9 times a second), nothing runs over a still screen, and a frame
+  in which no cover moved by a pixel is not drawn. `exp.txt` `glide=0` stands at the last event, for an A/B of stuck frames on the phone.
+
 ## No emulator (user, 15 Dec 2026)
 **Never start the emulator** (AVD `spike36` still exists; leave it). Every device check runs on the user's phone (below),
 and only when the user asks for it, under the one-session-owns-the-phone rule. No phone connected: say so and ask; don't

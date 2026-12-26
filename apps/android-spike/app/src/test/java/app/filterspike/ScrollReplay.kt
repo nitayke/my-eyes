@@ -149,12 +149,12 @@ internal object ScrollReplay {
     // ---- the phone -------------------------------------------------------------------------
 
     /** What the service gets to know, and when. */
-    class Tape(val motion: Motion, val frameMs: Double, val photos: List<Photo>, val events: List<Event>, val scans: List<Scan>, val frames: IntArray)
+    class Tape(val motion: Motion, val frameMs: Double, val photos: List<Photo>, val events: List<Event>, val scans: List<Scan>, val frames: IntArray, val top: Int, val bottom: Int)
     /** [sent] by the app, [came] to the service. */
     class Event(val sent: Double, val came: Double, val move: Int)
     /** [asked]: the capture was asked for; [caught]: its callback ran; [done]: the covers are ready. Boxes are on the screen of the frame. */
     class Scan(val asked: Double, val caught: Double, val done: Double, val boxes: List<Box>)
-    class Box(val top: Int, val bottom: Int, val openTop: Boolean, val openBottom: Boolean, val photo: Int)
+    class Box(val top: Int, val bottom: Int, val openTop: Boolean, val openBottom: Boolean, val photo: Int, val whole: Boolean)
 
     fun feed(r: Random): List<Photo> {
         val out = ArrayList<Photo>()
@@ -167,7 +167,9 @@ internal object ScrollReplay {
         return out
     }
 
-    fun tape(m: Motion, hz: Int, seed: Long): Tape {
+    /** [bars]: the app has a bar of its own above and below the feed, and the service does not know what cuts the photos there. */
+    fun tape(m: Motion, hz: Int, seed: Long, bars: Boolean = false): Tape {
+        val top = AREA_TOP + if (bars) 200 else 0; val bottom = AREA_BOTTOM - if (bars) 150 else 0
         val r = Random(seed)
         val dt = 1000.0 / hz
         val photos = feed(r)
@@ -194,10 +196,10 @@ internal object ScrollReplay {
             val done = caught + 110 + r.nextDouble() * 130
             val seen = m.at(at - FRAME_LAG + (r.nextGaussian() * 8))
             val boxes = photos.mapIndexedNotNull { i, p ->
-                val top = max(p.top - seen, AREA_TOP); val bottom = min(p.bottom - seen, AREA_BOTTOM)
-                if (bottom - top < 200) return@mapIndexedNotNull null
+                val t = max(p.top - seen, top); val b = min(p.bottom - seen, bottom)
+                if (b - t < 200) return@mapIndexedNotNull null
                 fun off() = if (r.nextInt(10) < 6) 0 else r.nextInt(9) - 4      // the finder's noise
-                Box(if (top == AREA_TOP) top else top + off(), if (bottom == AREA_BOTTOM) bottom else bottom + off(), top == AREA_TOP, bottom == AREA_BOTTOM, i)
+                Box(if (t == top) t else t + off(), if (b == bottom) b else b + off(), t == top && !bars, b == bottom && !bars, i, t > top && b < bottom)
             }
             scans += Scan(at, caught, done, boxes); lastAsk = at; busyUntil = done
         }
@@ -206,7 +208,7 @@ internal object ScrollReplay {
             val next = events.getOrNull(i + 1)?.came ?: 1e9
             if (next - e.came > 140) scan(max(e.came + 140, max(busyUntil, lastAsk + 340)))
         }
-        return Tape(m, dt, photos, events, scans, frames)
+        return Tape(m, dt, photos, events, scans, frames, top, bottom)
     }
 
     /** One cover on one frame: which photo it is for, and its edges on the screen. */
@@ -291,9 +293,9 @@ internal object ScrollReplay {
         val todo = ArrayList<Todo>()
         val known = first.map { it.photo }.toHashSet()
         /** Photos that were seen whole: their covers only have to stay on them. The others are still coming in. */
-        val whole = first.filter { !it.openTop && !it.openBottom }.map { it.photo }.toHashSet()
+        val whole = first.filter { it.whole }.map { it.photo }.toHashSet()
         for (e in tape.events) todo += Todo(e.came) { way.event(e) }
-        for (c in tape.scans) { todo += Todo(c.caught) { way.caught(c) }; todo += Todo(c.done) { way.scan(c); c.boxes.forEach { known += it.photo; if (!it.openTop && !it.openBottom) whole += it.photo } } }
+        for (c in tape.scans) { todo += Todo(c.caught) { way.caught(c) }; todo += Todo(c.done) { way.scan(c); c.boxes.forEach { known += it.photo; if (it.whole) whole += it.photo } } }
         for (t in tape.motion.touches) todo += Todo(t + 5) { way.touch(t + 5) }
         todo.sortBy { it.at }
         var i = 0
@@ -315,15 +317,15 @@ internal object ScrollReplay {
             var bare = 0f; var over = 0f
             for (d in drawn) {
                 // The part of the cover that lies on no photo to hide.
-                var free = min(d.bottom, AREA_BOTTOM.toFloat()) - max(d.top, AREA_TOP.toFloat())
+                var free = min(d.bottom, tape.bottom.toFloat()) - max(d.top, tape.top.toFloat())
                 if (free <= 0) continue
                 for (p in known) { val ph = tape.photos[p]
-                    free -= max(0f, min(min(d.bottom, AREA_BOTTOM.toFloat()), (ph.bottom - y).toFloat()) - max(max(d.top, AREA_TOP.toFloat()), (ph.top - y).toFloat())) }
+                    free -= max(0f, min(min(d.bottom, tape.bottom.toFloat()), (ph.bottom - y).toFloat()) - max(max(d.top, tape.top.toFloat()), (ph.top - y).toFloat())) }
                 over += max(0f, free)
             }
             for (p in known) {
                 val ph = tape.photos[p]
-                val top = max(ph.top - y, AREA_TOP); val bottom = min(ph.bottom - y, AREA_BOTTOM)
+                val top = max(ph.top - y, tape.top); val bottom = min(ph.bottom - y, tape.bottom)
                 if (bottom - top < 24) { lastTop.remove(p); lastBottom.remove(p); continue }
                 val c = drawn.maxByOrNull { min(it.bottom, bottom.toFloat()) - max(it.top, top.toFloat()) }
                 if (c == null || min(c.bottom, bottom.toFloat()) - max(c.top, top.toFloat()) <= 0) { bare += bottom - top; continue }
@@ -333,8 +335,8 @@ internal object ScrollReplay {
                 if (blind) { s.bareBlind += shows * tape.frameMs / 1000; lastTop.remove(p); lastBottom.remove(p); continue }
                 s.bareWhole += shows * tape.frameMs / 1000
                 // Edges that the screen does not cut.
-                if (ph.top - y > AREA_TOP) edge(s, p, c.top - (ph.top - y), lastTop) else lastTop.remove(p)
-                if (ph.bottom - y < AREA_BOTTOM) edge(s, p, c.bottom - (ph.bottom - y), lastBottom) else lastBottom.remove(p)
+                if (ph.top - y > tape.top) edge(s, p, c.top - (ph.top - y), lastTop) else lastTop.remove(p)
+                if (ph.bottom - y < tape.bottom) edge(s, p, c.bottom - (ph.bottom - y), lastBottom) else lastBottom.remove(p)
             }
             s.bare += bare * tape.frameMs / 1000; s.over += over * tape.frameMs / 1000
             if (bare > 24) s.bareMs += tape.frameMs
@@ -353,8 +355,9 @@ internal object ScrollReplay {
 
     /** The covers of the still screen before the motion. */
     fun first(tape: Tape): List<Box> = tape.photos.mapIndexedNotNull { i, p ->
-        val top = max(p.top, AREA_TOP); val bottom = min(p.bottom, AREA_BOTTOM)
-        if (bottom - top < 200) null else Box(top, bottom, top == AREA_TOP, bottom == AREA_BOTTOM, i)
+        val top = max(p.top, tape.top); val bottom = min(p.bottom, tape.bottom)
+        val cut = tape.top == AREA_TOP      // else the bars cut, and nobody knows
+        if (bottom - top < 200) null else Box(top, bottom, cut && top == tape.top, cut && bottom == tape.bottom, i, top > tape.top && bottom < tape.bottom)
     }
 
     fun recordedGestures(): List<Motion> = ScrollReplay::class.java.getResourceAsStream("/scroll_gestures.txt")!!.bufferedReader().readLines()

@@ -26,7 +26,6 @@ import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sign
 
 /**
  * The spike's whole loop:
@@ -127,11 +126,11 @@ class FilterService : AccessibilityService() {
     private var captureFailures = 0
 
     /** Vertical scroll offset from scroll events: covers ride along with it instead of a veil. */
-    private val scroll = ScrollTracker()
+    private val scroll = ScrollTracker().apply { path.foretell = Exp.int("glide", 1) == 1 }
     /** Tree worker only. */
     private val listProbe = ListScrollProbe()
     private var lastScanStartAt = 0L
-    private val settleScroll = Runnable { if (scroll.settle()) overlay.setScroll(scroll.y, 0) }
+    private val settleScroll = Runnable { scroll.settle() }
 
     /**
      * Bumped on every motion that invalidates the covers (window change, untracked scroll);
@@ -158,7 +157,9 @@ class FilterService : AccessibilityService() {
     private val settleRunnable = Runnable { onSettled() }
     /** The last applied scan's coarse pixel sample: an identical capture needs no new scan work. */
     private class FrameSig(val pkg: String, val gen: Int, val anchorY: Float, val w: Int, val h: Int, val px: IntArray,
-                           val area: IntArray)
+                           val area: IntArray) {
+        fun at(anchorY: Float) = FrameSig(pkg, gen, anchorY, w, h, px, area)
+    }
     @Volatile private var lastSig: FrameSig? = null
     /** The regions of the scan that set [lastSig], in bitmap coordinates (reused while only their pixels change). */
     @Volatile private var lastRegions: List<Rect>? = null
@@ -169,7 +170,7 @@ class FilterService : AccessibilityService() {
      * Borderline covers waiting for a second look ([CoverHold]); main thread. [covers] is the whole cover list of that scan,
      * the waiting ones included. Void once [gen] is no longer the current generation (the screen changed).
      */
-    private class Held(val gen: Int, val anchorY: Float, val covers: List<CoverRect>, val waiting: List<Rect>, val content: Rect, val fullScreenVideo: Boolean)
+    private class Held(val gen: Int, val anchorY: Float, val wobble: Float, val covers: List<CoverRect>, val waiting: List<Rect>, val content: Rect, val fullScreenVideo: Boolean)
     private var held: Held? = null
 
     /** Looks at a playing video without waiting for an event ([VideoWatch]); main thread. */
@@ -315,7 +316,7 @@ class FilterService : AccessibilityService() {
         DailyMetrics.onFilterStarted(this)
         Metrics.init(this)
         Stats.markActive(this)
-        overlay = Overlay(this, pkgNow = { currentPkg }) { onTouch() }
+        overlay = Overlay(this, scroll.path, pkgNow = { currentPkg }) { onTouch() }
         secureGate = SecureGate(this)
         overlay.attach()
         loadModels()
@@ -645,6 +646,7 @@ class FilterService : AccessibilityService() {
         overlay.showLabels = prefs.debugLabels
         overlay.touchEnabled = prefs.touchTrigger
         overlay.revealEnabled = prefs.revealButton
+        overlay.fades = !usesDisplayCapture()
     }
 
     private fun onMotion(kind: String, debounceMs: Long) {
@@ -727,7 +729,7 @@ class FilterService : AccessibilityService() {
     }
 
     private fun onContentMoved() {
-        overlay.setScroll(scroll.y, scroll.leadPx(Overlay.dp(this, MAX_LEAD_DP)) * sign(scroll.velocity).toInt())
+        overlay.onMoved()
         main.removeCallbacks(settleScroll)
         main.postDelayed(settleScroll, ScrollTracker.IDLE_MS + 10)
     }
@@ -741,7 +743,8 @@ class FilterService : AccessibilityService() {
         treeWorker.execute {
             val ev = pendingList.getAndSet(null) ?: return@execute
             val dy = runCatching { listProbe.measure(ev) }.getOrNull()
-            if (dy != null && dy != 0) main.post { scroll.addMove(dy); onContentMoved() }
+            val at = listProbe.measuredAt
+            if (dy != null && dy != 0) main.post { scroll.addMove(dy, sentAt = at); onContentMoved() }
         }
     }
 
@@ -941,9 +944,7 @@ class FilterService : AccessibilityService() {
                 // Window capture excludes our own overlays: the veil stays up, nothing is exposed.
                 val bounds = Rect().also { window.getBoundsInScreen(it) }
                 captureWindow(window.id) { bmp, err ->
-                    // Sample scroll.y when the frame actually arrives (capture takes 50-100ms, during
-                    // which a scroll moves 100-250px; sampling at startScan() lagged covers behind).
-                    onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, scroll.y)
+                    onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, frameTime())
                 }
             } else {
                 val now = SystemClock.uptimeMillis()
@@ -960,7 +961,7 @@ class FilterService : AccessibilityService() {
                             windowCaptureFallbackUntil = SystemClock.uptimeMillis() + WINDOW_FALLBACK_RETRY_MS
                             startDisplayCapture(gen, reason, trigger, motionAt, scanStart)
                         } else {
-                            onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, scroll.y)
+                            onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, frameTime())
                         }
                     }
                 } else {
@@ -1012,11 +1013,21 @@ class FilterService : AccessibilityService() {
             captureDisplay { bmp, err ->
                 overlay.setPeek(false)
                 if (peek && err == "throttled") peekWhy = "refused"   // Android 11 allows one capture a second: later
+                val at = frameTime()
                 onCaptured(bmp, err, null, "display", false, if (veilWasUp) exposedAt else null,
-                    gen, reason, trigger, motionAt, scanStart, scroll.y, if (tracked && !peek) ownInFrame(before, scroll.y) else null)
+                    gen, reason, trigger, motionAt, scanStart, at, if (tracked && !peek) ownInFrame(before, anchorAt(at)) else null)
             }
         }, if (veilWasUp || peek) VEIL_DOWN_SETTLE_MS else 0)
     }
+
+    /**
+     * The moment that the frame which just arrived shows (uptimeMillis). A screenshot is of what was on the screen when it was asked for, not when it arrived 50-100 ms later:
+     * taking the offset at arrival put the covers of a scan 40 px off while scrolling (phone logs, 26 Dec 2026).
+     */
+    private fun frameTime(): Double = (lastCaptureAt - FRAME_LAG_MS).toDouble()
+
+    /** The content's scroll offset at [time], as far as the events until now tell. */
+    private fun anchorAt(time: Double): Float = scroll.path.offset(time, SystemClock.uptimeMillis().toDouble())
 
     /** Our covers in the frame that just arrived; [before]: where they were drawn when it was asked for. Null = none. */
     private fun ownInFrame(before: List<IntArray>, anchorY: Float): OwnInFrame? {
@@ -1039,9 +1050,10 @@ class FilterService : AccessibilityService() {
     private fun onCaptured(
         bmp: Bitmap?, err: String?, windowBounds: Rect?, kind: String, veilAtCapture: Boolean,
         exposedAt: Long?, gen: Int, reason: String, trigger: String, motionAt: Long, scanStart: Long,
-        anchorY: Float, own: OwnInFrame? = null,
+        frameAt: Double, own: OwnInFrame? = null,
     ) {
         val capturedAt = SystemClock.uptimeMillis()
+        val anchorY = anchorAt(frameAt)
         val anchorX = scroll.x.toInt()   // like anchorY: where a carousel stands in this frame, roughly
         if (bmp == null) {
             scanInFlight = false
@@ -1507,8 +1519,11 @@ class FilterService : AccessibilityService() {
                     Metrics.discarded++
                     DailyMetrics.onDiscarded(this)
                 } else {
+                    // The scroll events that came since the capture tell more exactly where the content was in its frame.
+                    val anchor = anchorAt(frameAt)
+                    val wobble = scroll.path.wobble(frameAt, SystemClock.uptimeMillis().toDouble())
                     // Borderline covers new to the screen wait for a second look (CoverHold).
-                    val covered = overlay.coversAt(anchorY)
+                    val covered = overlay.coversAt(anchor)
                     val waiting = if (!CoverHold.mayHold(reason, second != null, overlay.veilShown)) emptyList()
                         else rects.filter { CoverHold.hold(ints(it.rect), it.clear, covered) }
                     val shown = if (waiting.isEmpty()) rects else rects.filter { c -> waiting.none { it === c } }
@@ -1525,11 +1540,11 @@ class FilterService : AccessibilityService() {
                         // Self-capture guard (spec 3.3.8): with no motion since the last scan the
                         // rects are still up, and a display capture sees them as plain matte
                         // boxes. Such a scan may add rects but never remove them.
-                        if (waiting.isNotEmpty()) held = Held(gen, anchorY, overlay.currentRects + rects, waiting.map { it.rect }, content, fullScreenVideo)
+                        if (waiting.isNotEmpty()) held = Held(gen, anchor, wobble, overlay.currentRects + rects, waiting.map { it.rect }, content, fullScreenVideo)
                         overlay.setRects(overlay.currentRects + shown)
                     } else {
-                        if (waiting.isNotEmpty()) held = Held(gen, anchorY, rects + kept + carried, waiting.map { it.rect }, content, fullScreenVideo)
-                        overlay.setRects(shown + kept + carried, anchorY)
+                        if (waiting.isNotEmpty()) held = Held(gen, anchor, wobble, rects + kept + carried, waiting.map { it.rect }, content, fullScreenVideo)
+                        overlay.setRects(shown + kept + carried, anchor, wobble)
                         if (replaced) doubtCovers("screen replaced")
                         else if (plan?.drift == true && reason != "scrolling") doubtCovers("cover off its photo")
                     }
@@ -1540,9 +1555,9 @@ class FilterService : AccessibilityService() {
                         val confirmed = second.waiting.count { w -> rects.any { CoverHold.samePhoto(ints(it.rect), ints(w)) } }
                         Log.d(TAG, "second look: $confirmed of ${second.waiting.size} waiting covers confirmed")
                     }
-                    if (coverScan != null) FlavorHooks.onCovers(this, coverScan, coverPixels, overlay.coversAt(anchorY), waiting.map { ints(it.rect) })
+                    if (coverScan != null) FlavorHooks.onCovers(this, coverScan, coverPixels, overlay.coversAt(anchor), waiting.map { ints(it.rect) })
                     // Photos past the limits of one scan get the next one, so this screen does not count as done.
-                    lastSig = if (unclassified.isEmpty()) sig else null
+                    lastSig = if (unclassified.isEmpty()) sig?.at(anchor) else null
                     restGen = if (ScanPlan.scanRest(unclassified.size, scored = newRegions - unclassified.size, restScans)) gen else -1
                     lastRegions = seen.map { Rect(it) }
                     lastModelAt = SystemClock.uptimeMillis()
@@ -1623,7 +1638,7 @@ class FilterService : AccessibilityService() {
         held = null
         if (h.gen != generation) return
         Log.d(TAG, "second look: ${h.waiting.size} waiting covers shown ($why)")
-        overlay.setRects(h.covers, h.anchorY)
+        overlay.setRects(h.covers, h.anchorY, h.wobble)
         FlavorHooks.onCoversReleased()
         maybeSkip(h.covers, h.content, h.fullScreenVideo)
     }
@@ -2142,6 +2157,8 @@ class FilterService : AccessibilityService() {
         const val SCROLL_DEBOUNCE_MS = 140L
         /** Android's minimum interval between accessibility screenshots (ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT). */
         const val CAPTURE_GAP_MS = 340L
+        /** A screenshot shows the content as it was about this long before it was asked for: the frame that was on the screen then (phone logs, 26 Dec 2026). */
+        const val FRAME_LAG_MS = 15L
         /** No touch/window/content event for this long = the screen settled: the settle scan runs. */
         const val SETTLE_QUIET_MS = 100L
         /** A burst that never goes quiet (a playing video sends content events) still gets its settle scan. */
@@ -2159,7 +2176,6 @@ class FilterService : AccessibilityService() {
         /** Faster than this (a fling) nothing is readable: skip mid-scroll scans until it slows. */
         const val FAST_SCROLL_DP_S = 2500
         /** Covers stretch towards incoming content by speed x event delay, at most this much. */
-        const val MAX_LEAD_DP = 120
         // Cover thresholds live with the model: ModestyThresholds (assets/modesty_320.json).
         /** Inferences per scan for whole regions; a 3x3 grid fits (user budget: 9 thumbnails < 1 s). Cache hits are free. */
         /** Regions at most this size on both sides (dp) are avatars / icons: not classified, not covered. 92 dp = 253 px on the Redmi 13. */

@@ -10,7 +10,7 @@ import org.junit.Test
 class CoverBoardTest {
     private val path = ScrollPath()
     private val glide = CoverGlide(path).apply { start(0.0) }
-    private val board = CoverBoard<String>()
+    private val board = CoverBoard<String> { a, b -> a.first() == b.first() }
 
     private fun put(now: Double, vararg asks: Ask<String>, wobble: Float = 0f, soft: Boolean = true) {
         board.put(asks.toList(), 0f, wobble, now, soft)
@@ -103,5 +103,46 @@ class CoverBoardTest {
         put(400.0, ask(102, 503, "b2", 502, 1000), ask(99, 500, "a2", 0, 498), wobble = 5f)
         assertEquals(setOf("a2", "b2"), board.pieces.map { it.cover }.toSet())
         assertTrue(board.pieces.first { it.cover == "a2" } === before.getValue("a"))
+    }
+
+    /** The content goes on to [y]; the scan after it finds [asks] there. */
+    private fun scrollTo(y: Float, at: Double, vararg asks: Ask<String>) {
+        path.moved(y, y - path.offset(at - 1), at)
+        board.put(asks.toList(), y, 0f, at + 400, soft = true)
+        glide.frame(at + 400); board.frame(at + 400, glide)
+    }
+
+    @Test
+    fun aPlayerAboveAListStaysCovered() {
+        put(100.0, ask(100, 700, "v1"))
+        scrollTo(300f, 1000.0, ask(100, 700, "v2"))
+        assertEquals(listOf(0, 100, 1000, 700), board.pieces.single().edges())
+        assertTrue(board.pieces.single().fixed)
+        // The list goes on: the cover does not move with it any more.
+        path.moved(900f, 600f, 3000.0)
+        glide.frame(3010.0); board.frame(3010.0, glide)
+        assertEquals(listOf(0, 100, 1000, 700), board.pieces.single().edges())
+        // The player was closed: its cover goes with the next scan.
+        scrollTo(1000f, 4000.0)
+        assertTrue(board.pieces.single().leaving)
+    }
+
+    @Test
+    fun anotherPhotoAtTheSamePlaceIsNotAPlayer() {
+        put(100.0, ask(100, 700, "a"))
+        scrollTo(700f, 1000.0, ask(100, 700, "b"))
+        assertFalse(board.pieces.last().fixed)
+        assertEquals(listOf(0, 100, 1000, 700), board.pieces.last().edges())
+    }
+
+    @Test
+    fun learnsWhereABarOfTheAppCutsPhotos() {
+        put(100.0, ask(1800, 2240))
+        scrollTo(200f, 1000.0, ask(1600, 2240))       // the photo's lower edge stayed: a bar is there
+        path.moved(500f, 300f, 3000.0)
+        glide.frame(3000.0); board.frame(3000.0, glide)
+        val p = board.pieces.single()
+        assertTrue("covered down to ${p.bottom}", p.bottom >= 2240)
+        assertTrue(p.top <= 1300)
     }
 }
