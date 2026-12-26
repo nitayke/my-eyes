@@ -38,7 +38,7 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   v1: label fixes or new sources make v2. **v8 (25 Dec 2026) is the default** (`ml/locked_test.py`: the newest) = v7 + guide v7 on 245 regions that show only parts of a body
   (slices `limb_unknown` = must not be covered, `limb_woman`; harder for every model than v7). v7 (24 Dec) = v6 + a second look at the labels that the models dispute (never compare numbers of two versions); its 39 images that may show a minor were deleted (24 Dec), so v5 and v6 fail the sha1 check. v5 (22 Dec 2026):
   v3 + 2,900 real phone regions + 340 domain-gap rows (v4), then second-vote fixes. v3 (20 Dec) = v1 + fixes v2 + fixes v3
-  (`ml/locked_test_fixes_v*.jsonl`, Gemini Pro reviews; `--version v1|v2` for old numbers); thongs baring > half a buttock = nudity (guide v5).
+  (`ml/locked_test_fixes_v*.jsonl`, Gemini Pro reviews; `--version v1|v2` for old numbers); thongs baring > half a buttock = nudity (guide v5; **since guide v8, 26 Dec 2026, a thong is level 2 and an open back alone level 3**: v8 of the test still has the old rule, v9 is to be made).
   11 v1/v2 files that may show a minor were deleted (20 Dec), so v1/v2 fail the sha1 check: compare old models on v3. `dataset.build()` and `pack_extra.py` refuse locked files. v5 test part: 602 L2-strong
   positives (v3: 66), but nudity is still 378, mostly Commons photos.
 - **Test set (never trained on):** `dataset.feed_test()` = feed + feed2 (user's phone dumps, LOCAL ONLY) +
