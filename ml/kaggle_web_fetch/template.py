@@ -26,7 +26,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
 CODE, LAST = __CODE__, __LAST__
-PART, FILES, WANT, OTHERS, TEACH, LOOK, MAX_MIN = __PART__  # part, files of the list (0-127), pictures of every theme, share of the unsuspicious ones, how many the teacher scores, how many of a theme to look at, minutes
+PART, FILES, WANT, OTHERS, TEACH, LOOK, MAX_MIN = __PART__  # part, files of the list (0-127), pictures of every theme to ask for, share of the unsuspicious ones that is kept (by theme), how many the teacher scores, how many of a theme to look at, minutes
 os.environ.update(OUTPUTS="zones", LETTERBOX="stretch", TOKENIZERS_PARALLELISM="false")
 T0 = time.time()
 LIST = "https://huggingface.co/datasets/kakaobrain/coyo-700m/resolve/main/data/part-{:05d}-17da4908-939c-46e5-91d0-15f256041956-c000.snappy.parquet"
@@ -204,7 +204,7 @@ with open(f"{OUT}/{name}_0.bin", "wb") as big, open(f"{OUT}/{name}_meta.jsonl", 
                 tally[p["group"]]["alive"] += 1
                 hot = bool((s[15:] / limit).max() >= 1)
                 meta.write(json.dumps(dict(id=p["id"], group=p["group"], site=p["site"], nsfw=p["nsfw"], faces=p["faces"], hot=hot)) + "\n")
-                if hot or p["id"] % 1000 / 1000 < OTHERS:
+                if hot or p["id"] % 1000 / 1000 < OTHERS.get(p["group"], OTHERS["each"]):
                     keep.append((p, data, hot, s))
         for (p, data, hot, s), (pch, pn, pt) in zip(keep, gate([t[1] for t in keep])):
             if not pch < 0.1 or (pt >= .5 and (s[15 + G] >= .1 or s[15 + N] >= .03)):
@@ -223,7 +223,7 @@ with open(f"{OUT}/{name}_0.bin", "wb") as big, open(f"{OUT}/{name}_meta.jsonl", 
             info.append((p["nsfw"][0], p["nsfw"][1], p["faces"], float(pch), float(pt), hot))
             tally[p["group"]]["kept"] += 1
         say("asked", min((k + 1) * STEP, len(picks)), "of", len(picks), "| alive", sum(v["alive"] for v in tally.values()), "| kept", len(rows), f"{off / 1e9:.2f} GB | errors", dict(errors.most_common(7)))
-        if (time.time() - T0) / 60 > MAX_MIN * .72:
+        if (time.time() - T0) / 60 > MAX_MIN * .76:
             say("time limit")
             break
 json.dump(rows, open(f"{OUT}/rows_{name}.json", "w"))
@@ -235,7 +235,7 @@ del gate
 # 4. the teacher
 data = open(f"{OUT}/{name}_0.bin", "rb").read()
 blob = lambda i: data[rows[i]["img"][1]:rows[i]["img"][1] + rows[i]["img"][2]]  # noqa: E731
-order = random.Random(9).sample(range(len(rows)), min(TEACH, len(rows)))
+order = sorted(random.Random(9).sample(range(len(rows)), len(rows)), key=lambda i: not info[i][5])[:TEACH]  # the suspicious ones first
 T, t1 = np.full((len(rows), len(ts.TARGETS)), np.nan, "float32"), time.time()
 net = ts.load_teacher(teacher("ft8+ft10+ft12+ft17*3+lp1_raw")) if order else None
 with torch.inference_mode():

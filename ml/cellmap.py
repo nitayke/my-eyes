@@ -349,6 +349,38 @@ class CellNet(nn.Module):
         return self.head(self.body(self.stem(x)))
 
 
+class MapNet(nn.Module):
+    """CellNet's job with a small U shape (27 Dec 2026): two more halvings give a view of the whole screen for few MACs, then back up to one logit per 32x32 screen-px cell.
+    Input 1/4 screen only. Widths = channels at strides 2, 4, 8, 16, 32 of that input. Trained by ml/cellmap_big.py."""
+
+    def __init__(self, w=(16, 24, 48, 96, 128)):
+        super().__init__()
+        self.down = 4
+        self.stem = nn.Sequential(nn.Conv2d(3, w[0], 3, 2, 1, bias=False), nn.BatchNorm2d(w[0]), nn.ReLU6(True), _dw(w[0], w[1], 2))
+        self.s8 = nn.Sequential(_dw(w[1], w[2], 2), Res(w[2], 1), Res(w[2], 2))
+        self.s16 = nn.Sequential(_dw(w[2], w[3], 2), Res(w[3], 1), Res(w[3], 2), Res(w[3], 1))
+        self.s32 = nn.Sequential(_dw(w[3], w[4], 2), Res(w[4], 1), Res(w[4], 2), Res(w[4], 1))
+        self.all = nn.Conv2d(w[4], w[4], 1)
+        self.l32, self.l16 = nn.Conv2d(w[4], w[3], 1), nn.Conv2d(w[3], w[2], 1)
+        self.u16, self.u8 = Res(w[3], 1), nn.Sequential(Res(w[2], 1), Res(w[2], 1))
+        self.head = nn.Conv2d(w[2], 2, 1)
+
+    def forward(self, x):
+        a = self.s8(self.stem(x))
+        b = self.s16(a)
+        c = self.s32(b)
+        c = c + self.all(c.mean((2, 3), keepdim=True))
+        b = self.u16(b + F.interpolate(self.l32(c), scale_factor=2, mode="nearest")[:, :, :b.shape[2], :b.shape[3]])
+        return self.head(self.u8(a + F.interpolate(self.l16(b), scale_factor=2, mode="nearest")[:, :, :a.shape[2], :a.shape[3]]))
+
+
+def from_ck(ck):
+    """The net of a checkpoint, with its weights: CellNet, or MapNet when "kind" says so."""
+    m = MapNet(tuple(ck["widths"])) if ck.get("kind") == "mapnet" else CellNet(tuple(ck.get("widths", (16, 32, 40))), down=ck.get("down", 8))
+    m.load_state_dict(ck["model"])
+    return m.eval()
+
+
 # ---------------------------------------------------------------- train / eval
 
 def macs(model, h=None, w=None):

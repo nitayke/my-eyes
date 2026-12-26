@@ -2981,3 +2981,20 @@ Real use, each with its own thresholds (fitted on v9; `ml/real_use.py`: 834 regi
 | 4.9 / 7.6 / 16.4 (14.0 / 21.3 / 43.8) | 4.0 / 6.7 / 16.3 (11.1 / 19.6 / 49.4) | **2.0 / 4.0 / 8.9** (5.1 / 11.5 / 27.2) | 2.0 / 4.4 / 15.0 |
 
 Twice the needless covers of its teachers. More views of one picture (mirror, other cuts) were tried on 24-25 Dec: no gain. If the final weights keep this gap, level 3 gets more weight in the next training.
+
+## f31 at step 35,000 on app screens and on pictures of web pages (27 Dec 2026)
+- **App screens (`ml/app_eval.py`, 135,677 regions of 2024 Android apps, features from `ml/kaggle_app_feats/f31`): a third of the needless covers, and no less found.** Covers of f30g (the phone's model) -> k35g:
+
+  | level, sensitivity | all covers | exposed | level 3 content | modest women | drawn or a figure | no person | not labeled |
+  |---|---|---|---|---|---|---|---|
+  | 1 balanced | 584 -> 150 | 63 -> 26 | 48 -> 32 | 23 -> 6 | 178 -> 29 | 94 -> 21 | 167 -> 31 |
+  | 2 balanced | 1,195 -> 768 | 285 -> 297 | 170 -> 147 | 58 -> 32 | 250 -> 53 | 141 -> 61 | 276 -> 168 |
+  | 2 strict | 1,992 -> 1,251 | 315 -> 310 | 249 -> 242 | 120 -> 96 | 467 -> 103 | 283 -> 121 | 527 -> 363 |
+  | 3 balanced | 1,826 -> 1,301 | 307 -> 311 | 311 -> 321 | 153 -> 127 | 338 -> 73 | 172 -> 76 | 525 -> 379 |
+
+  Caution: f31 trained on 132,663 of these regions (with the teachers' answers, not these labels), f30b did not.
+- **Pictures of web pages (`ml/kaggle_web_fetch/probe`, COYO-700M by theme, 1,811 after the child gate; nobody trained on them): almost nothing needless, but it says no where the teachers say yes.**
+  Teachers = A17 (ft8, ft10, ft12, 3 x ft17, the head on public skin sets). Of 215 that they call exposed, k35g at .323 finds 65% (swimwear 89%, underwear 77%, sport 67%, gowns 50%, fashion 41%); of 1,478 that they do not, it covers .2%.
+- **Three of four of these "misses" are mistakes of the teachers** (24 looked at): a corset, a swimsuit and a bikini top without a body, a tank top with leggings, a jacket, a drawing of a leg, gowns that belong to level 3 only.
+  Real misses: tiny bathers in a boat, a surfer, a woman in a bath. So about 88% are really found at the balanced setting. **Web pictures must not go into the student's training with these teachers' answers as they are:** a quarter of their "exposed" is wrong
+  there. First they need labels for the pictures on which student and teachers disagree (clothes without a person, sleeveless tops).
