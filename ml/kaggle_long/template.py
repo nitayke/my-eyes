@@ -69,6 +69,9 @@ say("the images are in place")
 name = RUN.pop("name")
 out = f"/kaggle/working/{name}"
 init = RUN.pop("init", "f29f_last_ema.pt")
+if RUN.pop("probe", 0):  # which gradients stop being finite, and with which settings
+    p = subprocess.run([sys.executable, f"{app}/probe.py", rows[0], packs, one("f30b.pt")], env=dict(os.environ, OUTPUTS="zones", LETTERBOX="stretch", PYTHONUNBUFFERED="1"))
+    say("probe exit", p.returncode)
 cmd = [sys.executable, f"{app}/train_long.py", "--rows", ",".join(rows), "--packs", packs, "--out", out, "--init", init if init == "imagenet" else one(init),
        "--teacher", ",".join(teacher(n) for n, _ in TEACHERS), "--teacher-w", ",".join(w for _, w in TEACHERS), "--fonts", os.path.dirname(one("inter_medium.ttf")), "--boost-ids", one("boost_ids.json"), "--tmp", "/tmp"]
 if "exam_only" in RUN:

@@ -200,7 +200,9 @@ class Student(torch.nn.Module):
         if self.black:
             x = x + (torch.rand(len(x), 3, 1, 1, device=x.device, dtype=x.dtype) * 2 - 1) * self.black
         f = n.backbone.forward_features(x)
-        h = torch.cat([f.mean((2, 3)), f.amax((2, 3))], 1)
+        # The largest value by pooling, not by f.amax: compiled in float16, the gradient of amax looks for the places that equal a value which was rounded meanwhile, finds none and
+        # divides by 0. Every step of f31 was skipped for that (26 Dec 2026, ml/kaggle_long/probe.py).
+        h = torch.cat([f.mean((2, 3)), torch.nn.functional.max_pool2d(f, f.shape[-2:]).flatten(1)], 1)
         return n.head(h), h, at_photo(f, wh) if self.patch else None
 
 
@@ -479,6 +481,8 @@ def main(a):
         need = a.buffer  # the learning rate is high at once: not on a handful of views
         del st
     paused = False
+    counted = lambda: max([int(v["step"]) for v in opt.state.values() if "step" in v] or [0])  # noqa: E731  steps that the optimizer really took
+    naming, taken, seen_at, began = 25 if scaler.is_enabled() else 0, counted(), step, step
 
     def hand_over(v):
         """From the teachers' GPU to the computer's memory. A copy from GPU to GPU makes each one wait for everything that the other was given before it: the student would stand still during every batch of the teachers."""
@@ -572,6 +576,11 @@ def main(a):
             scaler.scale(l_out + hint).backward()
             scaler.step(opt)
             scaler.update()
+            if naming:  # half precision: a step with a value that is not finite is skipped in silence. f31 lost 6 hours of two T4s that way on 26 Dec 2026: not one of 26,000 steps was taken
+                bad = [n for m, q in ((net, "net."), (feat, "feat."), (tokens, "tokens.")) if m is not None for n, v in ((q + n, v) for n, v in m.named_parameters()) if v.grad is not None and not torch.isfinite(v.grad).all()]
+                naming -= 1
+                if bad:
+                    say(f"step {step}: {len(bad)} gradients are not finite (scale {scaler.get_scale():g}):", *bad[:3], "...", *bad[-3:])
             opt.zero_grad(set_to_none=True)
             with torch.no_grad():
                 torch._foreach_lerp_(e_p, n_p, 1 - min(a.ema, (step + 1) / (step + 10)))
@@ -599,6 +608,10 @@ def main(a):
                 l1, l2, l3 = (run[:3] / n).tolist()
                 line = dict(step=step, views=step * a.bs, fresh=fresh, loss=round(l1, 4), gap=round(l2, 4), gap_new=round(float(run[4] / run[5].clamp(min=1)), 4), feat=round(l3, 4), lr=round(base[1] * f, 6), ms=round(1000 * (time.time() - t_mark) / n, 1),
                             wait=round(1000 * wait / n, 1), teach=round(t_teach), minutes=round((time.time() - t0) / 60, 1))
+                now = counted()
+                line["skipped"], taken, seen_at = step - seen_at - (now - taken), now, step
+                if line["skipped"] > 0.5 * n and step - began > 60:  # the first dozen may be: the scale starts high
+                    raise SystemExit(f"{line['skipped']} of the last {n:.0f} steps were skipped: the gradients are not finite, nothing is learned. {json.dumps(line)}")
                 if gpu:
                     line["gb"] = round(torch.cuda.max_memory_allocated() / 1e9, 1)
                 if step in saves or step == total or paused:

@@ -2875,3 +2875,26 @@ Needless covers in %, level 2 on phone regions at recall 92/95/97/98, nudity on 
 
 - Alone, the large network is no better at level 2 and better at nudity. Next to the fine-tuned ones it is worth more than another base network: a quarter fewer needless covers at 97% on test, and 40% fewer for nudity at 99.5%.
 - It is too slow to teach the student view by view (52 views a second with A and B on one T4, a third of the need). To use it: teach a base-size network from the whole committee, then the student from that one.
+
+## The new teachers ft14-ft18: only the one with larger pictures helps (26 Dec 2026, locked v8, DEV part only)
+Trained on 26 Dec with 14,439 more hard pictures and 4,900 corrected older labels (`ml/kaggle_ft14`). Mean needless covers at level 2 (recall 95, 97, 98% on phone regions: 135 exposed, 628 others) and at nudity (98, 99, 99.5%; 312 / 1,601);
+in brackets the paired 95% interval against the committee of 25 Dec. `ml/out/auto/boot_eval.py`.
+
+| | level 2 | nudity |
+|---|---|---|
+| old ones alone (ft8, ft10-ft13) | 8.9 - 15.3 | 9.4 - 13.0 |
+| ft14 / ft16 (from the public weights) | 15.9 / 14.3 | 10.6 / 19.2 |
+| ft17 / ft18 (three short epochs from merged old ones) | 6.5 / 8.9 | 6.9 / 13.1 |
+| ft15 (320 px) | 8.8 | 11.9 |
+| A = ft8+ft10+ft12+lp1, one network | 3.8 | 6.8 |
+| **A17 = ft8+ft10+ft12+ft17 x3+lp1, one network** | **2.3** | **5.8** |
+| A2 = ft14+ft17+lp1, B2 = ft16+ft18+lp2 | 4.5, 7.8 | 7.7, 6.4 |
+| committee of 25 Dec: A + B + lp2 | 1.86 | 5.87 |
+| A2 + B2 + lp2 | 2.02 (-.8, +4.8) | 6.5 (-.6, +1.5) |
+| A + ft15 + lp2 (40:30:30) | 1.11 (-1.4, 0) | 5.8 (-1.7, +1.2) |
+| **A17 + ft15 + lp2 (40:30:30): teaches f31** | **1.06** (-1.3, +.9) | **5.1** (-2.1, +.4) |
+| A17 + ft15 + the large public network | 1.27 (-1.5, +.6) | 4.0 (-3.3, -.3)* |
+
+- More labels of hard pictures did not make a teacher better by itself: ft14 and ft16 are no better than the old ones. A short training from merged weights (ft17) is far better than a full one from the public weights, and merging it in helps again.
+- What helps is another view of the picture (320 px) and another network (the large public one, at nudity; too slow to run beside the training).
+- The intervals are wide: 135 exposed regions decide. Chosen on DEV; the TEST part was not looked at.

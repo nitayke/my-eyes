@@ -14,13 +14,13 @@ import sys
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CODE = ["merge_teachers.py", "train_long.py", "train_tpu.py", "train_student.py", "phone_look.py", "dataset.py", "levels.py", "exp0_eval.py"]
+CODE = ["kaggle_long/probe.py", "merge_teachers.py", "train_long.py", "train_tpu.py", "train_student.py", "phone_look.py", "dataset.py", "levels.py", "exp0_eval.py"]
 run = json.loads(sys.argv[1])
 more, gpu = run.pop("kernels", []), run.pop("gpu", 0)
 b = io.BytesIO()
 with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
     for f in CODE:
-        z.write(os.path.join(HERE, "..", f), f)
+        z.write(os.path.join(HERE, "..", f), os.path.basename(f))
 s = open(os.path.join(HERE, "template.py"), encoding="utf-8").read()
 for k, v in (("__RUN__", repr(run)), ("__CODE__", repr(base64.b85encode(b.getvalue()).decode()))):
     assert s.count(k) == 1, k

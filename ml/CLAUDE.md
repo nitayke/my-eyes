@@ -110,6 +110,8 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   gate (0.005-0.009); compare models at a joint operating point tuned on dev (match the shipped model's L1/L2 recall).
 - **Examine a model in the phone's arithmetic (float32), never only in the training's half precision** (24 Dec 2026): f30a, trained in bfloat16, had learned the rounded value of the letterbox's black,
   which is always the same constant. Its own exam looked right, the PC and the phone got a model that is half blind to wide photos. `ml/fix_black.py` repairs such weights; `train_long.py --black` prevents it.
+- **A finite loss is not learning** (26 Dec 2026: f31 lost 6 GPU hours). In float16 the gradient scaler skips a step whose gradients are not finite and says nothing; `f.amax` under `torch.compile` gave such gradients at every step.
+  Before a long run is called good its loss must have FALLEN against the first lines and against an earlier run's log, and the number of steps the optimizer took must be the number of steps. A test on a CPU says nothing about float16: `ml/kaggle_long/f31.py test` (10 minutes of a T4).
 - NudeNet does not measure modesty (deep-V dress breast_covered 0.24, plain T-shirt 0.37): no thresholds fix that.
 
 ## Photo-cell map (`ml/cellmap.py`): lessons from 7-11 Dec 2026 (details and numbers: RESULTS.md)

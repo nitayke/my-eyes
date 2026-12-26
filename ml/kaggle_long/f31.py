@@ -1,5 +1,5 @@
-"""The jobs of f31, all from one set of options: python ml/kaggle_long/f31.py check|a|b|c [TEACHERS]   -> ml/kaggle_long/long-f31check, long-f31a, ...
-check = a few steps on a free CPU (every pack, the real teachers); a = the first 25 minutes on two T4s, to see that it runs well; b = goes on from a's state.pt with the same teachers; c = goes on from b's with TEACHERS.
+"""The jobs of f31, all from one set of options: python ml/kaggle_long/f31.py check|test|a|b|c|full [TEACHERS]   -> ml/kaggle_long/long-f31check, long-f31a, ...
+check = a few steps on a free CPU (every pack, the real teachers); test = ml/kaggle_long/probe.py and then 240 steps on two T4s with one pack and one teacher (half precision exists only there); a = the first 25 minutes on two T4s, to see that it runs well; b = goes on from a's state.pt with the same teachers; c = goes on from b's with TEACHERS; full = everything in one session (8.5 hours) with TEACHERS (a and b taught nothing: RUNS.md, 26 Dec).
 Push: cd ml/kaggle_long/long-f31a && kaggle kernels push -p . -t SECONDS   (check 9000, a 6000, b and c 32400)"""
 import json
 import subprocess
@@ -13,8 +13,12 @@ run = dict(name="f31", gpu=1, kernels=["long-pack-oi7", "long-pack-oi8", "oi-fet
            zone_weight=.3, patch=5.0, feat_end=.3, held_public=6000, held_from="oi_fetch3,oi_fetch4,oi_fetch5")
 if part == "check":
     run.update(gpu=0, two=2, steps=16, pause=0, bs=32, fresh_bs=16, buffer=128, warm=4, saves=1, log_every=2, exam_cut=200, held_public=600, settle=2)
+if part == "test":
+    run.update(packs="base", kernels=[], teachers="lp2=30:30", steps=240, pause=0, bs=512, buffer=4000, warm=60, saves=1, log_every=20, exam_cut=200, held_public=600, settle=2, name="t", probe=1)
 if part == "b":
     run.update(state="state.pt", pause=290, log_every=500, kernels=run["kernels"] + ["long-f31a"])
 if part == "c":  # the new teachers' weights come from the teachers' own job
     run.update(state="state.pt", pause=505, log_every=500, kernels=run["kernels"] + ["long-f31b", "teacher-ft14"])
+if part == "full":
+    run.update(name="f31", pause=500, log_every=250, kernels=run["kernels"] + ["teacher-ft14"])
 subprocess.run([sys.executable, "ml/kaggle_long/make.py", json.dumps(run), f"long-f31{part}"], check=True)
