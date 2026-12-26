@@ -2956,3 +2956,28 @@ Real use, each with its own thresholds (fitted on v9; `ml/real_use.py`: 834 regi
 - **A handful of wrong test labels made f31 look worse.** On v9 it covered 22.7% of the men at strict level 2 instead of f30g's 16.0%, and I told the user that it is weaker there. At equal recall both separate nude men from others equally well; the
   threshold hung on about six "nude" rows. I looked at 118 rows that a phone model disputes: 16 labels were wrong or cannot be told (a woodcut, a photo of surgery, a microscope picture, a swimwear catalogue cut above the chest, tiny swimmers), see
   `ml/locked_test.py`, v10. With right labels f31 covers fewer men than f30g (8.0 against 14.2). Before a model is called worse, look at the few rows that set its threshold.
+
+## Where f31 is still weak: phone pictures it never saw, and modestly dressed women at level 3 (27 Dec 2026, no test rows used)
+**It knows the phone regions of its training by heart.** Distance from its own three teachers (1/1000 nat, mean of six outputs, 95% interval over searches) on regions with a woman; "needless" = share of what the teachers call fine
+(strong < .15) that is covered at the threshold that keeps 95% of what they call exposed (> .5):
+
+| | f30b | f31 at 35,000 |
+|---|---|---|
+| trained on (200 regions of 108 searches) | 26.8 [21, 34], needless 0% | **13.0** [10, 16], needless 0% |
+| never seen (240 regions of 19 held-out searches) | 100.3 [73, 130], needless 18% | **90.6** [67, 117], needless 24% |
+
+- Public photos never had such a gap (f30b, 24 Dec: 34.5 trained on, 40.6 not). The reason is in the numbers of the run: 15,244 phone regions got 20% of the views, so each was shown in ~24 different cuts, ~10 times each; each of the
+  692,000 public photos in ~2 cuts. The run's own exam says the same: on unseen phone searches nothing moved after step 20,000 (51.8 -> 51.9), on unseen public photos it went on (39.9 -> 35.2).
+- **So on phone pictures neither more steps nor a bigger student is what is missing: the small one can follow its teachers almost perfectly there. Missing are different pictures** (or views that do not repeat: two pictures mixed into one, as in
+  "a good teacher is patient and consistent"; our trainer never did that). It fits the learning curve of 24 Dec (9 / 27 / 72 searches: 37 / 34 / 30% needless).
+- The hardest unseen searches: swimwear hauls 256, wrestling 189, pool vlogs 152, couples 113, surfers 106; the easiest: grocery haul 9, infographic 10, a fashion magazine 10.
+- f31 did get closer on the phone regions of the locked test too (DEV, none of their 141 searches is in the training; f30b -> f31): exposed 84 -> 46, bare shoulders 70 -> 46, modest women 58 -> 39, nobody 43 -> 33, about as close as on
+  internet photos of the same kind (68, 45, 98, 23). The held-out searches are simply harder ones.
+
+**Level 3 is where the student is furthest from its teachers.** Needless covers on phone regions (DEV) at 80 / 88 / 95% of what is level 3 only, in brackets of modestly dressed women alone:
+
+| f30g (the app) | k35g | f31's teachers together | the best of them alone (A17) |
+|---|---|---|---|
+| 4.9 / 7.6 / 16.4 (14.0 / 21.3 / 43.8) | 4.0 / 6.7 / 16.3 (11.1 / 19.6 / 49.4) | **2.0 / 4.0 / 8.9** (5.1 / 11.5 / 27.2) | 2.0 / 4.4 / 15.0 |
+
+Twice the needless covers of its teachers. More views of one picture (mirror, other cuts) were tried on 24-25 Dec: no gain. If the final weights keep this gap, level 3 gets more weight in the next training.
