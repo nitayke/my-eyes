@@ -1,7 +1,9 @@
 package app.filterspike
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SecureAnswerKeyTest {
@@ -24,5 +26,14 @@ class SecureAnswerKeyTest {
         assertEquals("com.whatsapp/profile", profile)
         assertNotEquals(profile, media)
         assertEquals("com.whatsapp.w4b/profile", FilterService.secureAnswerKey("com.whatsapp.w4b/profile"))
+    }
+
+    /** The question belongs to apps where photos are likely; a protected screen of any other app is left alone (user, 26 Dec 2026). */
+    @Test
+    fun onlyAppsWithPhotos_areAskedAbout() {
+        for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b", "com.android.chrome", "org.mozilla.firefox", "com.netflix.mediaclient"))
+            assertTrue(pkg, FilterService.mayShowSecureScreens(pkg))
+        for (pkg in listOf("com.example.bank", "com.google.android.apps.authenticator2", "com.zhiliaoapp.musically", ""))
+            assertFalse(pkg, FilterService.mayShowSecureScreens(pkg))
     }
 }

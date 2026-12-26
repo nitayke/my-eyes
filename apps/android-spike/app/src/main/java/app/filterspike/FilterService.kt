@@ -1729,6 +1729,13 @@ class FilterService : AccessibilityService() {
             logDebug { "protected screen ignored (home/system): $currentPkg" }
             return overlay.hideVeil()
         }
+        // A bank that is missing from our list, a payment page: photos are unlikely there, and a black screen with a question is only in the way (user, 26 Dec 2026).
+        if (!mayShowSecureScreens(currentPkg)) {
+            logDebug { "protected screen ignored (photos unlikely): $currentPkg" }
+            overlay.clearRects()
+            lastSig = null
+            return overlay.hideVeil()
+        }
         val kind = secureKindKey()
         if (secureShownKind == kind || secureGate.key == kind) return overlay.hideVeil()
         // A splash screen (TikTok's opening screen is FLAG_SECURE) must not raise the question every launch
@@ -1793,10 +1800,6 @@ class FilterService : AccessibilityService() {
     }
 
     private fun usesDisplayCapture() = !(Build.VERSION.SDK_INT >= 34 && prefs.captureMode == CaptureMode.AUTO)
-
-    /** Apps where a black display frame means a protected screen (not a dark video frame or a dark theme). */
-    private fun mayShowSecureScreens(pkg: String) = isWhatsAppPackage(pkg) ||
-        BROWSER_PKGS.any { pkg.startsWith(it) } || SECURE_APP_PKGS.any { pkg.startsWith(it) }
 
     private fun onSecureAnswer(kind: String, show: Boolean, remember: Boolean) {
         if (remember) prefs.setSecureAnswer(secureAnswerKey(kind), show)
@@ -2014,6 +2017,13 @@ class FilterService : AccessibilityService() {
         private const val SETUP_RETURN_WINDOW_MS = 10 * 60_000L
         internal fun isWhatsAppPackage(pkg: String): Boolean =
             pkg == "com.whatsapp" || pkg == "com.whatsapp.w4b"
+
+        /**
+         * The only apps whose protected screens are asked about: messages, private tabs and films, where photos are likely (user, 26 Dec 2026).
+         * On a display capture (Android 11-13) also the only ones where a black frame means a protected screen, not a dark video or theme.
+         */
+        internal fun mayShowSecureScreens(pkg: String): Boolean = isWhatsAppPackage(pkg) ||
+            BROWSER_PKGS.any { pkg.startsWith(it) } || SECURE_APP_PKGS.any { pkg.startsWith(it) }
 
         internal fun isTreeImageClass(className: String): Boolean =
             className.endsWith("ImageView") ||
