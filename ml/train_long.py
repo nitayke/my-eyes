@@ -508,11 +508,12 @@ def main(a):
             wh[i] = wh[j] = torch.maximum(wh[i], wh[j])
         if a.same_jitter:
             x, xt = same_jitter(x, xt, wh, strong)
-        if probe:
+        timed, t = probe, time.time()  # looked at once: the student's thread asks for a measurement at every log, also between two looks. f31 died of that at step 38,000 (26 Dec 2026)
+        if timed:
             torch.cuda.synchronize(tdev)
             t = time.time()
         p, seen, tok = teachers(xt)
-        if probe:
+        if timed:
             torch.cuda.synchronize(tdev)
             t_teach, probe = 1000 * (time.time() - t), False
         done = (x, torch.where(hard > 0.5, y, p), hard, seen.half(), wh) + ((tok,) if tok is not None else ())
