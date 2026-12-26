@@ -215,7 +215,7 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **onnx2tf turns torch's Hardsigmoid (MobileNetV3) into `RELU_0_TO_1`, which the GPU delegate does not run**
   (18 of 118 ops on the GPU, 35 ms vs 11 ms per region). `export_tflite.py` rewrites the activations with ReLU6
   and fails if `RELU_0_TO_1` remains. Check any new model with `apps/android-spike/tools/bench_phone.sh`.
-- After every student: `ml/mix_head.py` (nudity + a bit of reveal), `ml/head_feats.py` + `ml/refit_head.py` (level 3 fitted on our labels of phone regions, then level 2 on these and the labeled hard pictures, `--also`), then the thresholds. No training, minutes on this PC (RESULTS.md, 24 and 25 Dec 2026).
+- After every student: **`bash ml/judge_student.sh NAME WEIGHTS OUTDIR`** does the whole chain below (28 minutes, 27 Dec 2026). `ml/mix_head.py` (nudity + a bit of reveal; not when the teachers were mixed already, `nude_mix`), `ml/head_feats.py` + `ml/refit_head.py` (level 3 fitted on our labels of phone regions, then level 2 on these and the labeled hard pictures, `--also`), then the thresholds. No training, minutes on this PC (RESULTS.md, 24 and 25 Dec 2026).
 - App thresholds are written next to the model: `ml/calibrate_app.py NEW --compare OLD --write` -> `assets/modesty_320.json` (three levels x three sensitivities, the same rule as
   `ModestyThresholds.coverKind`; `ml/calibrate.py` is the older one-threshold version).
 - **Git Bash's `ps -ef` shows no arguments**, so `ps -ef | grep my_script | kill` finds nothing and the old copy goes on (25 Dec 2026: three copies of one queue ran side by side and ate the memory).

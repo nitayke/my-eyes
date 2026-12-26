@@ -54,7 +54,10 @@ if name == "--check":
     print(f"input {size} | max difference from the cached ft8 scores on {len(d)} images: {max(d):.4f} | {(time.time() - t) / len(d):.2f} s per image | free RAM {free_gb():.2f} GB"); sys.exit()
 only = os.environ.get("ROWS", "")  # ROWS=dev: the dev part only; ROWS=phone-dev: its phone regions, enough for level 2 (8 minutes for a teacher with 224 input)
 rows = [r for r in rows if not only or r["part"] == "dev" and ("phone" not in only or r["set"].startswith("phone"))]
-cache = f"ml/out/locked_v6_scores_{name}.json"; have = json.load(open(cache)) if os.path.exists(cache) else {}; todo = [r for r in rows if r["sha1"] not in have]; t = time.time()
+cache = f"ml/out/locked_v6_scores_{name}.json"
+if os.environ.get("LIST"):  # LIST=a.json: any pictures ([{"path"}]) instead of the locked test -> a_NAME.json beside it, by path
+    rows, cache = [dict(r, sha1=r["path"]) for r in json.load(open(os.environ["LIST"], encoding="utf-8"))], os.environ["LIST"].replace(".json", f"_{name}.json")
+have = json.load(open(cache)) if os.path.exists(cache) else {}; todo = [r for r in rows if r["sha1"] not in have]; t = time.time()
 def save(): json.dump(have, open(cache + ".tmp", "w")); os.replace(cache + ".tmp", cache)
 for k, r in enumerate(todo, 1):
     have[r["sha1"]] = score(r["path"])
