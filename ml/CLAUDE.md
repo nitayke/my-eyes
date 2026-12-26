@@ -28,7 +28,11 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   absence is not evidence), Open Images, no-people negatives, men, Wikimedia Commons incl. adult nudity
   (`fetch_commons.py`: blocked subcategory words + strict SigLIP child gate, photos only; since 4 Dec the
   assistant MAY view adult nudity to debug (developer's decision); anything that may show a minor
-  is dropped unviewed), phone-sized screenshots of public sites (`web_shots.py`), Openverse CC photos. **No porn datasets.**
+  is dropped unviewed), phone-sized screenshots of public sites (`web_shots.py`), Openverse CC photos.
+- **Any source is allowed since 27 Dec 2026 (user), porn datasets, web-scale collections and sets without a commercial license included** (until then: free licenses only, no porn, no web-scale sets).
+  What stays: (a) the child gate on every picture before anybody looks at it, whatever may show a minor is dropped unviewed; (b) published datasets before scraping sites (accounts and this PC's address get blocked, and nobody
+  checked who is in the pictures); from a web-scale set only pictures that its own safety score calls not explicit, nudity comes from sets made for it; (c) no locked test row in training, `ml/test_leak.py` / `ml/leak_sigs.py` on every new source;
+  (d) each new source gets a line here: where from, license, how many. The license of the **weights** we start from still has to allow commercial use.
 - Collector reports from friends: `ml/collector_ingest.py` unpacks a ZIP (or pulls from the private collector server) into `ml/data/collector/<friend>/`;
   each friend is fixed to train OR test (spec 6.2.5). Since 17 Dec 2026 (user): after local PC screening to drop private
   photos of third parties/minors, public-feed and UI/icon crops from train-friends MAY go to Modal/Kaggle for training (never Gemini).

@@ -93,8 +93,9 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   `ml/cover_log_pull.py` only when the user asks; suspected nudity passes the child gate first; the crops never leave the PC (no Gemini/Kaggle/Modal).
 - The user's own phone dumps stay on the PC (under `apps/android-spike/tools/build/`, gitignored); his own screen
   regions MAY go to Gemini for labels (user, 7 Dec 2026). Never other people's chats.
-- **No porn datasets.** Adult nudity only from Wikimedia Commons with the child gate; anything that may show a minor
-  is dropped unviewed (details: `ml/CLAUDE.md`).
+- **Any source of images is allowed for training and test sets, porn datasets included (user, 27 Dec 2026).** What stays: the child gate runs on
+  everything new before anybody looks at it, and anything that may show a minor is dropped unviewed. The rules above on private chats, friends' and other
+  people's phones stay too (details: `ml/CLAUDE.md`).
 - **Image labeling (user, 12 Dec 2026):** any agent (Claude, Gemini, etc.) may label images per `docs/labeling-guide.md` (`ml/CLAUDE.md`).
   **Never generate images with Gemini for data** (training or test sets). Generating app design art (illustrations,
   3D-style elements) with Gemini is allowed (user, 13 Dec 2026); keep such files out of `ml/data`.
