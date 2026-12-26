@@ -30,7 +30,7 @@ import train_student as ts  # noqa: E402
 from train_tpu import ORDERS, Features, cpu_state, kl, lr_at  # noqa: E402
 
 NT = len(ts.TARGETS)
-STRONG, NUDE = ts.TARGETS.index("t_strong"), ts.TARGETS.index("t_nude")
+STRONG, NUDE, WOMAN, CASUAL, REVEAL = (ts.TARGETS.index(t) for t in ("t_strong", "t_nude", "t_woman", "t_casual", "t_reveal"))
 
 
 class Views(torch.utils.data.Dataset):
@@ -116,13 +116,14 @@ class Draw(torch.utils.data.Sampler):
 
 class Buffer:
     """The last `n` scored views, on the GPU. draw(): a batch without repeats. strata = shares of the batch for views the teachers cover (strong or nude > .5) and for the
-    unsure ones (strong > .1 or nude > .02), whatever their share of the buffer; prio > 0: inside that, by (their last loss) ** prio, a new view first.
+    unsure ones (strong > .1 or nude > .02), whatever their share of the buffer; a third share is for the other women about whom level 3 has something to say (reveal or casual > .05).
+    prio > 0: inside that, by (their last loss) ** prio, a new view first.
     far: the pictures stay in the computer's memory and the batches are drawn there: 12,000 of them are 3.7 GB, and a T4 has 15 for them and a step of 512 views (10.4)."""
 
     def __init__(self, n, dim, prio, dev, strata=None, tokens=0, far=False):
         self.n, self.prio, self.full, self.at, self.dev, self.far = n, prio, 0, 0, dev, far
         home, self.pin = torch.device("cpu") if far else dev, far and dev.type == "cuda"
-        self.strata = torch.tensor([1 - sum(strata), strata[1], strata[0]], device=home) if strata else None
+        self.strata = torch.tensor([1 - sum(strata), strata[1], strata[0], *strata[2:]], device=home) if strata else None
         self.tok = torch.empty(n, tokens, 768, dtype=torch.float16, device=dev) if tokens else None
         self.kind = torch.zeros(n, dtype=torch.long, device=home)
         self.x = torch.empty((n, 3, ts.SIZE, ts.SIZE), dtype=torch.uint8, device=home, pin_memory=self.pin)
@@ -136,7 +137,10 @@ class Buffer:
         i = torch.arange(self.at, self.at + len(x), device=self.x.device) % self.n
         k = i.to(self.dev, non_blocking=True)
         strong, nude = p[:, STRONG], p[:, NUDE]
-        self.kind[i] = torch.where((strong > 0.5) | (nude > 0.5), 2, torch.where((strong > 0.1) | (nude > 0.02), 1, 0)).to(self.kind.device)
+        kind = torch.where((strong > 0.5) | (nude > 0.5), 2, torch.where((strong > 0.1) | (nude > 0.02), 1, 0))
+        if self.strata is not None and len(self.strata) > 3:  # f32: at level 3 the phone models are further from their teachers than at levels 1 and 2
+            kind = torch.where((kind == 0) & (p[:, WOMAN] > 0.3) & (p[:, [CASUAL, REVEAL]].amax(1) > 0.05), 3, kind)
+        self.kind[i] = kind.to(self.kind.device)
         self.x[i] = x
         for a, b in ((self.p, p), (self.hard, hard), (self.seen, seen), (self.wh, wh)) + (((self.tok, tok),) if tok is not None else ()):
             a[k] = b.to(self.dev, non_blocking=True).to(a.dtype)
@@ -162,7 +166,7 @@ class Buffer:
             key = torch.where(known, self.prio * torch.log(v.clamp(min=0) + 0.1 * mean), torch.log(mean.clamp(min=1e-6)) * self.prio + 1.5)
         if self.strata is not None:
             kind = self.kind[:self.full]
-            size = torch.bincount(kind, minlength=3).clamp(min=1)
+            size = torch.bincount(kind, minlength=len(self.strata)).clamp(min=1)
             key = key + torch.log(self.strata / size)[kind]
         return (key - torch.log(-torch.log(torch.rand_like(key).clamp(1e-9, 1 - 1e-7)))).topk(bs).indices
 
@@ -254,9 +258,10 @@ def settle(m, views, n):
 
 def needless(z, p):
     """The question that counts, with the teachers as judges: % of what they clearly leave alone that the student covers when it keeps 93-99% of what they clearly
-    cover (mean over these recalls; it chooses its own thresholds). strong = level 2, nude = level 1 (96-99.5%)."""
+    cover (mean over these recalls; it chooses its own thresholds). strong = level 2, nude = level 1 (96-99.5%), third = casual or reveal, level 3 (85-95%), which stands beside them since f32."""
+    z, p = (torch.cat([v, v[:, [CASUAL, REVEAL]].amax(1, keepdim=True)], 1) for v in (z, p))
     out = {}
-    for name, j, hi, lo, rec in (("strong", 5, 0.5, 0.15, torch.linspace(0.93, 0.99, 13)), ("nude", 4, 0.5, 0.05, torch.linspace(0.96, 0.995, 8))):
+    for name, j, hi, lo, rec in (("strong", 5, 0.5, 0.15, torch.linspace(0.93, 0.99, 13)), ("nude", 4, 0.5, 0.05, torch.linspace(0.96, 0.995, 8)), ("third", NT, 0.5, 0.15, torch.linspace(0.85, 0.95, 11))):
         a, b = z[p[:, j] >= hi, j], z[p[:, j] < lo, j]
         if len(a) >= 30 and len(b):
             out[name] = round(100 * float((b[None] >= torch.quantile(a, 1 - rec)[:, None]).float().mean()), 2)
@@ -621,6 +626,8 @@ def main(a):
                 line["skipped"], taken, seen_at = step - seen_at - (now - taken), now, step
                 if line["skipped"] > 0.5 * n and step - began > 60:  # the first dozen may be: the scale starts high
                     raise SystemExit(f"{line['skipped']} of the last {n:.0f} steps were skipped: the gradients are not finite, nothing is learned. {json.dumps(line)}")
+                if buf.strata is not None:  # of the views that come in: nothing special, unsure, covered (, level 3); their shares of a batch are --strata
+                    line["kinds"] = [round(v, 3) for v in (torch.bincount(buf.kind[:buf.full], minlength=len(buf.strata)) / buf.full).tolist()]
                 if gpu:
                     line["gb"] = round(torch.cuda.max_memory_allocated() / 1e9, 1)
                 if step in saves or step == total or paused:
@@ -716,7 +723,7 @@ def parser():
     ap.add_argument("--dropout", type=float, default=0.2)
     ap.add_argument("--same-view", type=int, default=0, help="1: the teachers see the student's picture with all its damage (blur, JPEG, small size), not the clean one")
     ap.add_argument("--phone-min", type=int, default=0, help="real phone regions with a shorter long side (in our half-size files) are not used")
-    ap.add_argument("--strata", default="", help="shares of a batch: views the teachers cover, unsure ones; e.g. 0.35,0.2")
+    ap.add_argument("--strata", default="", help="shares of a batch: views the teachers cover, unsure ones; e.g. 0.35,0.2; a third one = women about whom level 3 has something to say")
     ap.add_argument("--out-weight", default="", help="weight of the loss of the six main outputs; the app decides by strong, nude and woman")
     ap.add_argument("--soft-pos", default="", help="weight of the soft loss where the teachers say yes, for the six main outputs")
     ap.add_argument("--patch", type=float, default=0.0, help="weight of the teachers' patch tokens (7 x 7), learned by the student's last map")

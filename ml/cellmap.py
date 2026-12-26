@@ -421,9 +421,14 @@ def masked_loss(logits, t, hardneg=0.0, flatw=False):
 
 
 def predict(model, img):
+    """As the app feeds a screen: padded with black on the right and below, a MapNet to its full stride of 32 (CellMap.kt, "pad" of the sidecar)."""
     x = torch.from_numpy(img).permute(2, 0, 1).float()[None] / 255
     with torch.no_grad():
-        return torch.sigmoid(model(_pad8(x)))[0].numpy()
+        if not isinstance(model, MapNet):
+            return torch.sigmoid(model(_pad8(x)))[0].numpy()
+        h, w = x.shape[-2:]
+        y = torch.sigmoid(model(F.pad(x, (0, -w % 32, 0, -h % 32))))[0].numpy()
+        return y[:, :-(-h // STRIDE), :-(-w // STRIDE)]
 
 
 def load_split(part):

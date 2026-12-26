@@ -6,21 +6,21 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 
 ## Current state (27 Dec 2026, morning)
 - **App model: f30g with the second view** (0.6.1, the user's phone and Play's open test): `ml/out/f30/f30g.pt`, assets `ml/out/app_assets_061/`. Rollback `ml/out/app_assets_beta8/` (f30b).
-- **Next model, ready and not installed: f31g** = f31's final weights, levels 2 and 3 fitted again on our labels: `ml/out/f31/f31g.pt` + `f31g.json`, assets `ml/out/app_assets_062/`, built into 0.6.2 on the branch `app-polish` (`../my-eyes-app`). As much found as f30g; needless covers at strict / balanced: level 1 8.8 -> 6.6 / 4.1 -> 2.9%, level 2 5.9 -> 4.6 / 2.0 -> 1.7%, level 3 unchanged; on a
+- **Next model, ready and not installed: f31g** = f31's final weights, levels 2 and 3 fitted again on our labels: `ml/out/f31/f31g.pt` + `f31g.json`, assets `ml/out/app_assets_062/`, built into 0.6.2 on the branch `app-polish` (`../my-eyes-app`). As much found as f30g; needless covers at strict / balanced (locked v11): level 1 9.2 -> 6.9 / 4.0 -> 3.3%, level 2 5.6 -> 4.5 / 1.8 -> 1.6%, level 3 11.8 -> 10.9 / 5.2 -> 5.0%; on a
   public collection that nobody trained on a tenth of the needless covers, on app screens a quarter (RESULTS.md, 27 Dec). It has guide v8 (thong = level 2, open back alone = level 3); the app's model does not. **The model file and `modesty_320.json` go into the assets TOGETHER.**
 - **Photo map:** `cellmap_ph5` @0.25 in the spike since 26 Dec 19:07 (the user tries it before Play gets it), `cellmap_ph2b_d4` in Play.
 - **Teachers of the phone model** (chosen on DEV): `ft8+ft10+ft12+ft17*3+lp1_raw=40:40,ft15=30:30,lp2=30:30` (`ml/merge_teachers.py`; averages of weights are one network each). Teachers never train on test rows; new ones only with new labels.
 - **What is left to learn from them: at most a factor of two** (needless at 97% of strong 2.1% against 1.0%, level 3 at 95% 6.7% against 4.3%). The gap is on phone-like pictures it never saw: there nothing moved after step 20,000 of f31. So the next training is about different pictures, not about steps.
-- **Judge a student with `bash ml/judge_student.sh NAME WEIGHTS OUTDIR`** (locked v10, five folds, real use, reports; 17-28 minutes), then `ml/app_eval.py` (features from `ml/kaggle_app_feats/f31`), `ml/out/auto/pub` (public collection), `ml/export_tflite.py`. No `ml/mix_head.py` for students whose teachers were mixed (`nude_mix`).
-- Locked test **v10** decides (dev) and reports (test). `ml/data/test_more/labels_a.jsonl` (73 nude, 18 implied, 67 not nude; Wikimedia) waits for a v11.
+- **Judge a student with `bash ml/judge_student.sh NAME WEIGHTS OUTDIR`** (locked v11, five folds, real use, reports; 17-28 minutes), then `ml/app_eval.py` (features from `ml/kaggle_app_feats/f31`), `ml/out/auto/pub` (public collection), `ml/export_tflite.py`. No `ml/mix_head.py` for students whose teachers were mixed (`nude_mix`).
+- Locked test **v11** decides (dev) and reports (test): level-3 labels looked at, crowds of tiny people do not count at level 3, 142 new Commons photos. Level 3 is where nothing got better since f30g: the needless covers there are modestly dressed women, a third of them with a short sleeve.
 - **No more GPU on Modal without a new OK** (about $1.9 of free credit until 1 January). Kaggle: 30 GPU hours a week, new ones Saturday 08:00 PC time.
 
-| spec 2.3.4 paid-launch target, strict setting, locked v10, five folds | target | f30g (app) | f31g (next) |
+| spec 2.3.4 paid-launch target, strict setting, locked v11, five folds | target | f30g (app) | f31g (next) |
 |---|---|---|---|
-| Level 1: nudity found / covers of what is not nude | 99.5 / 25 | 99.3 / 8.8 | 99.3 / 6.6 |
-| Level 2: found / needless on phone regions | 97 / 20 | 96.6 / 5.9 | 96.6 / 4.6 |
+| Level 1: nudity found / covers of what is not nude | 99.5 / 25 | 99.4 / 9.2 | 99.4 / 6.9 |
+| Level 2: found / needless on phone regions | 97 / 20 | 96.6 / 5.6 | 96.6 / 4.5 |
 
-(Found is set by the thresholds: on all rows together the strict setting is at 99.5 and 97.0; out of fold it loses a little.) The balanced setting, the default: level 1 97.6 / 2.9, level 2 91.8 / 1.7, level 3 87.9 / 7.3.
+(Found is set by the thresholds: on all rows together the strict setting is at 99.6 and 97.0; out of fold it loses a little.) The balanced setting, the default: level 1 97.6 / 3.3, level 2 91.9 / 1.6, level 3 87.7 / 5.0.
 
 ## Conclusions that hold
 1. **Capacity is not the limit.** `mv4m` (f11) is no closer to ft8 on phone regions, and it is too slow on the Redmi. Stay on `mv4s`.
@@ -41,16 +41,16 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 Notes and plans of 24-27 Dec, word for word: [docs/archive/ml-runs-2026-12-24-to-27.md](../docs/archive/ml-runs-2026-12-24-to-27.md).
 
 1. **0.6.2 with f31g on the user's phone** (asked for in the morning summary of 27 Dec), then the user's own false-cover reports of the new model. The best measure there is now is the cover log, only when the user asks (`ml/cover_log_pull.py`).
-2. **f32: f31's final weights go on with different phone-like pictures** (`ml/kaggle_long/f32.py`). Everything else is f31's recipe.
+2. **f32: f31's final weights go on with different phone-like pictures** (`ml/kaggle_long/f32.py`), and with more weight on level 3: there the phone model is two to three times worse than its teachers (modest women covered at 88% of level 3 found: teachers 7.9%, f31g 22.0%; a short sleeve taken for a bare shoulder
+   by the teachers in 6 of 27, by f31g in 15). `casual` 1.2 instead of .7 and `reveal` 1.2 instead of 1 in the loss, 15% of every batch for women about whom level 3 has something to say. No new training of the teachers: they know it. Everything else is f31's recipe.
    - Pictures: `ml/kaggle_social` (job `modesty-social`, two T4s, about an hour): ~164,000 YouTube thumbnails, 66,000 pictures of women's fashion from Google Shopping, 31,500 from Instagram, 45,000 of clothes on models, some film posters. They come as files from one host, the child gate
      runs inside, the phone model and the teachers answer in the same job. 1.2% of them stay out of every training (`socheld`) to measure with (`--exam-rows`).
-   - Before the training, on this PC: `ml/leak_sigs.py` against the locked test; pictures that the teachers call exposed and the phone model does not stay out (on web pictures three of four of these are the teachers' mistakes: clothes without a person, sleeveless tops); those that only the
+   - Before the training, on this PC: `ml/leak_sigs.py` against the locked test (v11's new pictures are in its list), then `ml/f32_lists.py`; pictures that the teachers call exposed and the phone model does not stay out (on web pictures three of four of these are the teachers' mistakes: clothes without a person, sleeveless tops); those that only the
      phone model calls exposed are drawn more often.
    - Emojis as pictures of nobody (`ml/emoji_regions.py pack`: 10,328 regions, `"nobody": true` = the teachers are not asked). f31g still covers 3.0% of the people and hand emojis it never saw at level 2.
    - Watch in the first 20 minutes: `skipped` ~0, `gap` falling. Judge it like f31g; it goes to the user only if it is better.
 3. **The map:** `modesty-map-train-full` (four nets on 80,000 made-up screens and public web pages, with emojis pasted in) -> `ml/cellmap_compare.py` against `cellmap_ph5`, fine-tuning on the PC, export (notes in `ml/CLAUDE.md`).
-4. **Locked test v11** with the new nude pictures and hard negatives, half for dev; the main session looks at a TEST row before it changes.
-5. **Labels for the next teachers:** still to use guide v8: `build_ft14.py`, `build_hard.py` (`z_back` out of the level-2 zones). `women4` parts 21-38 are not labeled. No bulk labeling with our own agents since 27 Dec (user); batches for Antigravity go through the user.
+4. **Labels for the next teachers:** still to use guide v8: `build_ft14.py`, `build_hard.py` (`z_back` out of the level-2 zones). `women4` parts 21-38 are not labeled. No bulk labeling with our own agents since 27 Dec (user); batches for Antigravity go through the user.
 
 Also open:
 - `ml/data/domain_gap` train rows (~1,600) are not wired into training. Use ft8 soft labels but leave `t_woman` unlabeled (its recall there is 66%).

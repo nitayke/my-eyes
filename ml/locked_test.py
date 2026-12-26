@@ -35,6 +35,10 @@ v9 (26 Dec 2026) = v8 + ml/locked_test_fixes_v9.jsonl: guide v8 (user, 26 Dec 20
 v10 (27 Dec 2026) = v9 + ml/locked_test_fixes_v10.jsonl: the main session looked at 118 rows whose nudity label a phone model disputes (46 labelled nude with a low score in f30g or f31, 72 labelled not nude with a high one).
 102 labels were right. 12 rows are borderline now (nothing can be told, or medical pictures and an old woodcut), 1 is level 2 with nudity unknown, 2 are nude (small photos), 1 is out (may show a minor). Of the nine lowest nude
 rows of the new model four were such rows, and a handful of them decided the nudity thresholds of the app. The rows were chosen by the scores of both compared models, so v10 is kinder to every model than v9.
+v11 (27 Dec 2026) = v10 + ml/locked_test_fixes_v11.jsonl + ml/locked_test_add_v11.jsonl. Level 3: the main session looked at the 161 phone regions whose level-3 label the phone models and two teachers dispute, and changed only the
+15 clear mistakes (8 strapless or off-the-shoulder dresses and 5 necklines, slits or leggings had been called modest). 87 pictures of two searches for crowds got `slice: crowd`: every person in them is tiny, the guide asks the skin
+questions only from 1/6 of the picture's height on, and the labelers had split 32 to 53; they count at levels 1 and 2 and not at level 3 (a tenth of the level-3 positives were such crowds, and they had set the app's level-3 thresholds).
+New: 142 photos of Wikimedia Commons (set commons3: 81 nude or implied, 61 that show no nudity, mostly men; two Haiku votes agreed), half dev and half test by series. Again kinder to every model than the version before.
 
 Two numbers, each on its own rows (the set is not balanced, and need not be):
   - recall: share of positives covered (L1 nude rows for the nude rule, L2 strong rows for the level-2 rule);
@@ -55,13 +59,15 @@ os.environ.setdefault("LETTERBOX", "stretch")
 os.environ.setdefault("OUTPUTS", "zones")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10")
+VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11")
 VERSION = os.environ.get("LOCKED_VERSION", VERSIONS[-1])
 MANIFEST = f"ml/locked_test_{VERSION}.jsonl"
 FIXES = {"v2": ("v1", "ml/locked_test_fixes_v2.jsonl"), "v3": ("v2", "ml/locked_test_fixes_v3.jsonl"),
          "v5": ("v4", "ml/locked_test_fixes_v5.jsonl"), "v6": ("v5", "ml/locked_test_fixes_v6.jsonl"),
          "v7": ("v6", "ml/locked_test_fixes_v7.jsonl"), "v8": ("v7", "ml/locked_test_fixes_v8.jsonl"),
-         "v9": ("v8", "ml/locked_test_fixes_v9.jsonl"), "v10": ("v9", "ml/locked_test_fixes_v10.jsonl")}  # version -> (base version, fixes file)
+         "v9": ("v8", "ml/locked_test_fixes_v9.jsonl"), "v10": ("v9", "ml/locked_test_fixes_v10.jsonl"),
+         "v11": ("v10", "ml/locked_test_fixes_v11.jsonl")}  # version -> (base version, fixes file)
+ADD = {"v11": "ml/locked_test_add_v11.jsonl"}  # version -> new rows, with their sha1
 NEG_CATS = ("no_person", "man", "modest_woman", "level3_only", "drawing", "other_neg")
 TW = 0.40  # the app's level-2 woman gate (assets/modesty_320.json rule)
 
@@ -236,6 +242,12 @@ def build():
         base, fixes_path = FIXES[VERSION]
         rows = apply_fixes([json.loads(l) for l in open(f"ml/locked_test_{base}.jsonl", encoding="utf-8") if l.strip()],
                            fixes_path)
+        if VERSION in ADD:
+            have = {r["sha1"] for r in rows}
+            new = [json.loads(v) for v in open(ADD[VERSION], encoding="utf-8") if v.strip()]
+            if any(r["sha1"] in have for r in new):
+                sys.exit("a new row is already in the test")
+            rows += new
     else:
         rows = collect()
         for r in rows:

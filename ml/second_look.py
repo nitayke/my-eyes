@@ -2,6 +2,7 @@
 ModestyThresholds.isOpen and FilterService; the sidecar's look_inset (0 = off) and look_margin. The thresholds are fitted together with it (ml/calibrate_app.py --look).
 
     ml/.venv/Scripts/python ml/second_look.py f30b ml/out/f30/f30b.pt [--inset 0.12]      # the inner views of the locked test -> ml/out/locked_v7_inner12_f30b.json (~4 minutes)
+    ml/.venv/Scripts/python ml/second_look.py f31g ml/out/f31/f31g.pt --missing            # after a new version of the locked test: both views of the rows that have no score yet are added to the model's files
 """
 import argparse
 import json
@@ -57,6 +58,7 @@ def main():
     ap.add_argument("ckpt")
     ap.add_argument("--inset", type=float, default=INSET)
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--missing", action="store_true")
     a = ap.parse_args()
     os.environ.update(OUTPUTS="zones", LETTERBOX="stretch")
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -69,14 +71,33 @@ def main():
     torch.set_num_threads(a.threads)
     rows, t0, out = [json.loads(line) for line in open(MANIFEST, encoding="utf-8")], time.time(), {}
     net = ts.load_net(a.ckpt).eval().to(memory_format=torch.channels_last)
-    with ThreadPoolExecutor(a.threads) as ex, torch.inference_mode():
+
+    def score(rows, inset, out):
         for q in range(0, len(rows), 48):
             b = rows[q:q + 48]
-            x = torch.stack(list(ex.map(lambda r: ts.to_u8(ts.letterbox(inner(Image.open(r["path"]).convert("RGB"), a.inset))), b))).float() / 255
+            x = torch.stack(list(ex.map(lambda r: ts.to_u8(ts.letterbox(inner(Image.open(r["path"]).convert("RGB"), inset) if inset else Image.open(r["path"]).convert("RGB"))), b))).float() / 255
             for r, z in zip(b, net(x.to(memory_format=torch.channels_last), logits=True).double().numpy()):
                 out[r["sha1"]] = [round(float(v), 6) for v in sg(z)]
             if q % 1440 == 0:
                 print(q, "of", len(rows), f"{time.time() - t0:.0f} s", flush=True)
+
+    with ThreadPoolExecutor(a.threads) as ex, torch.inference_mode():
+        if a.missing:
+            for f, inset in ((f"ml/out/locked_v7_scores_{a.name}.json", 0), (cache(a.name, a.inset), a.inset)):
+                have = json.load(open(f, encoding="utf-8"))
+                old = [r for r in rows if r["sha1"] in have][:48]
+                again = {}
+                score(old, inset, again)
+                gap = max(abs(u - v) for r in old for u, v in zip(have[r["sha1"]], again[r["sha1"]]))
+                if gap > .02:
+                    sys.exit(f"{f}: these scores are not of these weights (difference {gap:.3f})")
+                score([r for r in rows if r["sha1"] not in have], inset, have)
+                n = min(map(len, have.values()))  # some files hold the six main answers only
+                have = {k: v[:n] for k, v in have.items()}
+                json.dump(have, open(f, "w", encoding="utf-8", newline="\n"))
+                print("filled:", f, len(have), f"| 48 known scores made again, largest difference {gap:.4f}")
+            return
+        score(rows, a.inset, out)
     json.dump(out, open(cache(a.name, a.inset), "w", encoding="utf-8", newline="\n"))
     print("written:", cache(a.name, a.inset))
 

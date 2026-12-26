@@ -21,6 +21,7 @@ import train_student as ts  # noqa: E402
 from locked_test import MANIFEST  # noqa: E402
 
 IN, UNIT = "ml/out/ft14_inputs", 30.0
+LEVEL3_WHY = ("t_reveal", "t_nude", "t_strong", "z_knee", "z_chest", "z_swim", "z_breast", "z_belly", "z_back", "z_shoulder", "z_thigh_up", "leggings")  # as in ml/kaggle_ft14/run.py
 NOPEOPLE = ("oi_neg", "oi_big_neg", "synth_neg")
 
 
@@ -49,6 +50,9 @@ def main():
     rows, _ = audit_old.old_rows()
     fix = json.load(open(f"{IN}/fix_old.json", encoding="utf-8"))
     rows = [dict(r, **fix.get(r["path"], {})) for r in rows]
+    for r in rows:  # a short sleeve is covered at no level since 23 Dec 2026; lp1 and lp2 were fitted without this line and call every second one level 3 (RESULTS.md, 27 Dec 2026)
+        if r.get("t_casual") == 1 and not any(r.get(k) for k in LEVEL3_WHY):
+            r["t_casual"] = None
     phone = json.load(open(f"{IN}/ft14_extra.json", encoding="utf-8"))["extra_rows"]
     hard = json.load(open("ml/out/auto/list_hard_all.json", encoding="utf-8"))
     out = {norm(r["path"]) for r in json.load(open(f"{IN}/held.json", encoding="utf-8"))}

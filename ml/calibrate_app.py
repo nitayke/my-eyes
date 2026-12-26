@@ -113,8 +113,8 @@ def fit3(x, small, g, mode, t):
         r = base | ((x[:, W] >= WG) & (x[:, R] >= tr))
         for tc in grid:
             c = r | ((x[:, W] >= WG) & (x[:, C] >= tc))
-            if c[g["l3"]].mean() >= mode["l3"] - 1e-9 and (best is None or c[g["annoy"]].mean() < best[0] - 1e-9):
-                best = (c[g["annoy"]].mean(), tr, tc)
+            if c[g["l3"]].mean() >= mode["l3"] - 1e-9 and (best is None or c[g["annoy3"]].mean() < best[0] - 1e-9):
+                best = (c[g["annoy3"]].mean(), tr, tc)
     return dict(t_reveal=float(best[1]), t_casual=float(best[2]))
 
 
@@ -130,7 +130,7 @@ def fit_views(x0, x1, small, g, mode, rounds=4):
     """Level by level (level 3 stands on level 2's thresholds). With the second view, which regions get it depends on the thresholds: fit, look again, fit again, and then try the thresholds around the best round
     with the app's own rule: the fewest needless covers that keep every recall. (Until 25 Dec 2026 the best round for all levels together was taken: level 2 paid for level 3's luck.)"""
     t, mean = {k: 0.5 for k in KEYS}, None if x1 is None else sg((lg(x0) + lg(x1)) / 2)
-    for level, f, bad, goals in ((1, fit1, "notnude", (("nude", "nude1"),)), (2, fit2, "annoy", (("nude", "nude2"), ("strong", "strong"))), (3, fit3, "annoy", (("l3", "l3"),))):
+    for level, f, bad, goals in ((1, fit1, "notnude", (("nude", "nude1"),)), (2, fit2, "annoy", (("nude", "nude2"), ("strong", "strong"))), (3, fit3, "annoy3", (("l3", "l3"),))):
         new, best = f(x0, small, g, mode, t), None
         if x1 is None:
             t.update(new)
@@ -191,14 +191,16 @@ def main():
     # SMALL_PX is in the phone's pixels; the crops were cut from half-size screens, except the first Instagram dump (until 24 Dec 2026 this compared the stored
     # size, so regions of up to 604 px got the small regions' threshold and every number below was too low: beta7 was shipped with t_strong .265 because of it)
     small = np.array([p and size[r["sha1"]] * (1 if "/label_set/img/instagram_" in r["path"] else 2) <= SMALL_PX for r, p in zip(rows, phone)])
+    crowd = np.array([r.get("slice") == "crowd" for r in rows])  # tiny people: levels 1 and 2 only (locked test v11)
     g = dict(nude=lab("t_nude") == 1, notnude=(lab("t_nude") == 0) & ((lab("t_strong") >= 0) | (cat == "nude_neg")), strong=phone & (cat == "l2_strong"),
-             l3=phone & np.isin(cat, ("shoulders", "level3_only")), annoy=phone & np.isin(cat, ANNOY))
+             l3=phone & ~crowd & np.isin(cat, ("shoulders", "level3_only")), annoy=phone & np.isin(cat, ANNOY), annoy3=phone & ~crowd & np.isin(cat, ANNOY))
 
     def table(tag, by_level):
         for level, c in by_level.items():
             f = lambda m: 100 * c[m].mean()  # noqa: E731
+            here = phone & ~crowd if level == 3 else phone
             print(f"  {tag:18s} level {level}: nudity {f(g['nude']):5.1f} | level-2 content {f(g['strong']):5.1f} (small {f(g['strong'] & small):5.1f}) | level-3 content {f(g['l3']):5.1f} | "
-                  f"needless on phone {f(g['annoy']):5.1f} (no person {f(phone & (cat == 'no_person')):4.1f}, modest {f(phone & (cat == 'modest_woman')):4.1f}, man {f(phone & (cat == 'man')):4.1f})"
+                  f"needless on phone {f(g['annoy3' if level == 3 else 'annoy']):5.1f} (no person {f(here & (cat == 'no_person')):4.1f}, modest {f(here & (cat == 'modest_woman')):4.1f}, man {f(here & (cat == 'man')):4.1f})"
                   + (f" | of what is not nude {f(g['notnude']):4.1f}" if level == 1 else ""))
     get = lambda n, f=None: (lambda s: np.array([s[r["sha1"]] for r in rows], float)[:, :6])(json.load(open(f, encoding="utf-8")) if f else load(n))  # noqa: E731
     full = lambda t, x0, x1: {k: cover(x, small, k, t) for k, x in views(cover, x0, x1, small, t)[0].items()}  # noqa: E731
