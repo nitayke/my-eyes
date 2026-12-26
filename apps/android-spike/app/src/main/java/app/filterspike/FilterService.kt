@@ -681,10 +681,12 @@ class FilterService : AccessibilityService() {
 
     /**
      * Another window comes over what is covered now: some of it may still be seen around the new one ([Behind]). Not on the home screen, whose window is empty where the wallpaper shows.
-     * A display capture has everything in it that can be seen.
+     * A display capture has everything in it that can be seen. [front]: the window that was photographed, null = the one that the system says is in front.
      */
-    private fun noteUnder() {
+    private fun noteUnder(front: Int? = null) {
         if (!behindOn || usesDisplayCapture() || onHomeScreen()) { under = null; return }
+        // A list in the sheet itself moved on: what was covered in the sheet is not behind it, and would come back over the screen when it closes.
+        if (under != null && (front ?: windowToScan(windows)?.id) == coversWindow) return
         val now = overlay.drawn().filter { !it.first.behind && !it.second.isEmpty }.map { (c, r) -> c.copy(rect = r) }
         // A menu over a dialog: both may have covers.
         if (now.isNotEmpty()) under = under.let { Under(it?.window ?: coversWindow, it?.covers.orEmpty() + now) }
@@ -1158,7 +1160,7 @@ class FilterService : AccessibilityService() {
         val coveredNow = overlay.currentRects.isNotEmpty() && own == null   // under a cover in the frame nothing can be found clean
         val tracked = kind == "display" && tracksInDisplay()
         // The list of windows may be late: no event told of this window before its picture.
-        if (kind == "window" && windowId != coversWindow && gen == generation) noteUnder()
+        if (kind == "window" && windowId != coversWindow && gen == generation) noteUnder(windowId)
         val behind = under?.takeIf { kind == "window" && it.window != windowId }?.covers.orEmpty()
         onWorker(bmp, reason) {
             val t0 = SystemClock.uptimeMillis()
