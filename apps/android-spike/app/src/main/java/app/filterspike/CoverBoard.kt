@@ -25,7 +25,7 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
     class Ask<C>(val cover: C, val rect: IntArray, val openTop: Boolean = false, val openBottom: Boolean = false)
 
     class Piece<C>(var cover: C, internal val box: FloatArray, internal var seen: IntArray, internal var seenAt: Float) {
-        /** What is drawn, content coordinates: [box], or still on the way back to it. */
+        /** What is drawn, content coordinates: [box] and room for its [doubt], or still on the way back to that. */
         internal val shown = box.copyOf()
         /** How far off each edge of [box] may be, px: [put]'s wobble when it was measured. */
         internal val doubt = FloatArray(4)
@@ -108,9 +108,6 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
             // Where something cuts the photo, the box says nothing about the photo.
             if (p.openTop) p.doubt[1] = UNKNOWN
             if (p.openBottom) p.doubt[3] = UNKNOWN
-            // Outwards at once.
-            p.shown[0] = min(p.shown[0], p.box[0]); p.shown[1] = min(p.shown[1], p.box[1])
-            p.shown[2] = max(p.shown[2], p.box[2]); p.shown[3] = max(p.shown[3], p.box[3])
             next += p
         }
         // Not asked for again: gone under a new cover, or fading.
@@ -118,6 +115,9 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         for (o in left) if (!o.leaving) { o.goneAt = now; o.openTop = false; o.openBottom = false }
         list.clear(); list += left; list += next
     }
+
+    /** The same screen was seen again, at rest: the boxes were right, and need no room any more. */
+    fun confirm() { for (p in list) for (i in 0..3) if (p.doubt[i] < UNKNOWN) p.doubt[i] = 0f }
 
     /** Everything goes at once: the screen is another one. */
     fun clear() {
@@ -186,8 +186,12 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         while (it.hasNext()) {
             val p = it.next()
             for (i in 0..3) {
-                val d = p.box[i] - p.shown[i]
-                if (d > -DONE_PX && d < DONE_PX) p.shown[i] = p.box[i] else { p.shown[i] += d * step; busy = true }
+                // A box that was measured while the content moved may be off: it gets room until a more exact one comes. A cut edge needs none, it lies where the screen ends.
+                val spare = if (i % 2 == 1 && !p.leaving && p.doubt[i] < UNKNOWN) p.doubt[i] * ROOM else 0f
+                val to = if (i < 2) p.box[i] - spare else p.box[i] + spare
+                val d = to - p.shown[i]
+                // Outwards at once, inwards softly.
+                if (if (i < 2) d < DONE_PX else d > -DONE_PX) p.shown[i] = to else { p.shown[i] += d * step; busy = true }
             }
             if (p.leaving) {
                 p.alpha = (1 - (now - p.goneAt) / FADE_MS).toFloat()
@@ -227,6 +231,8 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         /** The finder puts the edge of the same photo a few px to and fro. */
         private const val NOISE_PX = 6f
         private const val UNKNOWN = 1e9f
+        /** This share of what a box may be off is covered around it. */
+        private const val ROOM = 0.3f
         private const val DONE_PX = 0.5f
         /** A cover that a scan took back is gone after this. */
         const val FADE_MS = 140.0

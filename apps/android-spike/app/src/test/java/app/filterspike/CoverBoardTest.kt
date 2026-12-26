@@ -43,12 +43,35 @@ class CoverBoardTest {
         put(400.0, ask(480, 1440))
         var p = board.pieces.single()
         assertEquals(480, p.top.toInt())
-        assertEquals("the lower edge is still on its way", 1500, p.bottom.toInt())
+        assertTrue("the lower edge is still on its way, at ${p.bottom}", p.bottom >= 1500)
         var t = 416.0
         while (board.frame(t, glide)) t += 16
         p = board.pieces.single()
         assertEquals(listOf(0, 480, 1000, 1440), p.edges())
         assertTrue("took until $t", t < 1100)
+    }
+
+    @Test
+    fun aBoxMeasuredInMotionGetsRoomUntilAnExactOneComes() {
+        put(100.0, ask(500, 1500), wobble = 40f)
+        val p = board.pieces.single()
+        assertEquals("up and down only, from the first frame on", listOf(0, 488, 1000, 1512), p.edges())
+        assertFalse(board.frame(116.0, glide))
+        put(400.0, ask(500, 1500))
+        var t = 416.0
+        while (board.frame(t, glide)) t += 16
+        assertEquals(listOf(0, 500, 1000, 1500), p.edges())
+        // The same screen seen again, at rest, says that too.
+        board.clear()
+        put(700.0, ask(500, 1500), wobble = 40f)
+        board.confirm()
+        t = 716.0
+        while (board.frame(t, glide)) t += 16
+        assertEquals(listOf(0, 500, 1000, 1500), board.pieces.single().edges())
+        // Where the screen ends it needs none: the photo goes on there anyhow.
+        board.clear()
+        put(1000.0, ask(1500, 2400, openBottom = true), wobble = 40f)
+        assertEquals(listOf(0, 1488, 1000, 2400), board.pieces.single().edges())
     }
 
     @Test

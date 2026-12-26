@@ -1137,6 +1137,7 @@ class FilterService : AccessibilityService() {
                     Metrics.unchanged++
                     if (reason == "content") contentGapMs = ScanPlan.longerGap(contentGapMs)
                     if (second != null && held === second) releaseHeld("same screen")   // the first look was of the settled screen
+                    overlay.confirm()
                     Log.d(TAG, "scan: screen unchanged ($reason), ${SystemClock.uptimeMillis() - t0}ms")
                     afterScan(reason, changed = false)
                 }

@@ -232,6 +232,14 @@ class Overlay(
         if (buttonsShown) placeButtons() else scheduleButtons()
     }
 
+    /** A scan saw the very screen the covers were measured on, at rest: they need no room for a mistake any more. */
+    fun confirm() {
+        if (wobble == 0f) return
+        wobble = 0f
+        board.confirm()
+        step(android.os.SystemClock.uptimeMillis().toDouble())
+    }
+
     /** The covers on screen now (revealed ones too), in the screen coordinates of a frame captured at scroll offset [anchorY]. */
     fun coversAt(anchorY: Float): List<IntArray> {
         return covers.map { val dy = shift(it, anchorY); intArrayOf(it.rect.left, it.rect.top + dy, it.rect.right, it.rect.bottom + dy) }
