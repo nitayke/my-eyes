@@ -17,4 +17,6 @@ data class CoverRect(
     val openTop: Boolean = false, val openBottom: Boolean = false,
     /** What the photo looks like, to know it again after the user opened it ([RevealedPhotos]). */
     val print: RevealedPhotos.Print? = null,
+    /** A photo of the screen that a menu or a dialog opened over: it stands still, whatever scrolls in the new window ([Behind]). */
+    val behind: Boolean = false,
 )

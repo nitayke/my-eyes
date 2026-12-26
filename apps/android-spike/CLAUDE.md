@@ -97,6 +97,14 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   not a user permission) to the merged manifest; no other permission changed. Debug APK 49 -> 63 MB, Play AAB ~20 MB
   (R8 still off).
 
+## Covers behind a menu, a dialog or a sheet (27 Dec 2026, `Behind.kt`; unit tests only, not yet on the phone)
+- From API 34 only the active window is photographed. A ⋮ menu, dialog or bottom sheet with a window of its own took the covers of the screen behind it away (window event -> `clearRects`), and the photos stayed in
+  sight around it until it closed. Now `FilterService.under` keeps them (window id + covers as drawn), and every scan of the new window leaves the parts that its picture does not hide (alpha 0 there), up to four strips a cover.
+  They stand still while the sheet scrolls (`CoverBoard.Ask.still`), have no eye, and count neither for auto-skip nor in the cover log. Back in the first window they return at once, before its scan.
+- **What tells a sheet from a new screen:** a window as large as the screen whose upper edge is empty. A new screen with a hole for a video that has not started has its status bar painted, so it takes the covers away as before;
+  a large window that is not drawn yet shows none until its next picture. Never over the home screen (its window is empty where the wallpaper shows).
+- To check on the phone: log line `behind this window: N parts of M covers stay`; `exp.txt` `behind=0` = the old way. Sheets that live in the app's own window (probably Facebook's, TikTok's comments) never had the problem.
+
 ## Covers in motion (27 Dec 2026, branch `cover-ux`; measured in a replay on the PC, not yet on the phone)
 - **What Android tells:** `View` sends one scroll event 100 ms after the first motion the last one did not count, plus a frame (111 ms at 90 Hz, 117 at 60).
   So covers that move with the events take ~9 steps a second and trail by up to 100 ms of motion, and the first ~110 ms of a gesture are blind. But the event

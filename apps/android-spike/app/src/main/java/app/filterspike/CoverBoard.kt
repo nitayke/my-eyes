@@ -21,8 +21,11 @@ import kotlin.math.min
  * [alike]: two covers show the same picture.
  */
 class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false }) {
-    /** A cover that a scan asks for: [rect] is (left, top, right, bottom) on the screen of its frame. [openTop] / [openBottom]: the photo went on beyond the visible part there. */
-    class Ask<C>(val cover: C, val rect: IntArray, val openTop: Boolean = false, val openBottom: Boolean = false)
+    /**
+     * A cover that a scan asks for: [rect] is (left, top, right, bottom) on the screen of its frame. [openTop] / [openBottom]: the photo went on beyond the visible part there.
+     * [still]: it is known not to scroll ([Behind]).
+     */
+    class Ask<C>(val cover: C, val rect: IntArray, val openTop: Boolean = false, val openBottom: Boolean = false, val still: Boolean = false)
 
     class Piece<C>(var cover: C, internal val box: FloatArray, internal var seen: IntArray, internal var seenAt: Float) {
         /** What is drawn, content coordinates: [box] and room for its [doubt], or still on the way back to that. */
@@ -94,6 +97,7 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
             val still = free.firstOrNull { stands(it, a, anchor) }
             if (still != null) { free.remove(still); stand(still, a, anchor); next += still; continue }
             val box = floatArrayOf(a.rect[0].toFloat(), a.rect[1] + anchor, a.rect[2].toFloat(), a.rect[3] + anchor)
+            if (a.still) { next += Piece(a.cover, box, a.rect, anchor).also { wear(it, a, box[1], null, now, false); stand(it, a, anchor) }; continue }
             val old = free.filter { !it.fixed && same(it.box, box) }.maxByOrNull { overlap(it.box, box) }
             val p = if (old == null) Piece(a.cover, box, a.rect, anchor).also { it.doubt.fill(wobble); wear(it, a, box[1], null, now, melt) } else {
                 free.remove(old)
@@ -155,7 +159,8 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         p.cover = a.cover; p.goneAt = Double.NaN; p.alpha = 1f
         p.fixed = true; p.fixedAt = anchor
         p.seen = a.rect; p.seenAt = anchor
-        p.openTop = false; p.openBottom = false; p.doubt.fill(0f)
+        // A cut edge only says that there is no corner: such a cover does not grow.
+        p.openTop = a.still && a.openTop; p.openBottom = a.still && a.openBottom; p.doubt.fill(0f)
         for (i in 0..3) { p.box[i] = a.rect[i] + if (i % 2 == 1) anchor else 0f; p.shown[i] = p.box[i] }
         p.dressY = p.box[1]; p.formerY = p.box[1]
     }

@@ -264,7 +264,7 @@ class Overlay(
         val now = android.os.SystemClock.uptimeMillis().toDouble()
         val soft = fades && Motion.enabled
         if (board.pieces.isEmpty()) glide.start(now)
-        board.put(shown.map { CoverBoard.Ask(it, intArrayOf(it.rect.left, it.rect.top, it.rect.right, it.rect.bottom), it.openTop, it.openBottom) },
+        board.put(shown.map { CoverBoard.Ask(it, intArrayOf(it.rect.left, it.rect.top, it.rect.right, it.rect.bottom), it.openTop, it.openBottom, still = it.behind) },
             anchorY, wobble, now, soft = soft, melt = soft && !blurred, bars = bars)
         // Placed at once, and again on the next frame if anything moves: a cover is never drawn at an old place.
         step(now)

@@ -173,6 +173,16 @@ class FilterService : AccessibilityService() {
     private class Held(val gen: Int, val anchorY: Float, val wobble: Float, val covers: List<CoverRect>, val waiting: List<Rect>, val content: Rect, val fullScreenVideo: Boolean)
     private var held: Held? = null
 
+    /**
+     * What was covered on a screen when another window opened over it ([Behind]): the [covers] of [window], whole, where they were drawn. Null = nothing, or nothing of it can be seen
+     * any more. Main thread. `exp.txt` `behind=0`: such covers go, as before 27 Dec 2026.
+     */
+    private class Under(val window: Int, val covers: List<CoverRect>)
+    private var under: Under? = null
+    private val behindOn = Exp.int("behind", 1) == 1
+    /** The window that the covers on screen were found in. */
+    private var coversWindow = NO_WINDOW_ID
+
     /** Looks at a playing video without waiting for an event ([VideoWatch]); main thread. */
     private val watch = VideoWatch()
     private val watchRunnable = Runnable { lookAgain() }
@@ -219,6 +229,7 @@ class FilterService : AccessibilityService() {
             // An open question would lie on the lock screen and take its touches. It comes back with the first refused capture.
             if (::secureGate.isInitialized && secureGate.isShown) secureGate.hide() else secureSeenKind = null
             if (::overlay.isInitialized) {
+                under = null
                 overlay.opened.clear()   // photos the user opened stay open until now (user, 26 Dec 2026)
                 overlay.clearRects()
                 overlay.hideVeil(immediate = true)
@@ -292,6 +303,7 @@ class FilterService : AccessibilityService() {
         generation++
         scroll.settle()
         appFrames.clear()
+        under = null
         if (::overlay.isInitialized) {
             overlay.clearRects()
             overlay.hideVeil(immediate = true)
@@ -468,6 +480,7 @@ class FilterService : AccessibilityService() {
         DailyMetrics.onFilterStarted(this)
         excluded = isExcluded(currentPkg)
         if (excluded) return
+        under = null
         overlay.attach()
         onMotion("window", WINDOW_DEBOUNCE_MS)
     }
@@ -594,6 +607,7 @@ class FilterService : AccessibilityService() {
         if (excluded) {
             cancelScans()
             generation++
+            under = null
             overlay.detach()
         } else if (wasExcluded) {
             overlay.attach()
@@ -657,10 +671,37 @@ class FilterService : AccessibilityService() {
         peekWhy = null
         generation++
         memoryEpoch++   // untracked motion: page positions are no longer comparable
+        if (kind == "window") noteUnder()
         // System trigger: rects never follow moving content, they just go.
         overlay.clearRects()
+        if (kind == "window") coverAround()
         if (shouldVeil()) overlay.showVeil()
         if (kind == "scroll") scheduleScan(debounceMs, kind) else scanNowAndSettle(kind)
+    }
+
+    /**
+     * Another window comes over what is covered now: some of it may still be seen around the new one ([Behind]). Not on the home screen, whose window is empty where the wallpaper shows.
+     * A display capture has everything in it that can be seen.
+     */
+    private fun noteUnder() {
+        if (!behindOn || usesDisplayCapture() || onHomeScreen()) { under = null; return }
+        val now = overlay.drawn().filter { !it.first.behind && !it.second.isEmpty }.map { (c, r) -> c.copy(rect = r) }
+        // A menu over a dialog: both may have covers.
+        if (now.isNotEmpty()) under = under.let { Under(it?.window ?: coversWindow, it?.covers.orEmpty() + now) }
+    }
+
+    /** Until the new window is photographed its bounds tell where it is. When it closed again, the covers are back before the photos can be seen. */
+    private fun coverAround() {
+        val u = under ?: return
+        val w = windowToScan(windows) ?: return
+        val left = if (w.id != u.window) u.covers.flatMap { c -> strips(c, Behind.minus(ints(c.rect), ints(Rect().also { w.getBoundsInScreen(it) }))) }
+            else if (coversWindow != u.window) u.covers else return     // the same window may show another screen now
+        if (left.isNotEmpty()) overlay.setRects(left)
+    }
+
+    /** The parts [left] of cover [c], which is behind another window now. No round corners where it was cut. */
+    private fun strips(c: CoverRect, left: List<IntArray>): List<CoverRect> = left.map {
+        c.copy(rect = Rect(it[0], it[1], it[2], it[3]), openTop = c.openTop || it[1] > c.rect.top, openBottom = c.openBottom || it[3] < c.rect.bottom, revealable = false, behind = true)
     }
 
     private fun noteMotion(kind: String) {
@@ -862,7 +903,7 @@ class FilterService : AccessibilityService() {
     private fun lookAgain() {
         if (!started || excluded || !overlay.isAttached) return
         if (scanInFlight || main.hasCallbacks(scanRunnable)) return   // that scan plans the next look when it ends
-        if (homePkgs.getOrPut(currentPkg) { isHomeOrSystemPackage(currentPkg) } || keyboardShown()) return
+        if (onHomeScreen() || keyboardShown()) return
         Metrics.watchLooks++
         lastContentScanAt = SystemClock.uptimeMillis()   // a content event now would only repeat this look
         scanReason = WATCH
@@ -946,7 +987,7 @@ class FilterService : AccessibilityService() {
                 // Window capture excludes our own overlays: the veil stays up, nothing is exposed.
                 val bounds = Rect().also { window.getBoundsInScreen(it) }
                 captureWindow(window.id) { bmp, err ->
-                    onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, frameTime())
+                    onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, frameTime(), windowId = window.id)
                 }
             } else {
                 val now = SystemClock.uptimeMillis()
@@ -963,7 +1004,7 @@ class FilterService : AccessibilityService() {
                             windowCaptureFallbackUntil = SystemClock.uptimeMillis() + WINDOW_FALLBACK_RETRY_MS
                             startDisplayCapture(gen, reason, trigger, motionAt, scanStart)
                         } else {
-                            onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, frameTime())
+                            onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, frameTime(), windowId = fallbackId)
                         }
                     }
                 } else {
@@ -989,6 +1030,7 @@ class FilterService : AccessibilityService() {
         held = null
         lastSig = null   // the covers are gone: the same picture of the app needs them again
         appHidden = true
+        under = null
         overlay.clearRects()
         overlay.hideVeil(immediate = true)
     }
@@ -1052,7 +1094,7 @@ class FilterService : AccessibilityService() {
     private fun onCaptured(
         bmp: Bitmap?, err: String?, windowBounds: Rect?, kind: String, veilAtCapture: Boolean,
         exposedAt: Long?, gen: Int, reason: String, trigger: String, motionAt: Long, scanStart: Long,
-        frameAt: Double, own: OwnInFrame? = null,
+        frameAt: Double, own: OwnInFrame? = null, windowId: Int = NO_WINDOW_ID,
     ) {
         val capturedAt = SystemClock.uptimeMillis()
         val anchorY = anchorAt(frameAt)
@@ -1115,6 +1157,9 @@ class FilterService : AccessibilityService() {
         val confirm = doubtGen == gen
         val coveredNow = overlay.currentRects.isNotEmpty() && own == null   // under a cover in the frame nothing can be found clean
         val tracked = kind == "display" && tracksInDisplay()
+        // The list of windows may be late: no event told of this window before its picture.
+        if (kind == "window" && windowId != coversWindow && gen == generation) noteUnder()
+        val behind = under?.takeIf { kind == "window" && it.window != windowId }?.covers.orEmpty()
         onWorker(bmp, reason) {
             val t0 = SystemClock.uptimeMillis()
             // Same pixels as the last applied scan, nothing cleared or moved since (same generation, same scroll):
@@ -1500,6 +1545,11 @@ class FilterService : AccessibilityService() {
                 modScores.map { (r, s) -> Rect(r).apply { offset(off.left, off.top) } to s }, plainRects.map { it.rect },
                 frameRect, anchorY, motionToFrameMs = capturedAt - motionAt, captureMs = capturedAt - scanStart)
             val coverPixels = coverScan?.let { FlavorHooks.coverPixels(this, bmp, off, it) }
+            // What this window leaves in sight of the screen behind it stays covered. The picture of a window with a shadow has a margin for it that its bounds do not have.
+            val parts = if (behind.isEmpty()) null else Behind.around(behind.map { ints(it.rect) }, Behind.Picture(PhotoRegions.readPixels(bmp), bmp.width, bmp.height,
+                off.left - max(0, bmp.width - off.width()) / 2, off.top - max(0, bmp.height - off.height()) / 2), ints(display))
+            val around = parts.orEmpty().flatMapIndexed { i, p -> strips(behind[i], p) }
+            if (behind.isNotEmpty()) Log.d(TAG, "behind this window: " + if (parts == null) "nothing is seen" else "${around.size} parts of ${behind.size} covers stay")
             bmp.recycle()
             if (dumping && dumpDir != null) runCatching {
                 // Coordinates are in screen pixels; the PC annotator halves them for screen.jpg.
@@ -1537,9 +1587,10 @@ class FilterService : AccessibilityService() {
                     held = null
                     // A playing video: one clean frame does not uncover it, the next look has to agree.
                     val onScreen = overlay.currentRects
-                    val kept = if (!watchOn || kind != "window" || !quiet(reason) || confirm) emptyList()
+                    val kept = if (!watchOn || kind != "window" || windowId != coversWindow || !quiet(reason) || confirm) emptyList()
                         else VideoWatch.doubtful(covered, rects.map { ints(it.rect) },
                             regions.map { ints(Rect(it).apply { offset(off.left, off.top) }) })
+                            .filterNot { i -> onScreen[i].behind }
                             .map { i -> onScreen[i].copy(rect = Rect(covered[i][0], covered[i][1], covered[i][2], covered[i][3])) }
                     doubtGen = if (kept.isEmpty()) -1 else gen
                     if (kept.isNotEmpty()) Log.d(TAG, "watch: ${kept.size} covers look clean, one more look decides")
@@ -1550,8 +1601,10 @@ class FilterService : AccessibilityService() {
                         if (waiting.isNotEmpty()) held = Held(gen, anchor, wobble, overlay.currentRects + rects, waiting.map { it.rect }, content, fullScreenVideo)
                         overlay.setRects(overlay.currentRects + shown)
                     } else {
-                        if (waiting.isNotEmpty()) held = Held(gen, anchor, wobble, rects + kept + carried, waiting.map { it.rect }, content, fullScreenVideo)
-                        overlay.setRects(shown + kept + carried, anchor, wobble, bars, frameAt)
+                        if (parts == null) under = null     // another screen, or the menu closed
+                        if (waiting.isNotEmpty()) held = Held(gen, anchor, wobble, rects + kept + carried + around, waiting.map { it.rect }, content, fullScreenVideo)
+                        overlay.setRects(shown + kept + carried + around, anchor, wobble, bars, frameAt)
+                        coversWindow = windowId
                         if (replaced) doubtCovers("screen replaced")
                         else if (plan?.drift == true && reason != "scrolling") doubtCovers("cover off its photo")
                     }
@@ -1562,7 +1615,8 @@ class FilterService : AccessibilityService() {
                         val confirmed = second.waiting.count { w -> rects.any { CoverHold.samePhoto(ints(it.rect), ints(w)) } }
                         Log.d(TAG, "second look: $confirmed of ${second.waiting.size} waiting covers confirmed")
                     }
-                    if (coverScan != null) FlavorHooks.onCovers(this, coverScan, coverPixels, overlay.coversAt(anchor), waiting.map { ints(it.rect) })
+                    if (coverScan != null) FlavorHooks.onCovers(this, coverScan, coverPixels,
+                        overlay.coversAt(anchor).filterIndexed { i, _ -> !overlay.currentRects[i].behind }, waiting.map { ints(it.rect) })
                     // Photos past the limits of one scan get the next one, so this screen does not count as done.
                     lastSig = if (unclassified.isEmpty()) sig?.at(anchor) else null
                     restGen = if (ScanPlan.scanRest(unclassified.size, scored = newRegions - unclassified.size, restScans)) gen else -1
@@ -1693,7 +1747,7 @@ class FilterService : AccessibilityService() {
      */
     private fun maybeSkip(rects: List<CoverRect>, content: Rect, fullScreenVideo: Boolean) {
         if (!prefs.autoSkip || !fullScreenVideo || SHORT_VIDEO_PKGS.none { currentPkg.startsWith(it) }) return
-        val frac = coveredFraction(rects, content)
+        val frac = coveredFraction(rects.filterNot { it.behind }, content)
         Log.d(TAG, "auto-skip check: covered=%.2f streak=$skipStreak gap=${SystemClock.uptimeMillis() - lastSkipAt}".format(java.util.Locale.US, frac))
         if (frac < SKIP_COVER_FRAC) {
             skipStreak = 0; streakNotified = false; return
@@ -1858,7 +1912,7 @@ class FilterService : AccessibilityService() {
 
     /** A refusal that comes late belongs to the screen before: it must not ask over the lock screen, or push away the scan of the next app. */
     private fun onRefused(gen: Int) {
-        if (gen == generation) return onSecureScreen()
+        if (gen == generation) { under = null; return onSecureScreen() }
         if (scanPending) { scanPending = false; scheduleScan(captureWait(), "pending") }
     }
 
@@ -1875,6 +1929,8 @@ class FilterService : AccessibilityService() {
             if (secureGate.key == kind) { secureGate.hide(); scheduleScan(max(captureWait(), VEIL_DOWN_SETTLE_MS), "window") }
         }, SECURE_BACK_MS)
     }
+
+    private fun onHomeScreen() = homePkgs.getOrPut(currentPkg) { isHomeOrSystemPackage(currentPkg) }
 
     /** True for the home-screen app(s) (any CATEGORY_HOME handler, e.g. com.miui.home) and SystemUI overlays. */
     private fun isHomeOrSystemPackage(pkg: String): Boolean {

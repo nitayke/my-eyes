@@ -257,4 +257,27 @@ class CoverBoardTest {
         board.frame(132.0, glide)
         assertEquals(CoverBoard.NO_TOP, a.from); assertEquals(CoverBoard.NO_BOTTOM, a.until)
     }
+
+    @Test
+    fun aCoverBehindASheetStandsStillWhileTheSheetScrolls() {
+        fun photo() = Ask("photo", intArrayOf(0, 300, 1000, 900), openBottom = true, still = true)
+        board.put(listOf(photo(), ask(1200, 1500, "sheet")), 0f, 0f, 100.0, soft = true)
+        board.frame(100.0, glide)
+        path.moved(200f, 200f, 150.0)
+        glide.frame(400.0)
+        board.frame(400.0, glide)
+        val behind = board.pieces.single { it.fixed }
+        assertEquals(listOf(0, 300, 1000, 900), behind.edges())
+        assertTrue("no round corner where the sheet cuts it", behind.cutBottom)
+        assertEquals(1000, board.pieces.single { !it.fixed }.top.toInt())
+        // The next scan of the sheet asks for the same cover again.
+        board.put(listOf(photo(), ask(1000, 1300, "sheet")), 200f, 0f, 450.0, soft = true)
+        board.frame(450.0, glide)
+        assertTrue(behind === board.pieces.single { it.fixed && !it.leaving })
+        assertEquals(2, board.pieces.size)
+        // The sheet closed, and the scan of the app's own screen finds the photo as usual.
+        board.put(listOf(ask(300, 900, "photo")), 0f, 0f, 900.0, soft = false)
+        board.frame(900.0, glide)
+        assertEquals(1, board.pieces.size)
+    }
 }
