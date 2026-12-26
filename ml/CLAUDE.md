@@ -191,6 +191,8 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - Online teacher (ft7 on the student's augmented view, `train_student.py --teacher`, 12 Dec): ~30% of batch time on
   the T4, ~670 s per 60k epoch (precomputed labels: 565 s), no OOM at bs 96 with conv-medium.
 - **Push with `ml/.venv/Scripts/python ml/kaggle_push.py SECONDS DIR...`** (27 Dec 2026): it checks every source before the push and compares what Kaggle attached after it.
+- **Never download from thousands of sites in a Kaggle job** (27 Dec 2026): `modesty-web-p0` and `p1` (149,000 links of COYO-700M on 33,000 sites each) were both cancelled about five minutes after their start, just as the downloads began; neither the user
+  nor this session did it, so it was probably Kaggle's own protection (not proven, no message). The small probe (4,480 links) went through. Do not push `ml/kaggle_web_fetch` parts again: the account holds everything we have. Take sets that hold the pictures themselves (one host).
 - **Kernel chains:** a kernel that was cancelled **or ended with an error** is "not a valid kernel source": Kaggle leaves it out and still says "successfully pushed" (27 Dec 2026: the rest of f31 waited 1.6 h in the GPU queue without
   the checkpoint it had to go on from). `kernels output` does bring such a job's files, so they can go into a private dataset. Pass big intermediate files (labels, embeddings,
   `last.pt`) through a private dataset instead (`nitayke/modesty-v8-state`). `ml/kaggle_v8_resume/make_resume.py`
