@@ -52,47 +52,84 @@ class ScrollTracker {
      */
     private var lockKey: String? = null
     private var lockHasDelta = false
+    /**
+     * Windows in which a vertical scroller has already reported real pixel deltas (`scrollDeltaY`).
+     * Chrome's `WebView` often emits a position-only (`scrollY`) event 200-2000+ ms AFTER the
+     * `FrameLayout` fling ended (long past [IDLE_MS]); letting it run replayed the entire scroll
+     * a second time and jumped covers off the ad (74 times in one 2-min Chrome log, 26 Dec 2026),
+     * and also let tiny position-only widgets (`maxScrollY=11`) shift covers.
+     */
+    private val deltaWindows = HashSet<Int>()
 
-    fun onScroll(e: AccessibilityEvent): Kind {
-        val dx = e.scrollDeltaX
-        val dy = e.scrollDeltaY
+    fun onAppChanged() {
+        lockKey = null
+        lockHasDelta = false
+        deltaWindows.clear()
+        lastScrollY.clear()
+    }
+
+    fun onScroll(e: AccessibilityEvent): Kind = onScrollEvent(
+        windowId = e.windowId,
+        className = e.className?.toString() ?: "",
+        dx = e.scrollDeltaX,
+        dy = e.scrollDeltaY,
+        scrollY = e.scrollY,
+        maxScrollY = e.maxScrollY,
+        maxScrollX = e.maxScrollX,
+        isList = ListScrollProbe.applies(e),
+        now = SystemClock.uptimeMillis(),
+    )
+
+    internal fun onScrollEvent(
+        windowId: Int,
+        className: String,
+        dx: Int,
+        dy: Int,
+        scrollY: Int,
+        maxScrollY: Int,
+        maxScrollX: Int,
+        isList: Boolean = false,
+        now: Long = SystemClock.uptimeMillis(),
+    ): Kind {
         // AccessibilityRecord marks an unset delta as -1 on both axes.
         val hasDelta = !(dx == -1 && dy == -1)
-        val key = "${e.windowId}/${e.className}"
-        val now = SystemClock.uptimeMillis()
+        val key = "$windowId/$className"
         if (now - lastAt > IDLE_MS) lockKey = null          // a new gesture
         val lock = lockKey
         if (lock != null && lock != key && (lockHasDelta || !hasDelta)) {
-            if (e.maxScrollY > 0 && e.scrollY >= 0) lastScrollY[key] = e.scrollY
+            if (maxScrollY > 0 && scrollY >= 0) lastScrollY[key] = scrollY
             return Kind.DUPLICATE
         }
-        if (ListScrollProbe.applies(e)) {
+        if (!hasDelta && maxScrollY > 0 && windowId in deltaWindows) {
+            if (scrollY >= 0) lastScrollY[key] = scrollY
+            return Kind.DUPLICATE
+        }
+        if (isList) {
             lockKey = key; lockHasDelta = true
             lastAt = now                     // keeps the gesture (and the lock) alive
             return Kind.LIST
         }
         val move: Int? = when {
-            hasDelta && dy != 0 -> dy
+            hasDelta && dy != 0 -> { deltaWindows += windowId; dy }
             hasDelta && dx != 0 -> { x += dx; return Kind.HORIZONTAL }
-            e.maxScrollY > 0 && e.scrollY >= 0 -> {
-                val prev = lastScrollY.put(key, e.scrollY)
-                if (prev == null) null else e.scrollY - prev
+            maxScrollY > 0 && scrollY >= 0 -> {
+                val prev = lastScrollY.put(key, scrollY)
+                if (prev == null) null else scrollY - prev
             }
-            e.maxScrollX > 0 -> return Kind.HORIZONTAL
+            maxScrollX > 0 -> return Kind.HORIZONTAL
             hasDelta -> 0          // a scroll event that moved nothing
             else -> null
         }
-        if (hasDelta && e.maxScrollY > 0 && e.scrollY >= 0) lastScrollY[key] = e.scrollY
+        if (hasDelta && maxScrollY > 0 && scrollY >= 0) lastScrollY[key] = scrollY
         if (move == null) return Kind.UNKNOWN
         lockKey = key
         lockHasDelta = hasDelta
-        addMove(move)
+        addMove(move, now)
         return Kind.VERTICAL
     }
 
     /** Content moved up by [move] px just now (from an event, or measured by [ListScrollProbe]). */
-    fun addMove(move: Int) {
-        val now = SystemClock.uptimeMillis()
+    fun addMove(move: Int, now: Long = SystemClock.uptimeMillis()) {
         val dt = (now - lastMoveAt).coerceIn(MIN_DT_MS, MAX_DT_MS)
         val v = move * 1000f / dt
         velocity = if (now - lastMoveAt > IDLE_MS) v else velocity * (1 - SMOOTH) + v * SMOOTH
