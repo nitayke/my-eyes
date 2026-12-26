@@ -48,6 +48,7 @@ class Views(torch.utils.data.Dataset):
         self.phone = np.array(["/phone_train/" in r["path"].replace("\\", "/") for r in rows], bool)
         self.phone_at = np.where(self.phone)[0]
         self.app = np.array(["/app_screens/" in r["path"] for r in rows], bool)  # regions of public app screens (ml/kaggle_app_screens), full size
+        self.sure = np.array([bool(r.get("nobody")) for r in rows], bool)  # pictures of nobody, whatever the teachers see in them (emojis, ml/emoji_regions.py): their labels always count
         self.maps, self.recent = {}, collections.deque(maxlen=12)
 
     def __len__(self):
@@ -86,7 +87,9 @@ class Views(torch.utils.data.Dataset):
                     near.thumbnail((360, 360))
                     self.recent.append(near)
             im = ts.augment(im, rng, is_layout=layout, info=info, looks=looks)
-        if not self.trust or info.get("look"):  # the cards around the photo may show what the photo does not
+        if self.sure[i]:
+            pass
+        elif not self.trust or info.get("look"):  # the cards around the photo may show what the photo does not
             hard = np.zeros(NT, bool)
         elif info.get("cropped"):  # a crop cannot add skin or people, but it can cut them away
             hard = hard & (y == 0)
@@ -318,6 +321,8 @@ def main(a):
         mine = [r for r in rows if app.get(r["path"]) in out_a]
         held["apps"] = random.Random(32).sample(mine, min(1500, len(mine)))
         rows = [r for r in rows if app.get(r["path"]) not in out_a]
+    for f in a.exam_rows.split(",") if a.exam_rows else []:  # pictures that no training may use, only to measure with (ml/kaggle_social)
+        held[re.sub(r"^rows_|\.json$", "", os.path.basename(f))] = json.load(open(f, encoding="utf-8"))
     gone = {r["path"] for v in held.values() for r in v}
     if a.drop:  # near-copies of test pictures, and photos that are held out or may show a minor (ml/build_hard.py: file names without a folder). After the choice of the held-out
         # photos: one more name on a list would exchange four fifths of them for photos that were trained on
@@ -344,7 +349,10 @@ def main(a):
     data = Views(rows, a.packs, a.zoom_p, a.looks, a.trust, same=bool(a.same_view), phone_min=a.phone_min)
     state = os.path.join(a.out, "state.pt")  # a machine can be taken away, and a session ends: the next one goes on from the last save
     st = next((torch.load(f, map_location="cpu", weights_only=False) for f in (state, a.state) if a.resume and f and os.path.exists(f)), None)
-    draw = Draw(w, [(data.phone, a.phone_share), (data.app, a.app_share)], 77 + a.seed + (st["step"] if st else 0))
+    kinds = [(np.array([k in r["path"] for r in rows], bool), float(v)) for k, v in (p.split("=") for p in a.shares.split(",") if p)]
+    for k, (m, v) in zip(a.shares.split(","), kinds):
+        say(f"{int(m.sum())} rows of {k.split('=')[0]} get {v:.1%} of the views")
+    draw = Draw(w, [(data.phone, a.phone_share), (data.app, a.app_share)] + kinds, 77 + a.seed + (st["step"] if st else 0))
     say(f"{len(rows)} rows, {int(data.phone.sum())} real phone regions = {float(draw.w[torch.as_tensor(data.phone)].sum() / draw.w.sum()):.0%} of the views, {int(data.app.sum())} regions of app screens = {float(draw.w[torch.as_tensor(data.app)].sum() / draw.w.sum()):.0%}; {len(hit)} boosted; held out:",
         {k: len(v) for k, v in held.items()}, "searches", sorted(out_q)[:4], "...")
     held = {k: v for k, v in held.items() if not a.exam_sets or k in a.exam_sets.split(",")}
@@ -716,6 +724,8 @@ def parser():
     ap.add_argument("--held-from", default="", help="the public photos of the exam come from these files only, e.g. those that the start weights never saw")
     ap.add_argument("--app-share", type=float, default=0.0, help="share of the views that come from app screens (rows with /app_screens/ in their path)")
     ap.add_argument("--drop", default="", help="a.json,b.json: lists of paths, or of file names, that must not be used")
+    ap.add_argument("--shares", default="", help="/social/=0.35,/phone_synth_emoji/=0.01: these shares of the views come from the rows whose path holds this")
+    ap.add_argument("--exam-rows", default="", help="rows.json,...: more pictures to measure with, each file a set of its own; their pictures are in --packs too")
     ap.add_argument("--exam-only", default="", help="a.pt,b.pt: only measure these weights")
     ap.add_argument("--exam-on-train", type=int, default=0, help="1: examine rows that are trained on, of the same kinds and as many")
     ap.add_argument("--exam-sets", default="", help="only these sets, of phone,public,apps (public brings `look`, the same photos in imitated screens)")

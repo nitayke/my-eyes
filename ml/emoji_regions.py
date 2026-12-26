@@ -3,11 +3,13 @@ background; f30g covers 9.5% of the people and hand emojis on dark at level 2). 
 
     ml/.venv/Scripts/python ml/emoji_regions.py get                    # pictures: iamcal/emoji-data, Apple's look at 160 px (WhatsApp's is almost the same) and Google's at 136 px -> ml/data/emoji
     ml/.venv/Scripts/python ml/emoji_regions.py make OUT 3 [--seed 1]  # 3 regions of every emoji -> OUT/*.png, OUT/fit.json, OUT/test.json (rows for ml/head_feats.py)
+    ml/.venv/Scripts/python ml/emoji_regions.py pack OUT 4 [--seed 7]  # only the emojis of the fit part -> OUT/emoji_0.bin + OUT/rows_emoji.json, a pack for ml/train_long.py ("nobody": the teachers are not asked)
 
 fit / test: a quarter of the emojis, all skin tones of one together, is only in the test. License of the pictures: Apple's and Google's (Apache 2.0) own; training and tests only, never in the app."""
 import argparse
 import collections
 import concurrent.futures
+import io
 import json
 import os
 import random
@@ -116,11 +118,30 @@ def make(out, n, seed):
     print({k: len(v) for k, v in rows.items()}, "regions;", len(test), "emojis only in the test;", round(sum(os.path.getsize(r["path"]) for v in rows.values() for r in v) / 1e6, 1), "MB")
 
 
+def pack(out, n, seed):
+    from levels import ZONES
+    pics = json.load(open(f"{ROOT}/pictures.json", encoding="utf-8"))
+    mine = [r for r in pics if zlib.crc32(b"split " + r["name"].encode()) % 4]
+    os.makedirs(out, exist_ok=True)
+    rows, at, zero = [], 0, dict.fromkeys(["t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude", "t_strong", *ZONES], 0)
+    with open(f"{out}/emoji_0.bin", "wb") as f:
+        for r in mine:
+            rnd, people = random.Random(f"{seed} {r['path']}"), r["category"] == "People & Body"
+            for k in range(n * 3 if people else n):  # hands and faces are what the phone models see skin in
+                b = io.BytesIO()
+                region(r["path"], mine, rnd).save(b, "JPEG", quality=rnd.randint(80, 95))
+                f.write(b.getvalue())
+                rows.append(dict(path=f"/kaggle/tmp/phone_synth_emoji/{r['path'].split('/')[3]}_{os.path.basename(r['path'])[:-4]}_{k}.jpg", src="emoji", nobody=True, trusted=True, sample_w=2.0, img=["emoji_0.bin", at, b.tell()], **zero))
+                at += b.tell()
+    json.dump(rows, open(f"{out}/rows_emoji.json", "w", encoding="utf-8", newline="\n"))
+    print(len(rows), "regions of", len({r["name"] for r in mine}), f"emojis, {at / 1e6:.0f} MB")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["get", "make"])
+    ap.add_argument("what", choices=["get", "make", "pack"])
     ap.add_argument("out", nargs="?")
     ap.add_argument("n", nargs="?", type=int, default=2)
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
-    get() if a.what == "get" else make(a.out, a.n, a.seed)
+    get() if a.what == "get" else (make if a.what == "make" else pack)(a.out, a.n, a.seed)

@@ -77,7 +77,7 @@ def picture(i):
     return Image.open(io.BytesIO(maps[f][off:off + n].tobytes())).convert("RGB")
 
 
-WEIGHTS = "ema_35000.pt"  # f31 at step 35,000 (dataset modesty-f31-state); last_ema.pt, with modesty-long-f31end as a source, for the final weights
+WEIGHTS = "f31/last_ema.pt"  # the final weights of f31 (job modesty-long-f31end); 27 Dec 2026 before the end: "ema_35000.pt" of the dataset modesty-f31-state
 net = ts.load_net(one(WEIGHTS)).eval().to(memory_format=torch.channels_last)
 w, b = net.head[3].weight, net.head[3].bias
 hs, t = np.zeros((len(ids), w.shape[1]), "float16"), time.time()

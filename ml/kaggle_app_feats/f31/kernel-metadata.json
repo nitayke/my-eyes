@@ -1,6 +1,6 @@
 {
-  "id": "nitayke/modesty-app-feats-f31",
-  "title": "modesty-app-feats-f31",
+  "id": "nitayke/modesty-app-feats-f31g",
+  "title": "modesty-app-feats-f31g",
   "code_file": "run.py",
   "language": "python",
   "kernel_type": "script",
@@ -17,6 +17,7 @@
     "nitayke/modesty-app-screens-p0",
     "nitayke/modesty-app-screens-p1",
     "nitayke/modesty-app-screens-p2",
-    "nitayke/modesty-app-screens-p3"
+    "nitayke/modesty-app-screens-p3",
+    "nitayke/modesty-long-f31end"
   ]
 }

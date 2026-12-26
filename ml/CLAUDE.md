@@ -33,6 +33,9 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   What stays: (a) the child gate on every picture before anybody looks at it, whatever may show a minor is dropped unviewed; (b) published datasets before scraping sites (accounts and this PC's address get blocked, and nobody
   checked who is in the pictures); from a web-scale set only pictures that its own safety score calls not explicit, nudity comes from sets made for it; (c) no locked test row in training, `ml/test_leak.py` / `ml/leak_sigs.py` on every new source;
   (d) each new source gets a line here: where from, license, how many. The license of the **weights** we start from still has to allow commercial use.
+  Sources since then: `ml/kaggle_social` (27 Dec, all Hugging Face, one host; child gate inside, no locked row may be near them): `l3afai/youtube-thumbnails` (license "other", ~164,000), `Marqo/marqo-gs-woman-fashion` (Google Shopping, no license given, half of 131,705),
+  `kkcosmos/instagram-images-with-captions` (license unknown, 31,512), `Marqo/fashion200k` (Apache 2.0, two of nine files, ~45,000), `skvarre/movie_posters-100k` (six files). Looked at and left out: a memes set (one template again and again), `scene-genie/instagram-dataset-big` (3% women,
+  the gate drops 60%), a set of leaked selfies of a dating app (never). Emojis: `iamcal/emoji-data` (`ml/emoji_regions.py`). `markandey14/nsfw_detection_xl` (MIT) was only read to measure with, nothing kept.
 - Collector reports from friends: `ml/collector_ingest.py` unpacks a ZIP (or pulls from the private collector server) into `ml/data/collector/<friend>/`;
   each friend is fixed to train OR test (spec 6.2.5). Since 17 Dec 2026 (user): after local PC screening to drop private
   photos of third parties/minors, public-feed and UI/icon crops from train-friends MAY go to Modal/Kaggle for training (never Gemini).

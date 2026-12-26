@@ -3042,3 +3042,58 @@ So the new thresholds do not lose nudity on pictures from outside the test, and 
 
 **Thresholds by app?** In the real-use list (834 regions of 118 screens) WhatsApp has 257 regions, 2 with anything exposed: a higher threshold there would cost nearly nothing. But the new model covers nothing there for nothing at the balanced setting already
 (3 of 834 in all, YouTube), so the list is too small to choose a number by. Look again after the next reports.
+
+## f31's final weights: the next model of the app (27 Dec 2026, morning)
+`f31g` = the last averaged weights of `long-f31end` (45,000 steps, 23 million views), levels 2 and 3 fitted again on our labels (`ml/judge_student.sh`, 17 minutes). Locked v10, five folds, second view; found / needless in %, for levels 2 and 3 on phone
+regions (in brackets: no person, modest women, men), for level 1 on everything that is not nude.
+
+| | f30g (the app, 0.6.1) | f31r (step 35,000) | **f31g (final)** | paid-launch target |
+|---|---|---|---|---|
+| strict, level 1 | 99.3 / 8.8 | 99.5 / 8.6 | 99.3 / **6.6** | 99.5 / 25 |
+| strict, level 2 | 96.6 / 5.9 (2.7, 12.2, 14.2) | 96.6 / 4.5 (2.1, 10.1, 8.0) | 96.6 / 4.6 (2.3, 10.1, 7.4) | 97 / 20 |
+| strict, level 3 | 94.5 / 14.1 | 93.9 / 13.8 | 93.9 / 14.3 | |
+| balanced, level 1 | 98.2 / 4.1 | 97.6 / 3.4 | 97.6 / **2.9** | |
+| balanced, level 2 | 91.9 / 2.0 (1.3, 3.6, 3.1) | 91.9 / 1.9 (1.2, 3.2, 3.7) | 91.8 / 1.7 (.9, 3.2, 3.7) | |
+| balanced, level 3 | 87.6 / 7.2 | 87.6 / 6.8 | 87.9 / 7.3 (1.8, 23.0, 5.6) | |
+| relaxed, level 2 | 87.3 / 1.2 | 87.9 / 1.0 | 87.7 / 1.0 | |
+| relaxed, level 3 | 80.7 / 5.1 | 83.1 / 4.2 | 83.1 / 4.4 | |
+
+- **On the locked test the last 10,000 steps changed nothing** beyond a few needless covers at level 1. On our labeled pictures outside it (out of fold) the final weights are about a tenth better: needless at 88 / 95% found on phone regions strong 4.2 / 10.0 -> 3.5 / 8.6,
+  casual 7.8 / 17.6 -> 7.0 / 16.1, reveal 6.1 / 13.8 -> 5.5 / 12.3; app regions 9.9 -> 8.7 (found 92.9 -> 94.5); hard photos 15.9 -> 13.8 (found 88.7 -> 87.3). So f31g it is.
+- **More steps help only on photos of the kind it has many of.** Distance from the teachers on held-out pictures at step 0 / 5,000 / 20,000 / 35,000 / 45,000: phone searches 58.5 / 62.0 / 51.8 / 51.9 / 49.3, public photos 63.9 / 42.7 / 39.9 / 35.2 / 33.4, app screens
+  12.7 / 9.2 / 6.6 / 6.2 / 5.9, imitated screens 42.3 / 38.0 / 36.0 / 33.4 / 30.6.
+- **Real use** (780 regions that the teachers do not cover, 54 that they do, 61 false-cover reports), strict / balanced: needless at level 2 f30g 32 / 3, f31r 13 / 3, f31g 26 / 2; found 53 / 48, 51 / 48, 52 / 49; reports still covered at level 2 22 / 9, 20 / 6, 18 / 9, at level 3
+  41 / 26, 29 / 20, 32 / 21, at level 1 7 / 4, 1 / 1, 2 / 1.
+- **The 72 new nude pictures** (above): all found at level 1 at every setting but relaxed (71). Men who show no nudity, of 45, balanced, level 1 / 2: 6 / 7 (f30g as on the phone 21 / 11).
+
+**A public collection that nobody trained on** (`markandey14/nsfw_detection_xl` on Hugging Face, MIT; two random samples, 389 "explicit" and 280 "harmless" left after the child gate). The pictures were only read into memory, nobody looked at them, only scores were kept
+(`ml/out/auto/pub`). Judges: the mean of three teachers (ft13, ft15, ft17) on every picture. Balanced setting, missed / needless:
+
+| | f30g as on the phone | f30g, thresholds of v10 | f31r | **f31g** |
+|---|---|---|---|---|
+| surely nude (teachers >= .8), 274: missed at level 1 | 3 | 4 | 4 | **3** |
+| nude (>= .5), 298: missed at level 1 | 7 | 10 | 8 | 7 |
+| nudity < .2: covered at level 1 | 13.0% | 6.4% | 3.8% | **3.5%** |
+| exposed (>= .5), 397: missed at level 2 | 17 | 19 | 19 | 20 |
+| nothing exposed (< .1), 238: covered at level 2 | 10 | 5 | 1 | **1** |
+| no level 3 either, 223: covered at level 3 | 11 | 9 | 1 | **1** |
+| the same at the strict setting: levels 2 / 3 | 26 / 30 | 26 / 30 | 6 / 5 | 5 / 6 |
+
+As much found and a tenth of the needless covers. It also settles a doubt: the higher nudity thresholds of v10 lose nothing here.
+
+**App screens** (135,677 regions of 2024 Android apps, 2,743 labeled; `ml/app_eval.py`, one view), f30g as on the phone -> f31g:
+
+| level, sensitivity | all covers | exposed | level 3 content | modest women | men | drawn or a figure | no person | not labeled |
+|---|---|---|---|---|---|---|---|---|
+| 1 balanced | 584 -> 90 | 63 -> 17 | 48 -> 19 | 23 -> 1 | 11 -> 2 | 178 -> 21 | 94 -> 10 | 167 -> 20 |
+| 2 balanced | 1,195 -> 696 | 285 -> 299 | 170 -> 150 | 58 -> 31 | 15 -> 4 | 250 -> 40 | 141 -> 39 | 276 -> 133 |
+| 2 strict | 1,992 -> 1,053 | 315 -> 312 | 249 -> 234 | 120 -> 78 | 31 -> 13 | 467 -> 82 | 283 -> 87 | 527 -> 247 |
+| 3 balanced | 1,826 -> 1,267 | 307 -> 315 | 311 -> 324 | 153 -> 139 | 20 -> 11 | 338 -> 65 | 172 -> 55 | 525 -> 358 |
+
+A quarter of the needless covers at level 2 (464 -> 114 of the labeled ones) and more of the exposed found. (f31 trained on most of these regions with the teachers' answers, f30g did not: the public collection above is the cleaner proof.)
+Emojis nobody trained on (level 2 balanced): people and hands 3.0%, others .8%, as f31r; they come into the next training as pictures of nobody.
+
+**What does not help any more (dev half, 628 modest / 130 strong / 125 level-3 phone regions, f31r):**
+- *More views of a picture.* Needless at 97 / 92% of strong: one view 4.5 / 2.1, two (the app) 2.1 / 1.1, with the mirror image 2.4 / 1.8, four 2.4 / .8, six 2.7 / 1.3; the teachers 1.0 / .8. Level 3 at 95 / 88%: 7.0 / 3.2, 6.7 / 3.2, 6.5 / 2.7, 5.9 / 3.2,
+  6.7 / 3.3; the teachers 4.3 / 1.9. All inside the noise. So a factor of two at most is left to learn from these teachers.
+- *Another rule for nudity.* At level 2 only 8 of 28 needless covers (balanced) and 19 of 102 (strict) come from the nudity output alone, and it holds 10 of 52 nude phone regions that nothing else would find. No threshold of its own for small pictures either.

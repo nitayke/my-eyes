@@ -53,9 +53,9 @@ def teacher(n):
     return hits[0]
 
 
-want = RUN.pop("packs", "base").split(",")
-rows = [one(f"rows_{p}.json") for p in want]
-files = [f for r, p in zip(rows, want) for f in sorted(glob.glob(f"{os.path.dirname(r)}/{p}_*.bin"))]
+want, only = RUN.pop("packs", "base").split(","), [p for p in RUN.pop("exam_rows", "").split(",") if p]  # only: packs to measure with, never trained on
+rows, measure = [one(f"rows_{p}.json") for p in want], [one(f"rows_{p}.json") for p in only]
+files = [f for r, p in zip(rows + measure, want + only) for f in sorted(glob.glob(f"{os.path.dirname(r)}/{p}_*.bin"))]
 size = sum(os.path.getsize(f) for f in files)
 room = shutil.disk_usage("/tmp").free
 say(f"{len(files)} files, {size / 1e9:.1f} GB; free in /tmp {room / 1e9:.0f} GB")
@@ -74,6 +74,8 @@ if RUN.pop("probe", 0):  # which gradients stop being finite, and with which set
     say("probe exit", p.returncode)
 cmd = [sys.executable, f"{app}/train_long.py", "--rows", ",".join(rows), "--packs", packs, "--out", out, "--init", init if init == "imagenet" else one(init),
        "--teacher", ",".join(teacher(n) for n, _ in TEACHERS), "--teacher-w", ",".join(w for _, w in TEACHERS), "--fonts", os.path.dirname(one("inter_medium.ttf")), "--boost-ids", one("boost_ids.json"), "--tmp", "/tmp"]
+if measure:
+    cmd += ["--exam-rows", ",".join(measure)]
 if "exam_only" in RUN:
     RUN["exam_only"] = ",".join(one(f) for f in RUN["exam_only"].split(","))
 for k in ("drop", "state", "more"):  # files of a dataset or of an earlier job
