@@ -647,6 +647,7 @@ class FilterService : AccessibilityService() {
         overlay.touchEnabled = prefs.touchTrigger
         overlay.revealEnabled = prefs.revealButton
         overlay.fades = !usesDisplayCapture()
+        overlay.blurred = prefs.blurCovers
     }
 
     private fun onMotion(kind: String, debounceMs: Long) {
@@ -744,7 +745,8 @@ class FilterService : AccessibilityService() {
             val ev = pendingList.getAndSet(null) ?: return@execute
             val dy = runCatching { listProbe.measure(ev) }.getOrNull()
             val at = listProbe.measuredAt
-            if (dy != null && dy != 0) main.post { scroll.addMove(dy, sentAt = at); onContentMoved() }
+            val top = listProbe.top; val bottom = listProbe.bottom; val boundsAt = listProbe.boundsAt
+            if (dy != null && dy != 0) main.post { overlay.within(top, bottom, boundsAt); scroll.addMove(dy, sentAt = at); onContentMoved() }
         }
     }
 
@@ -1458,23 +1460,27 @@ class FilterService : AccessibilityService() {
             val t2 = SystemClock.uptimeMillis()
             val screenRegions = regions.map { Rect(it).apply { offset(off.left, off.top) } }
             val plainRects = modCovers
-            // Covers show a heavy blur of what they hide (user, 4 Dec 2026), from this same frame.
-            // The whole content area is blurred too: it becomes the next scroll curtain.
-            val tBlur = System.nanoTime()
-            val blurCovers = prefs.blurCovers
-            val tint = getColor(R.color.cover)
-            val rects = if (!blurCovers) plainRects else plainRects.map { c ->
-                c.copy(blur = Blur.of(bmp, Rect(c.rect).apply { offset(-off.left, -off.top) }, tint))
-            }
+            // How each cover looks, from this same frame ([CoverLook]). Whatever goes wrong here, the photo is covered.
+            val tLook = System.nanoTime()
+            var bars: ScreenBars.Seen? = null
+            val rects = if (plainRects.isEmpty()) plainRects else runCatching {
+                val f = CoverLook.Frame(PhotoRegions.readPixels(bmp), bmp.width, bmp.height)
+                fun inFrame(r: IntArray) = intArrayOf(r[0] - off.left, r[1] - off.top, r[2] - off.left, r[3] - off.top)
+                val photos = regions.map { ints(it) }
+                // Not in a display capture: there the status bar's own icons are in the frame, and our covers.
+                if (kind == "window") bars = ScreenBars.look(f, local.top..local.bottom, off.top, photos)
+                val page = CoverLook.page(f, ints(local), photos + plainRects.map { inFrame(ints(it.rect)) } + own?.masks.orEmpty().map { inFrame(it) })
+                plainRects.map { it.copy(skin = CoverSkin(CoverLook.of(f, inFrame(ints(it.rect)), page, it.openTop, it.openBottom))) }
+            }.onFailure { Log.e(TAG, "cover look", it) }.getOrDefault(plainRects)
+            val lookMs = (System.nanoTime() - tLook) / 1e6
             // The curtain is only ever shown through shouldVeil(), which is false with the veil off (the default).
-            val frame = if (blurCovers && prefs.veilMode != VeilMode.OFF)
+            val frame = if (prefs.blurCovers && prefs.veilMode != VeilMode.OFF)
                 Blur.of(bmp, local, getColor(R.color.curtain), Blur.SCREEN_CELLS) else null
             val frameRect = Rect(local).apply { offset(off.left, off.top) }
-            val blurMs = (System.nanoTime() - tBlur) / 1e6
             // inferTotal = t2 - t1 = readPx + memory lookups + thumbs + classify stages + memory.visible + the rest (covers, rules).
             Log.d(TAG, "scan breakdown: find=${t1 - t0} inferTotal=${t2 - t1} classifyBlock=$classifyMsAll " +
-                "readPx=%.1f memGet=%.1f memVisible=%.1f blur=%.1f covers=${rects.size} new=$newRegions".format(
-                    java.util.Locale.US, readPxNs / 1e6, memNs / 1e6, memVisNs / 1e6, blurMs))
+                "readPx=%.1f memGet=%.1f memVisible=%.1f look=%.1f covers=${rects.size} new=$newRegions".format(
+                    java.util.Locale.US, readPxNs / 1e6, memNs / 1e6, memVisNs / 1e6, lookMs))
             if (FlavorHooks.wantsFrames) runCatching {
                 // Collector: the frame as the user saw it, for an error report. Boxes in bitmap coordinates.
                 val coverBoxes = plainRects.map { Rect(it.rect).apply { offset(-off.left, -off.top) } }
@@ -1544,7 +1550,7 @@ class FilterService : AccessibilityService() {
                         overlay.setRects(overlay.currentRects + shown)
                     } else {
                         if (waiting.isNotEmpty()) held = Held(gen, anchor, wobble, rects + kept + carried, waiting.map { it.rect }, content, fullScreenVideo)
-                        overlay.setRects(shown + kept + carried, anchor, wobble)
+                        overlay.setRects(shown + kept + carried, anchor, wobble, bars, frameAt)
                         if (replaced) doubtCovers("screen replaced")
                         else if (plan?.drift == true && reason != "scrolling") doubtCovers("cover off its photo")
                     }
@@ -1573,7 +1579,7 @@ class FilterService : AccessibilityService() {
                     val shownAt = SystemClock.uptimeMillis()
                     if (rects.isNotEmpty()) lastDetectionAt = shownAt
                     // Where the motion -> cover latency goes (sums to latencyMs): sched = motion until the scan starts (the
-                    // screenshot interval, debounce), pre = capture callback until the worker starts, tail = blur etc.
+                    // screenshot interval, debounce), pre = capture callback until the worker starts, tail = the covers' looks etc.
                     Log.d(TAG, "latency parts: sched=${scanStart - motionAt} capture=${capturedAt - scanStart} " +
                         "pre=${t0 - capturedAt} find=${t1 - t0} infer=${t2 - t1} tail=${workerEnd - t2} main=${shownAt - workerEnd} " +
                         "total=${shownAt - motionAt} trigger=$trigger")

@@ -20,7 +20,7 @@ class ScrollReplayTest {
         val before = Score(); val after = Score()
         for ((i, m) in motions.withIndex()) for (hz in intArrayOf(60, 90)) {
             val t = tape(m, hz, 100L + i, bars); val f = first(t)
-            before.add(play(t, Before(f), f)); after.add(play(t, After(f), f))
+            before.add(play(t, Before(f), f)); after.add(play(t, After(f, ScreenBars.Seen(t.top, t.bottom, !bars, !bars)), f))
         }
         return before to after
     }

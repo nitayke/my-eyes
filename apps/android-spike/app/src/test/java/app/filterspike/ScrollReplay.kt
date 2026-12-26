@@ -212,7 +212,7 @@ internal object ScrollReplay {
     }
 
     /** One cover on one frame: which photo it is for, and its edges on the screen. */
-    class Drawn(val top: Float, val bottom: Float)
+    class Drawn(val photo: Int, val top: Float, val bottom: Float)
 
     interface Way { fun event(e: Event) {}; fun scan(s: Scan) {}; fun caught(s: Scan) {}; fun touch(t: Double) {}; fun frame(t: Double): List<Drawn> }
 
@@ -233,15 +233,15 @@ internal object ScrollReplay {
         override fun scan(s: Scan) { boxes = s.boxes; anchor = anchors.getValue(s) }
         override fun frame(t: Double): List<Drawn> {
             if (t - last >= 160) { v = 0f; lead = 0f }
-            return boxes.map { Drawn(it.top + anchor - y - max(lead, 0f), it.bottom + anchor - y - min(lead, 0f)) }
+            return boxes.map { Drawn(it.photo, it.top + anchor - y - max(lead, 0f), it.bottom + anchor - y - min(lead, 0f)) }
         }
     }
 
-    /** Covers as they move now. */
-    class After(first: List<Box>, private val wobblePerSpeed: Float = 12f) : Way {
+    /** Covers as they move now. [bars]: the phone's bars, as the scans see them. */
+    class After(first: List<Box>, private val bars: ScreenBars.Seen? = null) : Way {
         private val path = ScrollPath()
         private val glide = CoverGlide(path)
-        private val board = CoverBoard<Box>()
+        val board = CoverBoard<Box>()
         private var y = 0f
         private var alive = true
         init { board.put(first.map(::ask), 0f, 0f, 0.0, soft = false); glide.start(0.0) }
@@ -250,12 +250,13 @@ internal object ScrollReplay {
         override fun touch(t: Double) { path.held(t) }
         override fun scan(s: Scan) {
             val at = s.asked - FRAME_LAG
-            board.put(s.boxes.map(::ask), path.offset(at, s.done), path.wobble(at, s.done), s.done, soft = true)
+            board.put(s.boxes.map(::ask), path.offset(at, s.done), path.wobble(at, s.done), s.done, soft = true, melt = true, bars = bars)
             alive = true
         }
         override fun frame(t: Double): List<Drawn> {
             if (alive) { val a = glide.frame(t); val b = board.frame(t, glide); alive = a || b }
-            return board.pieces.filter { !it.leaving }.map { Drawn(it.top, it.bottom) }
+            // What a bar hides of a cover it hides of the photo too, so it counts as covered.
+            return board.pieces.filter { !it.leaving }.map { Drawn(it.cover.photo, it.top, it.bottom) }
         }
     }
 

@@ -145,4 +145,93 @@ class CoverBoardTest {
         assertTrue("covered down to ${p.bottom}", p.bottom >= 2240)
         assertTrue(p.top <= 1300)
     }
+
+    @Test
+    fun aCoverKeepsTheLookOfItsFirstScan() {
+        put(100.0, ask(500, 1500, "a1"))
+        put(400.0, ask(504, 1490, "a2"))
+        val p = board.pieces.single()
+        assertEquals("a2", p.cover)
+        assertEquals("a1", p.dress)
+        assertEquals("the surface lies still on the photo", 500f, p.dressTop, 0f)
+        assertEquals(0f, p.before, 0f)
+    }
+
+    @Test
+    fun whenMuchMoreOfThePhotoIsSeenTheLookChangesOverSoftly() {
+        put(100.0, ask(2000, 2300, "a1", openBottom = true))
+        put(400.0, ask(1700, 2300, "a2", openBottom = true))
+        val p = board.pieces.single()
+        assertEquals("a2", p.dress); assertEquals("a1", p.former)
+        assertEquals(1f, p.before, 0f)
+        assertEquals(1700f, p.dressTop, 0f); assertEquals(2000f, p.formerTop, 0f)
+        assertTrue(board.frame(400 + CoverBoard.SETTLE_MS / 2, glide))
+        assertEquals(0.5f, p.before, 0.01f)
+        assertEquals("opaque all along", 1f, p.alpha, 0f)
+        var t = 420.0 + CoverBoard.SETTLE_MS
+        while (board.frame(t, glide)) t += 16
+        assertEquals(0f, p.before, 0f); assertEquals(null, p.former)
+    }
+
+    @Test
+    fun aNewCoverStartsWithThePhotosColoursWhenAsked() {
+        board.put(listOf(ask(500, 1500)), 0f, 0f, 100.0, soft = true, melt = true)
+        assertTrue(board.frame(100.0, glide))
+        val p = board.pieces.single()
+        assertEquals(1f, p.before, 0f); assertEquals(null, p.former); assertEquals(1f, p.alpha, 0f)
+        assertFalse(board.frame(100 + CoverBoard.SETTLE_MS, glide))
+        assertEquals(0f, p.before, 0f)
+        // Without: the final look at once, and nothing moves.
+        board.clear()
+        put(1000.0, ask(500, 1500))
+        assertEquals(0f, board.pieces.single().before, 0f)
+        assertFalse(board.frame(1016.0, glide))
+    }
+
+    /** A photo of 1000 px that goes up under the bar at 100: seen by a scan at every offset, as [plain] shows the bar. */
+    private fun passes(vararg offsets: Int, plain: Boolean, top: Int = 100, cutAt: Int = 100): CoverBoard.Piece<String> {
+        var t = 0.0
+        for (o in offsets) {
+            t += 300
+            val rect = intArrayOf(0, maxOf(cutAt, 400 - o), 1000, 1400 - o)
+            path.moved(o.toFloat(), 0f, t)
+            board.put(listOf(Ask("a", rect, openTop = rect[1] == cutAt)), o.toFloat(), 0f, t, soft = true, bars = ScreenBars.Seen(top, 2400, plain, true))
+        }
+        board.frame(t, glide)
+        return board.pieces.single()
+    }
+
+    @Test
+    fun aCoverGoesUnderTheStatusBarWithItsPhoto() {
+        assertEquals("not known yet", CoverBoard.NO_TOP, passes(0, 350, plain = true).from)
+        board.clear()
+        assertEquals("cut at the same row while its lower edge went on", 100, passes(0, 350, 500, plain = true).from)
+    }
+
+    @Test
+    fun aBarThatThePhotoMayShineThroughHidesNothing() {
+        assertEquals(CoverBoard.NO_TOP, passes(0, 350, 500, plain = false).from)
+        board.clear()
+        // Learned, and then something is seen there after all.
+        passes(0, 350, 500, plain = true)
+        board.put(listOf(ask(100, 700, openTop = true)), 700f, 0f, 1200.0, soft = true, bars = ScreenBars.Seen(100, 2400, false, true))
+        board.frame(1200.0, glide)
+        assertEquals(CoverBoard.NO_TOP, board.pieces.single().from)
+        board.clear()
+        // A bar of the app, further down: it may go away while the content scrolls.
+        assertEquals(CoverBoard.NO_TOP, passes(0, 250, 400, plain = true, cutAt = 250).from)
+    }
+
+    @Test
+    fun aCoverEndsWhereItsListEnds() {
+        put(100.0, ask(300, 900, "a"), ask(2050, 2200, "b"))
+        board.within(200, 2000)
+        board.frame(116.0, glide)
+        val (a, b) = board.pieces.sortedBy { it.top }
+        assertEquals(200, a.from); assertEquals(2000, a.until)
+        assertEquals("a photo outside the list has nothing to do with it", CoverBoard.NO_TOP, b.from)
+        board.within()
+        board.frame(132.0, glide)
+        assertEquals(CoverBoard.NO_TOP, a.from); assertEquals(CoverBoard.NO_BOTTOM, a.until)
+    }
 }

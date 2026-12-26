@@ -19,6 +19,10 @@ class ListScrollProbe {
     private var bottoms = IntArray(0)
     private val r = Rect()
     private val list = Rect()
+    /** Rows of the screen the list takes at the last [measure], and when it was asked (uptimeMillis). */
+    var top = 0; private set
+    var bottom = 0; private set
+    var boundsAt = 0L; private set
     /** When the item behind the last answer was measured (uptimeMillis): the list goes on moving while we ask. */
     var measuredAt = 0L; private set
 
@@ -26,6 +30,7 @@ class ListScrollProbe {
     fun measure(e: AccessibilityEvent): Int? {
         val src = e.source ?: return null
         src.getBoundsInScreen(list)
+        top = list.top; bottom = list.bottom; boundsAt = android.os.SystemClock.uptimeMillis()
         val k = "${e.windowId}/${e.className}"
         val n = minOf(src.childCount, PROBE_ITEMS)
         val t = IntArray(n) { UNKNOWN }

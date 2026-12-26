@@ -8,12 +8,13 @@ import kotlin.math.min
 /**
  * The covers as they are drawn, from one scan to the next (27 Dec 2026). A scan finds the same photo a few pixels off, cut, or not at all, and simply putting its boxes
  * in place of the old ones made every cover twitch about three times a second while scrolling. Here a cover keeps its identity: a new box of the same photo only moves the
- * edges that really changed, outwards at once and inwards softly, and a cover that a scan takes back fades out instead of vanishing.
+ * edges that really changed, outwards at once and inwards softly, and a cover that a scan takes back fades out instead of vanishing. It keeps its look too ([Piece.dress]).
  *
  * It also learns from the boxes what no scroll event tells:
  * - *Cut photos.* A photo that goes on beyond the visible part is covered as it comes in, not only at the next scan. The screen's edge is known ([Ask.openBottom]); where an
  *   app's own bar cuts, a photo's edge stays at one place on the screen while the rest of it moves ([floor], [ceiling]).
  * - *What does not scroll.* The same picture at the same place although the content went on (a player above a list) is not moved with the content any more.
+ * - *Where the content ends.* A photo that goes under the status bar takes its cover along ([ScreenBars]), and so does one that leaves a list whose bounds are known ([within]).
  *
  * Boxes are kept in content coordinates (screen + scroll offset); [CoverGlide] brings them to the screen. Pure (no android.*), main thread only.
  *
@@ -41,12 +42,28 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         var top = 0f; internal set
         var right = 0f; internal set
         var bottom = 0f; internal set
-        /** Where the photo itself is on the screen, without the room for a wrong guess. */
-        var photoTop = 0f; internal set
-        var photoBottom = 0f; internal set
+        /** The photo goes on beyond the visible part there. */
+        val cutTop get() = openTop
+        val cutBottom get() = openBottom
+        /** The cover is seen between these rows of the screen only: beyond them something hides the photo itself. */
+        var from = NO_TOP; internal set
+        var until = NO_BOTTOM; internal set
         /** 1 = opaque. Less only while a cover that is not needed any more fades out. */
         var alpha = 1f; internal set
         val leaving get() = !goneAt.isNaN()
+
+        /** The scan whose look the cover wears: that of its first scan, until much more of its photo has come in. So its surface lies still on the photo. */
+        var dress: C = cover; internal set
+        /** Upper edge of the photo part that [dress] shows, on the screen. */
+        var dressTop = 0f; internal set
+        internal var dressY = 0f
+        internal var dressH = 0
+        /** What was there before still shows through this much, 1..0: the look [former], or in a new cover (null) the photo's own colours. The cover is opaque all along. */
+        var before = 0f; internal set
+        var former: C? = null; internal set
+        var formerTop = 0f; internal set
+        internal var formerY = 0f
+        internal var dressedAt = Double.NaN
     }
 
     private val list = ArrayList<Piece<C>>()
@@ -56,12 +73,20 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
     /** Where the app's own bars cut photos, y on the screen; -1 = not seen yet. */
     private var ceiling = -1
     private var floor = -1
+    /** The same for the phone's bars, and for the list that scrolls. */
+    private var barTop = NO_TOP
+    private var barBottom = NO_BOTTOM
+    private var listTop = NO_TOP
+    private var listBottom = NO_BOTTOM
 
     /**
      * The covers of a scan whose frame was taken at scroll offset [anchor]. [wobble]: how far off a box may be only because the content was moving when it was measured, px;
-     * 0 = the screen stood still and the boxes are exact. [soft]: covers that are not asked for again fade out.
+     * 0 = the screen stood still and the boxes are exact. [soft]: covers that are not asked for again fade out, and looks change over. [melt]: a new cover starts with the
+     * colours of its photo ([Piece.before]). [bars]: what the frame showed at the phone's bars, null = not known.
      */
-    fun put(asks: List<Ask<C>>, anchor: Float, wobble: Float, now: Double, soft: Boolean) {
+    fun put(asks: List<Ask<C>>, anchor: Float, wobble: Float, now: Double, soft: Boolean, melt: Boolean = false, bars: ScreenBars.Seen? = null) {
+        if (bars == null || !bars.plainTop) barTop = NO_TOP
+        if (bars == null || !bars.plainBottom) barBottom = NO_BOTTOM
         if (now - lastAt > 50) lastAt = now      // no frames were drawn for a while: the way starts here
         val free = list.toMutableList()
         val next = ArrayList<Piece<C>>()
@@ -70,9 +95,10 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
             if (still != null) { free.remove(still); stand(still, a, anchor); next += still; continue }
             val box = floatArrayOf(a.rect[0].toFloat(), a.rect[1] + anchor, a.rect[2].toFloat(), a.rect[3] + anchor)
             val old = free.filter { !it.fixed && same(it.box, box) }.maxByOrNull { overlap(it.box, box) }
-            val p = if (old == null) Piece(a.cover, box, a.rect, anchor).also { it.doubt.fill(wobble) } else {
+            val p = if (old == null) Piece(a.cover, box, a.rect, anchor).also { it.doubt.fill(wobble); wear(it, a, box[1], null, now, melt) } else {
                 free.remove(old)
-                learnBars(old, a.rect, anchor, wobble)
+                if (a.rect[3] - a.rect[1] >= old.dressH * MORE) wear(old, a, box[1], old.dress, now, soft)
+                learnBars(old, a.rect, anchor, wobble, bars)
                 if (!near(old.seen, a.rect, SAME_PLACE_PX)) { old.seen = a.rect; old.seenAt = anchor }
                 old.also { it.cover = a.cover; it.goneAt = Double.NaN; it.alpha = 1f; settle(it, box, wobble) }
             }
@@ -94,7 +120,22 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
     }
 
     /** Everything goes at once: the screen is another one. */
-    fun clear() { list.clear(); lastAt = Double.NaN; ceiling = -1; floor = -1 }
+    fun clear() {
+        list.clear(); lastAt = Double.NaN; ceiling = -1; floor = -1
+        barTop = NO_TOP; barBottom = NO_BOTTOM
+        within(NO_TOP, NO_BOTTOM)
+    }
+
+    /** The list that scrolls has these bounds on the screen: a photo that was found inside them is not seen outside. Without arguments: not known any more. */
+    fun within(top: Int = NO_TOP, bottom: Int = NO_BOTTOM) { listTop = top; listBottom = bottom }
+
+    /** [p] takes the look of this scan; [y]: where its photo begins, content coordinates. */
+    private fun wear(p: Piece<C>, a: Ask<C>, y: Float, former: C?, now: Double, soft: Boolean) {
+        p.former = former; p.formerY = p.dressY
+        p.dress = a.cover; p.dressY = y; p.dressH = a.rect[3] - a.rect[1]
+        p.before = if (soft) 1f else 0f
+        p.dressedAt = if (soft) now else Double.NaN
+    }
 
     /** The better of two measurements, edge by edge: the new one if it is at least as exact, or if it is farther away than both can be wrong (more of the photo came in). */
     private fun settle(p: Piece<C>, seen: FloatArray, wobble: Float) {
@@ -116,16 +157,23 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         p.seen = a.rect; p.seenAt = anchor
         p.openTop = false; p.openBottom = false; p.doubt.fill(0f)
         for (i in 0..3) { p.box[i] = a.rect[i] + if (i % 2 == 1) anchor else 0f; p.shown[i] = p.box[i] }
+        p.dressY = p.box[1]; p.formerY = p.box[1]
     }
 
     /** One edge of a photo stayed at its place on the screen while the other went with the content: a bar cuts it there. */
-    private fun learnBars(p: Piece<C>, rect: IntArray, anchor: Float, wobble: Float) {
+    private fun learnBars(p: Piece<C>, rect: IntArray, anchor: Float, wobble: Float, bars: ScreenBars.Seen?) {
         val went = anchor - p.seenAt
         if (abs(went) < BAR_WENT_PX) return
         val tol = wobble + NOISE_PX
         val topWent = abs(p.seen[1] - went - rect[1]) <= tol; val bottomWent = abs(p.seen[3] - went - rect[3]) <= tol
-        if (topWent && abs(p.seen[3] - rect[3]) <= BAR_PX) floor = rect[3]
-        if (bottomWent && abs(p.seen[1] - rect[1]) <= BAR_PX) ceiling = rect[1]
+        if (topWent && abs(p.seen[3] - rect[3]) <= BAR_PX) {
+            floor = rect[3]
+            if (bars != null && bars.plainBottom && abs(floor - bars.bottom) <= BAR_PX) barBottom = bars.bottom     // it goes on there, and is not to be seen
+        }
+        if (bottomWent && abs(p.seen[1] - rect[1]) <= BAR_PX) {
+            ceiling = rect[1]
+            if (bars != null && bars.plainTop && abs(ceiling - bars.top) <= BAR_PX) barTop = bars.top
+        }
     }
 
     /** Places every cover on the screen for the frame at [now]. True while something is still on its way. */
@@ -146,10 +194,17 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
                 if (p.alpha <= 0f) { it.remove(); continue }
                 busy = true
             }
+            if (!p.dressedAt.isNaN()) {
+                val t = ((now - p.dressedAt) / SETTLE_MS).toFloat().coerceIn(0f, 1f)
+                p.before = 1 - t * t * (3 - 2 * t)
+                if (t < 1) busy = true else { p.dressedAt = Double.NaN; p.former = null }
+            }
+            val offset = if (p.fixed) p.fixedAt else glide.middle
+            p.dressTop = p.dressY - offset; p.formerTop = p.formerY - offset
             p.left = p.shown[0]; p.right = p.shown[2]
+            p.from = NO_TOP; p.until = NO_BOTTOM
             if (p.fixed) {
                 p.top = p.shown[1] - p.fixedAt; p.bottom = p.shown[3] - p.fixedAt
-                p.photoTop = p.top; p.photoBottom = p.bottom
                 continue
             }
             // More of a photo that was cut has come in since: it is covered too, up to the height photos have.
@@ -159,7 +214,9 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
             val above = if (p.openTop && moved < 0) min(-moved, room) else 0f
             p.top = p.shown[1] - above - glide.top
             p.bottom = p.shown[3] + more - glide.bottom
-            p.photoTop = p.box[1] - above - glide.middle; p.photoBottom = p.box[3] + more - glide.middle
+            val inList = p.seen[1] >= listTop - BAR_PX && p.seen[3] <= listBottom + BAR_PX
+            p.from = if (inList) max(barTop, listTop) else barTop
+            p.until = if (inList) min(barBottom, listBottom) else barBottom
         }
         return busy
     }
@@ -173,6 +230,10 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         private const val DONE_PX = 0.5f
         /** A cover that a scan took back is gone after this. */
         const val FADE_MS = 140.0
+        /** A new look is all that shows after this. */
+        const val SETTLE_MS = 220.0
+        /** ... and is taken when this much more of the photo is seen. */
+        private const val MORE = 1.25f
         /** Height of a photo that is still coming in, as a share of its width, at most: the 4:5 of the feeds. */
         private const val TALLEST = 1.25f
 
@@ -184,6 +245,10 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         private const val WENT_ON_PX = 64f
         private const val SAME_PLACE_PX = 8
         private const val FIXED_PX = 14
+
+        /** Nothing known hides anything: rows no screen has. */
+        const val NO_TOP = -100_000
+        const val NO_BOTTOM = 100_000
 
         private fun area(r: IntArray) = (r[2] - r[0]).toLong() * (r[3] - r[1])
         private fun near(a: IntArray, b: IntArray, tol: Int) = (0..3).all { abs(a[it] - b[it]) <= tol }

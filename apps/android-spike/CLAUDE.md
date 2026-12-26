@@ -111,6 +111,12 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   taken again when the covers are applied (events that came since make it more exact). At the callback they were 40 px off on average while scrolling.
 - **`ScrollReplayTest`** plays 126 recorded gestures and 84 made-up ones with the way of 26 Dec and today's, and fails if any kind of gesture shows more of a photo than before.
   In a feed: edges off their photos 31 -> 14 px (p95 137 -> 68), slips over 5 dp 17% -> 2.6% of the frames, photo that shows 121 -> 17 px. Change the constants only with it.
+- **Bars:** a cover used to ride over the clock until the next scan cut it. It goes under the status bar with its photo once a scan proved that the bar hides photos (`ScreenBars`: one colour
+  behind the bar *and* a photo whose edge stayed there while the rest went on; one frame alone proves nothing, the page may be empty there), and ends at the bounds of an old ListView (WhatsApp).
+  Never at a bar of the app that was only learned from cut photos: toolbars go away while scrolling, and the photo under them would show.
+- **Look (`CoverLook`, pure; `CoverSkin`, its paints):** made on the worker from the raw frame, one small texture per surface that the GPU stretches in a single pass (before: 5-6 passes, clip path, shadow and
+  a new gradient per draw). Plain = a shade of the page around the photo, by the app and not by the phone's dark mode; blurred = 6 cells with a B-spline. Corners are the photo's own, 0 when in doubt, and
+  everything a round corner leaves open is checked to be page. A cover wears the look of its first scan until 25% more of its photo is seen (`Piece.dress`), so its surface lies still on the photo.
 - **Cost:** covers are drawn anew on every frame while content moves *and* a cover is on the screen (before: ~9 times a second), nothing runs over a still screen, and a frame
   in which no cover moved by a pixel is not drawn. `exp.txt` `glide=0` stands at the last event, for an A/B of stuck frames on the phone.
 
