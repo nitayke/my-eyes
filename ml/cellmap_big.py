@@ -6,7 +6,7 @@ The map had learned from 652 labeled screens in 29,000 views. Screens: ml/kaggle
                        At the end it says what it sees on every screen.
     study SET --gpu    phone-size nets, several on the same views. Target of a cell = mean of box and teachers where there are trusted boxes, the teachers alone elsewhere
     report             cells of the held-out screens: false cells at 97% recall, for every net
-Views are made on the GPU: zoom .8-1.25, shift, mirror, dark mode, dark photos, colours, blur, half of them with the hard pixels that the phone's sampling gives.
+Views are made on the GPU: zoom .8-1.25, shift, mirror, dark mode, dark photos, colours, blur, half of them with the hard pixels that the phone's sampling gives, emojis pasted on every third screen.
 """
 import argparse
 import glob
@@ -125,6 +125,12 @@ class Data:
         self.imgs, self.masks = np.load(f"{TMP}/imgs.npy", mmap_mode="r"), np.load(f"{TMP}/masks.npy", mmap_mode="r")
         self.B, self.high, self.held, self.kind, self.pos, self.n = z["B"], z["high"], z["held"], z["kind"], z["pos"], int(z["n"])
         self.dev, self.q, self.first = dev, None, None
+        self.emoji = None
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "emoji.webp")  # 32 x 20 emojis of 32 px (ml/emoji_regions.py)
+        if os.path.exists(p):
+            e = torch.from_numpy(np.array(Image.open(p).convert("RGBA"))).to(dev).permute(2, 0, 1).float() / 255
+            self.emoji = e.unfold(1, 32, 32).unfold(2, 32, 32).permute(1, 2, 0, 3, 4).reshape(-1, 4, 32, 32)
+            say("emojis", len(self.emoji))
         self.pools = []
         for k, p in enumerate(share):
             for has, w in ((True, .8 if k < 2 else 1), (False, .2 if k < 2 else 0)):  # four of five screens show photos
@@ -187,6 +193,15 @@ class Data:
         x = x + dark * ui * ((1 - 2 * L) + u(0, .12))
         night = (torch.rand(n, device=dev) < .15).view(-1, 1, 1, 1).float() * m[:, :1]
         x = (x * (1 - night) + x * night * u(.15, .5)).clamp(0, 1)
+        if self.emoji is not None:  # emojis of 40-190 px of the phone anywhere on every third screen: they are never a photo (the map cut them out of chats and the model saw skin in the hands)
+            some = torch.rand(n, device=dev) < .33
+            for _ in range(5):
+                e, s = self.emoji[torch.randint(len(self.emoji), (n,), device=dev)], u(10, 48, ())
+                on = (some & (torch.rand(n, device=dev) < .6)).float().view(-1, 1, 1, 1)
+                gx = ((torch.arange(W, device=dev).view(1, -1) + .5 - u(0, 270, ()).view(-1, 1)) / s.view(-1, 1) * 2 - 1).view(n, 1, W).expand(n, H, W)
+                gy = ((torch.arange(H, device=dev).view(1, -1) + .5 - (u(0, 1, ()) * r["high"].float()).view(-1, 1)) / s.view(-1, 1) * 2 - 1).view(n, H, 1).expand(n, H, W)
+                e = F.grid_sample(torch.cat([e[:, :3] * e[:, 3:], e[:, 3:]], 1), torch.stack([gx, gy], -1), mode="bilinear", padding_mode="zeros", align_corners=False) * on
+                x = x * (1 - e[:, 3:]) + e[:, :3]
         z = torch.where(torch.rand(n, device=dev) < .8, u(.8, 1.25, ()), torch.ones(n, device=dev))
         high = r["high"].float()
         free_y, free_x = high - H / z, 270 - W / z  # how far the window can go; negative = the screen is smaller than the window

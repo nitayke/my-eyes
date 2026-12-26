@@ -126,7 +126,7 @@ def main():
         if os.path.exists(f"{a.feats}/{src}.npz"):
             f = np.load(f"{a.feats}/{src}.npz")
             p = 1 / (1 + np.exp(-(hidden(f["h"], net) @ w.T + b0).astype(float)))
-            json.dump({sha[str(q)]: [round(float(v), 6) for v in r[:6]] for q, r in zip(f["paths"], p)}, open(dst, "w", encoding="utf-8", newline="\n"))
+            json.dump({sha[str(q)]: [round(float(v), 6) for v in r[:6]] for q, r in zip(f["paths"], p) if str(q) in sha}, open(dst, "w", encoding="utf-8", newline="\n"))
             print("written:", dst)
 
 

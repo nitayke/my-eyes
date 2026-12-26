@@ -2998,3 +2998,24 @@ Twice the needless covers of its teachers. More views of one picture (mirror, ot
 - **Three of four of these "misses" are mistakes of the teachers** (24 looked at): a corset, a swimsuit and a bikini top without a body, a tank top with leggings, a jacket, a drawing of a leg, gowns that belong to level 3 only.
   Real misses: tiny bathers in a boat, a surfer, a woman in a bath. So about 88% are really found at the balanced setting. **Web pictures must not go into the student's training with these teachers' answers as they are:** a quarter of their "exposed" is wrong
   there. First they need labels for the pictures on which student and teachers disagree (clothes without a person, sleeveless tops).
+
+## Where the needless covers of real life come from: the nudity threshold, and emojis (27 Dec 2026, night)
+- **More than half of them go through the suspicion of nudity, not through clothes.** Locked v10, phone regions, level 2 balanced: 30 of k35g's 56 needless covers (f30g 22 of 56); at least 8 of the user's last 15 reports.
+- **The nudity thresholds of the app were set by wrong labels.** They were fitted on v8; on v10 (16 nudity labels right since tonight, thongs at level 2 since v9) the same targets (balanced: 98% at level 1, 99% at level 2) are reached with much higher ones.
+  f30g, balanced: `t_nude` .095 -> .23, `t_nude_l2` .055 -> .23, `t_nude_no_woman_l2` .18 -> .23; `t_strong` stays. Strict changes at level 1 only (.031 -> .073). **The model on the phone, only with these numbers (`ml/out/auto/duo/f30g_v10.json`):**
+
+  | f30g, balanced | thresholds in the app | fitted on v10 |
+  |---|---|---|
+  | needless on the test's phone regions (2,256), level 1 / level 2 | 19 / 56 | **2 / 42** |
+  | covers on 135,677 regions of app screens, level 1 / level 2 | 584 / 1,195 | **232 / 881** |
+  | of these at level 2: exposed, modest women, drawn, no person | 285, 58, 250, 141 | 279, 32, 157, 77 |
+  | nudity found of 614 (phone screens: of 52), level 1 | 610 (52) | 602 (51) |
+  | the user's 61 reports still covered, level 1 / 2 / 3 | 4 / 9 / 26 | 1 / 8 / 24 |
+
+- **On the locked test's dev half almost nothing is left at level 2 balanced:** 5 needless of 628 (f31 at 35,000, thresholds of v10), all of them cuts of a bare leg or a tiny person. What the user still meets are rare kinds that the test does not hold. The next measure has to be
+  what the phone really covers (the cover log, only when the user asks).
+- **Emojis were never in any training.** Three of the user's 65 reports are the same folded-hands emoji on WhatsApp's dark background. 1,320 made-up chat regions with one emoji: at level 2 balanced f30g covers 9.5% of people and hands on dark (6.9% on light, other emojis .6%), k35g 7.3%
+  (4.6%, .4%). `ml/emoji_regions.py` makes such regions (a quarter of the emojis only for the test).
+  The last layer alone cannot repair it (`ml/edit_head.py`, ridge, real pictures held in place): gently 3.0 -> 2.2% of unseen emojis at level 2 and no price; strongly .5%, but men at strict level 2 8 -> 20% needless. So: the map learns that an emoji is no photo
+  (pasted into its training views since tonight), and the next training of the classifier gets them as pictures of nobody.
+- **A second phone model as the second opinion does not help** (close decisions of k35g averaged with f30g, five folds, needless at level 2 balanced / strict): 1.9 / 4.5% alone, 1.7 / 4.8% with both views of f30g, 1.8 / 5.0% both models on everything; even a teacher as the second opinion 1.7 / 4.5%.

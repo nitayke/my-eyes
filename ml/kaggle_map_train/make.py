@@ -14,6 +14,7 @@ b = io.BytesIO()
 with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
     for f in ("cellmap.py", "cellmap_teacher.py", "cellmap_big.py"):
         z.write(os.path.join(HERE, "..", f), f)
+    z.write(os.path.join(HERE, "..", "out/map_inputs/emoji.webp"), "emoji.webp")  # 640 small emojis: ml/emoji_regions.py get, then a sheet of 32 x 20
 RUN = '''"""Written by ml/kaggle_map_train/make.py: the stages of ml/cellmap_big.py, two at a time on two cards."""
 import base64
 import io
