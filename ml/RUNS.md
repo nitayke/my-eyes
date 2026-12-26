@@ -6,7 +6,7 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 
 ## Current state (24 Dec 2026, evening)
 - App model: **f30b** (`mv4s`, 320, FP16, GPU; spike phone and Play internal **0.5.0-beta8**). Thresholds and rule: `ml/calibrate_app.py` (operating points, phone check: RESULTS.md, 24 Dec).
-  Rollback: `ml/out/app_assets_beta7/` (f29f, model + thresholds). Cell map in the app: `cellmap_ph2b_d4`; in the spike since 26 Dec `cellmap_ph5` @0.25 (`app/src/spike/assets`; the user's OK), to be tried on the phone before Play gets it.
+  Rollback: `ml/out/app_assets_beta7/` (f29f, model + thresholds). Cell map in the app: `cellmap_ph2b_d4`; in the spike since 26 Dec `cellmap_ph5` @0.25 (`app/src/spike/assets`; the user's OK; installed 26 Dec 19:07, the file on the phone is the one that was built), to be tried there before Play gets it.
 - **f30b = f30a (92 minutes on an A100 from f29f, 12.5M views, five teachers online) with the value of black repaired** (`ml/fix_black.py`). Never use f30a. Both paid targets with room at the app's STRICT
   setting: level 2 97.2 / 8.2 (target 97 / 20), level 1 99.6 / 17.4 (99.5 / 25). BALANCED, the default: 91.0 / 3.0 and 98.1 / 8.5.
 - **The teacher is an average (mean of the logits)** of ft8, ft10, ft11, ft12 and ft13; every one of them alone is at ft8's level.
