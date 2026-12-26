@@ -1,0 +1,6 @@
+{
+ "model": "cellmap_ph5 (ml/out/cellmap_export_ph5)",
+ "down": 4,
+ "thr": 0.25,
+ "note": "26 Dec 2026, spike only until it is tried on the phone (user's OK): the same misses as ph2b_d4, less extra area (phonetest 11.0% instead of 13.7%, WhatsApp 6.0 instead of 11.1)"
+}

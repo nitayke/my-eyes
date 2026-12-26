@@ -1,9 +1,10 @@
 """A teacher that was never fine-tuned (25 Dec 2026): the public SigLIP network as it is, and one linear layer on its vector, fitted with a strong pull to zero. Alone it is about as good as ft8, but it could not
 learn wrong labels by heart, so its mistakes are not those of the fine-tuned teachers: with a weight of .3 in their average the needless covers on the locked phone regions fall from 4.9% to 3.2% at 97% recall.
 
-    ml/.venv/Scripts/python ml/probe_teacher.py NAME google/siglip-base-patch16-224 VECTORS.npz[,VECTORS.npz...] [--hard 1] [--lam .008] [--no-file]
-        -> ml/out/locked_v7_scores_NAME.json, and unless --no-file ml/out/probes/NAME/ft_last.pt (the teachers' format and one more key, `unit`: train_student.load_teacher) and NAME_raw/ft_last.pt (without it:
-           a plain layer for the usual length of a vector, for averages of weights, ml/score_teacher.py a.pt+b.pt)
+    ml/.venv/Scripts/python ml/probe_teacher.py NAME google/siglip-base-patch16-224 VECTORS.npz[,VECTORS.npz...] [--hard=1] [--lam=.008] [--no-file]
+        -> ml/out/locked_v7_scores_NAME.json, and unless --no-file the linear layer in ml/out/ft14_inputs/probe_heads.pt: ml/merge_teachers.py makes a teacher (NAME) or a part of an average of weights (NAME_raw) of it
+model = a name on Hugging Face, or NAME=FILE with the weights of its picture half (keys `enc.*`), e.g. google/siglip2-base-patch16-224=ml/out/probes/siglip2/siglip2_vision.pt (the whole of SigLIP 2 is 1.5 GB).
+--rows-of A.npz,B.npz fits only on the pictures of these files, to compare two networks on the same rows.
 VECTORS hold `paths` and `emb` of the teachers' rows and the locked test (ml/out/emb_siglip.npz) and of the hard pictures (ml/out/auto/list_hard_all.json; every eighth is held out and only judged).
 """
 import json
@@ -52,11 +53,15 @@ def main():
     hard = json.load(open("ml/out/auto/list_hard_all.json", encoding="utf-8"))
     out = {norm(r["path"]) for r in json.load(open(f"{IN}/held.json", encoding="utf-8"))}
     test = [json.loads(v) for v in open(MANIFEST, encoding="utf-8")]
-    want = {norm(r["path"]) for q in (rows, phone, hard, test) for r in q}
+    want, look = {norm(r["path"]) for q in (rows, phone, hard, test) for r in q}, {os.path.basename(r["path"]): norm(r["path"]) for r in hard}
+    local = lambda p: look.get(p[8:], p) if p.startswith("oi_hard/") else norm(p)  # noqa: E731 - the hard pictures as the Kaggle jobs call them
+    if opt.get("rows-of"):
+        some = {local(p) for f in opt["rows-of"].split(",") for p in np.load(f)["paths"].tolist()}
+        want = {p for p in want if p in some} | {norm(r["path"]) for r in test}
     at, parts, length, n = {}, [], [], 0
     for f in files.split(","):
         z = np.load(f, allow_pickle=False)
-        names = [norm(p) for p in z["paths"].tolist()]  # once: every z["paths"] reads the whole table from the file again
+        names = [local(p) for p in z["paths"].tolist()]  # once: every z["paths"] reads the whole table from the file again
         keep = [i for i, p in enumerate(names) if p in want and p not in at]
         at.update({names[i]: n + k for k, i in enumerate(keep)})
         e = z["emb"][keep].astype("float32")
@@ -90,13 +95,12 @@ def main():
             print(f"  held-out hard pictures, {t}: {int((y == 1).sum())} yes, {int((y == 0).sum())} no, right order {float((s[y == 1][:, None] > s[y == 0][None]).mean()):.3f}")
     if "no-file" in opt:
         return
-    from transformers import SiglipVisionModel
-    sd = {f"enc.{k}": v.half() if v.is_floating_point() else v for k, v in SiglipVisionModel.from_pretrained(model).state_dict().items()}
+    model, _, file = model.partition("=")
     usual = float(np.mean(length)) if length else 14.3
-    for folder, head, more in ((name, A, {"unit": torch.tensor(UNIT)}), (f"{name}_raw", A * UNIT / usual, {})):
-        os.makedirs(f"ml/out/probes/{folder}", exist_ok=True)
-        torch.save({**sd, "head.weight": head.half() if more else head, "head.bias": B, **more}, f"ml/out/probes/{folder}/ft_last.pt")
-    print("  written; the usual length of a vector:", round(usual, 2), flush=True)
+    heads = torch.load(f"{IN}/probe_heads.pt") if os.path.exists(f"{IN}/probe_heads.pt") else {}
+    heads[name] = dict(model=model, file=file, weight=A, bias=B, unit=UNIT, usual=usual)
+    torch.save(heads, f"{IN}/probe_heads.pt")
+    print("  the layer is in probe_heads.pt; the usual length of a vector:", round(usual, 2), flush=True)
 
 
 if __name__ == "__main__":

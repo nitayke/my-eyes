@@ -113,14 +113,16 @@ class Draw(torch.utils.data.Sampler):
 
 class Buffer:
     """The last `n` scored views, on the GPU. draw(): a batch without repeats. strata = shares of the batch for views the teachers cover (strong or nude > .5) and for the
-    unsure ones (strong > .1 or nude > .02), whatever their share of the buffer; prio > 0: inside that, by (their last loss) ** prio, a new view first."""
+    unsure ones (strong > .1 or nude > .02), whatever their share of the buffer; prio > 0: inside that, by (their last loss) ** prio, a new view first.
+    far: the pictures stay in the computer's memory and the batches are drawn there: 12,000 of them are 3.7 GB, and a T4 has 15 for them and a step of 512 views (10.4)."""
 
-    def __init__(self, n, dim, prio, dev, strata=None, tokens=0):
-        self.n, self.prio, self.full, self.at = n, prio, 0, 0
-        self.strata = torch.tensor([1 - sum(strata), strata[1], strata[0]], device=dev) if strata else None
+    def __init__(self, n, dim, prio, dev, strata=None, tokens=0, far=False):
+        self.n, self.prio, self.full, self.at, self.dev, self.far = n, prio, 0, 0, dev, far
+        home, self.pin = torch.device("cpu") if far else dev, far and dev.type == "cuda"
+        self.strata = torch.tensor([1 - sum(strata), strata[1], strata[0]], device=home) if strata else None
         self.tok = torch.empty(n, tokens, 768, dtype=torch.float16, device=dev) if tokens else None
-        self.kind = torch.zeros(n, dtype=torch.long, device=dev)
-        self.x = torch.empty(n, 3, ts.SIZE, ts.SIZE, dtype=torch.uint8, device=dev)
+        self.kind = torch.zeros(n, dtype=torch.long, device=home)
+        self.x = torch.empty((n, 3, ts.SIZE, ts.SIZE), dtype=torch.uint8, device=home, pin_memory=self.pin)
         self.p, self.hard = torch.empty(n, NT, device=dev), torch.empty(n, NT, device=dev)
         self.seen = torch.empty(n, dim, dtype=torch.float16, device=dev)
         self.wh, self.loss = torch.empty(n, 2, dtype=torch.long, device=dev), torch.empty(n, device=dev)
@@ -128,21 +130,29 @@ class Buffer:
 
     def add(self, x, p, hard, seen, wh, tok=None):
         """New views replace the oldest ones."""
-        k = torch.arange(self.at, self.at + len(x), device=self.x.device) % self.n
-        if tok is not None:
-            self.tok[k] = tok
+        i = torch.arange(self.at, self.at + len(x), device=self.x.device) % self.n
+        k = i.to(self.dev, non_blocking=True)
         strong, nude = p[:, STRONG], p[:, NUDE]
-        self.kind[k] = torch.where((strong > 0.5) | (nude > 0.5), 2, torch.where((strong > 0.1) | (nude > 0.02), 1, 0))
-        for a, b in ((self.x, x), (self.p, p), (self.hard, hard), (self.seen, seen), (self.wh, wh)):
-            a[k] = b.to(a.dtype)
+        self.kind[i] = torch.where((strong > 0.5) | (nude > 0.5), 2, torch.where((strong > 0.1) | (nude > 0.02), 1, 0)).to(self.kind.device)
+        self.x[i] = x
+        for a, b in ((self.p, p), (self.hard, hard), (self.seen, seen), (self.wh, wh)) + (((self.tok, tok),) if tok is not None else ()):
+            a[k] = b.to(self.dev, non_blocking=True).to(a.dtype)
         self.loss[k], self.used[k] = float("inf"), 0.0
         self.at, self.full = (self.at + len(x)) % self.n, min(self.n, self.full + len(x))
 
+    def pictures(self, i):
+        """The pictures of a drawn batch, on the student's GPU."""
+        if not self.far:
+            return self.x[i]
+        out = torch.empty((len(i),) + self.x.shape[1:], dtype=torch.uint8, pin_memory=self.pin)  # torch gives this block to somebody else only after the copy
+        return torch.index_select(self.x, 0, i, out=out).to(self.dev, non_blocking=True)
+
     def draw(self, bs):
+        """Places of a batch, on the device of the pictures."""
         if self.prio <= 0 and self.strata is None:
             return torch.randperm(self.full, device=self.x.device)[:bs]
         v = self.loss[:self.full]
-        key = torch.zeros_like(v)
+        key = torch.zeros(self.full, device=self.kind.device)
         if self.prio > 0:
             known = torch.isfinite(v)
             mean = v[known].mean() if known.any() else torch.ones((), device=v.device)
@@ -190,7 +200,9 @@ class Student(torch.nn.Module):
         if self.black:
             x = x + (torch.rand(len(x), 3, 1, 1, device=x.device, dtype=x.dtype) * 2 - 1) * self.black
         f = n.backbone.forward_features(x)
-        h = torch.cat([f.mean((2, 3)), f.amax((2, 3))], 1)
+        # The largest value by pooling, not by f.amax: compiled in float16, the gradient of amax looks for the places that equal a value which was rounded meanwhile, finds none and
+        # divides by 0. Every step of f31 was skipped for that (26 Dec 2026, ml/kaggle_long/probe.py).
+        h = torch.cat([f.mean((2, 3)), torch.nn.functional.max_pool2d(f, f.shape[-2:]).flatten(1)], 1)
         return n.head(h), h, at_photo(f, wh) if self.patch else None
 
 
@@ -295,11 +307,6 @@ def main(a):
     rows = []
     for f in a.rows.split(","):
         rows += json.load(open(f, encoding="utf-8"))
-    if a.drop:  # near-copies of test pictures, and photos that are held out or may show a minor (ml/build_hard.py: file names without a folder)
-        out = {q for f in a.drop.split(",") for q in json.load(open(f, encoding="utf-8"))}
-        n = len(rows)
-        rows = [r for r in rows if r["path"] not in out and os.path.basename(r["path"].replace("\\", "/")) not in out]
-        say(f"{n - len(rows)} rows are on the drop lists ({len(out)} names)")
     # held out: the phone regions of whole searches, and public photos
     name = {r["path"]: re.sub(r"(_\d+)+\.\w+$", "", os.path.basename(r["path"].replace("\\", "/"))) for r in rows if "/phone_train/" in r["path"].replace("\\", "/")}
     out_q = set(random.Random(27).sample(sorted(set(name.values())), min(a.held, len(set(name.values())))))
@@ -312,6 +319,13 @@ def main(a):
         held["apps"] = random.Random(32).sample(mine, min(1500, len(mine)))
         rows = [r for r in rows if app.get(r["path"]) not in out_a]
     gone = {r["path"] for v in held.values() for r in v}
+    if a.drop:  # near-copies of test pictures, and photos that are held out or may show a minor (ml/build_hard.py: file names without a folder). After the choice of the held-out
+        # photos: one more name on a list would exchange four fifths of them for photos that were trained on
+        out = {q for f in a.drop.split(",") for q in json.load(open(f, encoding="utf-8"))}
+        fine = lambda r: r["path"] not in out and os.path.basename(r["path"].replace("\\", "/")) not in out  # noqa: E731
+        n = len(rows)
+        rows, public, held = [r for r in rows if fine(r)], [r for r in public if fine(r)], {k: [r for r in v if fine(r)] for k, v in held.items()}
+        say(f"{n - len(rows)} rows are on the drop lists ({len(out)} names)")
     if a.exam_on_train:  # the same kinds of pictures out of the training rows: how much better does it know what it was trained on?
         left = {"phone": [r for r in rows if r["path"] in name and r["path"] not in gone], "public": [r for r in public if r["path"] not in gone]}
         held = {k: random.Random(29).sample(v, min(len(v), len(held[k]))) for k, v in left.items()}
@@ -339,7 +353,7 @@ def main(a):
         sets["look"] = (Views(held["public"], a.packs, 0.0, 1.0, 0, seed=5, same=True), held["public"])
     del rows
     dl = torch.utils.data.DataLoader(data, batch_size=a.fresh_bs, sampler=draw, num_workers=a.workers, drop_last=True, persistent_workers=a.workers > 0,
-                                     prefetch_factor=2 if a.workers else None, pin_memory=gpu)
+                                     prefetch_factor=2 if a.workers else None, pin_memory=gpu, timeout=600 if a.workers else 0)
     paths = a.teacher.split(",")
     tdev = torch.device("cuda:1") if gpu and torch.cuda.device_count() > 1 and a.two else dev
     patch = [int(v) for v in a.patch_from.split(",")] if a.patch > 0 else ()
@@ -360,9 +374,16 @@ def main(a):
     run_net = Student(net, a.patch > 0, a.black)
     run_net = torch.compile(run_net) if a.compile else run_net
     tokens = Features(net.head[0].in_features // 2, 768).to(dev) if a.patch > 0 else None
+    def compile_rules():
+        """The teachers' thread sets them too: newer versions of torch keep them for each thread."""
+        c = torch._dynamo.config
+        if hasattr(c, "error_on_nested_fx_trace"):
+            c.error_on_nested_fx_trace = False  # there is one "is tracing" flag for all threads: while one of them compiles, a compiled function of the other runs as it is instead of raising
+        if a.compile > 1:
+            c.cache_size_limit, c.suppress_errors = 64, True  # what does not compile runs as it is
+    if a.compile:
+        compile_rules()
     if a.compile > 1:  # the colour changes too: 8 orders of the operations, two batch sizes
-        torch._dynamo.config.cache_size_limit = 64
-        torch._dynamo.config.suppress_errors = True  # what does not compile runs as it is
         ts.color_ops = torch.compile(ts.color_ops)
     pw, out_w = ts.loss_weights(a.pos_weight, a.zone_weight, dev)
     if a.out_weight:
@@ -430,7 +451,9 @@ def main(a):
         return
     ema.eval()
     net.train()
-    buf = Buffer(a.buffer, dim, a.prio, dev, [float(v) for v in a.strata.split(",")] if a.strata else None, 49 if a.patch > 0 else 0)
+    two = tdev != dev or a.two > 1  # the teachers work in a thread of their own
+    buf = Buffer(a.buffer, dim, a.prio, dev, [float(v) for v in a.strata.split(",")] if a.strata else None, 49 if a.patch > 0 else 0, far=two and a.prio <= 0)
+    need = min(a.buffer, 6 * a.bs)  # views before the first step
     total, step, fresh, log, t_mark, wait, t_cal, s_cal = a.steps, 0, 0, [], time.time(), 0.0, None, 0
     run, owed, probe, t_teach = torch.zeros(6, device=dev), 0.0, gpu, 0.0
     strong = tuple(v * a.jitter for v in ts.JITTER)
@@ -450,12 +473,29 @@ def main(a):
         for m, k in ((net, "net"), (ema, "ema"), (opt, "opt")) + maps:
             m.load_state_dict(st[k])
         step, total, fresh, log, saves = (st[k] for k in ("step", "total", "fresh", "log", "saves"))
+        if a.steps and a.steps != total:
+            say(f"the curve ends at step {a.steps} instead of {total} from here on")
+            total = a.steps
+            saves = [round(total * k / a.saves) for k in range(1, a.saves + 1)]
         say(f"goes on from step {step} of {total}")
+        need = a.buffer  # the learning rate is high at once: not on a handful of views
         del st
     paused = False
+    counted = lambda: max([int(v["step"]) for v in opt.state.values() if "step" in v] or [0])  # noqa: E731  steps that the optimizer really took
+    naming, taken, seen_at, began = 25 if scaler.is_enabled() else 0, counted(), step, step
+
+    def hand_over(v):
+        """From the teachers' GPU to the computer's memory. A copy from GPU to GPU makes each one wait for everything that the other was given before it: the student would stand still during every batch of the teachers."""
+        out = [torch.empty(t.shape, dtype=t.dtype, pin_memory=t.is_cuda).copy_(t, non_blocking=True) for t in v]
+        if tdev.type == "cuda":
+            torch.cuda.synchronize(tdev)
+        return out
+
     def scored(batch):
         """A batch of the image workers with the teachers' answers, ready for the buffer."""
         nonlocal probe, t_teach
+        if two and a.compile:
+            compile_rules()
         x, y, hard, xt, wh = (v.to(tdev, non_blocking=True) for v in batch)
         if a.mix > 0 and (not total or step < total * (1 - a.mix_off)):  # blended before the teachers see it (train_student.blend's pairs: similar shapes)
             pairs = torch.argsort(wh[:, 0] / wh[:, 1])[:len(x) // 2 * 2].view(-1, 2)
@@ -468,23 +508,29 @@ def main(a):
             wh[i] = wh[j] = torch.maximum(wh[i], wh[j])
         if a.same_jitter:
             x, xt = same_jitter(x, xt, wh, strong)
-        if probe:
+        timed, t = probe, time.time()  # looked at once: the student's thread asks for a measurement at every log, also between two looks. f31 died of that at step 38,000 (26 Dec 2026)
+        if timed:
             torch.cuda.synchronize(tdev)
             t = time.time()
         p, seen, tok = teachers(xt)
-        if probe:
+        if timed:
             torch.cuda.synchronize(tdev)
             t_teach, probe = 1000 * (time.time() - t), False
-        return [v.to(dev, non_blocking=True) for v in (x, torch.where(hard > 0.5, y, p), hard, seen.half(), wh) + ((tok,) if tok is not None else ())]
+        done = (x, torch.where(hard > 0.5, y, p), hard, seen.half(), wh) + ((tok,) if tok is not None else ())
+        return hand_over(done) if two else [v.to(dev, non_blocking=True) for v in done]
     # A second GPU belongs to the teachers: a thread feeds the buffer and the student never waits (--reuse has no say then, the log shows the fresh views)
-    ahead = ts.Ahead(dl, scored, n=3) if tdev != dev else None
+    if two and a.compile:  # an empty batch, so that this thread compiles the teachers before the other one starts
+        blank = lambda *s, t=torch.uint8: torch.zeros((a.fresh_bs,) + s, dtype=t)  # noqa: E731
+        scored([blank(3, ts.SIZE, ts.SIZE), blank(NT, t=torch.float32), blank(NT, t=torch.float32), blank(3, teachers.view, teachers.view), blank(2, t=torch.long) + ts.SIZE])
+        say("the teachers are compiled")
+    ahead = ts.Ahead(dl, scored, n=3) if two else None
     it = None if ahead else iter(dl)
     while not total or step < total:
         t = time.time()
         if ahead:
             new = []
             while not new or not ahead.q.empty():
-                if not new and buf.full >= min(a.buffer, 6 * a.bs) and ahead.q.empty():
+                if not new and buf.full >= need and ahead.q.empty():
                     break
                 new.append(ahead.q.get())
                 if isinstance(new[-1], BaseException):
@@ -495,7 +541,7 @@ def main(a):
         for v in new:
             buf.add(*v)
             fresh += len(v[0])
-        if buf.full < min(a.buffer, 6 * a.bs):
+        if buf.full < need:
             continue
         owed = 1.0 if ahead else owed + a.reuse * len(new[0][0]) / a.bs
         while owed >= 1:
@@ -510,10 +556,11 @@ def main(a):
                         v = v[:min(buf.full, 2048)].float().flatten(0, -2)
                         m.mu.copy_(v.mean(0))
                         m.var.copy_(v.var(0))
-            k = buf.draw(a.bs)
+            i = buf.draw(a.bs)
+            k = i.to(dev, non_blocking=True)
             wh_k, p_k, h_k = buf.wh[k], buf.p[k], buf.hard[k]
             with torch.no_grad():
-                x_k, turned = mirror(ts.gpu_jitter(buf.x[k], wh_k, orders=ORDERS), wh_k)
+                x_k, turned = mirror(ts.gpu_jitter(buf.pictures(i), wh_k, orders=ORDERS), wh_k)
                 x_k = x_k.to(memory_format=torch.channels_last)
             with torch.autocast(**amp):
                 z, h, f_map = run_net(x_k, wh_k)
@@ -530,6 +577,11 @@ def main(a):
             scaler.scale(l_out + hint).backward()
             scaler.step(opt)
             scaler.update()
+            if naming:  # half precision: a step with a value that is not finite is skipped in silence. f31 lost 6 hours of two T4s that way on 26 Dec 2026: not one of 26,000 steps was taken
+                bad = [n for m, q in ((net, "net."), (feat, "feat."), (tokens, "tokens.")) if m is not None for n, v in ((q + n, v) for n, v in m.named_parameters()) if v.grad is not None and not torch.isfinite(v.grad).all()]
+                naming -= 1
+                if bad:
+                    say(f"step {step}: {len(bad)} gradients are not finite (scale {scaler.get_scale():g}):", *bad[:3], "...", *bad[-3:])
             opt.zero_grad(set_to_none=True)
             with torch.no_grad():
                 torch._foreach_lerp_(e_p, n_p, 1 - min(a.ema, (step + 1) / (step + 10)))
@@ -557,12 +609,17 @@ def main(a):
                 l1, l2, l3 = (run[:3] / n).tolist()
                 line = dict(step=step, views=step * a.bs, fresh=fresh, loss=round(l1, 4), gap=round(l2, 4), gap_new=round(float(run[4] / run[5].clamp(min=1)), 4), feat=round(l3, 4), lr=round(base[1] * f, 6), ms=round(1000 * (time.time() - t_mark) / n, 1),
                             wait=round(1000 * wait / n, 1), teach=round(t_teach), minutes=round((time.time() - t0) / 60, 1))
+                now = counted()
+                line["skipped"], taken, seen_at = step - seen_at - (now - taken), now, step
+                if line["skipped"] > 0.5 * n and step - began > 60:  # the first dozen may be: the scale starts high
+                    raise SystemExit(f"{line['skipped']} of the last {n:.0f} steps were skipped: the gradients are not finite, nothing is learned. {json.dumps(line)}")
                 if gpu:
                     line["gb"] = round(torch.cuda.max_memory_allocated() / 1e9, 1)
                 if step in saves or step == total or paused:
                     def some():
                         i = buf.draw(a.bs)
-                        return mirror(ts.gpu_jitter(buf.x[i], buf.wh[i], orders=ORDERS), buf.wh[i])[0].to(memory_format=torch.channels_last)
+                        wh_i = buf.wh[i.to(dev)]
+                        return mirror(ts.gpu_jitter(buf.pictures(i), wh_i, orders=ORDERS), wh_i)[0].to(memory_format=torch.channels_last)
                     settle(ema, some, a.settle)  # float32, as it will be used
                     sd = cpu_state(ema)
                     file = os.path.join(a.out, "last_ema.pt" if step == total else f"ema_{step}.pt")
@@ -655,7 +712,7 @@ def parser():
     ap.add_argument("--out-weight", default="", help="weight of the loss of the six main outputs; the app decides by strong, nude and woman")
     ap.add_argument("--soft-pos", default="", help="weight of the soft loss where the teachers say yes, for the six main outputs")
     ap.add_argument("--patch", type=float, default=0.0, help="weight of the teachers' patch tokens (7 x 7), learned by the student's last map")
-    ap.add_argument("--patch-from", default="0,1,3", help="teachers whose tokens are averaged (same starting weights)")
+    ap.add_argument("--patch-from", default="0", help="places of the teachers whose tokens are averaged (same starting weights, input 224)")
     ap.add_argument("--held-from", default="", help="the public photos of the exam come from these files only, e.g. those that the start weights never saw")
     ap.add_argument("--app-share", type=float, default=0.0, help="share of the views that come from app screens (rows with /app_screens/ in their path)")
     ap.add_argument("--drop", default="", help="a.json,b.json: lists of paths, or of file names, that must not be used")
@@ -664,7 +721,7 @@ def parser():
     ap.add_argument("--exam-sets", default="", help="only these sets, of phone,public,apps (public brings `look`, the same photos in imitated screens)")
     ap.add_argument("--exam-cut", type=int, default=0, help="examine only this many rows of each set (for a CPU)")
     ap.add_argument("--alone", type=int, default=1000, help="after a change of teachers (--state of a run with others): steps in which only the maps to their features learn from the features")
-    ap.add_argument("--two", type=int, default=1, help="1: with a second GPU the teachers work there")
+    ap.add_argument("--two", type=int, default=1, help="1: with a second GPU the teachers work there, in a thread of their own; 2: that thread also without a second GPU (tests)")
     ap.add_argument("--compile", type=int, default=0)
     ap.add_argument("--seed", type=int, default=0)
     return ap

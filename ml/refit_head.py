@@ -14,6 +14,8 @@ import re
 import numpy as np
 import torch
 
+from levels import to_v8
+
 PLACE = dict(t_woman=0, t_casual=1, t_reveal=2, t_manpart=3, t_nude=4, t_strong=5)
 ROWS = "ml/out/ft14_inputs/ft14_extra.json"  # ml/build_ft14.py
 
@@ -65,14 +67,14 @@ def main():
     f = np.load(f"{a.feats}/phone.npz")
     near = lambda n: [hidden(np.load(f"{a.feats}/{n}_inner12.npz")["h"], net)] if a.two else []  # noqa: E731
     xi = near("phone")
-    lab = {r["path"]: r for r in json.load(open(ROWS, encoding="utf-8"))["extra_rows"]}
+    lab = {r["path"]: to_v8(r) for r in json.load(open(ROWS, encoding="utf-8"))["extra_rows"]}
     rows, x = [lab.get(str(p), {}) for p in f["paths"]], hidden(f["h"], net)
     word = [re.sub(r"_\d+(_\d+)?\.jpg$", "", str(p).split("/")[-1]) for p in f["paths"]]
     kind = ["phone"] * len(rows)
     for spec in filter(None, a.also.split(",")):
         f, lst = spec.split("=")
         xi += near(f[:-4])
-        f, lst = np.load(f"{a.feats}/{f}"), {r["path"]: r for r in json.load(open(lst, encoding="utf-8"))}
+        f, lst = np.load(f"{a.feats}/{f}"), {r["path"]: to_v8(r) for r in json.load(open(lst, encoding="utf-8"))}
         more = [lst.get(str(p), dict(group="no label", id=os.path.basename(str(p)))) for p in f["paths"]]  # a picture that got no label (left out, doubtful) plays no part
         rows, x = rows + more, np.concatenate([x, hidden(f["h"], net)])
         kind += [r["group"] if r["group"] in ("apps", "nudity pool", "drawn", "nobody", "clothes", "older photos") else "hard photos" for r in more]

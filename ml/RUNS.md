@@ -6,7 +6,7 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 
 ## Current state (24 Dec 2026, evening)
 - App model: **f30b** (`mv4s`, 320, FP16, GPU; spike phone and Play internal **0.5.0-beta8**). Thresholds and rule: `ml/calibrate_app.py` (operating points, phone check: RESULTS.md, 24 Dec).
-  Rollback: `ml/out/app_assets_beta7/` (f29f, model + thresholds). Cell map in the app: `cellmap_ph2b_d4`; candidate `cellmap_ph5` @0.25 (user's OK needed).
+  Rollback: `ml/out/app_assets_beta7/` (f29f, model + thresholds). Cell map in the app: `cellmap_ph2b_d4`; in the spike since 26 Dec `cellmap_ph5` @0.25 (`app/src/spike/assets`; the user's OK; installed 26 Dec 19:07, the file on the phone is the one that was built), to be tried there before Play gets it.
 - **f30b = f30a (92 minutes on an A100 from f29f, 12.5M views, five teachers online) with the value of black repaired** (`ml/fix_black.py`). Never use f30a. Both paid targets with room at the app's STRICT
   setting: level 2 97.2 / 8.2 (target 97 / 20), level 1 99.6 / 17.4 (99.5 / 25). BALANCED, the default: 91.0 / 3.0 and 98.1 / 8.5.
 - **The teacher is an average (mean of the logits)** of ft8, ft10, ft11, ft12 and ft13; every one of them alone is at ft8's level.
@@ -47,6 +47,25 @@ f29f on the same targets: L2 96.9 / 16.3, L1 99.4 / 20.3 (two nudity thresholds)
 0. **f30g + second view IS IN THE APP since 25 Dec (0.6.1: the user's phone and Play internal testing; asked for by the user), no training** (model `ml/out/f30/f30g_320.tflite` = f30c with level 3 fitted on our labels of phone regions (f30d) and
    level 2 on those and the pictures of the labeling rounds, `ml/refit_head.py`). Fit again when more labels are in. The model
    file and `modesty_320.json` go into the assets TOGETHER: the thresholds of one are wrong for the other. Rollback: `ml/out/app_assets_beta8/`.
+   **Overnight of 25-26 Dec (the user is away until Saturday evening; no phone, no Play):** (a) labels `women3` (49 parts, one Haiku coordinator on `ml/out/auto/label_queue3.md`), then `label_round.py read`, a look at the surprising ones,
+   `build_hard.py write ...`; the old rows are done (`fix_old.json` 6,090 rows, 5,475 of them from the audit); (b) SigLIP 2 vectors: Kaggle `modesty-probe-feats-p0..p4` and `ml/out/auto/embed_sl2.sh` (starts when the labels are complete)
+   -> `probe_teacher.py lp2`; (c) before 07:30 the lists to `modesty-f31-inputs`, `make_check.py` and the rehearsal; (d) 08:01 the teachers' training; (e) app fixes from two reviews (`ml/out/auto/reviews/code.md`, `ux.md`) in the
+   separate working copy `../my-eyes-app`, branch `app-polish`: not merged before a test on the phone. Wake-ups are set for 21:22, 02:22, 07:24, 08:03, 12:31, 17:31.
+   **The trainer is fixed and tested on this PC (25 Dec, commit 1dc81af; review: `ml/out/auto/reviews/trainer.md`)**: two T4s, pictures of the buffer in the computer's memory, compile with two threads, pause and resume with another
+   length. It has never run on real T4s. **All jobs of f31 come from `ml/kaggle_long/f31.py`** (`check|a|b|c`).
+   **What happened on 26 Dec:** `long-f31a` (08:04) and `long-f31b` (08:44-13:53) taught NOTHING: compiled in float16, the gradient of `f.amax((2, 3))` is not finite, and the gradient scaler skipped every one of ~26,000 steps in silence.
+   6 GPU hours lost. I had called the first 25 minutes good because the loss was finite; I had not asked whether it falls (`gap` stayed .16, `feat` 1.017 = the value of a guess; f30a: .129 -> .055 and .51 -> .33).
+   Found by the successful-step count in `state.pt` (0 of 1,620), named by `ml/kaggle_long/probe.py`, fixed with `max_pool2d`. The trainer now counts skipped steps in its log and stops when more than half are.
+   Speed that is known all the same: .62 s a step of 512, 9 minutes for packs and merged networks, 6 for the first exam.
+   **f31 starts again from f30b, 45,000 steps in one session: `long-f31full`** (`f31.py full TEACHERS`, `-t 32400`, 8.5 hours, pauses at 500 minutes) with the committee chosen on DEV:
+   `ft8+ft10+ft12+ft17*3+lp1_raw=40:40,ft15=30:30,lp2=30:30` (RESULTS.md, the new teachers). In its first 20 minutes `skipped` must be ~0, `gap` must fall below .13 and `feat` below .6.
+   **It runs since 16:25 and learns** (queued for 1:45 hours; the T4s were busy on Saturday afternoon): 2,000 steps, 1 skipped, `gap` .077 -> .045, `feat` .59 -> .41, .56 s a step, 93 fresh views a second (each used 10 times). The end: ~00:05.
+   **Before it is judged: guide v8 (user, 26 Dec evening)**: a thong is level 2, an open back alone level 3. (1) `locked_test_v9`: the rows whose only level-2 zone is `back_skin` leave `l2_strong`; the nude rows that are a thong only (16 are named in
+   `ml/locked_test_fixes_v3.jsonl`, the others have to be looked at: nude = 1 where the models say swimwear) become `t_nude` 0, `t_strong` 1. (2) The same for the labels of the refit (`list_hard_all`, women3, women4, phone regions) and later the teachers'
+   (`build_hard.py`, `build_ft14.py`: `z_back` out of the level-2 zones). (3) The app's model learned the old rule: level 1 goes on covering thongs until a refit of the last layer or new teachers.
+   Then the judging chain (`mix_head`, `head_feats`, `kaggle_app_feats`, `refit_head` with women3 and women4, `calibrate_app`, `real_use`, `app_eval`) against f30g.
+   Next step for the teachers: the public SigLIP 2 **large** is worth a quarter of the needless covers when it joins the committee (end of RESULTS.md), but is too slow online: teach one base network from the whole committee, then f32 from that.
+   Today's teachers (in `f31.py`): `"teachers": "ft8+ft10+ft12+lp1_raw=35:35,ft11*3+ft13*3+lp2_raw*2=35:35,lp2=30:30"`, `"patch_from": "0"` (needs `probe_heads.pt` in `modesty-f31-inputs`; numbers: the end of RESULTS.md).
 1. **Labels for the teachers** (guide v7: a limb without a clue to its owner is not a woman). Done: 871 screen regions (`label_e`) and 319 regions of body parts (`label_f`) -> `ml/build_ft14.py` -> `ml/out/ft14_inputs/ft14_extra.json`.
    The rounds since then, all in `ml/out/hard` (answers are files: the state is always `wc -l` of them; five Haiku agents at once, a sixth one hands out the parts of `ml/out/auto/label_queue3.md`):
    | folder | what | state, 25 Dec 13:10 |

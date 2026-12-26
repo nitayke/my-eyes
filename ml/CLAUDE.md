@@ -35,10 +35,10 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **LOCKED TEST SET (user, 19 Dec 2026): `ml/locked_test_v1.jsonl` via `ml/locked_test.py`.** 2,643 frozen files with
   sha1 + labels (feed_test, nude_test, explicit_test, phone label_set regions, the developer's FP reports). Every model
   comparison reports `locked_test.py eval` (false covers at equal recall, Wilson CIs, paired bootstrap). Never edit
-  v1: label fixes or new sources make v2. **v8 (25 Dec 2026) is the default** (`ml/locked_test.py`: the newest) = v7 + guide v7 on 245 regions that show only parts of a body
+  v1: label fixes or new sources make v2. **v9 (26 Dec 2026) is the default** (`ml/locked_test.py`: the newest) = v8 + guide v8 (user, 26 Dec 2026): 51 thong-only nude rows (44 `nude_kind=string` from v7 + 7 v2-reviewed; 2 men with a thong stay nude) moved from `nude` to `l2_strong`, and 23 `back_skin`-only `l2_strong` rows moved to `shoulders` (19) or `level3_only` (4). v8 (25 Dec 2026) = v7 + guide v7 on 245 regions that show only parts of a body
   (slices `limb_unknown` = must not be covered, `limb_woman`; harder for every model than v7). v7 (24 Dec) = v6 + a second look at the labels that the models dispute (never compare numbers of two versions); its 39 images that may show a minor were deleted (24 Dec), so v5 and v6 fail the sha1 check. v5 (22 Dec 2026):
   v3 + 2,900 real phone regions + 340 domain-gap rows (v4), then second-vote fixes. v3 (20 Dec) = v1 + fixes v2 + fixes v3
-  (`ml/locked_test_fixes_v*.jsonl`, Gemini Pro reviews; `--version v1|v2` for old numbers); thongs baring > half a buttock = nudity (guide v5).
+  (`ml/locked_test_fixes_v*.jsonl`, Gemini Pro reviews; `--version v1|v2` for old numbers).
   11 v1/v2 files that may show a minor were deleted (20 Dec), so v1/v2 fail the sha1 check: compare old models on v3. `dataset.build()` and `pack_extra.py` refuse locked files. v5 test part: 602 L2-strong
   positives (v3: 66), but nudity is still 378, mostly Commons photos.
 - **Test set (never trained on):** `dataset.feed_test()` = feed + feed2 (user's phone dumps, LOCAL ONLY) +
@@ -110,6 +110,8 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   gate (0.005-0.009); compare models at a joint operating point tuned on dev (match the shipped model's L1/L2 recall).
 - **Examine a model in the phone's arithmetic (float32), never only in the training's half precision** (24 Dec 2026): f30a, trained in bfloat16, had learned the rounded value of the letterbox's black,
   which is always the same constant. Its own exam looked right, the PC and the phone got a model that is half blind to wide photos. `ml/fix_black.py` repairs such weights; `train_long.py --black` prevents it.
+- **A finite loss is not learning** (26 Dec 2026: f31 lost 6 GPU hours). In float16 the gradient scaler skips a step whose gradients are not finite and says nothing; `f.amax` under `torch.compile` gave such gradients at every step.
+  Before a long run is called good its loss must have FALLEN against the first lines and against an earlier run's log, and the number of steps the optimizer took must be the number of steps. A test on a CPU says nothing about float16: `ml/kaggle_long/f31.py test` (10 minutes of a T4).
 - NudeNet does not measure modesty (deep-V dress breast_covered 0.24, plain T-shirt 0.37): no thresholds fix that.
 
 ## Photo-cell map (`ml/cellmap.py`): lessons from 7-11 Dec 2026 (details and numbers: RESULTS.md)
@@ -213,6 +215,8 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - After every student: `ml/mix_head.py` (nudity + a bit of reveal), `ml/head_feats.py` + `ml/refit_head.py` (level 3 fitted on our labels of phone regions, then level 2 on these and the labeled hard pictures, `--also`), then the thresholds. No training, minutes on this PC (RESULTS.md, 24 and 25 Dec 2026).
 - App thresholds are written next to the model: `ml/calibrate_app.py NEW --compare OLD --write` -> `assets/modesty_320.json` (three levels x three sensitivities, the same rule as
   `ModestyThresholds.coverKind`; `ml/calibrate.py` is the older one-threshold version).
+- **Git Bash's `ps -ef` shows no arguments**, so `ps -ef | grep my_script | kill` finds nothing and the old copy goes on (25 Dec 2026: three copies of one queue ran side by side and ate the memory).
+  Find a script with PowerShell: `Get-CimInstance Win32_Process | ? CommandLine -match 'my_script'`, then `Stop-Process -Id`.
 - ML on this PC: no CUDA; SigLIP-base embeds ~5 img/s; use Kaggle for heavy work. Disk is tight (~20GB):
   store images at max side 512, delete archives after extraction.
 - transformers 5: image/text features return an object, use `.pooler_output`; SigLIP text needs

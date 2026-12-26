@@ -2842,3 +2842,59 @@ The five teachers learned the same rows by heart, wrong labels included, so thei
 - The user's 61 false-cover reports at equal recall: at 92% (nudity 97%) the five cover 5, with the judge 3; at 97% (99%) 15 and 8. Part of that is selection: the reports come from a phone model that learned from the five.
 - The corrected old labels alone (`ml/audit_old.py`) lift the judge from .9876 to .9894; needless covers at 92% 4.5 -> 3.4%.
 - Averaging WEIGHTS with the public network repairs the nudity of an averaged network (25.2 -> 13.5% at 99%): one network is then nearly as good as five. For the long training that means fewer teacher networks for the same quality.
+
+## A second teacher that was never fine-tuned, and two merged networks instead of five (25 Dec 2026, locked v8)
+Needless covers in %, level 2 on phone regions at recall 92/95/97/98, nudity on everything at 98/99/99.5. `lp2` = public SigLIP 2 base (224) + one linear layer (`ml/probe_teacher.py`: 44,618 older rows, 8,884 phone rows,
+12,545 hard pictures). `A` = one network with the mean weights of ft8 + ft10 + ft12 + public SigLIP with lp1's layer (1:1:1:1); `B` = ft11 + ft13 + public SigLIP 2 with lp2's layer (3:3:2) (`ml/merge_teachers.py`).
+
+| Teacher | networks | dev level 2 | dev nudity | test level 2 | test nudity |
+|---|---|---|---|---|---|
+| five fine-tuned teachers (f30's) | 5 | 2.2 / 3.7 / 5.3 / 6.1 | 4.3 / 6.6 / 9.2 | 1.7 / 3.1 / 4.5 / 5.6 | 2.8 / 11.8 / 18.0 |
+| lp1 alone | 1 | 2.7 / 4.0 / 4.1 / 5.6 | 9.2 / 16.6 / 21.9 | 3.6 / 4.6 / 6.9 / 8.0 | 6.5 / 17.0 / 18.3 |
+| **lp2 alone** | 1 | 1.4 / 2.7 / 3.5 / 6.5 | 7.1 / 13.0 / 15.4 | 2.1 / 3.4 / 4.4 / 5.3 | 9.9 / 14.5 / 17.1 |
+| five + lp1 and lp2 (x.45) | 7 | 1.3 / 1.3 / 1.6 / 2.5 | 3.9 / 5.8 / 8.5 | 1.3 / 2.1 / 3.5 / 4.0 | 2.1 / 8.4 / 12.9 |
+| A | 1 | 1.0 / 1.0 / 1.3 / 9.2 | 4.1 / 6.1 / 10.2 | 2.7 / 4.0 / 4.8 / 5.7 | 3.0 / 13.5 / 20.3 |
+| B | 1 | 1.6 / 3.8 / 8.3 / 9.4 | 2.3 / 6.4 / 12.9 | 2.1 / 3.6 / 4.9 / 6.2 | 3.0 / 4.8 / 6.9 |
+| A + B | 2 | 1.3 / 1.8 / 2.1 / 2.7 | 3.5 / 5.9 / 8.2 | 1.8 / 3.4 / 4.3 / 5.5 | 2.1 / 8.4 / 13.0 |
+| **A + B + lp2 (35:35:30)** | 3 | 1.0 / 1.3 / 1.8 / 2.4 | 2.8 / 6.3 / 8.9 | 1.2 / 2.8 / 4.2 / 5.2 | 2.5 / 7.6 / 9.4 |
+
+- A public network that never saw our pictures, with a linear layer on corrected labels, is as good at level 2 as five fine-tuned teachers together; only nudity needs the fine-tuned ones. Fine-tuning mostly learned our wrong labels.
+- Three networks are better than f30's five and cost three fifths of the time in the long training. More of the public network in B (half instead of a quarter) changes nothing that is outside the noise.
+- lp1 does not depend on how a picture is made smaller (Hugging Face's way or torchvision's): the same numbers within .8 points.
+
+## A bigger public network as one more judge (26 Dec 2026, locked v8)
+`lpL` = public SigLIP 2 large (patch 16, 256 px, 3.5x the weights of base, ~4.6x its time) + one linear layer on 25,268 older rows, 8,884 phone rows and 7,532 hard pictures; `lp2s` = the base one (224 px) on the same rows. Needless covers in %, as above.
+
+| Teacher | dev level 2 (92/95/97/98) | dev nudity (98/99/99.5) | test level 2 | test nudity |
+|---|---|---|---|---|
+| lp2s (base) | 1.4 / 2.4 / 3.3 / 5.4 | 9.5 / 14.4 / 18.2 | 2.2 / 3.4 / 4.3 / 5.6 | 8.1 / 13.4 / 14.3 |
+| lpL (large) | 1.3 / 2.5 / 4.0 / 5.7 | 3.4 / 12.9 / 14.7 | 2.9 / 3.9 / 5.0 / 5.8 | 5.2 / 6.1 / 8.8 |
+| A + B + lp2 (35:35:30, today's teachers) | 1.0 / 1.3 / 1.8 / 2.5 | 2.9 / 6.2 / 8.6 | 1.2 / 2.8 / 4.2 / 5.2 | 2.5 / 7.7 / 9.3 |
+| A + B + lpL (35:35:30) | 1.0 / 1.0 / 1.3 / 2.9 | 3.0 / 4.6 / 7.4 | 1.5 / 2.6 / 3.4 / 4.9 | 1.9 / 4.9 / 7.0 |
+| **A + B + lpL (25:25:50)** | 0.8 / 1.1 / 1.3 / 3.7 | 2.6 / 4.7 / 8.1 | 1.3 / 2.3 / 3.1 / 4.1 | 2.3 / 4.0 / 5.4 |
+
+- Alone, the large network is no better at level 2 and better at nudity. Next to the fine-tuned ones it is worth more than another base network: a quarter fewer needless covers at 97% on test, and 40% fewer for nudity at 99.5%.
+- It is too slow to teach the student view by view (52 views a second with A and B on one T4, a third of the need). To use it: teach a base-size network from the whole committee, then the student from that one.
+
+## The new teachers ft14-ft18: only the one with larger pictures helps (26 Dec 2026, locked v8, DEV part only)
+Trained on 26 Dec with 14,439 more hard pictures and 4,900 corrected older labels (`ml/kaggle_ft14`). Mean needless covers at level 2 (recall 95, 97, 98% on phone regions: 135 exposed, 628 others) and at nudity (98, 99, 99.5%; 312 / 1,601);
+in brackets the paired 95% interval against the committee of 25 Dec. `ml/out/auto/boot_eval.py`.
+
+| | level 2 | nudity |
+|---|---|---|
+| old ones alone (ft8, ft10-ft13) | 8.9 - 15.3 | 9.4 - 13.0 |
+| ft14 / ft16 (from the public weights) | 15.9 / 14.3 | 10.6 / 19.2 |
+| ft17 / ft18 (three short epochs from merged old ones) | 6.5 / 8.9 | 6.9 / 13.1 |
+| ft15 (320 px) | 8.8 | 11.9 |
+| A = ft8+ft10+ft12+lp1, one network | 3.8 | 6.8 |
+| **A17 = ft8+ft10+ft12+ft17 x3+lp1, one network** | **2.3** | **5.8** |
+| A2 = ft14+ft17+lp1, B2 = ft16+ft18+lp2 | 4.5, 7.8 | 7.7, 6.4 |
+| committee of 25 Dec: A + B + lp2 | 1.86 | 5.87 |
+| A2 + B2 + lp2 | 2.02 (-.8, +4.8) | 6.5 (-.6, +1.5) |
+| A + ft15 + lp2 (40:30:30) | 1.11 (-1.4, 0) | 5.8 (-1.7, +1.2) |
+| **A17 + ft15 + lp2 (40:30:30): teaches f31** | **1.06** (-1.3, +.9) | **5.1** (-2.1, +.4) |
+| A17 + ft15 + the large public network | 1.27 (-1.5, +.6) | 4.0 (-3.3, -.3)* |
+
+- More labels of hard pictures did not make a teacher better by itself: ft14 and ft16 are no better than the old ones. A short training from merged weights (ft17) is far better than a full one from the public weights, and merging it in helps again.
+- What helps is another view of the picture (320 px) and another network (the large public one, at nudity; too slow to run beside the training).
+- The intervals are wide: 135 exposed regions decide. Chosen on DEV; the TEST part was not looked at.

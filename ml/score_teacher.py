@@ -3,6 +3,7 @@
 
     ml/.venv/Scripts/python ml/score_teacher.py ft10 ml/out/ft10_kaggle/ft_last.pt [THREADS]   -> ml/out/locked_v6_scores_ft10.json
     ml/.venv/Scripts/python ml/score_teacher.py soup1 a.pt+b.pt+c.pt [THREADS]                   -> one network with their averaged weights
+    ml/.venv/Scripts/python ml/score_teacher.py soup2p25 "ft11*3+ft13*3+lp2_raw*2" [THREADS]     -> the same with names and weights (ml/merge_teachers.py); "lp2" alone = a public network with its linear layer
     ml/.venv/Scripts/python ml/score_teacher.py --check ml/out/ft8/ft_last.pt [THREADS]        -> same loader on 12 images against the ft8 cache
 
 The rows that decide (phone + phone4 dev, then phone4 test) come first. Set HF_HUB_OFFLINE=1. The rows are those of the newest locked version whose files are all here (v7); the caches keep their v6 names,
@@ -25,8 +26,11 @@ class Net(torch.nn.Module):
         return s.head(v if unit is None else v / v.norm(dim=-1, keepdim=True) * unit)  # unit: ml/probe_teacher.py
 def weights(p):
     v = torch.load(p, map_location="cpu", mmap=True); return v.get("model", v)
-sd = weights(ckpt.split("+")[0])
-if "+" in ckpt:  # a.pt+b.pt: one network with the average of their weights (only for networks fine-tuned from the same start)
+if not ckpt.endswith(".pt"):
+    import merge_teachers as mt
+    sd = mt.mean(ckpt, lambda n: mt.load(mt.WHERE[n]) if n in mt.WHERE else mt.public(n, mt.HEADS))
+else: sd = weights(ckpt.split("+")[0])
+if "+" in ckpt and ckpt.endswith(".pt"):  # a.pt+b.pt: one network with the average of their weights (only for networks fine-tuned from the same start)
     sd = {k: v.float().clone() if v.is_floating_point() else v for k, v in sd.items()}; n = len(ckpt.split("+"))
     for p in ckpt.split("+")[1:]:
         for k, v in weights(p).items():
@@ -48,6 +52,8 @@ rows.sort(key=lambda r: ({"phone4": 0, "phone": 0}.get(r["set"], 1), r["part"] !
 if name == "--check":
     ref = json.load(open("ml/out/locked_v5_scores_ft8.json")); t = time.time(); d = [max(abs(a - b) for a, b in zip(score(r["path"]), ref[r["sha1"]])) for r in CHK]
     print(f"input {size} | max difference from the cached ft8 scores on {len(d)} images: {max(d):.4f} | {(time.time() - t) / len(d):.2f} s per image | free RAM {free_gb():.2f} GB"); sys.exit()
+only = os.environ.get("ROWS", "")  # ROWS=dev: the dev part only; ROWS=phone-dev: its phone regions, enough for level 2 (8 minutes for a teacher with 224 input)
+rows = [r for r in rows if not only or r["part"] == "dev" and ("phone" not in only or r["set"].startswith("phone"))]
 cache = f"ml/out/locked_v6_scores_{name}.json"; have = json.load(open(cache)) if os.path.exists(cache) else {}; todo = [r for r in rows if r["sha1"] not in have]; t = time.time()
 def save(): json.dump(have, open(cache + ".tmp", "w")); os.replace(cache + ".tmp", cache)
 for k, r in enumerate(todo, 1):

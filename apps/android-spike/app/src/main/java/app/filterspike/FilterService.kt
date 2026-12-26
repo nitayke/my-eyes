@@ -517,6 +517,7 @@ class FilterService : AccessibilityService() {
     private fun onAppChanged(pkg: String) {
         currentPkg = pkg
         currentWindowCls = ""
+        scroll.onAppChanged()
         secureShownKind = null
         secureGate.hide()
         memoryEpoch++

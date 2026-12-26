@@ -1,9 +1,9 @@
 """Levels from objective visible-skin answers (docs/labeling-guide.md section 4). The labeler never
 picks a level; this does. Used for the human/agent test labels from 4 Dec 2026 on."""
 
-L2_ZONES = ("swimwear_or_underwear", "breast_skin", "belly_skin", "back_skin", "shoulder_skin", "upper_thigh_skin")
+L2_ZONES = ("swimwear_or_underwear", "breast_skin", "belly_skin", "shoulder_skin", "upper_thigh_skin")  # without back_skin since guide v8 (26 Dec 2026, user)
 STRONG_ZONES = tuple(z for z in L2_ZONES if z != "shoulder_skin")
-L3_ZONES = ("knee_or_thigh", "chest_below_collarbone", "leggings_no_skirt")  # leggings: guide v6
+L3_ZONES = ("back_skin", "knee_or_thigh", "chest_below_collarbone", "leggings_no_skirt")  # leggings: guide v6; an open back alone: guide v8
 NO_LEVEL_ZONES = ("upper_arm_skin",)  # sleeves: still asked and learned (z_upper_arm), covered at no level since 23 Dec 2026 (user)
 DRAWN_ZONES = ("swimwear_or_underwear", "breast_skin")  # guide v5: the only zones a drawing can trigger
 
@@ -89,3 +89,14 @@ def level(a):
     if t["t_casual"]:
         return 3
     return 4 if t["t_woman"] else 0
+
+
+def to_v8(r):
+    """A training row that was labeled before guide v8 (26 Dec 2026), with what v8 makes of it: an open back alone is level 3 (not `strong`; `reveal` only with a bare shoulder), and a woman in a thong is
+    level 2, not nudity. A man's bare buttocks stay nudity. Rows whose zones are not known stay as they are. The files of labels are not rewritten: whoever reads them for training calls this."""
+    others = [r.get(z) for z in ("z_swim", "z_breast", "z_belly", "z_thigh_up")]
+    if r.get("t_nude") == 1 and others[:2] == [1, 0] and r.get("t_woman") == 1 and not r.get("t_manpart"):
+        return dict(r, t_nude=0, t_strong=1, t_reveal=1, t_casual=1)  # all 10 such rows of 26 Dec 2026 were looked at: thongs and swimsuits from behind
+    if r.get("t_nude") == 0 and r.get("t_strong") == 1 and r.get("z_back") == 1 and others == [0, 0, 0, 0]:
+        return dict(r, t_strong=0, t_reveal=r.get("z_shoulder"), t_casual=1)
+    return r

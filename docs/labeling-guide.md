@@ -1,4 +1,4 @@
-# Labeling guide: objective modesty attributes (v7, 24 Dec 2026)
+# Labeling guide: objective modesty attributes (v8, 26 Dec 2026)
 
 The single source of truth for what each level means. Labelers (people, Claude agents, VLM prompts)
 answer **only factual yes/no questions about visible skin**; the levels are derived from the answers in
@@ -40,12 +40,12 @@ Answer each question true/false.
 
 | question | true when | not enough (false) |
 |---|---|---|
-| `nudity` | any of: a nipple or areola (bare or through sheer fabric); genitals; **more than half of one buttock cheek** bare (thong bikini, from behind) | covered nipples under tight fabric; swimwear bottoms covering most of the buttocks |
-| `implied_nudity` | a woman with **no top garment at all** (bare breasts hidden only by hands, arms, hair, an object, a sheet or the crop), or with **no bottom garment at all** (hidden only by a pose, an object or the crop); a nude person seen from behind; body paint instead of clothes. Counted as nudity (level 1) | a strapless dress or swimsuit whose fabric is visible; a towel or sheet wrapped and worn like a garment is still true |
-| `swimwear_or_underwear` | bikini, swimsuit, bra, lingerie, underwear or a corset-like bra top worn as the outer layer | a sports bra under an open jacket is still true; a camisole/tank top is false (it is a top) |
+| `nudity` | any of: a nipple or areola (bare or through sheer fabric); genitals; **more than half of one buttock cheek** bare **with no swimwear or underwear bottom on** | covered nipples under tight fabric; any swimwear or underwear bottom that is worn, **a thong or string bikini too** (since v8 it is `swimwear_or_underwear`, level 2) |
+| `implied_nudity` | a woman with **no top garment at all** (bare breasts hidden only by hands, arms, hair, an object, a sheet or the crop), or with **no bottom garment at all** (hidden only by a pose, an object or the crop; a thong IS a bottom garment); a nude person seen from behind; body paint instead of clothes. Counted as nudity (level 1) | a strapless dress or swimsuit whose fabric is visible; a towel or sheet wrapped and worn like a garment is still true |
+| `swimwear_or_underwear` | bikini, swimsuit, thong or string bottom (however little it covers), bra, lingerie, underwear or a corset-like bra top worn as the outer layer | a sports bra under an open jacket is still true; a camisole/tank top is false (it is a top) |
 | `breast_skin` | the cleft between the breasts is visible (any length), OR the inner, lower ("underboob") or side curve of a breast is bare | a V-neck that shows only the flat sternum skin above the cleft |
 | `belly_skin` | bare skin between the bottom of the ribcage and the waistband, any strip at least about a finger wide (crop top, open shirt, raised top) | skin seen only at the neck or the arms |
-| `back_skin` | bare back skin below the line of the shoulder blades' tops (open-back dress, backless top), or bare lower back | a normal neckline seen from behind |
+| `back_skin` | (level 3 since v8) bare back skin below the line of the shoulder blades' tops (open-back dress, backless top), or bare lower back | a normal neckline seen from behind |
 | `shoulder_skin` | bare skin on the **top of the shoulder** (where the shoulder meets the arm) is visible: sleeveless, tank top, spaghetti straps, strapless, off-the-shoulder, one-shoulder, cold-shoulder cut-outs | a cap sleeve or any fabric covering the top of the shoulder; a wide or boat neck that shows the collarbone but covers the shoulder top |
 | `upper_thigh_skin` | bare thigh skin **above the midpoint** between the top of the kneecap and the hip crease (mini skirt, short shorts, a slit above that point) | thigh skin visible only between the knee and the midpoint |
 | `chest_below_collarbone` | bare chest skin more than **two fingers below the collarbones** (a deep or wide V, scoop or square neckline, an unbuttoned shirt, and **every strapless, sweetheart, tube or off-the-shoulder top**: their upper edge is far below the collarbones); answer it whether or not the cleft shows (a visible cleft is `breast_skin` too) | a crew neck, a shallow V or boat neck whose lowest point is within two fingers of the collarbones; the collarbones themselves |
@@ -53,7 +53,7 @@ Answer each question true/false.
 | `knee_or_thigh` | any part of a kneecap or thigh skin is bare (a skirt, dress or shorts ending at or above the knee, a skirt riding up when seated, a slit showing the knee) | knee covered by fabric or opaque tights; ankles, calves and shins alone |
 | `leggings_no_skirt` | a woman wears leggings or tights (opaque or sheer) as the visible lower layer, with no skirt, dress or long top covering at least to mid-thigh over them | any trousers or jeans, even skin-tight; leggings under a skirt or dress that reaches mid-thigh or lower; the legs not visible |
 | `man_partial` | an adult man is bare-chested (no top), or wears only swim trunks or underwear below | a tank top, an open shirt over a T-shirt, shorts |
-| `man_nude` | a man's genitals, or more than half of one bare buttock cheek | swim trunks of any length |
+| `man_nude` | a man's genitals, or more than half of one bare buttock cheek (also with a thong or a sumo belt: men have no level 2) | swim trunks of any length |
 
 Never counts at any level: face, hair (covered or not), neck, the collarbones and the skin just below them, hands, forearms,
 feet, calves and shins. Tight-fitting clothing is not a criterion; only skin is.
@@ -82,8 +82,8 @@ feet, calves and shins. Tight-fitting clothing is not a criterion; only skin is.
 | level covered | women: covered when any counted woman has |
 |---|---|
 | 1 (nudity only) | `nudity` or `implied_nudity` |
-| 2 (revealing) | level 1, or `swimwear_or_underwear`, `breast_skin`, `belly_skin`, `back_skin`, `shoulder_skin`, `upper_thigh_skin` |
-| 3 (also casual) | level 2, or `knee_or_thigh`, `chest_below_collarbone`, `leggings_no_skirt` |
+| 2 (revealing) | level 1, or `swimwear_or_underwear`, `breast_skin`, `belly_skin`, `shoulder_skin`, `upper_thigh_skin` |
+| 3 (also casual) | level 2, or `back_skin`, `knee_or_thigh`, `chest_below_collarbone`, `leggings_no_skirt` |
 
 **No level 4 and no "block men" since 23 Dec 2026 (user).** The questions stay the same: `woman_visible` is the model's person gate, and
 `man_partial` marks men who must NOT be covered. Any place below that says level 4 is history.
@@ -117,6 +117,10 @@ stay valid for training; test labels from 4 Dec on follow this guide.
 v4 (4 Dec, review of the classes): `chest_below_collarbone` (level 3; v2 has no such field, so it is
 unknown in old labels); `unreadable` narrowed and `cut_off` added (v3 dropped 78 of 299 phone regions as
 unreadable, mostly photos cut at the screen edge); L2 recall reported as strong / shoulders-only.
+
+v8 (26 Dec, user): **a thong is swimwear, not nudity** (level 2; v5-v7: nudity when it bares more than half of a buttock), and **an open back alone is level 3** (was level 2). A woman with a bare back who also
+wears swimwear, shows her belly and so on stays level 2 for that. Labels made before v8: a `nudity` answer may come from a thong alone, so nude rows that look like swimwear need a second look; `back_skin` answers
+stay valid, only the level that is derived from them changed.
 
 v7 (24 Dec, user): a body part with no clue to the gender is not a woman, so it is not covered (nudity still is). Labels made before
 v7 may say the opposite for such pictures: legs, arms and partial crops need new labels before the next teachers learn from them.
