@@ -35,7 +35,7 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **LOCKED TEST SET (user, 19 Dec 2026): `ml/locked_test_v1.jsonl` via `ml/locked_test.py`.** 2,643 frozen files with
   sha1 + labels (feed_test, nude_test, explicit_test, phone label_set regions, the developer's FP reports). Every model
   comparison reports `locked_test.py eval` (false covers at equal recall, Wilson CIs, paired bootstrap). Never edit
-  v1: label fixes or new sources make v2. **v9 (26 Dec 2026) is the default** (`ml/locked_test.py`: the newest) = v8 + guide v8 (user, 26 Dec 2026): 51 thong-only nude rows (44 `nude_kind=string` from v7 + 7 v2-reviewed; 2 men with a thong stay nude) moved from `nude` to `l2_strong`, and 23 `back_skin`-only `l2_strong` rows moved to `shoulders` (19) or `level3_only` (4). v8 (25 Dec 2026) = v7 + guide v7 on 245 regions that show only parts of a body
+  v1: label fixes or new sources make v2. **v10 (27 Dec 2026) is the default** (`ml/locked_test.py`: the newest) = v9 + 16 fixes of nudity labels that a phone model disputed (118 looked at; a handful of wrong ones had set the thresholds). v9 (26 Dec) = v8 + guide v8 (user, 26 Dec 2026): 51 thong-only nude rows (44 `nude_kind=string` from v7 + 7 v2-reviewed; 2 men with a thong stay nude) moved from `nude` to `l2_strong`, and 23 `back_skin`-only `l2_strong` rows moved to `shoulders` (19) or `level3_only` (4). v8 (25 Dec 2026) = v7 + guide v7 on 245 regions that show only parts of a body
   (slices `limb_unknown` = must not be covered, `limb_woman`; harder for every model than v7). v7 (24 Dec) = v6 + a second look at the labels that the models dispute (never compare numbers of two versions); its 39 images that may show a minor were deleted (24 Dec), so v5 and v6 fail the sha1 check. v5 (22 Dec 2026):
   v3 + 2,900 real phone regions + 340 domain-gap rows (v4), then second-vote fixes. v3 (20 Dec) = v1 + fixes v2 + fixes v3
   (`ml/locked_test_fixes_v*.jsonl`, Gemini Pro reviews; `--version v1|v2` for old numbers).
@@ -181,6 +181,8 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **There is a second free allowance: 20 TPU hours a week** (v5e-8, 8 chips), separate from the 30 GPU hours and never used before 24 Dec 2026. Metadata: `"enable_tpu": true,
   "machine_shape": "TpuV5E8"`. At most ONE batch TPU session at a time (a queued one counts; a second push fails with "Maximum batch TPU session count of 1").
   The image has Python 3.12, torch 2.8 + torch_xla 2.8, timm and transformers, and sets `TPU_PROCESS_ADDRESSES=local`: remove it before starting one process per chip.
+  The machine (read from the first probe, 25 Dec): 224 CPU threads, 396 GB of memory, 8 chips; 112 image workers make 33,000 training views a second, so all picture changes belong on the CPUs. The first job waited most of a day in the queue.
+  torch_xla only sets `TPU_PROCESS_ADDRESSES` when it is missing, so the image's `local` breaks `xla_multiprocessing` (that is why the first probe failed). `ml/kaggle_tpu_probe` measures speeds; it also runs small on a free CPU (`cpu/`).
   PyTorch/XLA is no longer developed and its online docs are gone (replaced by TorchTPU).
 - Online teacher (ft7 on the student's augmented view, `train_student.py --teacher`, 12 Dec): ~30% of batch time on
   the T4, ~670 s per 60k epoch (precomputed labels: 565 s), no OOM at bs 96 with conv-medium.
@@ -204,6 +206,7 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **At most 10 API requests a minute** (more = HTTP 429 with Retry-After), one at a time. `deepcat:"Tree" filetype:bitmap` with `generator=search` gives 50 photos with sizes and categories per request:
   far better than walking the category tree (`ml/kaggle_commons3`).
 - **Pictures too: one download at a time, 1-4 s apart.** Since 25 Dec 2026 the picture server answers 429 with Retry-After 600 after ~100 quick ones and refuses everything while somebody keeps asking: wait as long as it says (`fetch` in `ml/kaggle_commons_art/template.py`).
+- **Ask only for the standard widths** (20, 40, 60, 120, 250, 330, 500, 960, 1280, 1920, 3840 px): since early 2026 every other width is refused after ~30 pictures (HTTP 429 for 10 minutes; 27 Dec 2026). Take 960 and make it smaller here.
 - **A category is not a label** (25 Dec 2026): one in six photos under "nude men/women" of the second pull (`ext_commons2`) shows nobody nude (83 for sure: hikers without shoes, judo, boats) or is doubtful (145). `ml/build_fix.py` lists them.
 
 ## Export and PC facts

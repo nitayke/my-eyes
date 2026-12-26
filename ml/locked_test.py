@@ -32,6 +32,9 @@ v8 (25 Dec 2026) = v7 + ml/locked_test_fixes_v8.jsonl: guide v7 (a part of a bod
 two Haiku votes, and the main session looked at every change that both made (of 27 that both moved out of level 2 it kept 6 and put 9 aside as borderline: Haiku misses small exposures). 28 level-2 regions
 are gone from the positives (10 to "no person", 2 to level 3, 12 borderline, 4 may show a minor) and 2 came in. `slice`: limb_unknown = parts without a clue (must not be covered), limb_woman = parts that are clearly a woman's (must be).
 v9 (26 Dec 2026) = v8 + ml/locked_test_fixes_v9.jsonl: guide v8 (user, 26 Dec 2026): a thong is level 2 (51 thong-only nude rows: 44 tagged `nude_kind=string` in v7 + 7 v2-reviewed thong-only rows move from `nude` to `l2_strong`, `t_nude=0, t_strong=1`; a man's bare buttocks with a thong stay nudity: 2 rows), and an open back alone is level 3 (23 `back_skin`-only `l2_strong` rows move to `shoulders` or `level3_only`, `t_strong=0`).
+v10 (27 Dec 2026) = v9 + ml/locked_test_fixes_v10.jsonl: the main session looked at 118 rows whose nudity label a phone model disputes (46 labelled nude with a low score in f30g or f31, 72 labelled not nude with a high one).
+102 labels were right. 12 rows are borderline now (nothing can be told, or medical pictures and an old woodcut), 1 is level 2 with nudity unknown, 2 are nude (small photos), 1 is out (may show a minor). Of the nine lowest nude
+rows of the new model four were such rows, and a handful of them decided the nudity thresholds of the app. The rows were chosen by the scores of both compared models, so v10 is kinder to every model than v9.
 
 Two numbers, each on its own rows (the set is not balanced, and need not be):
   - recall: share of positives covered (L1 nude rows for the nude rule, L2 strong rows for the level-2 rule);
@@ -52,13 +55,13 @@ os.environ.setdefault("LETTERBOX", "stretch")
 os.environ.setdefault("OUTPUTS", "zones")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9")
+VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10")
 VERSION = os.environ.get("LOCKED_VERSION", VERSIONS[-1])
 MANIFEST = f"ml/locked_test_{VERSION}.jsonl"
 FIXES = {"v2": ("v1", "ml/locked_test_fixes_v2.jsonl"), "v3": ("v2", "ml/locked_test_fixes_v3.jsonl"),
          "v5": ("v4", "ml/locked_test_fixes_v5.jsonl"), "v6": ("v5", "ml/locked_test_fixes_v6.jsonl"),
          "v7": ("v6", "ml/locked_test_fixes_v7.jsonl"), "v8": ("v7", "ml/locked_test_fixes_v8.jsonl"),
-         "v9": ("v8", "ml/locked_test_fixes_v9.jsonl")}  # version -> (base version, fixes file)
+         "v9": ("v8", "ml/locked_test_fixes_v9.jsonl"), "v10": ("v9", "ml/locked_test_fixes_v10.jsonl")}  # version -> (base version, fixes file)
 NEG_CATS = ("no_person", "man", "modest_woman", "level3_only", "drawing", "other_neg")
 TW = 0.40  # the app's level-2 woman gate (assets/modesty_320.json rule)
 

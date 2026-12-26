@@ -16,8 +16,8 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 - **No more GPU on Modal without a new OK** ($7.0 of the $8 that the user allowed are used; about $1.9 of free credit until 1 January).
 - **Judge students with** `ml/teacher_distance.py` (choose a recipe: far less noise) and `ml/compare_students.py NEW --ref f30b` (decide); real use and the reports: `ml/real_use.py`. Teachers: `ml/score_teacher.py`,
   `ml/compare_teachers.py`.
-- Locked test **v8** (25 Dec; v7 + guide v7 on parts of a body, RESULTS.md) decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`.
-- **Thong-type garments at level 2 instead of level 1** is still open (user); not urgent, the level-1 limit is met without it.
+- Locked test **v10** (27 Dec; `ml/locked_test.py`) decides (dev) and reports (test). Score as the app does: `OUTPUTS=zones LETTERBOX=stretch`. Score caches are kept by sha1, so a new version needs no new scoring.
+- Thong-type garments are level 2 and an open back alone is level 3 since 26 Dec (user; guide v8, locked v9 and later). The app still covers thongs at level 1 until a model fitted to the new rule is in it.
 
 | spec 2.3.4 paid-launch target (locked v7, 5 folds, level 2 with its own nudity threshold) | target | f19 | f24 | f24p | five teachers |
 |---|---|---|---|---|---|
@@ -61,11 +61,11 @@ f29f on the same targets: L2 96.9 / 16.3, L1 99.4 / 20.3 (two nudity thresholds)
    `ft8+ft10+ft12+ft17*3+lp1_raw=40:40,ft15=30:30,lp2=30:30` (RESULTS.md, the new teachers). In its first 20 minutes `skipped` must be ~0, `gap` must fall below .13 and `feat` below .6.
    **It ran 16:25-22:50 and learned** (16 skipped steps, `gap_new` .1032 at 5,000 steps -> .0738 at 35,000 -> .0668 at 38,000) and then ended with an error at step ~38,000: in `scored()` of `train_long.py` the student's thread set `probe` between the teachers'
    thread's two looks at it (a chance of 1-2% at every log line, so it came after 152 of them). Fixed. **`long-f31rest`** (`f31.py rest TEACHERS`, `-t 18000`, pushed 22:53) goes on from the `state.pt` of step 35,000 with the same curve: about 1.8 hours once it starts.
-   First look at the weights of step 35,000 (RESULTS.md, end): at 95% recall 3.9% needless covers at level 2 instead of f30b's 6.4%, before any refit.
+   **The weights of step 35,000 after the refit (`k35g`) are already better than the app's model** (RESULTS.md, 27 Dec, locked v10): strict level 2 96.6 / 4.5 instead of 96.6 / 5.9, 13 instead of 32 needless covers of 780 regions of the user's own screens, 5 instead of 9 of the user's 61 reports covered at level 2. No gain yet on search results.
    **Guide v8 (user, 26 Dec evening) is in place for the judging**: `locked_test_v9` (thong = level 2, open back alone = level 3) and `levels.to_v8`, which `refit_head.py` applies to the phone rows and the `--also` lists. Still to use it: `build_ft14.py`, `build_hard.py`
    (`z_back` out of the level-2 zones), when the next teachers' data is built. The app's model learned the old rule: level 1 goes on covering thongs until the refit.
-   Then the judging chain (`mix_head`, `head_feats`, `kaggle_app_feats`, `refit_head` with women3 and women4, `calibrate_app`, `real_use`, `app_eval`) against f30g.
-   Next step for the teachers: the public SigLIP 2 **large** is worth a quarter of the needless covers when it joins the committee (end of RESULTS.md), but is too slow online: teach one base network from the whole committee, then f32 from that.
+   Then the judging chain, tried on step 35,000: `head_feats` (21 minutes in all) -> `refit_head` (casual and reveal; women3 and women4 are in) -> `refit_head --targets t_strong --also hard.npz` -> `calibrate_app` -> `real_use` -> `app_eval` -> `export_tflite`, against f30g. **No `mix_head`**: f31's teachers were mixed already.
+   **Whether another training follows is decided only after f31's final weights are judged** (27 Dec). If they still lag behind their teachers on search results: the public SigLIP 2 **large** is worth a quarter of the needless covers when it joins the committee, but is too slow beside the training on a T4. Two ways: one base network taught by the whole committee, then f32 from it on the T4s; or f32 on the free TPU (20 hours a week, never used). `modesty-tpu-probe` (pushed 27 Dec 00:03, in the queue) measures whether the TPU is fast enough.
    Today's teachers (in `f31.py`): `"teachers": "ft8+ft10+ft12+lp1_raw=35:35,ft11*3+ft13*3+lp2_raw*2=35:35,lp2=30:30"`, `"patch_from": "0"` (needs `probe_heads.pt` in `modesty-f31-inputs`; numbers: the end of RESULTS.md).
 1. **Labels for the teachers** (guide v7: a limb without a clue to its owner is not a woman). Done: 871 screen regions (`label_e`) and 319 regions of body parts (`label_f`) -> `ml/build_ft14.py` -> `ml/out/ft14_inputs/ft14_extra.json`.
    The rounds since then, all in `ml/out/hard` (answers are files: the state is always `wc -l` of them; five Haiku agents at once, a sixth one hands out the parts of `ml/out/auto/label_queue3.md`):

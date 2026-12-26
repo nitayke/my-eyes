@@ -2922,3 +2922,37 @@ Needless covers at level 2, one view, no refit, thresholds at equal recall (1,01
 
 At 95%: no person 20 -> 11 of 717, modest women 29 -> 16 of 235, men 12 -> 6 of 35. With the app's present thresholds: level 1 99.7 -> 99.0% recall, level 2 96.7% both, needless covers 9.0 -> 6.8%.
 Measured before two men with a thong went back to nudity in v9 (two rows of 1,960): the final weights are compared again, with f30g, after the refit.
+
+## f31 at step 35,000 after the refit, against the model on the phone (27 Dec 2026, locked v10)
+`k35g` = f31 at 35,000 of 45,000 steps, level 3 fitted on our labels of phone regions (women3 and women4 included), then level 2 on these and 17,383 hard pictures (`ml/refit_head.py`). No `mix_head.py`: f31's teachers were
+mixed already, and a second mix covered 23% instead of 16% of what is not nude at strict level 1. `f30g` = the app (0.6.1). Both with the second view; five folds (thresholds from four, numbers from the fifth).
+Found / needless covers in %; for levels 2 and 3 on phone regions (in brackets: no person, modest women, men), for level 1 on everything that is not nude.
+
+| | f30g (the app) | k35g | paid-launch target |
+|---|---|---|---|
+| strict, level 1 | 99.3 / 8.8 | 99.5 / 8.6 | 99.5 / 25 |
+| strict, level 2 | 96.6 / 5.9 (2.7, 12.2, 14.2) | 96.6 / **4.5** (2.1, 10.1, 8.0) | 97 / 20 |
+| strict, level 3 | 94.5 / 14.1 | 93.9 / 13.8 | |
+| balanced, level 1 | 98.2 / 4.1 | 97.6 / 3.4 | |
+| balanced, level 2 | 91.9 / 2.0 (1.3, 3.6, 3.1) | 91.9 / 1.9 (1.2, 3.2, 3.7) | |
+| balanced, level 3 | 87.6 / 7.2 | 87.6 / 6.8 | |
+| relaxed, level 1 | 95.9 / 2.6 | 95.8 / 2.2 | |
+| relaxed, level 2 | 87.3 / 1.2 | 87.9 / 1.0 | |
+| relaxed, level 3 | 80.7 / 5.1 | 83.1 / 4.2 | |
+
+Real use, each with its own thresholds (fitted on v9; `ml/real_use.py`: 834 regions of the user's screens with the teachers as judges, and the user's 61 false-cover reports):
+
+| | f30g | k35g |
+|---|---|---|
+| needless covers of 780 regions, level 2: strict / balanced | 32 / 3 | **13** / 2 |
+| of the 54 regions that the teachers cover: strict / balanced | 53 / 48 | 51 / 48 |
+| reports covered at level 2: strict / balanced / relaxed | 22 / 9 / 6 | 18 / **5** / 5 |
+| reports covered at level 3 | 41 / 26 / 21 | 29 / 19 / 16 |
+| reports covered at level 1 | 7 / 4 / 1 | 3 / 1 / 1 |
+
+- **By place, level 2 at equal recall (90/95/97%):** the user's own phone (46 exposed, 373 not) 3.2 / 7.8 / 13.9 -> 1.6 / 1.9 / 2.4; search results of the test part (515 / 1,630) 2.0 / 3.9 / 4.9 -> 1.7 / 4.5 / 6.9: no gain there
+  (against f30b -.1 points, -1.2 .. +.9). The public network `lp2` has 1.5 / 2.8 / 4.2 on them, so search results are where the phone model still lags behind its teachers.
+- **To watch:** nude regions of search results found at level 1: strict 55 -> 54 of 56, balanced 53 -> 50, relaxed 51 -> 49.
+- **A handful of wrong test labels made f31 look worse.** On v9 it covered 22.7% of the men at strict level 2 instead of f30g's 16.0%, and I told the user that it is weaker there. At equal recall both separate nude men from others equally well; the
+  threshold hung on about six "nude" rows. I looked at 118 rows that a phone model disputes: 16 labels were wrong or cannot be told (a woodcut, a photo of surgery, a microscope picture, a swimwear catalogue cut above the chest, tiny swimmers), see
+  `ml/locked_test.py`, v10. With right labels f31 covers fewer men than f30g (8.0 against 14.2). Before a model is called worse, look at the few rows that set its threshold.
