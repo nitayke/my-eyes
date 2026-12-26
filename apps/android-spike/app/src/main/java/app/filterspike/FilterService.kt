@@ -2181,7 +2181,6 @@ class FilterService : AccessibilityService() {
         const val SCROLL_SCAN_GAP_MS = 350L
         /** Faster than this (a fling) nothing is readable: skip mid-scroll scans until it slows. */
         const val FAST_SCROLL_DP_S = 2500
-        /** Covers stretch towards incoming content by speed x event delay, at most this much. */
         // Cover thresholds live with the model: ModestyThresholds (assets/modesty_320.json).
         /** Inferences per scan for whole regions; a 3x3 grid fits (user budget: 9 thumbnails < 1 s). Cache hits are free. */
         /** Regions at most this size on both sides (dp) are avatars / icons: not classified, not covered. 92 dp = 253 px on the Redmi 13. */
