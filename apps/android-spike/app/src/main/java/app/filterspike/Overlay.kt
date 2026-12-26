@@ -31,8 +31,9 @@ import android.view.WindowManager.LayoutParams as LP
  *   so scrolling and tapping the app work as before. They appear only once the screen is still
  *   ([BUTTON_DELAY_MS] after the last move) and vanish on any motion, so they never move with the
  *   content (no per-frame window moves) and do not clutter scrolling. Sure nudity needs a
- *   [HOLD_MS] press. A revealed photo stays uncovered while it is on screen (tracked scrolling),
- *   with a small "cover again" button; any untracked motion ([clearRects]) forgets it.
+ *   [HOLD_MS] press. A revealed photo stays uncovered with a small "cover again" button: by its place while
+ *   it is on screen (tracked scrolling; [clearRects] forgets the place), and by what it looks like
+ *   ([RevealedPhotos]) on the next visits, until the screen goes off.
  *
  * Main thread only.
  */
@@ -49,8 +50,11 @@ class Overlay(
 
     /** Every cover of the last scan, revealed ones included (the view draws the others). */
     private var covers: List<CoverRect> = emptyList()
-    /** Revealed photos in content coordinates: the cover rect shifted by the anchor it was measured at. */
-    private val revealed = ArrayList<RectF>()
+    /** A photo the user opened: its place in content coordinates (the cover rect shifted by the anchor it was measured at), and what it looked like. */
+    private class Revealed(val at: RectF, val print: RevealedPhotos.Print?)
+    private val revealed = ArrayList<Revealed>()
+    /** The same photos by what they look like, for the next visits. The service clears it when the screen goes off. */
+    val opened = RevealedPhotos()
     private val buttonPx = (BUTTON_DP * density).toInt()
     private val buttons = List(MAX_BUTTONS) { RevealButton(context, ::onButton, ::onButtonDown) }
     private val buttonParams = List(MAX_BUTTONS) {
@@ -117,7 +121,9 @@ class Overlay(
             field = v
             if (v) { scheduleButtons(); return }
             hideButtons()
-            if (revealed.isNotEmpty()) { revealed.clear(); applyRevealed() }
+            opened.clear()
+            revealed.clear()
+            applyRevealed()
         }
 
     val currentRects: List<CoverRect> get() = covers
@@ -193,6 +199,7 @@ class Overlay(
         rectView.showLabels = showLabels
         covers = rects
         rectView.anchorY = anchorY
+        followRevealed()
         applyRevealed()
         // Still screen with buttons up (a content rescan): update them in place, no blink.
         if (buttonsShown) placeButtons() else scheduleButtons()
@@ -204,9 +211,19 @@ class Overlay(
         return covers.map { intArrayOf(it.rect.left, it.rect.top + dy, it.rect.right, it.rect.bottom + dy) }
     }
 
+    /** A photo that was opened while a part of it was still outside the screen: now that more of it is seen, that is the place and the look to remember. */
+    private fun followRevealed() {
+        for (i in revealed.indices) {
+            val was = revealed[i].at.let { floatArrayOf(it.left, it.top, it.right, it.bottom) }
+            val c = covers.firstOrNull { c -> RevealedPhotos.isMoreOf(was, contentRect(c).let { floatArrayOf(it.left, it.top, it.right, it.bottom) }) } ?: continue
+            revealed[i] = Revealed(contentRect(c), c.print)
+            c.print?.let(opened::add)
+        }
+    }
+
     /** Draws every cover except the revealed ones. */
     private fun applyRevealed() {
-        rectView.rects = if (revealed.isEmpty()) covers else covers.filterNot { isRevealed(it) }
+        rectView.rects = if (revealed.isEmpty() && opened.isEmpty) covers else covers.filterNot { isRevealed(it) }
         refresh()
     }
 
@@ -214,7 +231,7 @@ class Overlay(
 
     private fun isRevealed(c: CoverRect): Boolean {
         val k = contentRect(c)
-        return revealed.any { iou(it, k) >= REVEAL_IOU }
+        return revealed.any { iou(it.at, k) >= REVEAL_IOU } || c.print?.let(opened::has) == true
     }
 
     /**
@@ -322,14 +339,17 @@ class Overlay(
             RevealMode.RECOVER -> {
                 DailyMetrics.onRecover(context, pkgNow())
                 val k = contentRect(c)
-                revealed.removeAll { iou(it, k) >= REVEAL_IOU }
+                val here = revealed.filter { iou(it.at, k) >= REVEAL_IOU }
+                revealed.removeAll(here)
+                (here.map { it.print } + c.print).forEach { p -> p?.let(opened::remove) }
                 applyRevealed()
                 placeButtons()
             }
             RevealMode.HOLD, RevealMode.REVEAL -> {
                 Stats.addReveal(context, sure = b.mode == RevealMode.HOLD)
                 DailyMetrics.onReveal(context, pkgNow(), sure = b.mode == RevealMode.HOLD)
-                revealed += contentRect(c)
+                revealed += Revealed(contentRect(c), c.print)
+                c.print?.let(opened::add)
                 while (revealed.size > MAX_REVEALED) revealed.removeAt(0)
                 // A short fade of this one cover, then it is gone; the button turns into "cover again".
                 rectView.fading = c

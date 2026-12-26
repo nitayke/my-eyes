@@ -119,7 +119,7 @@ No.
 - **"Is collection required or optional?"** Optional: דלוק כברירת מחדל (המשתמש, 17 בדצמבר 2026), אפשר לכבות בדף נפרד שמופיע אחרי מסך הגילוי, ובמתג בהגדרות.
 - 🆕 **סכמה 2 (17 בדצמבר 2026) לא דורשת שינוי בטופס:** שלושת השדות החדשים נכנסים ל-Other app performance data, שכבר מסומן, ו-Optional עדיין נכון (המשתמש יכול לכבות). עדכון דרך ה-API (`applications.dataSafety`) מחליף את כל ההצהרה בקובץ CSV, ולכן הבסיס הוא ה-CSV שיוצא מהמסוף ב-17 בדצמבר: [data_safety.csv](data_safety.csv). לחשבון השירות ניתנה באותו יום ההרשאה Manage policy declarations. שינוי: עורכים את ה-CSV ומריצים `apps/android-spike/tools/play_data_safety.py --commit`.
 - **לפני כל שינוי** ברשימת השדות: לעדכן את הטבלה הזו, את מדיניות הפרטיות ואת `docs/metrics.md` **לפני** העדכון.
-- הרשאת `INTERNET` היא ההרשאה היחידה במניפסט הממוזג של `playRelease` (נבדק 15 בדצמבר 2026).
+- הרשאת `INTERNET` היא ההרשאה היחידה במניפסט הממוזג של `playRelease` (נבדק 15 בדצמבר 2026); 🆕 מהגרסה שתכלול את שינויי 26 בדצמבר נוספת `POST_NOTIFICATIONS`, להתראה אחת כשהסינון נעצר. היא לא משנה את טופס ה-Data safety.
 
 ### 3.7 Government apps / Financial features / Health / News
 None / No.

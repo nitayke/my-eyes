@@ -109,6 +109,12 @@ data class HomeUiState(
     val level: Int,
     /** The user never said whether the level the app came with fits: ask, once. */
     val askLevel: Boolean = false,
+    /** Android has not allowed notifications yet and the user was not asked: ask, once, whether to say it when the filter stops. */
+    val askNotice: Boolean = false,
+    /** The hour the pause ends, while [status] is [FilterStatus.Paused]. */
+    val pausedUntil: String = "",
+    /** Our button is not in the quick settings, and Android can offer to add it. */
+    val offerTile: Boolean = false,
     val checkedToday: Int,
     val coveredToday: Int,
     /** null = never. */
@@ -161,6 +167,10 @@ class HomeActions(
     val onRevealButton: (Boolean) -> Unit,
     val onAutoSkip: (Boolean) -> Unit,
     val onSecureReset: () -> Unit,
+    /** Asks Android to offer our button for the quick settings. */
+    val onAddTile: () -> Unit = {},
+    /** The answer to the one-time question about the notification. */
+    val onNotice: (Boolean) -> Unit = {},
     val onVeilMode: (Int) -> Unit,
     val onSensitivity: (Int) -> Unit,
     val onPrivacyPolicy: () -> Unit,
@@ -326,10 +336,21 @@ private fun MainPage(
                     enter = fadeIn(NiMotion.default()) + expandVertically(NiMotion.default()),
                     exit = fadeOut(NiMotion.default()) + shrinkVertically(NiMotion.default()),
                 ) {
-                    LevelQuestion(state.level, onKeep = actions.onLevelAnswered) {
-                        actions.onLevelAnswered()
-                        onOpen(HomePage.Settings)
-                    }
+                    QuestionCard(
+                        stringResource(R.string.home_level_question, state.level, stringResource(levelTitle(state.level))), null,
+                        R.string.home_level_keep to actions.onLevelAnswered,
+                        R.string.home_level_choose to { actions.onLevelAnswered(); onOpen(HomePage.Settings) },
+                    )
+                }
+                AnimatedVisibility(   // one question at a time
+                    visible = state.askNotice && !state.askLevel && state.status == FilterStatus.Running && !state.backgroundStepPending,
+                    enter = fadeIn(NiMotion.default()) + expandVertically(NiMotion.default()),
+                    exit = fadeOut(NiMotion.default()) + shrinkVertically(NiMotion.default()),
+                ) {
+                    QuestionCard(
+                        stringResource(R.string.home_notice_question), stringResource(R.string.home_notice_sub),
+                        R.string.home_notice_yes to { actions.onNotice(true) }, R.string.home_notice_no to { actions.onNotice(false) },
+                    )
                 }
                 // The battery note matters once the service is on.
                 AnimatedVisibility(
@@ -364,6 +385,7 @@ private fun mainButton(state: HomeUiState): Int? = when (state.status) {
     FilterStatus.ServiceOff -> if (state.ranBefore) R.string.action_turn_on_again else R.string.action_open_settings
     FilterStatus.Starting -> null
     FilterStatus.ServiceKilled, FilterStatus.ModelFailed -> R.string.action_restart
+    FilterStatus.Paused -> R.string.action_resume
     FilterStatus.Running -> when {
         !state.backgroundStepPending -> null
         state.background == BackgroundStep.Autostart -> R.string.action_autostart_step
@@ -379,6 +401,7 @@ private fun statusTitle(state: HomeUiState) = when (state.status) {
     FilterStatus.ServiceKilled -> R.string.status_service_killed_title
     FilterStatus.ModelFailed -> R.string.status_failed_title
     FilterStatus.Running -> R.string.status_on_title
+    FilterStatus.Paused -> R.string.status_paused_title
 }
 
 /** The sentence under the title; none when there is nothing to explain. */
@@ -388,6 +411,7 @@ private fun statusBody(state: HomeUiState): Int? = when (state.status) {
     FilterStatus.Starting -> R.string.status_starting
     FilterStatus.ServiceKilled -> R.string.status_service_killed
     FilterStatus.ModelFailed -> R.string.status_failed
+    FilterStatus.Paused -> R.string.status_paused
     FilterStatus.Running -> when {
         !state.backgroundStepPending -> null
         state.background == BackgroundStep.Autostart -> R.string.setup_autostart_intro
@@ -416,6 +440,7 @@ private fun TopRow(state: HomeUiState, modifier: Modifier = Modifier) {
                     FilterStatus.NoConsent -> R.string.status_pill_off
                     FilterStatus.ServiceOff -> if (state.ranBefore) R.string.status_pill_off else R.string.status_pill_action
                     FilterStatus.ServiceKilled, FilterStatus.ModelFailed -> R.string.status_pill_action
+                    FilterStatus.Paused -> R.string.status_pill_paused
                 }
             ),
             isActive = state.status == FilterStatus.Running,
@@ -428,15 +453,16 @@ private fun TopRow(state: HomeUiState, modifier: Modifier = Modifier) {
 @Composable
 private fun StatusBlock(state: HomeUiState, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     AnimatedContent(
-        targetState = state.status,
+        targetState = state.status to state.pausedUntil,
+        contentKey = { it.first },
         transitionSpec = {
             (fadeIn(NiMotion.default()) + scaleIn(NiMotion.default(), initialScale = 0.97f))
                 .togetherWith(fadeOut(NiMotion.default()))
         },
         modifier = modifier,
         label = "status",
-    ) { status ->
-        val shown = state.copy(status = status)   // the one fading out keeps its own words
+    ) { (status, pausedUntil) ->
+        val shown = state.copy(status = status, pausedUntil = pausedUntil)   // the one fading out keeps its own words
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 stringResource(statusTitle(shown)),
@@ -447,7 +473,12 @@ private fun StatusBlock(state: HomeUiState, onOpenSettings: () -> Unit, modifier
             Spacer(Modifier.height(12.dp))
             val body = statusBody(shown)
             if (body != null) {
-                Text(stringResource(body).noOrphan(), style = NiType.Body.balanced(), textAlign = TextAlign.Center)
+                Text(
+                    // Only the pause names an hour; the other sentences have no place for it.
+                    (if (status == FilterStatus.Paused) stringResource(body, shown.pausedUntil) else stringResource(body)).noOrphan(),
+                    style = NiType.Body.balanced(),
+                    textAlign = TextAlign.Center,
+                )
             } else {
                 LevelChip(
                     stringResource(R.string.status_level, state.level, stringResource(levelTitle(state.level))),
@@ -529,21 +560,22 @@ private fun StepRow(n: Int, current: Int, title: String, sub: String) {
     }
 }
 
-/** Asked once, after the setup: does the level the app came with fit? */
+/** A question that is asked once, after the setup, with its two answers: does the level fit, and may we say it when the filter stops? */
 @Composable
-private fun LevelQuestion(level: Int, onKeep: () -> Unit, onChoose: () -> Unit) {
+private fun QuestionCard(question: String, sub: String?, first: Pair<Int, () -> Unit>, second: Pair<Int, () -> Unit>) {
     NiCard(Modifier.fillMaxWidth()) {
-        Text(
-            stringResource(R.string.home_level_question, level, stringResource(levelTitle(level))).noOrphan(),
-            style = NiType.BodyStrong,
-        )
+        Text(question.noOrphan(), style = NiType.BodyStrong)
+        if (sub != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(sub.noOrphan(), style = NiType.Supporting)
+        }
         Spacer(Modifier.height(16.dp))
         if (LocalDensity.current.fontScale >= 1.3f) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {   // half a card is too narrow for large text
-            NiSecondaryButton(stringResource(R.string.home_level_keep), onKeep)
-            NiSecondaryButton(stringResource(R.string.home_level_choose), onChoose)
+            NiSecondaryButton(stringResource(first.first), first.second)
+            NiSecondaryButton(stringResource(second.first), second.second)
         } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NiSecondaryButton(stringResource(R.string.home_level_keep), onKeep, Modifier.weight(1f))
-            NiSecondaryButton(stringResource(R.string.home_level_choose), onChoose, Modifier.weight(1f))
+            NiSecondaryButton(stringResource(first.first), first.second, Modifier.weight(1f))
+            NiSecondaryButton(stringResource(second.first), second.second, Modifier.weight(1f))
         }
     }
 }
@@ -737,6 +769,11 @@ private fun SettingsPage(
                     NiDivider(startIndent = 56.dp)
                     NiNavRow(R.drawable.ic_eye_off, stringResource(R.string.excluded_title),
                         stringResource(R.string.excluded_row_sub), onOpenExcluded)
+                    if (state.offerTile) {
+                        NiDivider(startIndent = 56.dp)
+                        NiNavRow(R.drawable.ic_power, stringResource(R.string.home_tile),
+                            stringResource(R.string.home_tile_sub), actions.onAddTile)
+                    }
                 }
                 if (state.hasSecureAnswers) {
                     NiTextButton(

@@ -15,6 +15,8 @@ enum class FilterStatus {
     /** The service runs without a model: nothing is checked. */
     ModelFailed,
     Running,
+    /** The user paused it with the quick-settings tile ([FilterTile]); it comes back by itself. */
+    Paused,
 }
 
 /** What still lets the phone stop the filter in the background, in the order the guides fix it. */
@@ -77,7 +79,7 @@ object HomeStatus {
 
     /**
      * [connected]: the service runs. [model]: [ModelState.ready]. [downMs]: for how long the screen has seen it switched on but not
-     * running. [comesBack]: the phone starts a stopped service again.
+     * running. [comesBack]: the phone starts a stopped service again. [paused]: [FilterService.pausedTill] is set.
      */
     fun status(
         consented: Boolean,
@@ -86,10 +88,12 @@ object HomeStatus {
         model: Boolean?,
         downMs: Long,
         comesBack: Boolean,
+        paused: Boolean = false,
     ): FilterStatus = when {
         !consented -> FilterStatus.NoConsent
         !switchedOn -> FilterStatus.ServiceOff
         !connected -> if (downMs < patienceMs(comesBack)) FilterStatus.Starting else FilterStatus.ServiceKilled
+        paused -> FilterStatus.Paused
         model == true -> FilterStatus.Running
         model == false -> FilterStatus.ModelFailed
         else -> FilterStatus.Starting

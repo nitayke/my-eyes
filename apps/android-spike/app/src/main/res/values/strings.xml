@@ -99,6 +99,29 @@
     <string name="status_failed_title">הסינון לא פועל כרגע</string>
     <string name="status_failed">משהו השתבש בהפעלה, ולכן תמונות לא מתכסות. לפעמים כיבוי והדלקה של המתג פותרים את זה. אם זה חוזר, כדאי להפעיל מחדש את הטלפון, ואפשר גם לכתוב לנו.</string>
     <string name="action_restart">להפעיל מחדש</string>
+    <!-- Paused with the button in the quick settings. %1$s = the hour it ends, "14:30". -->
+    <string name="status_pill_paused">מושהה</string>
+    <string name="status_paused_title">הסינון מושהה</string>
+    <string name="status_paused">תמונות לא מתכסות עד %1$s. אחר כך הסינון חוזר לבד.</string>
+    <string name="action_resume">לחזור לסנן עכשיו</string>
+
+    <!-- The button in the quick settings: a name and a smaller line under it. tile_label is also its name in the phone's list of buttons. -->
+    <string name="tile_label">השהיה ל-15 דקות</string>
+    <string name="tile_on">מסנן</string>
+    <string name="tile_paused">מושהה עד %1$s</string>
+    <string name="tile_paused_sub">לחיצה מחזירה</string>
+    <string name="tile_off">הסינון כבוי</string>
+    <string name="tile_off_sub">לחיצה להדלקה</string>
+
+    <!-- The one notification when the filter stopped, and the name of its kind in the phone's notification settings. -->
+    <string name="stop_channel">הסינון נעצר</string>
+    <string name="stop_title">הסינון כבוי</string>
+    <string name="stop_text">תמונות לא מתכסות עכשיו. לוחצים כאן כדי להדליק שוב.</string>
+    <!-- Home, once, after the first activation (Android 13 and up). -->
+    <string name="home_notice_question">להודיע לכם אם הסינון נעצר?</string>
+    <string name="home_notice_sub">לפעמים הטלפון סוגר אפליקציות ברקע. תקבלו התראה שקטה אחת, ורק אז.</string>
+    <string name="home_notice_yes">כן</string>
+    <string name="home_notice_no">לא צריך</string>
 
     <!-- Home: the folded card while the phone may still stop the filter (battery limits, or Xiaomi's second switch) -->
     <string name="battery_title">הטלפון עלול לכבות את הסינון</string>
@@ -181,6 +204,9 @@
     <string name="home_reveal_button_sub">עין בפינה של כיסויים גדולים. כדאי לכבות כשעוד מישהו משתמש בטלפון</string>
     <string name="home_auto_skip">דילוג על סרטון קצר</string>
     <string name="home_auto_skip_sub">כשהוא מכוסה, עוברים אוטומטית לבא</string>
+    <string name="home_tile">כפתור השהיה מהיר</string>
+    <string name="home_tile_sub">במגירה שנפתחת מלמעלה: השהיה ל-15 דקות, והסינון חוזר לבד</string>
+    <string name="home_tile_failed">לא הצלחנו להוסיף אותו. אפשר להוסיף בעריכה של המגירה</string>
 
     <!-- What the model saw: cover caption and skip notice -->
     <string name="why_nude">עירום</string>

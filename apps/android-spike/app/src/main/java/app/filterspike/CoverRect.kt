@@ -15,4 +15,6 @@ data class CoverRect(
     val revealable: Boolean = true, val sure: Boolean = false, val clear: Boolean = true,
     /** The photo was cut by the screen's edge there when it was covered ([OwnCovers]). */
     val openTop: Boolean = false, val openBottom: Boolean = false,
+    /** What the photo looks like, to know it again after the user opened it ([RevealedPhotos]). */
+    val print: RevealedPhotos.Print? = null,
 )

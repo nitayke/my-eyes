@@ -86,6 +86,26 @@ class Prefs(context: Context) {
         get() = sp.getLong("a11yGuideOpenedAt", 0L)
         set(v) = sp.edit().putLong("a11yGuideOpenedAt", v).apply()
 
+    /** When our own "turn off" last opened Settings (epoch ms): whoever turns the filter off there needs no [StopNotice]. */
+    var turnOffAt: Long
+        get() = sp.getLong("turnOffAt", 0L)
+        set(v) = sp.edit().putLong("turnOffAt", v).apply()
+
+    /** [StopNotice] was shown for the current stop, or is not needed for it. */
+    var stopTold: Boolean
+        get() = sp.getBoolean("stopTold", false)
+        set(v) = sp.edit().putBoolean("stopTold", v).apply()
+
+    /** Home asked once whether to say it when the filter stops (Android 13+ needs the user's permission). */
+    var noticeAsked: Boolean
+        get() = sp.getBoolean("noticeAsked", false)
+        set(v) = sp.edit().putBoolean("noticeAsked", v).apply()
+
+    /** Our button is in the quick settings ([FilterTile]). */
+    var tileAdded: Boolean
+        get() = sp.getBoolean("tileAdded", false)
+        set(v) = sp.edit().putBoolean("tileAdded", v).apply()
+
     /** Cover sensitivity (spec 3.3.9.1). BALANCED = the model's default thresholds. */
     var sensitivity: Sensitivity
         get() = sp.getString("sensitivity", null)?.let { runCatching { Sensitivity.valueOf(it) }.getOrNull() }

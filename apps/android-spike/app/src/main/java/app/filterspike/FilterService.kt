@@ -84,6 +84,7 @@ class FilterService : AccessibilityService() {
     private val scoreCache = ScoreCache()
     /** Level and sensitivity of the stored scores (worker): a close one is the mean of two views ([ModestyThresholds.isOpen]), so it holds only for them. */
     private var scoredFor: Pair<Int, Sensitivity>? = null
+    private val photoPrinter by lazy { PhotoPrinter() }
     /** Classified photos by page position (worker thread); [memoryEpoch] changes (main thread) invalidate it. */
     private val photoMemory = PhotoMemory()
     @Volatile private var memoryEpoch = 0
@@ -201,7 +202,11 @@ class FilterService : AccessibilityService() {
 
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_ON) { DailyMetrics.onScreen(this@FilterService, true); return }
+            if (intent?.action == Intent.ACTION_SCREEN_ON) {
+                endPauseIfOver()   // the phone slept, and with it the timer
+                if (pausedTill == 0L) DailyMetrics.onScreen(this@FilterService, true)
+                return
+            }
             if (intent?.action != Intent.ACTION_SCREEN_OFF) return
             DailyMetrics.onScreen(this@FilterService, false)
             cancelScans()
@@ -213,6 +218,7 @@ class FilterService : AccessibilityService() {
             // An open question would lie on the lock screen and take its touches. It comes back with the first refused capture.
             if (::secureGate.isInitialized && secureGate.isShown) secureGate.hide() else secureSeenKind = null
             if (::overlay.isInitialized) {
+                overlay.opened.clear()   // photos the user opened stay open until now (user, 26 Dec 2026)
                 overlay.clearRects()
                 overlay.hideVeil(immediate = true)
                 overlay.setVeilFrame(null, null)
@@ -229,6 +235,7 @@ class FilterService : AccessibilityService() {
         main.postDelayed({ if (instance === this) reapplyServiceInfo() }, 500L)
         ensureStarted()
         returnToSetup()
+        StopNotice.onConnected(this)
         DailyMetrics.onServiceConnected(this)
         DailyMetrics.send(this)
     }
@@ -421,10 +428,59 @@ class FilterService : AccessibilityService() {
         if (prefs.consented) ensureStarted() else stopFiltering()
     }
 
+    // ---- the pause of the quick-settings tile ([FilterTile]; user, 26 Dec 2026) ----------------
+
+    /** When the pause ends, in [SystemClock.elapsedRealtime]. Never saved: a service that starts again filters. */
+    private var pauseEnd = 0L
+    /** The same by the clock on the wall, for the tile and the home screen. 0 = no pause. */
+    @Volatile var pausedTill = 0L
+        private set
+    private val endPause = Runnable { endPauseIfOver() }
+
+    /** The filter works now, or is paused: the tile has something to do. Not when the model could not be loaded. */
+    val isFiltering get() = started && ModelState.ready != false
+
+    /** Every app is treated like one without filtering for [ms]: no capture, no covers. The filter comes back by itself. Main thread. */
+    fun pauseFor(ms: Long) {
+        if (!started) return
+        pauseEnd = SystemClock.elapsedRealtime() + ms
+        pausedTill = System.currentTimeMillis() + ms
+        main.removeCallbacks(endPause)
+        main.postDelayed(endPause, ms)
+        cancelScans()
+        generation++
+        excluded = true
+        overlay.detach()
+        secureGate.hide()
+        DailyMetrics.onFilterStopped(this)
+        onPauseChange?.invoke()
+    }
+
+    /** Ends the pause now. Main thread. */
+    fun resumeNow() {
+        if (pausedTill == 0L) return
+        pauseEnd = 0L
+        pausedTill = 0L
+        main.removeCallbacks(endPause)
+        onPauseChange?.invoke()
+        if (!started) return
+        DailyMetrics.onFilterStarted(this)
+        excluded = isExcluded(currentPkg)
+        if (excluded) return
+        overlay.attach()
+        onMotion("window", WINDOW_DEBOUNCE_MS)
+    }
+
+    /** The timer stands still while the phone sleeps, this clock does not: asked at every event and when the screen goes on. */
+    private fun endPauseIfOver() {
+        if (pausedTill != 0L && SystemClock.elapsedRealtime() >= pauseEnd) resumeNow()
+    }
+
     /** Consent withdrawn in the app: remove every overlay and stop capturing at once. */
     private fun stopFiltering() {
         if (!started) return
         started = false
+        resumeNow()   // consent given again starts without the old pause
         DailyMetrics.onFilterStopped(this)
         FlavorHooks.onServiceStopped(this)
         if (screenOffRegistered) {
@@ -433,6 +489,7 @@ class FilterService : AccessibilityService() {
         }
         cancelScans()
         generation++
+        overlay.opened.clear()
         overlay.detach()
         secureGate.hide()
         worker.execute {
@@ -444,6 +501,7 @@ class FilterService : AccessibilityService() {
 
     override fun onDestroy() {
         instance = null
+        StopNotice.onStopped(this)
         DailyMetrics.onFilterStopped(this)
         DailyMetrics.flush(this)
         if (started) FlavorHooks.onServiceStopped(this)
@@ -465,6 +523,7 @@ class FilterService : AccessibilityService() {
 
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         if (!ensureStarted()) return
+        endPauseIfOver()
         if (e.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) return onWindowsChanged()   // it names no package
         val pkg = e.packageName?.toString() ?: return
         if (pkg in OVERLAY_PKGS && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) onSystemWindow()
@@ -1230,7 +1289,11 @@ class FilterService : AccessibilityService() {
                 // Page memory (PhotoMemory): a region inside a photo already classified at this page position, with
                 // the same pixels, reuses its scores (slices of a photo leaving the screen are never classified alone).
                 val rule = level to prefs.sensitivity
-                if (rule != scoredFor) { scoreCache.clear(); photoMemory.clear(); scoredFor = rule }
+                if (rule != scoredFor) {
+                    scoreCache.clear(); photoMemory.clear()
+                    if (scoredFor != null) overlay.opened.clear()   // another level: what was opened under the old one is asked again
+                    scoredFor = rule
+                }
                 val epoch = memoryEpoch
                 // A second look must not reuse the scores of the first (its pixel match lets the end of a fade-in pass).
                 if (epoch != memoryEpochSeen || !canTrack() || second != null) { photoMemory.clear(); memoryEpochSeen = epoch }
@@ -1370,6 +1433,7 @@ class FilterService : AccessibilityService() {
                     "modesty w%.2f c%.2f r%.2f m%.2f n%.2f s%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong),
                     why = getString(whyRes), score = score, sure = s.nude >= th.nudeSure,
                     clear = nudeByReveal || th.isClear(level, s, small = maxOf(r.width(), r.height()) <= smallLim),
+                    print = photoPrinter.print(bmp, r),
                     openTop = r.top <= local.top + Overlay.dp(this, OPEN_EDGE_DP), openBottom = r.bottom >= local.bottom - Overlay.dp(this, OPEN_EDGE_DP))
             }
             if (modScores.isNotEmpty()) logDebug { "modesty: " + modScores.joinToString { (r, s) ->
@@ -2011,7 +2075,7 @@ class FilterService : AccessibilityService() {
     private fun isNoApp(pkg: String): Boolean = pkg == packageName || pkg in OVERLAY_PKGS || pkg.contains("inputmethod") ||
         pkg == keyboardPackage(Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD))
 
-    private fun isExcluded(pkg: String): Boolean = isExcludedPackage(pkg) || pkg in prefs.excludedApps
+    private fun isExcluded(pkg: String): Boolean = pausedTill != 0L || isExcludedPackage(pkg) || pkg in prefs.excludedApps
 
     companion object {
         /** How long after the guide opened Settings an enable still brings the setup screen back. */
@@ -2072,6 +2136,8 @@ class FilterService : AccessibilityService() {
         }
         private const val TAG = "FilterSpike"
         @Volatile var instance: FilterService? = null
+        /** The home screen, while it is open: the pause of the tile began or ended. */
+        @Volatile var onPauseChange: (() -> Unit)? = null
 
         const val SCROLL_DEBOUNCE_MS = 140L
         /** Android's minimum interval between accessibility screenshots (ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT). */
