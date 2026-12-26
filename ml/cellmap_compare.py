@@ -21,9 +21,7 @@ cm.set_down(4); torch.set_num_threads(2)
 
 
 def net(d):
-    ck = torch.load(f"ml/out/{d}/best.pt", map_location="cpu")
-    m = cm.CellNet(tuple(ck["widths"]), down=4); m.load_state_dict(ck["model"])
-    return m.eval()
+    return cm.from_ck(torch.load(d if d.endswith(".pt") else f"ml/out/{d}/best.pt", map_location="cpu"))
 
 
 specs = [(s, *s.split("@")) for s in sys.argv[2:]]

@@ -594,13 +594,14 @@ def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 
     ds = TrainSet([(d[0], d[1]) for d in tdata], crop=crop, n=n_per_epoch, seed=seed, synth=synth,
                   dark_p=0.5 if synth_glob else 0.0, pseudo=load_synth(pseudo) if pseudo else None, pseudo_p=pseudo_p)
     dl = torch.utils.data.DataLoader(ds, batch_size=16, shuffle=True, num_workers=0)
-    model = CellNet(widths, down=DOWN)
+    model, kind = CellNet(widths, down=DOWN), {}
     if init:  # fine-tune from a checkpoint (e.g. v2, whose training screens are lost): its widths win
         ck0 = torch.load(init, map_location="cpu")
         widths = tuple(ck0.get("widths", widths))
         model = CellNet(widths, down=DOWN)
+        kind = {k: ck0[k] for k in ("kind",) if k in ck0}
         if ck0.get("down", 8) == DOWN:
-            model.load_state_dict(ck0["model"])
+            model = from_ck(ck0)
         else:
             sd = {k: v for k, v in ck0["model"].items() if not k.startswith("stem.")}
             model.load_state_dict(sd, strict=False)
@@ -631,8 +632,8 @@ def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 
         log.append({"ep": ep, "loss": tot / len(dl), "auc": auc, "fp97": m["fp_rate"], "thr97": thr})
         if score > best:
             best = score
-            torch.save({"model": model.state_dict(), "ep": ep, "thr97": thr, "widths": list(widths), "down": DOWN}, f"{out}/best.pt")
-    torch.save({"model": model.state_dict(), "ep": epochs - 1, "thr97": thr, "widths": list(widths), "down": DOWN},
+            torch.save({"model": model.state_dict(), "ep": ep, "thr97": thr, "widths": list(widths), "down": DOWN, **kind}, f"{out}/best.pt")
+    torch.save({"model": model.state_dict(), "ep": epochs - 1, "thr97": thr, "widths": list(widths), "down": DOWN, **kind},
                f"{out}/last.pt")
     json.dump(log, open(f"{out}/log.json", "w", newline="\n"), indent=1)
 
@@ -640,7 +641,7 @@ def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 
 def evaluate(out, part, draw):
     ck = torch.load(f"{out}/best.pt", map_location="cpu")
     set_down(ck.get("down", 8))
-    model = CellNet(tuple(ck.get("widths", (16, 32, 40))), down=DOWN); model.load_state_dict(ck["model"]); model.eval()
+    model = from_ck(ck)
     # thresholds come from dev only
     drows, ddata = load_split("dev")
     darrs = cell_eval_arrays(drows, ddata, model_scorer(model))

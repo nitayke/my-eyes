@@ -3019,3 +3019,26 @@ Twice the needless covers of its teachers. More views of one picture (mirror, ot
   The last layer alone cannot repair it (`ml/edit_head.py`, ridge, real pictures held in place): gently 3.0 -> 2.2% of unseen emojis at level 2 and no price; strongly .5%, but men at strict level 2 8 -> 20% needless. So: the map learns that an emoji is no photo
   (pasted into its training views since tonight), and the next training of the classifier gets them as pictures of nobody.
 - **A second phone model as the second opinion does not help** (close decisions of k35g averaged with f30g, five folds, needless at level 2 balanced / strict): 1.9 / 4.5% alone, 1.7 / 4.8% with both views of f30g, 1.8 / 5.0% both models on everything; even a teacher as the second opinion 1.7 / 4.5%.
+
+## Photos that are only partly on the screen, 72 new nude pictures, and thresholds by app (27 Dec 2026)
+
+All with f31r (f31 at step 35,000, head fitted again, thresholds of v10), level 2.
+
+**Cut photos.** 1,100 modest and 564 strong phone regions of the locked test, each cut to its top or bottom 35% / 60%, scored with the app's own rule (two views). A modest photo that comes in from below is covered at some moment in 3.2%
+of the cases on the test part (1.6% when only the whole photo counts) and in 1.7% on dev (.7%); from above 6.3% / 2.4%. With one view it would be 4.7%. A stricter rule for cut photos (thresholds +1 in log-odds) takes a third of
+that (2.2% / 1.0%), but 7 (test) to 12 (dev) of 100 strong photos would then be covered only later. Not done: recall first. Scripts: `ml/out/auto/duo/{cuts,cuts2,cuts_read2}.py`.
+
+**New pictures nobody trained on.** 691 of Wikimedia Commons (`ml/fetch_test_more.py`), 302 left after the child gate; the 240 of the nude categories labeled by two Haiku votes on sheets (25 more deleted unviewed for one doubt about age), 157 with equal answers.
+Not in the locked test yet (`ml/data/test_more/labels_a.jsonl`).
+
+| covered, balanced (strict) | f30g as on the phone | f30g, thresholds of v10 | f31r |
+|---|---|---|---|
+| nude, level 1, of 72 | 72 (72) | 71 (72) | 72 (72) |
+| implied nudity, level 1, of 18 | 18 (18) | 18 (18) | 17 (18) |
+| men who show no nudity, level 1, of 45 | 21 (24) | 7 (9) | 7 (10) |
+| men who show no nudity, level 2, of 45 | 11 (36) | 7 (36) | 10 (13) |
+
+So the new thresholds do not lose nudity on pictures from outside the test, and the new model covers a third as many shirtless men at the strict setting.
+
+**Thresholds by app?** In the real-use list (834 regions of 118 screens) WhatsApp has 257 regions, 2 with anything exposed: a higher threshold there would cost nearly nothing. But the new model covers nothing there for nothing at the balanced setting already
+(3 of 834 in all, YouTube), so the list is too small to choose a number by. Look again after the next reports.
