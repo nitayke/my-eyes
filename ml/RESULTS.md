@@ -2898,3 +2898,27 @@ in brackets the paired 95% interval against the committee of 25 Dec. `ml/out/aut
 - More labels of hard pictures did not make a teacher better by itself: ft14 and ft16 are no better than the old ones. A short training from merged weights (ft17) is far better than a full one from the public weights, and merging it in helps again.
 - What helps is another view of the picture (320 px) and another network (the large public one, at nudity; too slow to run beside the training).
 - The intervals are wide: 135 exposed regions decide. Chosen on DEV; the TEST part was not looked at.
+
+## f31 at step 35,000 of 45,000: a third fewer needless covers than f30b, before any refit (26 Dec 2026, locked v9, DEV part only)
+f30b goes on for 45,000 steps of 512 views with the committee above (`long-f31full`, two T4s, 6.4 hours; ended by a race in the trainer at ~38,000, `long-f31rest` finishes it). Distance from the teachers on pictures it never saw
+(`kl` = all outputs, `strong`/`nude` = share of covers on which they disagree, %):
+
+| step | phone kl | phone strong | public kl | public strong | public nude | app screens kl | look-alikes kl | look-alikes strong |
+|---|---|---|---|---|---|---|---|---|
+| 0 (f30b) | 58.5 | 6.92 | 63.9 | 6.66 | 7.80 | 12.7 | 42.3 | 8.45 |
+| 5,000 | 62.0 | 13.12 | 42.7 | 5.12 | 12.30 | 9.2 | 38.0 | 8.02 |
+| 20,000 | 51.8 | 7.91 | | | 3.60 | | | |
+| 35,000 | 51.9 | 7.45 | 35.2 | 3.24 | 5.63 | 6.0 | 32.5 | 6.27 |
+
+The learning rate falls to the end, and `gap_new` still fell fastest there (.0738 -> .0668 in the last 3,000 steps), so the remaining 10,000 steps are worth their two hours.
+
+Needless covers at level 2, one view, no refit, thresholds at equal recall (1,012 pictures that must stay open; paired bootstrap against f30b):
+
+| recall | f30b | f31 at 35,000 | difference, points |
+|---|---|---|---|
+| 90% | 4.0 | 2.8 | -1.2 (-2.3, 0.0) |
+| 95% | 6.4 | **3.9** | -2.6 (-4.0, -1.1)* |
+| 98% | 9.5 | **6.0** | -3.5 (-5.0, -1.9)* |
+
+At 95%: no person 20 -> 11 of 717, modest women 29 -> 16 of 235, men 12 -> 6 of 35. With the app's present thresholds: level 1 99.7 -> 99.0% recall, level 2 96.7% both, needless covers 9.0 -> 6.8%.
+Measured before two men with a thong went back to nudity in v9 (two rows of 1,960): the final weights are compared again, with f30g, after the refit.
