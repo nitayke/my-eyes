@@ -3120,23 +3120,37 @@ Five folds on v11, second view, found / needless in %, thresholds fitted for the
 - **New thresholds of f31g** (`ml/out/app_assets_062/modesty_320.json`): level 3 balanced reveal .10 -> .13, casual .30 -> .42; strict .035 -> .09 and .07 -> .11; relaxed casual .42 -> .70; level 1 balanced .2315 -> .2058 (the new nudity rows). On v11, all rows, balanced: found 90.5 -> 88.5%, needless 6.1 -> 4.9%
   (f30g as on the phone 89.4 / 6.1); strict 96.4 -> 95.2%, 13.6 -> 10.6% (96.1 / 13.0).
 - Real use (834 regions, 61 false-cover reports), level 3, strict / balanced / relaxed: covers f30g 131 / 91 / 80, f31g 119 / 88 / 78 -> 95 / 84 / 64; reports 41 / 26 / 21, 32 / 21 / 18 -> 28 / 20 / 16. Levels 1 and 2 did not move. The public collection: nothing lost (nude missed at level 1, balanced, 9 -> 8 of 302).
-- **At level 3 f31g is no better than f30g.** What it gained is at levels 1 and 2 and outside of photos of women.
+- App screens (135,677 regions), level 3, f30g as on the phone -> f31g with these thresholds: balanced 1,826 -> 1,185 covers (modest women 153 -> 116, drawn 338 -> 59, no person 172 -> 49; exposed found 307 -> 314, level 3 311 -> 318), strict 3,023 -> 1,575 (272 -> 196, 576 -> 97, 337 -> 95).
+- **At level 3 f31g is no better than f30g on photos of women.** What it gained is at levels 1 and 2, on drawings and on what has no person.
 
 **A short sleeve is what the phone model takes for a bare shoulder.** By its own "bare upper arm" answer it covers (v10, balanced) 1% of the modest women below .1, 13% at .1-.3, 61% at .3-.6, 76% at .6-.9, all of them above. No rule from its zone answers and no other fit of the last layer helps.
-So who is wrong, the teachers or the phone model? The women of the locked phone regions (v11 without crowds, 282 at level 3 and 404 modest ones that every model has read; casual or reveal, whichever is higher), modest women covered when 80 / 88 / 95% of level 3 is found:
+So who is wrong, the teachers or the phone model? The women of the locked phone regions (v11 without crowds, 357 at level 3 and 490 modest ones; casual or reveal, whichever is higher), modest women covered when 80 / 88 / 95% of level 3 is found:
 
 | | dev | test | all | area under the curve | only a short sleeve, covered at 88% |
 |---|---|---|---|---|---|
-| A17 (five teachers in one) | 1.9 / 3.2 / 13.5 | 8.9 / 12.9 / 30.6 | 5.4 / 9.9 / 24.5 | .961 | 4 of 27 |
-| ft15 (320 px) | 3.8 / 9.6 / 31.4 | 11.3 / 19.0 / 34.7 | 8.2 / 16.3 / 32.4 | .947 | 7 |
-| lp2 (never fine-tuned, fitted on old labels) | 12.8 / 19.2 / 48.1 | 9.3 / 19.8 / 33.9 | 9.9 / 20.8 / 39.6 | .929 | 16 |
-| **their mixture, f31's teachers** | 1.3 / 5.8 / 18.6 | 6.0 / 11.7 / 35.9 | **4.2 / 7.9 / 24.8** | **.964** | **6** |
-| the mixture without lp2 | .0 / 5.1 / 15.4 | 6.9 / 14.9 / 33.9 | 5.2 / 8.7 / 22.0 | .962 | 4 |
-| f31g (the phone) | 7.1 / 21.2 / 32.7 | 9.3 / 16.5 / 37.9 | 8.7 / 22.0 / 34.9 | .934 | 15 |
-| f30g (the phone) | 7.1 / 16.7 / 42.3 | 9.7 / 22.2 / 36.3 | 9.4 / 18.3 / 38.6 | .926 | 14 |
+| A17 (five teachers in one) | 1.9 / 3.2 / 13.5 | 6.3 / 10.8 / 27.5 | 4.1 / 9.4 / 24.1 | .963 | 4 of 42 |
+| ft15 (320 px) | 3.8 / 9.6 / 31.4 | 8.4 / 12.6 / 31.4 | 6.5 / 11.6 / 31.6 | .952 | 7 |
+| lp2 (never fine-tuned, fitted on old labels) | 12.8 / 19.2 / 48.1 | 9.9 / 20.4 / 36.5 | 10.4 / 20.2 / 43.1 | .927 | 27 |
+| **their mixture, f31's teachers** | 1.3 / 5.8 / 18.6 | 5.4 / 9.0 / 26.6 | **3.5 / 8.0 / 24.1** | **.966** | **7** |
+| the mixture without lp2 | .0 / 5.1 / 15.4 | 5.4 / 9.9 / 26.3 | 4.3 / 8.4 / 21.0 | .966 | 5 |
+| f31g (the phone) | 7.1 / 21.2 / 32.7 | 8.7 / 17.4 / 37.1 | 8.2 / 20.4 / 35.1 | .937 | 19 |
+| f30g (the phone) | 7.1 / 16.7 / 42.3 | 8.4 / 19.8 / 34.7 | 8.6 / 18.0 / 37.1 | .934 | 19 |
 
 - **The teachers know that a short sleeve is not covered; the phone model did not learn it from them.** A factor of two to three at level 3 is there to be had, more than at level 2. So no new training of the teachers: the next student sees more dressed women (`ml/kaggle_social`: fashion from shops, models, Instagram), level 3 weighs
   more in its loss (`casual` had only .7), and women about whom level 3 has something to say get a share of every batch of their own (`--strata`, third number).
 - lp1 and lp2 were fitted on older labels in which a short sleeve still counted (`ml/probe_teacher.py`, 25 Dec: a mistake). Fitted again with these labels as unknown or as a firm no, lp1 covers 25 instead of 35 of 56 such women (v10) and 26 instead of 29% of the modest ones. In the mixture it does not matter.
 - At 95% found the best teachers cover a quarter of the modest women too. Necklines and shoulders at the border are what is left there, and the labels of the test themselves are not sure about them.
 - **A second network for the close decisions** (f30g beside f31g, instead of or besides the nearer view) stays inside the noise: needless at level 2 at 92 / 97% 1.6 / 5.3 -> 1.4 / 5.6, level 3 at 88 / 95% 5.0 / 10.7 -> 4.4 / 9.9. Not worth 3.5 MB and a second network in memory.
+
+**Real use was counted wrongly until now: 438 of its 834 regions are profile pictures and icons that the app never asks the model about** (both sides <= 92 dp, `FilterService.isAvatarSized`). One of them, seen on 17 screens of the chat list, was two thirds of the needless covers at strict.
+`ml/real_use.py` leaves them out now (older numbers in this file still have them). 396 regions of 118 screens, needless covers (the older five teachers judge; at level 3 their casual or reveal >= .5):
+
+| | strict, level 2 | balanced, level 2 | relaxed, level 2 | strict, level 3 | balanced, level 3 | relaxed, level 3 |
+|---|---|---|---|---|---|---|
+| f30g, the phone today | 10 (found 51 of 52) | 3 (46) | 2 (43) | 12 (61 of 61) | 3 (59) | 1 (54) |
+| **f31g with the thresholds of v11** | **6** (50) | **2** (47) | 2 (44) | **5** (61) | **1** (59) | 1 (56) |
+
+- So on whole screens of the user a needless cover is rare already: at balanced one or two in 118 screens. What he reports comes from more screens than these, and from moments that still pictures do not show (photos cut by the edge, motion, a finder that glues).
+- The locked test has 207 such tiny regions too (14 of its 644 level-2 positives). Fitted without them the thresholds stay the same (strict, level 3) or move by a hair (balanced t_strong .107 -> .122), five folds inside .3 points: left as they are.
+- The user's 61 reports, level 2, balanced: 9 are still covered. Two are narrow strips at the side of a carousel (the app covers such strips only for nudity since 24 Dec), two are one tiny runner in a tank top, and the rest are a chat-list picture glued to an icon, a screenshot of a chat, a beige skirt that
+  looks like skin, a woman from behind in jeans with a piece of the neighbour photo, and a cartoon of two brown horses.

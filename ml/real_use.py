@@ -1,5 +1,6 @@
 """Phone models on the user's real use, next to the locked test (PC only; nobody looks at the pictures, only scores are read):
-1. 834 photo regions of 118 full-size screens (routine captures), fed as the phone feeds them, with the five teachers as judges;
+1. 834 photo regions of 118 full-size screens (routine captures), fed as the phone feeds them, with the five teachers as judges; 438 of them are profile pictures and icons that the app never asks the model about
+   (both sides <= 92 dp, FilterService.isAvatarSized) and are left out of every count since 27 Dec 2026: one of them, on 17 screens, had been two thirds of the needless covers at strict;
 2. the user's false-cover reports that have an image.
 Every model at the app's thresholds, and at its own thresholds that keep as many of the teachers' covers as the reference (one shift in log-odds for all thresholds).
 
@@ -130,7 +131,7 @@ def second(name, ckpt, rows, reports, inset):
     return np.array(d["regions"]), np.array([d["reports"][q["file"]] for q in reports])
 
 
-def app_versions(models, rows, reports, small, small_r, judge, judge_r):
+def app_versions(models, rows, reports, small, small_r, judge, judge_r, seen):
     """models: {name: checkpoint@sidecar}. What each version of the app covers; the teachers (level 2) judge."""
     from calibrate_app import KEYS, clamp, cover
     from second_look import views
@@ -142,10 +143,10 @@ def app_versions(models, rows, reports, small, small_r, judge, judge_r):
         first, near = scores(name, ckpt, rows, reports), second(name, ckpt, rows, reports, look) if look else (None, None)
         for mode, t in th.items():
             (xs, close), (xr, close_r) = views(cover, first[0], near[0], small, t, margin), views(cover, first[1], near[1], small_r, t, margin)
-            c, cr = {k: cover(x, small, k, t) for k, x in xs.items()}, {k: cover(x, small_r, k, t) for k, x in xr.items()}
-            print(f"{name:8s} {mode:9s} level 1: covers {c[1].sum():3d} regions, {cr[1].sum():2d} reports | level 2: covers {c[2].sum():3d}, of the teachers' {(c[2] & judge).sum():3d} of {judge.sum()}, needless "
+            c, cr = {k: cover(x, small, k, t) & seen for k, x in xs.items()}, {k: cover(x, small_r, k, t) for k, x in xr.items()}
+            print(f"{name:8s} {mode:9s} level 1: covers {c[1].sum():3d} regions, {cr[1].sum():2d} reports | level 2: covers {c[2].sum():3d}, of the teachers' {(c[2] & judge).sum():3d} of {(judge & seen).sum()}, needless "
                   f"{(c[2] & ~judge).sum():2d}; reports {cr[2].sum():2d}, needless {(cr[2] & ~judge_r).sum():2d} | level 3: covers {c[3].sum():3d} regions, {cr[3].sum():2d} reports"
-                  + (f" | looked at twice at level 2: {close[2].mean():.0%} of the regions, {close_r[2].mean():.0%} of the reports" if look else ""))
+                  + (f" | looked at twice at level 2: {close[2][seen].mean():.0%} of the regions, {close_r[2].mean():.0%} of the reports" if look else ""))
 
 
 def rule(s, small, shift=0.0, th=(0.05, 0.15, 0.265, 0.6)):
@@ -168,21 +169,22 @@ def main():
     rows = regions()
     reports, kept = json.load(open(ROWS)), json.load(open(TEACH))
     side = np.array([max(r["box"][2] - r["box"][0], r["box"][3] - r["box"][1]) for r in rows])
+    seen = side > 253  # 92 dp on the Redmi: smaller regions are skipped by the app
     small, small_r = side <= 302, np.array([max(q["box"][2] - q["box"][0], q["box"][3] - q["box"][1]) <= 302 for q in reports])  # in the phone's pixels; the files are half as large
     t, t_r = mean_teacher([r["teachers"] for r in rows]), mean_teacher([kept[q["file"]] for q in reports])
-    judge, judge_r = rule(t, small), rule(t_r, small_r)
-    print(f"{len(rows)} regions of real use, the teachers cover {judge.sum()} (small ones {judge[small].sum()} of {small.sum()}); {len(reports)} reports, the teachers cover {judge_r.sum()}")
+    judge, judge_r = rule(t, small) & seen, rule(t_r, small_r)
+    print(f"{seen.sum()} regions of real use, the teachers cover {judge.sum()} (small ones {judge[small].sum()} of {(small & seen).sum()}); {len(reports)} reports, the teachers cover {judge_r.sum()}")
     if "--app" in sys.argv:
-        return app_versions({n: c for n, c in models.items() if "@" in c}, rows, reports, small, small_r, judge, judge_r)
+        return app_versions({n: c for n, c in models.items() if "@" in c}, rows, reports, small, small_r, judge, judge_r, seen)
     S = {n: scores(n, c, rows, reports) for n, c in models.items()}
     goal = (rule(S[ref][0], small) & judge).sum()
     for n, (s, r) in S.items():
         def line(shift):
-            c, cr = rule(s, small, shift), rule(r, small_r, shift)
+            c, cr = rule(s, small, shift) & seen, rule(r, small_r, shift)
             return f"covers {c.sum()}, of the teachers' {(c & judge).sum()}, needless {(c & ~judge).sum()} (small {(c & ~judge & small).sum()}) | reports {cr.sum()}, needless {(cr & ~judge_r).sum()}"
         same = max((d for d in np.arange(-4, 4.01, 0.05) if (rule(s, small, d) & judge).sum() >= goal), default=-4.0)
         near = 1000 * (t * np.log(np.clip(t, 1e-4, 1) / np.clip(s, 1e-4, 1)) + (1 - t) * np.log(np.clip(1 - t, 1e-4, 1) / np.clip(1 - s, 1e-4, 1))).mean(1)
-        print(f"{n:10s} app's thresholds: {line(0.0)}\n{'':10s} keeping {goal} of the teachers' covers (thresholds {same:+.2f}): {line(same)}\n{'':10s} distance from the teachers: small {near[small].mean():.1f}, larger {near[~small].mean():.1f}")
+        print(f"{n:10s} app's thresholds: {line(0.0)}\n{'':10s} keeping {goal} of the teachers' covers (thresholds {same:+.2f}): {line(same)}\n{'':10s} distance from the teachers: small {near[small & seen].mean():.1f}, larger {near[~small].mean():.1f}")
     print(f"{time.time() - t0:.0f} s")
 
 
