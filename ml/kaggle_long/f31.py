@@ -1,4 +1,4 @@
-"""The jobs of f31, all from one set of options: python ml/kaggle_long/f31.py check|test|a|b|c|full|rest [TEACHERS]   -> ml/kaggle_long/long-f31check, long-f31a, ...
+"""The jobs of f31, all from one set of options: python ml/kaggle_long/f31.py check|test|a|b|c|full|end [TEACHERS]   -> ml/kaggle_long/long-f31check, long-f31a, ...
 check = a few steps on a free CPU (every pack, the real teachers); test = ml/kaggle_long/probe.py and then 240 steps on two T4s with one pack and one teacher (half precision exists only there); a = the first 25 minutes on two T4s, to see that it runs well; b = goes on from a's state.pt with the same teachers; c = goes on from b's with TEACHERS; full = everything in one session (8.5 hours) with TEACHERS (a and b taught nothing: RUNS.md, 26 Dec).
 Push: cd ml/kaggle_long/long-f31a && kaggle kernels push -p . -t SECONDS   (check 9000, a 6000, b and c 32400)"""
 import json
@@ -21,6 +21,6 @@ if part == "c":  # the new teachers' weights come from the teachers' own job
     run.update(state="state.pt", pause=505, log_every=500, kernels=run["kernels"] + ["long-f31b", "teacher-ft14"])
 if part == "full":
     run.update(name="f31", pause=500, log_every=250, kernels=run["kernels"] + ["teacher-ft14"])
-if part == "rest":  # full ended at step 38,000 of 45,000 with an error of the trainer: goes on from its state.pt of step 35,000
-    run.update(name="f31", state="state.pt", pause=500, log_every=250, kernels=run["kernels"] + ["teacher-ft14", "long-f31full"])
+if part == "end":  # full ended at step 38,000 of 45,000 with an error of the trainer: goes on from its state.pt of step 35,000, which is in a dataset of its own, because a job that ended with an error cannot be a source
+    run.update(name="f31", state="state.pt", pause=500, log_every=250, kernels=run["kernels"] + ["teacher-ft14"], datasets=["f31-state"])
 subprocess.run([sys.executable, "ml/kaggle_long/make.py", json.dumps(run), f"long-f31{part}"], check=True)

@@ -186,7 +186,9 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   PyTorch/XLA is no longer developed and its online docs are gone (replaced by TorchTPU).
 - Online teacher (ft7 on the student's augmented view, `train_student.py --teacher`, 12 Dec): ~30% of batch time on
   the T4, ~670 s per 60k epoch (precomputed labels: 565 s), no OOM at bs 96 with conv-medium.
-- **Kernel chains:** a cancelled kernel is "not a valid kernel source"; pass big intermediate files (labels, embeddings,
+- **Push with `ml/.venv/Scripts/python ml/kaggle_push.py SECONDS DIR...`** (27 Dec 2026): it checks every source before the push and compares what Kaggle attached after it.
+- **Kernel chains:** a kernel that was cancelled **or ended with an error** is "not a valid kernel source": Kaggle leaves it out and still says "successfully pushed" (27 Dec 2026: the rest of f31 waited 1.6 h in the GPU queue without
+  the checkpoint it had to go on from). `kernels output` does bring such a job's files, so they can go into a private dataset. Pass big intermediate files (labels, embeddings,
   `last.pt`) through a private dataset instead (`nitayke/modesty-v8-state`). `ml/kaggle_v8_resume/make_resume.py`
   (resume kernel, `--init last.pt` is a warm restart: optimizer, EMA and LR schedule restart) and `orchestrator.py`
   (watchdog that pushes a resume after a 9 h end) exist; the orchestrator's resume path was never tested end to end.

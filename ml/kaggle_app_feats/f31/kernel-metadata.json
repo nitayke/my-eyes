@@ -9,14 +9,14 @@
   "enable_tpu": false,
   "enable_internet": true,
   "dataset_sources": [
-    "nitayke/modesty-f31-inputs"
+    "nitayke/modesty-f31-inputs",
+    "nitayke/modesty-f31-state"
   ],
   "competition_sources": [],
   "kernel_sources": [
     "nitayke/modesty-app-screens-p0",
     "nitayke/modesty-app-screens-p1",
     "nitayke/modesty-app-screens-p2",
-    "nitayke/modesty-app-screens-p3",
-    "nitayke/modesty-long-f31full"
+    "nitayke/modesty-app-screens-p3"
   ]
 }
