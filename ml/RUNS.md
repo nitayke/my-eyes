@@ -59,6 +59,8 @@ f29f on the same targets: L2 96.9 / 16.3, L1 99.4 / 20.3 (two nudity thresholds)
    Speed that is known all the same: .62 s a step of 512, 9 minutes for packs and merged networks, 6 for the first exam.
    **f31 starts again from f30b, 45,000 steps in one session: `long-f31full`** (`f31.py full TEACHERS`, `-t 32400`, 8.5 hours, pauses at 500 minutes) with the committee chosen on DEV:
    `ft8+ft10+ft12+ft17*3+lp1_raw=40:40,ft15=30:30,lp2=30:30` (RESULTS.md, the new teachers). In its first 20 minutes `skipped` must be ~0, `gap` must fall below .13 and `feat` below .6.
+   **It runs since 16:25 and learns** (queued for 1:45 hours; the T4s were busy on Saturday afternoon): 2,000 steps, 1 skipped, `gap` .077 -> .045, `feat` .59 -> .41, .56 s a step, 93 fresh views a second (each used 10 times). The end: ~00:05.
+   Then the judging chain (`mix_head`, `head_feats`, `kaggle_app_feats`, `refit_head` with women3 and women4, `calibrate_app`, `real_use`, `app_eval`) against f30g.
    Next step for the teachers: the public SigLIP 2 **large** is worth a quarter of the needless covers when it joins the committee (end of RESULTS.md), but is too slow online: teach one base network from the whole committee, then f32 from that.
    Today's teachers (in `f31.py`): `"teachers": "ft8+ft10+ft12+lp1_raw=35:35,ft11*3+ft13*3+lp2_raw*2=35:35,lp2=30:30"`, `"patch_from": "0"` (needs `probe_heads.pt` in `modesty-f31-inputs`; numbers: the end of RESULTS.md).
 1. **Labels for the teachers** (guide v7: a limb without a clue to its owner is not a woman). Done: 871 screen regions (`label_e`) and 319 regions of body parts (`label_f`) -> `ml/build_ft14.py` -> `ml/out/ft14_inputs/ft14_extra.json`.
