@@ -33,7 +33,7 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_ft10 import SURE_YES  # noqa: E402
 from build_ft14 import masked  # noqa: E402
-from levels import ZONES  # noqa: E402
+from levels import ZONES, to_v8  # noqa: E402
 
 ALL = ("t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude", "t_strong", *ZONES)
 W, C, R, M, N, G = range(6)
@@ -45,6 +45,7 @@ ON_SHOW = re.compile(BARE.pattern + r"|underwear|lingerie|bikini|swimsuit|swimwe
 LIST = "ml/out/auto/list_hard_all.json"  # every looked-at picture with its targets and its path on this PC, for the last-layer fit
 PACKS_OLD_SKIP = ("ml/out/hard/drawn0/rows_oi9p0.json", "ml/out/hard/drawn1/rows_oi9p1.json")
 L2_Z = ("z_swim", "z_breast", "z_belly", "z_back", "z_shoulder", "z_thigh_up")
+KNOWN_MINORS = ["yt_skincare_routine_01_0.jpg"]  # seen by the main session outside these rounds (26 Dec 2026)
 
 
 def is_held(i):
@@ -114,11 +115,12 @@ def from_votes(r, a):
 
 
 def write(dirs):
-    out, held, minors, st, right, more, old = {}, [], set(), collections.defaultdict(collections.Counter), collections.Counter(), {}, {}
+    out, held, minors, st, right, more, old = {}, [], set(KNOWN_MINORS), collections.defaultdict(collections.Counter), collections.Counter(), {}, {}
     photo = lambda r: os.path.basename(r["path"].replace("\\", "/"))  # noqa: E731
     everyone, seen_all = [], {}
 
     def add(r, t, d):
+        t = to_v8(t)  # labels made before 26 Dec 2026
         seen_all.setdefault(r["id"], dict(path=f"{d}/look/{name(r['id'])}.jpg", group=r["group"], id=r["id"], **{k: t.get(k) for k in ALL[:6]}))
         if is_held(r["id"]):
             held.append(dict(id=r["id"], group=r["group"], look=r["look"], path=f"{d}/look/{name(r['id'])}.jpg", teacher=r["teacher"][:6], f30b=r["f30b"][:6], **{k: t.get(k) for k in ALL}))

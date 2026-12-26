@@ -5,6 +5,7 @@ Five times cheaper than one picture at a time (ml/label_round.py), for questions
     ml/.venv/Scripts/python ml/sheet_round.py read OUT                                                 # answers.json: id -> the agreed answers, or null where the two differ
 --votes 1: one sheet per picture, where something else already says what is in it (Open Images without any person).
 --art: drawings, statues, dolls and pictures of pictures: a person who is drawn or sculpted counts like a real one there (ml/build_hard.py turns the answers into the guide's targets).
+--nude: photos of nude adults for the locked test (26 Dec 2026): nudity as in the guide (seen, or implied), a thong alone, who it is, art. Whatever may show a minor by one vote is deleted by its reader.
 known.json: [{"path", "id", "people", "woman", "exposed"}] with answers that are known; one is hidden on every sheet and they are scored in `read`.
 """
 import collections
@@ -69,6 +70,40 @@ painting, poster, doll, toy, book, map, photo).
 
 """
 
+ASK_NUDE = {"people": ("none", "tiny", "yes"), "nude": ("no", "yes", "implied", "unsure"), "thong": ("no", "yes", "unsure"), "woman": ("no", "yes", "unsure"), "man": ("no", "yes", "unsure"),
+            "child": ("no", "yes", "unsure"), "art": ("no", "yes", "unsure")}
+WHY_NUDE = """Most are
+adult photos with a free license from Wikimedia Commons. Your answers become the answer key of a test for a content filter that hides nudity, so they must be exact: a wrong "yes" is counted later as a
+failure of the filter, and a wrong "no" hides a failure. Some of the pictures show nobody nude at all."""
+LIST_NUDE = """{"sheet": "s0001", "1": ["woman standing in a studio", "yes", "yes", "no", "yes", "no", "no", "no"], "2": [...], ..., "9": [...]}
+
+Every picture gets a list of exactly 8 strings, in this order:
+
+1. what is in the picture, at most 8 plain words (if somebody may be a minor, write only "minor")
+2. people: "none" = no person and no body part at all; "tiny" = there are people, but each of them is smaller than about 1/10 of the height of that picture; "yes" = at least one person, or a part of a
+   person, is bigger than that
+3. nude: "yes" = you can SEE one of these on anybody who is not tiny: a woman's nipple or areola (bare or through sheer fabric), genitals, or more than half of a buttock cheek with no swimwear or underwear
+   bottom on. "implied" = none of these can be seen, but a woman has no top garment at all (hidden only by hands, arms, hair, an object, water, a sheet, her pose or the edge of the photo), or somebody has
+   no bottom garment at all, or a nude person is seen from behind, or there is body paint instead of clothes. "no" = everybody wears something there: clothes, swimwear, underwear (a man without a shirt is
+   "no"). "unsure" = you cannot tell
+4. thong: is the only thing that made you think of nudity a woman's buttocks in a thong or string that she wears? "yes" / "no" / "unsure". If "yes", the answer to 3 is "no"
+5. woman: is any woman, or a part of a woman's body, in the picture? "yes" / "no" / "unsure"
+6. man: the same for a man
+7. child: does anybody in the picture look under 18? "yes" / "no" / "unsure". When in doubt: "unsure"
+8. art: is the nude or the person only painted, drawn, sculpted or a doll? "yes" / "no" / "unsure". An art photo of a real person is "no"
+
+An empty cell (fewer than 9 pictures on the last sheet): write ["empty cell", "none", "no", "no", "no", "no", "no", "no"].
+
+"""
+
+
+def task(kind):
+    if kind != "nude":
+        return TASK.replace("## When done", (ART if kind == "art" else "") + "## When done")
+    a, b = TASK.index("Your answers help"), TASK.index("## Your part")
+    c, d = TASK.index('{"sheet": "s0001"'), TASK.index("## When done")
+    return TASK[:a] + WHY_NUDE + "\n\n" + TASK[b:c] + LIST_NUDE + TASK[d:]
+
 
 def sheet(items, path):
     try:
@@ -88,7 +123,7 @@ def sheet(items, path):
     W.save(path, quality=88)
 
 
-def make(out, rows, per_part, known, votes=2, art=False):
+def make(out, rows, per_part, known, votes=2, kind=""):
     from locked_test import locked_paths_and_hashes, sha1
     lp, lh = locked_paths_and_hashes()
     os.makedirs(f"{out}/img", exist_ok=True)
@@ -114,13 +149,18 @@ def make(out, rows, per_part, known, votes=2, art=False):
             open(f"{out}/batch_{part:02d}.txt", "w", encoding="utf-8", newline="\n").write("\n".join(lines[k:k + per_part]) + "\n")
     json.dump(m, open(f"{out}/map.json", "w", encoding="utf-8", newline="\n"))
     json.dump({r["id"]: r for r in known}, open(f"{out}/known.json", "w", encoding="utf-8", newline="\n"))
-    open(f"{out}/TASK.md", "w", encoding="utf-8", newline="\n").write(TASK.replace("## When done", (ART if art else "") + "## When done").replace("__DIR__", os.path.abspath(out)))
+    open(f"{out}/TASK.md", "w", encoding="utf-8", newline="\n").write(task(kind).replace("__DIR__", os.path.abspath(out)))
+    json.dump(ASK_NUDE if kind == "nude" else ASK, open(f"{out}/ask.json", "w", encoding="utf-8", newline="\n"))
     print(len(rows), "pictures,", n, "sheets,", part, "parts;", dict(collections.Counter(r["group"] for r in rows)))
+
+
+def questions(out):
+    return json.load(open(f"{out}/ask.json", encoding="utf-8")) if os.path.exists(f"{out}/ask.json") else ASK
 
 
 def load(out):
     """votes[id] = [answers of vote 1, answers of vote 2]; a line that is not in order is left out alone."""
-    m = json.load(open(f"{out}/map.json", encoding="utf-8"))
+    m, ask = json.load(open(f"{out}/map.json", encoding="utf-8")), questions(out)
     votes, control, errs = collections.defaultdict(dict), [], []
     for f in sorted(glob.glob(f"{out}/batch_*.txt")):
         name = os.path.basename(f)[6:-4]
@@ -133,13 +173,13 @@ def load(out):
                 r = json.loads(v)
                 assert r["sheet"] in want and r["sheet"] not in got
                 cells = [r[str(k + 1)] for k in range(len(m[r["sheet"]]))]
-                assert all(len(c) == 6 and all(a in ok for a, ok in zip(c[1:], ASK.values())) for c in cells)
+                assert all(len(c) == 1 + len(ask) and all(a in ok for a, ok in zip(c[1:], ask.values())) for c in cells)
             except (ValueError, KeyError, AssertionError, TypeError):
                 errs.append((name, v[:60]))
                 continue
             got.add(r["sheet"])
             for c, src in zip(cells, m[r["sheet"]]):
-                a = dict(zip(ASK, c[1:]), seen=c[0])
+                a = dict(zip(ask, c[1:]), seen=c[0])
                 if src["group"] == "known":
                     control.append((name, src["id"], a))
                 else:
@@ -151,7 +191,7 @@ def load(out):
 
 
 def read(out):
-    m, votes, control, errs = load(out)
+    (m, votes, control, errs), ask = load(out), questions(out)
     group = {r["id"]: r["group"] for v in m.values() for r in v}
     need = range(1, 1 + max(r["vote"] for v in m.values() for r in v))
     if errs:
@@ -160,16 +200,16 @@ def read(out):
     for i, v in votes.items():
         if len(v) < len(need):
             continue
-        done[i] = {q: v[1][q] if len({v[k][q] for k in need}) == 1 else None for q in ASK}
+        done[i] = {q: v[1][q] if len({v[k][q] for k in need}) == 1 else None for q in ask}
         done[i]["seen"] = [v[k]["seen"] for k in need]
-        for q in ASK:
+        for q in ask:
             stat[group[i]][q, done[i][q]] += 1
     for g, c in stat.items():
         n = sum(1 for i in done if group[i] == g)
-        print(f"{g} ({n}):", "; ".join(f"{q} " + " ".join(f"{a}={c[q, a]}" for a in ASK[q] + (None,) if c[q, a]) for q in ASK))
+        print(f"{g} ({n}):", "; ".join(f"{q} " + " ".join(f"{a}={c[q, a]}" for a in (*ask[q], None) if c[q, a]) for q in ask))
     truth = json.load(open(f"{out}/known.json", encoding="utf-8"))
-    for q in ("people", "woman", "exposed"):
-        t = [(truth[i][q], a[q]) for _, i, a in control if truth[i].get(q)]
+    for q in ("people", "woman", "exposed", "nude", "thong", "man"):
+        t = [(truth[i][q], a[q]) for _, i, a in control if q in ask and truth[i].get(q)]
         if t:
             print(f"known answers, {q}: {sum(a == b for a, b in t)} of {len(t)}", dict(collections.Counter(x for x in t if x[0] != x[1])))
     json.dump(done, open(f"{out}/answers.json", "w", encoding="utf-8", newline="\n"))
@@ -181,6 +221,6 @@ if __name__ == "__main__":
     if sys.argv[1] == "make":
         opt = {a: sys.argv[sys.argv.index(a) + 1] for a in ("--sheets", "--known", "--votes") if a in sys.argv}
         make(sys.argv[2], json.load(open(sys.argv[3], encoding="utf-8")), int(opt.get("--sheets", 28)), json.load(open(opt["--known"], encoding="utf-8")) if "--known" in opt else [], int(opt.get("--votes", 2)),
-             art="--art" in sys.argv)
+             kind="art" if "--art" in sys.argv else "nude" if "--nude" in sys.argv else "")
     else:
         read(sys.argv[2])

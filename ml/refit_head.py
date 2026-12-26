@@ -18,6 +18,12 @@ from levels import to_v8
 
 PLACE = dict(t_woman=0, t_casual=1, t_reveal=2, t_manpart=3, t_nude=4, t_strong=5)
 ROWS = "ml/out/ft14_inputs/ft14_extra.json"  # ml/build_ft14.py
+OUT_OF_ALL, HELD = "ml/out/ft14_inputs/minors.json", "ml/out/ft14_inputs/held.json"  # ml/build_hard.py
+
+
+def may_show_a_minor():
+    """File names. The list names the held-out photos too, which only the trainings leave out."""
+    return set(json.load(open(OUT_OF_ALL, encoding="utf-8"))) - {r["id"][:16] + ".jpg" for r in json.load(open(HELD, encoding="utf-8"))}
 
 
 def hidden(h, net):
@@ -70,6 +76,7 @@ def main():
     lab = {r["path"]: to_v8(r) for r in json.load(open(ROWS, encoding="utf-8"))["extra_rows"]}
     rows, x = [lab.get(str(p), {}) for p in f["paths"]], hidden(f["h"], net)
     word = [re.sub(r"_\d+(_\d+)?\.jpg$", "", str(p).split("/")[-1]) for p in f["paths"]]
+    files = list(f["paths"])
     kind = ["phone"] * len(rows)
     for spec in filter(None, a.also.split(",")):
         f, lst = spec.split("=")
@@ -77,8 +84,11 @@ def main():
         f, lst = np.load(f"{a.feats}/{f}"), {r["path"]: to_v8(r) for r in json.load(open(lst, encoding="utf-8"))}
         more = [lst.get(str(p), dict(group="no label", id=os.path.basename(str(p)))) for p in f["paths"]]  # a picture that got no label (left out, doubtful) plays no part
         rows, x = rows + more, np.concatenate([x, hidden(f["h"], net)])
+        files += list(f["paths"])
         kind += [r["group"] if r["group"] in ("apps", "nudity pool", "drawn", "nobody", "clothes", "older photos") else "hard photos" for r in more]
         word += [r["id"][:7] if r["id"].startswith("mv") else r["id"][:60] for r in more]  # neighbouring screens (often one app), one photo or one series of photos
+    left_out, files = may_show_a_minor(), [str(p) for p in files]
+    rows = [{} if os.path.basename(p) in left_out else r for p, r in zip(files, rows)]
     xi = np.concatenate(xi) if xi else None
     assert xi is None or len(xi) == len(x)
     kind, names = np.array(kind), sorted(set(word))
