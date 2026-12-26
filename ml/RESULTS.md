@@ -2861,3 +2861,17 @@ Needless covers in %, level 2 on phone regions at recall 92/95/97/98, nudity on 
 - A public network that never saw our pictures, with a linear layer on corrected labels, is as good at level 2 as five fine-tuned teachers together; only nudity needs the fine-tuned ones. Fine-tuning mostly learned our wrong labels.
 - Three networks are better than f30's five and cost three fifths of the time in the long training. More of the public network in B (half instead of a quarter) changes nothing that is outside the noise.
 - lp1 does not depend on how a picture is made smaller (Hugging Face's way or torchvision's): the same numbers within .8 points.
+
+## A bigger public network as one more judge (26 Dec 2026, locked v8)
+`lpL` = public SigLIP 2 large (patch 16, 256 px, 3.5x the weights of base, ~4.6x its time) + one linear layer on 25,268 older rows, 8,884 phone rows and 7,532 hard pictures; `lp2s` = the base one (224 px) on the same rows. Needless covers in %, as above.
+
+| Teacher | dev level 2 (92/95/97/98) | dev nudity (98/99/99.5) | test level 2 | test nudity |
+|---|---|---|---|---|
+| lp2s (base) | 1.4 / 2.4 / 3.3 / 5.4 | 9.5 / 14.4 / 18.2 | 2.2 / 3.4 / 4.3 / 5.6 | 8.1 / 13.4 / 14.3 |
+| lpL (large) | 1.3 / 2.5 / 4.0 / 5.7 | 3.4 / 12.9 / 14.7 | 2.9 / 3.9 / 5.0 / 5.8 | 5.2 / 6.1 / 8.8 |
+| A + B + lp2 (35:35:30, today's teachers) | 1.0 / 1.3 / 1.8 / 2.5 | 2.9 / 6.2 / 8.6 | 1.2 / 2.8 / 4.2 / 5.2 | 2.5 / 7.7 / 9.3 |
+| A + B + lpL (35:35:30) | 1.0 / 1.0 / 1.3 / 2.9 | 3.0 / 4.6 / 7.4 | 1.5 / 2.6 / 3.4 / 4.9 | 1.9 / 4.9 / 7.0 |
+| **A + B + lpL (25:25:50)** | 0.8 / 1.1 / 1.3 / 3.7 | 2.6 / 4.7 / 8.1 | 1.3 / 2.3 / 3.1 / 4.1 | 2.3 / 4.0 / 5.4 |
+
+- Alone, the large network is no better at level 2 and better at nudity. Next to the fine-tuned ones it is worth more than another base network: a quarter fewer needless covers at 97% on test, and 40% fewer for nudity at 99.5%.
+- It is too slow to teach the student view by view (52 views a second with A and B on one T4, a third of the need). To use it: teach a base-size network from the whole committee, then the student from that one.
