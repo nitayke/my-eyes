@@ -36,6 +36,8 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   Sources since then: `ml/kaggle_social` (27 Dec, all Hugging Face, one host; child gate inside, no locked row may be near them): `l3afai/youtube-thumbnails` (license "other", ~164,000), `Marqo/marqo-gs-woman-fashion` (Google Shopping, no license given, half of 131,705),
   `kkcosmos/instagram-images-with-captions` (license unknown, 31,512), `Marqo/fashion200k` (Apache 2.0, two of nine files, ~45,000), `skvarre/movie_posters-100k` (six files). Looked at and left out: a memes set (one template again and again), `scene-genie/instagram-dataset-big` (3% women,
   the gate drops 60%), a set of leaked selfies of a dating app (never). Emojis: `iamcal/emoji-data` (`ml/emoji_regions.py`). `markandey14/nsfw_detection_xl` (MIT) was only read to measure with, nothing kept.
+  Drawings (28 Dec, `ml/vast/make_jobs.py draw`, 123,351 kept of all Hugging Face files, same gate and leak check; 4 of the 7 newest false covers were drawings): `wltjr1007/DomainNet` (clipart, infograph, painting, sketch; half of them; research use), `OmniSVG/MMSVG-Illustration` (cc-by-nc-sa),
+  `Norod78/cartoon-blip-captions`, `Norod78/caricature-portraits-blip-captions-512` (no license given). f31v9h covers 1,268 of them (1%) at level 2 where the teachers do not: of 32 looked at all were wrong covers (animals, hands, noses, an ear).
 - Collector reports from friends: `ml/collector_ingest.py` unpacks a ZIP (or pulls from the private collector server) into `ml/data/collector/<friend>/`;
   each friend is fixed to train OR test (spec 6.2.5). Since 17 Dec 2026 (user): after local PC screening to drop private
   photos of third parties/minors, public-feed and UI/icon crops from train-friends MAY go to Modal/Kaggle for training (never Gemini).
@@ -218,7 +220,11 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - Prepaid credit, no cost cap and no auto-destroy: every job needs its own time limit and `destroy instance` at the end. A stopped instance still pays for its disk. With a saved card a balance below zero is charged to it.
 - RTX 4090 $.32-.80/h (27 Dec 2026); disk and traffic are extra and differ per host. `search offers`: `cpu_cores_effective` (our picture changes need many cores), `inet_down`, `datacenter=true`.
 - CLI in its own environment (`ml/out/vast_venv`), key in `~/.config/vastai/vast_api_key` (written by the user, never print it).
-- The training packs are 37 GB and lie on Kaggle; this PC's uplink is slow. No Kaggle token on a rented machine: a free Kaggle CPU job sends the packs to it with a key made for that machine only.
+- The training packs (52 GB with the teachers) lie on Kaggle; this PC's uplink is slow. No Kaggle token on a rented machine: free Kaggle CPU jobs send the packs to it with a key made for that machine only (`ml/vast/make_send.py`, 4 jobs, each its share, the teachers' part first).
+- **Rent in North America** (28 Dec 2026): Kaggle's machines are there. To Germany the packs came at 40 MB a second, then 5, then under 1 (36 GB in two hours, $2 for nothing); to Washington state 150 MB a second, everything in 15 minutes. Test the speed with one job before anything else.
+- `rsync` without `-t` sends every file again on a retry unless it gets `--size-only`. An ssh command that waits for `pgrep -f "x.py"` finds its own shell and never ends: ask for a file the job writes at its end (cost an hour of both GPUs).
+- 2 x RTX 4090 for $1.08/h: a teacher learns 115-320 pictures a second (three epochs in 35 minutes); a phone model with three teachers answering online takes 330 ms a step of 512 views (30,000 steps in 2.8 h), on each GPU.
+- **On a T4 the teachers are the bottleneck** (found 28 Dec): three of them need 2.7 s for 256 views, so f32 on Kaggle trained on each view about 9 times (1.65M fresh of 15.4M) and its distance on unseen phone regions did not fall in the whole run. On a 4090 a view is used 3 times (`--reuse 3`). Read `fresh` / `views` in the log of every run.
 
 ## Wikimedia Commons
 - **At most 10 API requests a minute** (more = HTTP 429 with Retry-After), one at a time. `deepcat:"Tree" filetype:bitmap` with `generator=search` gives 50 photos with sizes and categories per request:
