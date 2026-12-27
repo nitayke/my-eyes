@@ -7,19 +7,17 @@ import android.graphics.Rect
 import kotlin.math.roundToInt
 
 /**
- * Heavy blur for covers, computed from the screenshot we already took (no compositor blur:
- * cross-window blur-behind looked washed-out and is off on many devices).
+ * Heavy blur for the scroll curtain, computed from the screenshot we already took (no compositor blur:
+ * cross-window blur-behind looked washed-out and is off on many devices). The covers have their own: [CoverLook].
  *
- * The region is area-averaged down to a few cells ([CELLS] on the short side), box-blurred,
+ * The region is area-averaged down to a few cells on the short side, box-blurred,
  * partly desaturated and tinted toward the cover colour. The overlay draws the tiny bitmap scaled
- * up with bilinear filtering, which reads as a strong, smooth blur. At ~8 cells across a photo no
- * body shape survives, only soft colour fields, so this is as safe as an opaque cover while
+ * up with bilinear filtering, which reads as a strong, smooth blur. At 6 cells across a photo no
+ * body shape survives, only soft colour fields, so this is as safe as an opaque curtain while
  * keeping the screen calm and in its own colours.
  */
 object Blur {
-    /** Cells on the short side of the region. Lower = stronger. */
-    const val CELLS = 8
-    /** The scroll curtain (a blurred copy of the whole last frame) is coarser still. */
+    /** Cells on the short side of the screen. Lower = stronger. */
     const val SCREEN_CELLS = 6
     private const val MAX_CELLS = 24
     /** Area-averaging oversample before the box blur (draws at 4x, averages 4x4 blocks). */
@@ -31,7 +29,7 @@ object Blur {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     /** Blurred copy of [region] (bitmap coordinates) of [src], or null if the region is empty. */
-    fun of(src: Bitmap, region: Rect, tint: Int, cells: Int = CELLS): Bitmap? {
+    fun of(src: Bitmap, region: Rect, tint: Int, cells: Int): Bitmap? {
         val r = Rect(region)
         if (!r.intersect(0, 0, src.width, src.height) || r.width() < 2 || r.height() < 2) return null
         val short = minOf(r.width(), r.height()).toFloat()

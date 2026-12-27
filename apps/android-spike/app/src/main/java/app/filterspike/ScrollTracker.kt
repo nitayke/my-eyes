@@ -2,13 +2,12 @@ package app.filterspike
 
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
-import kotlin.math.abs
 
 /**
  * How far the app's content has scrolled vertically, from TYPE_VIEW_SCROLLED events alone (no tree
  * walk, no IPC). Covers are anchored to the offset at capture time and drawn shifted by how much
  * the content moved since, so they follow photos while the screen scrolls instead of the old
- * full-screen veil (user, 5 Dec 2026). Main thread only.
+ * full-screen veil (user, 5 Dec 2026). [path] knows the way between two events. Main thread only.
  *
  * Sources, in order: the event's scroll delta (API 28+; RecyclerView and Compose lists report it),
  * else the difference of `scrollY` between two events of the same scroller. Horizontal scrolling
@@ -33,8 +32,10 @@ class ScrollTracker {
         LIST,
     }
 
-    /** Cumulative vertical content offset in screen px (grows when the user scrolls down). */
+    /** Cumulative vertical content offset in screen px (grows when the user scrolls down), as of the last event. */
     var y = 0f; private set
+    /** The same between the events, and a moment ago: what covers and screenshots go by. */
+    val path = ScrollPath()
     /** Cumulative sideways offset of whatever scrolled sideways, in screen px (grows when content moves left). A hint only. */
     var x = 0f; private set
     /** Smoothed content speed in px/s, signed like [y]. Zero once events stop for [IDLE_MS]. */
@@ -68,7 +69,7 @@ class ScrollTracker {
         lastScrollY.clear()
     }
 
-    fun onScroll(e: AccessibilityEvent): Kind = onScrollEvent(
+    fun onScroll(e: AccessibilityEvent, now: Long = SystemClock.uptimeMillis()): Kind = onScrollEvent(
         windowId = e.windowId,
         className = e.className?.toString() ?: "",
         dx = e.scrollDeltaX,
@@ -77,7 +78,9 @@ class ScrollTracker {
         maxScrollY = e.maxScrollY,
         maxScrollX = e.maxScrollX,
         isList = ListScrollProbe.applies(e),
-        now = SystemClock.uptimeMillis(),
+        now = now,
+        // When the app sent it; a clock of its own would only be noise.
+        sentAt = e.eventTime.takeIf { now - it in 0..MAX_LATE_MS } ?: now,
     )
 
     internal fun onScrollEvent(
@@ -90,6 +93,7 @@ class ScrollTracker {
         maxScrollX: Int,
         isList: Boolean = false,
         now: Long = SystemClock.uptimeMillis(),
+        sentAt: Long = now,
     ): Kind {
         // AccessibilityRecord marks an unset delta as -1 on both axes.
         val hasDelta = !(dx == -1 && dy == -1)
@@ -124,18 +128,19 @@ class ScrollTracker {
         if (move == null) return Kind.UNKNOWN
         lockKey = key
         lockHasDelta = hasDelta
-        addMove(move, now)
+        addMove(move, now, sentAt)
         return Kind.VERTICAL
     }
 
-    /** Content moved up by [move] px just now (from an event, or measured by [ListScrollProbe]). */
-    fun addMove(move: Int, now: Long = SystemClock.uptimeMillis()) {
+    /** Content moved up by [move] px until [sentAt] (from an event, or measured by [ListScrollProbe]). */
+    fun addMove(move: Int, now: Long = SystemClock.uptimeMillis(), sentAt: Long = now) {
         val dt = (now - lastMoveAt).coerceIn(MIN_DT_MS, MAX_DT_MS)
         val v = move * 1000f / dt
         velocity = if (now - lastMoveAt > IDLE_MS) v else velocity * (1 - SMOOTH) + v * SMOOTH
         lastAt = now
         lastMoveAt = now
         y += move
+        path.moved(y, move.toFloat(), sentAt.toDouble())
     }
 
     /** Clears [velocity] when no scroll event arrived for [IDLE_MS]; returns true if it changed. */
@@ -145,15 +150,10 @@ class ScrollTracker {
         return true
     }
 
-    /**
-     * Extra cover height on the side the content comes from. Scroll events arrive about every
-     * 100 ms, so a cover drawn at the last reported offset trails its photo by speed x delay.
-     */
-    fun leadPx(maxPx: Int): Int = (abs(velocity) * LEAD_MS / 1000f).toInt().coerceAtMost(maxPx)
-
     companion object {
         const val IDLE_MS = 150L
-        const val LEAD_MS = 120f
+        /** An event older than this did not come from a busy moment: its time says nothing. */
+        private const val MAX_LATE_MS = 500L
         private const val MIN_DT_MS = 8L
         private const val MAX_DT_MS = 200L
         private const val SMOOTH = 0.5f

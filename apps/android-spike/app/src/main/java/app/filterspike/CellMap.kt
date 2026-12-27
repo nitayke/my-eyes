@@ -17,7 +17,7 @@ import kotlin.math.ln
  * Photo-cell map (ml/cellmap.py, CellNet): one photo / avatar logit per 32 px cell of the content area, fed to
  * [PhotoRegions.find] instead of (or together with) its colour rules. Input = every 8th screen pixel from the
  * content's top-left corner (the same samples PhotoRegions reads), RGB 0..1, NHWC, zero-padded right/bottom to a
- * multiple of 4. The model is fully convolutional: the input is resized to each content size (checked on the PC:
+ * multiple of the sidecar's `pad` (a net that halves the picture five times needs 32; without it, one cell). The model is fully convolutional: the input is resized to each content size (checked on the PC:
  * resized TFLite = torch within 3e-5). XNNPACK CPU: ~3 ms per screen on the Redmi 13 (tools/bench_cellmap.sh).
  * Not thread-safe: call from the scan worker only.
  */
@@ -27,6 +27,7 @@ class CellMap(context: Context, threads: Int = 4) : AutoCloseable {
     val threshold: Float
     private val sample: Int
     private val stride: Int
+    private val pad: Int
     private val logitThr: Float
     private val xnn: XnnpackDelegate?
     private val interpreter: Interpreter
@@ -53,13 +54,14 @@ class CellMap(context: Context, threads: Int = 4) : AutoCloseable {
         val down = sidecar?.optInt("down", PhotoRegions.SAMPLE) ?: PhotoRegions.SAMPLE
         sample = if (down == 4 || down == 8) down else PhotoRegions.SAMPLE
         stride = (PhotoRegions.SAMPLE * PhotoRegions.CELL) / sample
+        pad = (sidecar?.optInt("pad", stride) ?: stride).let { if (it >= stride && it % stride == 0) it else stride }
         // Spike only: `adb shell "echo 0.1 > <files>/cellmap_thr"` and restart the service to try another threshold.
         val override = if (!BuildConfig.DEBUG_TOOLS) null else runCatching {
             File(context.getExternalFilesDir(null), "cellmap_thr").readText().trim().toFloat()
         }.getOrNull()
         threshold = (override ?: shipped).coerceIn(0.001f, 0.999f)
         logitThr = ln(threshold / (1 - threshold))
-        Log.i("FilterSpike", "cellmap loaded, down=$sample stride=$stride threshold=$threshold${if (override != null) " (override)" else ""}")
+        Log.i("FilterSpike", "cellmap loaded, down=$sample stride=$stride pad=$pad threshold=$threshold${if (override != null) " (override)" else ""}")
     }
 
     /**
@@ -71,7 +73,7 @@ class CellMap(context: Context, threads: Int = 4) : AutoCloseable {
         val sw = content.width() / sample; val sh = content.height() / sample
         val gw = sw / stride; val gh = sh / stride
         if (gw == 0 || gh == 0) return null
-        val pw = (sw + stride - 1) / stride * stride; val ph = (sh + stride - 1) / stride * stride
+        val pw = (sw + pad - 1) / pad * pad; val ph = (sh + pad - 1) / pad * pad
         if (!shape.contentEquals(intArrayOf(ph, pw))) {
             interpreter.resizeInput(0, intArrayOf(1, ph, pw, 3))
             interpreter.allocateTensors()

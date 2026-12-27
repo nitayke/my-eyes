@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.view.ContextThemeWrapper
 import com.google.android.material.button.MaterialButton
@@ -56,30 +57,34 @@ class SecureGate(context: Context) {
     }
     private val backBtn = MaterialButton(ctx).apply { text = ctx.getString(R.string.secure_back) }
 
-    private lateinit var card: LinearLayout
+    /**
+     * The two answers are stacked, not side by side: with large text half a row is too narrow for them. The question above them
+     * scrolls when it does not fit, so that both answers always stay on the screen.
+     */
     private val root = FrameLayout(ctx).apply {
         setBackgroundColor(Color.BLACK)
-        layoutDirection = View.LAYOUT_DIRECTION_LOCALE
+        Ui.applyLanguageDirection(this)
         val p = (20 * d).toInt()
-        card = LinearLayout(ctx).apply {
+        val question = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(title)
+            addView(body, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = (10 * d).toInt() })
+            addView(dontAsk, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = (12 * d).toInt() })
+        }
+        val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(p, p, p, p)
             background = GradientDrawable().apply {
                 cornerRadius = 24 * d; setColor(ctx.getColor(R.color.surface_raised))
             }
-            addView(title)
-            addView(body, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = (10 * d).toInt() })
-            addView(dontAsk, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = (12 * d).toInt() })
-            val row = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.END
-                addView(showBtn, LinearLayout.LayoutParams(WRAP, WRAP))
-                addView(backBtn, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = (10 * d).toInt() })
-            }
-            addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = (12 * d).toInt() })
+            // Height 0 with a weight inside a wrap-content column: its own height, or what the answers leave of the screen.
+            addView(ScrollView(ctx).apply { addView(question) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+            addView(backBtn, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = (12 * d).toInt() })
+            addView(showBtn, LinearLayout.LayoutParams(MATCH, WRAP))
         }
         addView(card, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER).apply {
             leftMargin = (24 * d).toInt(); rightMargin = leftMargin
+            topMargin = (48 * d).toInt(); bottomMargin = topMargin   // clear of the system bars, which this window covers
         })
         // The black area eats taps too: nothing behind a protected screen should be operable blind.
         isClickable = true

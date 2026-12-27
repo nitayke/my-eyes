@@ -55,6 +55,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("modestyLevel", 2).coerceIn(1, 3)
         set(v) = sp.edit().putInt("modestyLevel", v).apply()
 
+    /** The user picked a level, or answered home's one-time question about the level the app came with. */
+    var levelChosen: Boolean
+        get() = sp.getBoolean("levelChosen", false) || sp.contains("modestyLevel")
+        set(v) = sp.edit().putBoolean("levelChosen", v).apply()
+
     /**
      * The user accepted the prominent disclosure (spec 8.4.2). Until then the service does
      * nothing. The spike flavor (internal testing) does not ask.
@@ -81,6 +86,26 @@ class Prefs(context: Context) {
         get() = sp.getLong("a11yGuideOpenedAt", 0L)
         set(v) = sp.edit().putLong("a11yGuideOpenedAt", v).apply()
 
+    /** When our own "turn off" last opened Settings (epoch ms): whoever turns the filter off there needs no [StopNotice]. */
+    var turnOffAt: Long
+        get() = sp.getLong("turnOffAt", 0L)
+        set(v) = sp.edit().putLong("turnOffAt", v).apply()
+
+    /** [StopNotice] was shown for the current stop, or is not needed for it. */
+    var stopTold: Boolean
+        get() = sp.getBoolean("stopTold", false)
+        set(v) = sp.edit().putBoolean("stopTold", v).apply()
+
+    /** Home asked once whether to say it when the filter stops (Android 13+ needs the user's permission). */
+    var noticeAsked: Boolean
+        get() = sp.getBoolean("noticeAsked", false)
+        set(v) = sp.edit().putBoolean("noticeAsked", v).apply()
+
+    /** Our button is in the quick settings ([FilterTile]). */
+    var tileAdded: Boolean
+        get() = sp.getBoolean("tileAdded", false)
+        set(v) = sp.edit().putBoolean("tileAdded", v).apply()
+
     /** Cover sensitivity (spec 3.3.9.1). BALANCED = the model's default thresholds. */
     var sensitivity: Sensitivity
         get() = sp.getString("sensitivity", null)?.let { runCatching { Sensitivity.valueOf(it) }.getOrNull() }
@@ -99,6 +124,11 @@ class Prefs(context: Context) {
     var revealButton: Boolean
         get() = sp.getBoolean("revealButton", true)
         set(v) = sp.edit().putBoolean("revealButton", v).apply()
+
+    /** The first eye on a cover was explained once ([Overlay]). */
+    var eyeHintShown: Boolean
+        get() = sp.getBoolean("eyeHintShown", false)
+        set(v) = sp.edit().putBoolean("eyeHintShown", v).apply()
 
     /**
      * Short-video feeds: move on to the next video when the current one is covered.

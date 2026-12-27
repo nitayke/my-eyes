@@ -70,7 +70,7 @@ object Metrics {
     fun add(r: ScanRecord) {
         records.addLast(r)
         if (records.size > MAX) records.removeFirst()
-        Log.i(TAG, r.toString())
+        if (BuildConfig.DEBUG_TOOLS) Log.i(TAG, r.toString())   // the app's name is in it
         runCatching {
             file?.appendText(
                 listOf(r.trigger, r.pkg, r.captureKind, r.veilAtCapture, r.captureMs, r.convertMs,

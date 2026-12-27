@@ -14,13 +14,17 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams as LP
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /**
  * Three TYPE_ACCESSIBILITY_OVERLAY windows. Accessibility overlays are trusted windows,
  * so touches pass through them even when they are opaque (unlike TYPE_APPLICATION_OVERLAY
  * on Android 12+).
  *
- * - rects: the covers over photos (opaque, rounded, a small "hidden" mark). Never touchable.
+ * - rects: the covers over photos (opaque). Never touchable. While the content moves they are placed anew for every frame
+ *   ([CoverGlide], [CoverBoard]); when it stands nothing runs.
  * - veil: one fixed full-screen opaque "curtain" shown while the screen moves, in the app's
  *   calm theme color (follows light/dark), with a short fade. Replaced the frosted blur-behind,
  *   which looked washed-out and broken (user, 3 Dec 2026).
@@ -31,13 +35,16 @@ import android.view.WindowManager.LayoutParams as LP
  *   so scrolling and tapping the app work as before. They appear only once the screen is still
  *   ([BUTTON_DELAY_MS] after the last move) and vanish on any motion, so they never move with the
  *   content (no per-frame window moves) and do not clutter scrolling. Sure nudity needs a
- *   [HOLD_MS] press. A revealed photo stays uncovered while it is on screen (tracked scrolling),
- *   with a small "cover again" button; any untracked motion ([clearRects]) forgets it.
+ *   [HOLD_MS] press. A revealed photo stays uncovered with a small "cover again" button: by its place while
+ *   it is on screen (tracked scrolling; [clearRects] forgets the place), and by what it looks like
+ *   ([RevealedPhotos]) on the next visits, until the screen goes off.
  *
  * Main thread only.
  */
 class Overlay(
     private val context: Context,
+    /** Where the app's content is, between two scroll events too ([ScrollTracker.path]). */
+    private val path: ScrollPath,
     /** The app on screen now, for the opt-in metrics' per-app split ([ReportApps]; any other app is "other"). */
     private val pkgNow: () -> String = { "" },
     private val onTouchDown: () -> Unit,
@@ -47,10 +54,30 @@ class Overlay(
     private val density = context.resources.displayMetrics.density
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
-    /** Every cover of the last scan, revealed ones included (the view draws the others). */
+    /** Every cover of the last scan, revealed ones included (the view draws the others), and the scroll offset its frame was taken at. */
     private var covers: List<CoverRect> = emptyList()
-    /** Revealed photos in content coordinates: the cover rect shifted by the anchor it was measured at. */
-    private val revealed = ArrayList<RectF>()
+    private var anchorY = 0f
+    /** How far off the boxes may be only because the content moved when they were measured ([ScrollPath.wobble]). */
+    private var wobble = 0f
+    private var bars: ScreenBars.Seen? = null
+    /** When the bounds of the list that scrolls were measured ([within]). */
+    private var listAt = 0.0
+    /** The covers as they are drawn: the same ones from scan to scan, at their place on this frame. */
+    private val board = CoverBoard<CoverRect> { a, b -> a.print != null && b.print != null && RevealedPhotos.sameScene(a.print, b.print) }
+    private val glide = CoverGlide(path)
+    private var ticking = false
+    private val tick = android.view.Choreographer.FrameCallback { ns -> ticking = false; step(ns / 1e6) }
+    /** Covers that are not needed any more fade out. Not where a screenshot shows our own covers ([OwnCovers]): half a cover in it would be taken for a photo. */
+    var fades = true
+    /** The user's choice ([Prefs.blurCovers]): covers are soft clouds of the photo's colours, not a plain surface. */
+    var blurred: Boolean
+        get() = rectView.blurred
+        set(v) { rectView.blurred = v }
+    /** A photo the user opened: its place in content coordinates (the cover rect shifted by the anchor it was measured at), and what it looked like. */
+    private class Revealed(val at: RectF, val print: RevealedPhotos.Print?)
+    private val revealed = ArrayList<Revealed>()
+    /** The same photos by what they look like, for the next visits. The service clears it when the screen goes off. */
+    val opened = RevealedPhotos()
     private val buttonPx = (BUTTON_DP * density).toInt()
     private val buttons = List(MAX_BUTTONS) { RevealButton(context, ::onButton, ::onButtonDown) }
     private val buttonParams = List(MAX_BUTTONS) {
@@ -63,6 +90,7 @@ class Overlay(
         }
     }
     private var buttonsShown = false
+    private var eyeExplained = false
     /** Our own reveal buttons were pressed: that finger-down is not a motion of the app. */
     private var ownTouchAt = 0L
     private val placeButtonsRunnable = Runnable { placeButtons() }
@@ -116,7 +144,9 @@ class Overlay(
             field = v
             if (v) { scheduleButtons(); return }
             hideButtons()
-            if (revealed.isNotEmpty()) { revealed.clear(); applyRevealed() }
+            opened.clear()
+            revealed.clear()
+            applyRevealed()
         }
 
     val currentRects: List<CoverRect> get() = covers
@@ -126,9 +156,9 @@ class Overlay(
         rectView.visibility = View.GONE
         @SuppressLint("ClickableViewAccessibility")
         touchView.setOnTouchListener { _, e ->
-            if (touchEnabled &&
-                (e.actionMasked == MotionEvent.ACTION_OUTSIDE || e.actionMasked == MotionEvent.ACTION_DOWN)
-            ) {
+            val down = e.actionMasked == MotionEvent.ACTION_OUTSIDE || e.actionMasked == MotionEvent.ACTION_DOWN
+            if (down) path.held(e.eventTime.toDouble())   // a finger stops a running fling, and with it the covers
+            if (touchEnabled && down) {
                 // A press on a reveal button reaches this window too (as ACTION_OUTSIDE), in either
                 // order: wait a moment and drop it if it was ours, so revealing never raises the
                 // veil or clears the covers (untracked devices).
@@ -179,55 +209,96 @@ class Overlay(
         attached = false
         veilShown = false
         veilView.animate().cancel()
-        rectView.rects = emptyList()
+        board.clear()
+        refresh()
     }
 
     val isAttached get() = attached
 
     /**
-     * [anchorY]: the [ScrollTracker] offset when the frame these rects come from was captured.
-     * Rects are drawn shifted by how far the content scrolled since (see [setScroll]).
+     * The covers of a scan. [anchorY]: the content's offset in the frame they were found in ([ScrollPath.offset]); they are drawn shifted by how far it went since.
+     * [wobble]: how far off they may be because it was moving then. [bars]: what the frame showed at the phone's bars. [frameAt]: when the frame was taken (uptimeMillis).
      */
-    fun setRects(rects: List<CoverRect>, anchorY: Float = rectView.contentY) {
+    fun setRects(rects: List<CoverRect>, anchorY: Float = this.anchorY, wobble: Float = 0f, bars: ScreenBars.Seen? = null, frameAt: Double = Double.MAX_VALUE) {
         rectView.showLabels = showLabels
         covers = rects
-        rectView.anchorY = anchorY
+        this.anchorY = anchorY
+        this.wobble = wobble
+        this.bars = bars
+        if (listAt < frameAt) board.within()      // the list may have another size by now; the next event tells
+        followRevealed()
         applyRevealed()
         // Still screen with buttons up (a content rescan): update them in place, no blink.
         if (buttonsShown) placeButtons() else scheduleButtons()
     }
 
+    /** A scan saw the very screen the covers were measured on, at rest: they need no room for a mistake any more. */
+    fun confirm() {
+        if (wobble == 0f) return
+        wobble = 0f
+        board.confirm()
+        step(android.os.SystemClock.uptimeMillis().toDouble())
+    }
+
     /** The covers on screen now (revealed ones too), in the screen coordinates of a frame captured at scroll offset [anchorY]. */
     fun coversAt(anchorY: Float): List<IntArray> {
-        val dy = (rectView.anchorY - anchorY).toInt()
-        return covers.map { intArrayOf(it.rect.left, it.rect.top + dy, it.rect.right, it.rect.bottom + dy) }
+        return covers.map { val dy = shift(it, anchorY); intArrayOf(it.rect.left, it.rect.top + dy, it.rect.right, it.rect.bottom + dy) }
+    }
+
+    /** How far cover [c] is from where it was measured, when the content's offset is [offset]. */
+    private fun shift(c: CoverRect, offset: Float): Int = if (board.pieces.any { it.fixed && it.cover === c }) 0 else (anchorY - offset).toInt()
+
+    /** A photo that was opened while a part of it was still outside the screen: now that more of it is seen, that is the place and the look to remember. */
+    private fun followRevealed() {
+        for (i in revealed.indices) {
+            val was = revealed[i].at.let { floatArrayOf(it.left, it.top, it.right, it.bottom) }
+            val c = covers.firstOrNull { c -> RevealedPhotos.isMoreOf(was, contentRect(c).let { floatArrayOf(it.left, it.top, it.right, it.bottom) }) } ?: continue
+            revealed[i] = Revealed(contentRect(c), c.print)
+            c.print?.let(opened::add)
+        }
     }
 
     /** Draws every cover except the revealed ones. */
     private fun applyRevealed() {
-        rectView.rects = if (revealed.isEmpty()) covers else covers.filterNot { isRevealed(it) }
-        refresh()
+        val shown = if (revealed.isEmpty() && opened.isEmpty) covers else covers.filterNot { isRevealed(it) }
+        val now = android.os.SystemClock.uptimeMillis().toDouble()
+        val soft = fades && Motion.enabled
+        if (board.pieces.isEmpty()) glide.start(now)
+        board.put(shown.map { CoverBoard.Ask(it, intArrayOf(it.rect.left, it.rect.top, it.rect.right, it.rect.bottom), it.openTop, it.openBottom, still = it.behind) },
+            anchorY, wobble, now, soft = soft, melt = soft && !blurred, bars = bars)
+        // Placed at once, and again on the next frame if anything moves: a cover is never drawn at an old place.
+        step(now)
     }
 
-    private fun contentRect(c: CoverRect) = RectF(c.rect).apply { offset(0f, rectView.anchorY) }
+    /** One frame of the covers' way. Asks for the next one only while something is on its way: nothing runs over a still screen. */
+    private fun step(now: Double) {
+        val gliding = glide.frame(now)
+        val busy = board.frame(now, glide)
+        refresh()
+        if ((gliding || busy) && rectView.visibility == View.VISIBLE && !ticking) {
+            ticking = true
+            android.view.Choreographer.getInstance().postFrameCallback(tick)
+        }
+    }
+
+    private fun contentRect(c: CoverRect) = RectF(c.rect).apply { offset(0f, anchorY) }
 
     private fun isRevealed(c: CoverRect): Boolean {
         val k = contentRect(c)
-        return revealed.any { iou(it, k) >= REVEAL_IOU }
+        return revealed.any { iou(it.at, k) >= REVEAL_IOU } || c.print?.let(opened::has) == true
     }
 
-    /**
-     * The content's current scroll offset, and how much to stretch each cover towards the side
-     * new content comes from ([leadPx] > 0: content moves up, so covers grow upwards).
-     */
-    fun setScroll(scrollY: Float, leadPx: Int) {
-        if (scrollY == rectView.contentY && leadPx == rectView.leadPx) return
-        val moved = scrollY != rectView.contentY
-        rectView.contentY = scrollY
-        rectView.leadPx = leadPx
-        if (rectView.visibility == View.VISIBLE) rectView.invalidate()
-        if (moved) hideButtons()
+    /** The content went on ([path] has the new offset): the covers go with it, from the next frame on. */
+    fun onMoved() {
+        if (!ticking && rectView.visibility == View.VISIBLE) step(android.os.SystemClock.uptimeMillis().toDouble())
+        hideButtons()
         scheduleButtons()
+    }
+
+    /** The list that scrolls reaches from [top] to [bottom] on the screen, measured at [at] (uptimeMillis): its covers end there, as its photos do. Holds until the next scan. */
+    fun within(top: Int, bottom: Int, at: Long) {
+        listAt = at.toDouble()
+        board.within(top, bottom)
     }
 
     /** Thin outlines around detected photo regions; drawn only while debug labels are on. */
@@ -239,6 +310,7 @@ class Overlay(
     fun clearRects() {
         rectView.debugBoxes = emptyList()
         revealed.clear()   // untracked motion: content positions are no longer comparable
+        board.clear()      // another screen: no cover fades out over it
         setRects(emptyList())
         FlavorHooks.onCoversCleared()
     }
@@ -257,14 +329,13 @@ class Overlay(
         // Never rebind a button under the finger (a hold in progress would switch photos).
         if (buttons.any { it.busy }) { scheduleButtons(); return }
         val screen = wm.currentWindowMetrics.bounds
-        val dy = rectView.anchorY - rectView.contentY
+        val offset = path.offset(android.os.SystemClock.uptimeMillis().toDouble())
         val minSide = MIN_COVER_DP * density
-        val inset = (BUTTON_INSET_DP * density).toInt()
         // The visible part of each cover: a cover cut by the screen edge gets its button in the
         // corner of what is on screen.
         val picks = covers.asSequence()
             .filter { it.revealable }
-            .map { c -> c to Rect(c.rect).apply { offset(0, dy.toInt()); if (!intersect(screen)) setEmpty() } }
+            .map { c -> c to Rect(c.rect).apply { offset(0, shift(c, offset)); if (!intersect(screen)) setEmpty() } }
             .filter { (_, r) -> !r.isEmpty && minOf(r.width(), r.height()) >= minSide }
             .sortedByDescending { (_, r) -> r.width().toLong() * r.height() }
             .take(MAX_BUTTONS).toList()
@@ -273,8 +344,11 @@ class Overlay(
             val pick = picks.getOrNull(i)
             if (pick == null) { hideButton(b, p); continue }
             val (c, r) = pick
+            // In a gallery the button is smaller and sits closer to the corner, so a screen of covers stays calm. The window keeps its size.
+            val small = minOf(r.width(), r.height()) < SMALL_COVER_DP * density
+            val inset = if (small) 0 else (BUTTON_INSET_DP * density).toInt()
             b.bind(c, when { isRevealed(c) -> RevealMode.RECOVER; c.sure -> RevealMode.HOLD
-                else -> RevealMode.REVEAL })
+                else -> RevealMode.REVEAL }, small)
             val x = r.left + inset; val y = r.bottom - inset - buttonPx
             val wasTouchable = p.flags and LP.FLAG_NOT_TOUCHABLE == 0
             if (p.x != x || p.y != y || !wasTouchable) {
@@ -287,6 +361,17 @@ class Overlay(
             }
         }
         buttonsShown = picks.isNotEmpty()
+        if (buttons.any { it.visibility == View.VISIBLE && it.mode == RevealMode.REVEAL }) explainEye()
+    }
+
+    /** The first eye that a tap opens: say what it is for, once. */
+    private fun explainEye() {
+        if (eyeExplained) return
+        eyeExplained = true
+        val prefs = Prefs(context)
+        if (prefs.eyeHintShown) return
+        prefs.eyeHintShown = true
+        showNotice(context.getString(R.string.reveal_eye_hint), EYE_HINT_MS)
     }
 
     private fun hideButton(b: RevealButton, p: LP) {
@@ -310,28 +395,21 @@ class Overlay(
             RevealMode.RECOVER -> {
                 DailyMetrics.onRecover(context, pkgNow())
                 val k = contentRect(c)
-                revealed.removeAll { iou(it, k) >= REVEAL_IOU }
+                val here = revealed.filter { iou(it.at, k) >= REVEAL_IOU }
+                revealed.removeAll(here)
+                (here.map { it.print } + c.print).forEach { p -> p?.let(opened::remove) }
                 applyRevealed()
                 placeButtons()
             }
             RevealMode.HOLD, RevealMode.REVEAL -> {
                 Stats.addReveal(context, sure = b.mode == RevealMode.HOLD)
                 DailyMetrics.onReveal(context, pkgNow(), sure = b.mode == RevealMode.HOLD)
-                revealed += contentRect(c)
+                revealed += Revealed(contentRect(c), c.print)
+                c.print?.let(opened::add)
                 while (revealed.size > MAX_REVEALED) revealed.removeAt(0)
-                // A short fade of this one cover, then it is gone; the button turns into "cover again".
-                rectView.fading = c
-                android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
-                    duration = REVEAL_FADE_MS
-                    addUpdateListener { rectView.fadeAlpha = it.animatedValue as Float; rectView.invalidate() }
-                    addListener(object : android.animation.AnimatorListenerAdapter() {
-                        override fun onAnimationEnd(a: android.animation.Animator) {
-                            rectView.fading = null; rectView.fadeAlpha = 1f
-                            applyRevealed(); placeButtons()
-                        }
-                    })
-                    start()
-                }
+                // The cover fades out (see [CoverBoard]) and the button turns into "cover again".
+                applyRevealed()
+                placeButtons()
             }
         }
     }
@@ -344,24 +422,21 @@ class Overlay(
         if (rectView.peek == on) return
         rectView.peek = on
         if (on) hideButtons() else scheduleButtons()
-        refresh()
+        if (on) refresh() else step(android.os.SystemClock.uptimeMillis().toDouble())
     }
 
-    /** Covers drawn now (not the revealed ones), and where: screen coordinates, stretched as they are while the content moves. */
-    fun drawn(): List<Pair<CoverRect, Rect>> {
-        val dy = (rectView.anchorY - rectView.contentY).toInt()
-        val lead = rectView.leadPx
-        return rectView.rects.map { c -> c to Rect(c.rect.left, c.rect.top + dy - maxOf(lead, 0), c.rect.right, c.rect.bottom + dy - minOf(lead, 0)) }
-    }
+    /** Covers drawn now (not the revealed ones), and where: screen coordinates, as they are while the content moves. */
+    fun drawn(): List<Pair<CoverRect, Rect>> = board.pieces.filter { !it.leaving }.map { it.cover to Rect(it.left.toInt(), floor(it.top).toInt(), it.right.toInt(), ceil(it.bottom).toInt()) }
 
     /** How far the rects given to [setRects] are drawn from where they were measured, for a frame captured at offset [anchorY]. */
-    fun shiftTo(anchorY: Float): Int = (rectView.anchorY - anchorY).toInt()
+    fun shiftTo(anchorY: Float): Int = (this.anchorY - anchorY).toInt()
 
     private fun refresh() {
         // GONE when empty, so the window costs nothing to composite.
-        val empty = rectView.peek || (rectView.rects.isEmpty() && rectView.debugBoxes.isEmpty())
-        rectView.visibility = if (empty) View.GONE else View.VISIBLE
-        rectView.invalidate()
+        val empty = rectView.peek || (board.pieces.isEmpty() && rectView.debugBoxes.isEmpty())
+        val want = if (empty) View.GONE else View.VISIBLE
+        if (rectView.visibility != want) rectView.visibility = want
+        if (!empty) rectView.show(board.pieces, anchorY - glide.middle)
     }
 
     /**
@@ -444,53 +519,41 @@ class Overlay(
     }
 
     /**
-     * Draws the photo covers: rounded, opaque, the curtain's palette, and a small "hidden" mark
-     * when the cover is big enough. Coordinates are display coordinates (window at 0,0).
+     * Draws the photo covers ([CoverLook]): an opaque surface each, in one pass, with a thin line along its edge and the photo's own corners. No shadow, no grain, no mark and no
+     * caption (user, 15 Dec 2026: the eye in the middle and the written reason looked amateurish); the reveal button sits in the corner, and the reason stays in the skip notice.
+     * Coordinates are display coordinates (window at 0,0).
      */
     private class RectView(context: Context) : View(context) {
-        var rects: List<CoverRect> = emptyList()
+        private var pieces: List<CoverBoard.Piece<CoverRect>> = emptyList()
+        /** How far the content went since the boxes were measured. */
+        private var shift = 0f
         var debugBoxes: List<Rect> = emptyList()
+            set(v) { if (field.isEmpty() && v.isEmpty()) return; field = v; invalidate() }
         var showLabels = true
-        /** Scroll offset the rects were measured at, and the current one (see [ScrollTracker]). */
-        var anchorY = 0f
-        var contentY = 0f
-        /** Signed: > 0 stretches covers upwards (content moving up), < 0 downwards. */
-        var leadPx = 0
+        var blurred = false
+            set(v) { if (field != v) { field = v; invalidate() } }
         /** Not drawn at the moment ([Overlay.setPeek]). */
         var peek = false
-        /** The cover being revealed, drawn at [fadeAlpha] while it fades out. */
-        var fading: CoverRect? = null
-        var fadeAlpha = 1f
-        private val d = context.resources.displayMetrics.density
-        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.cover) }
-        /** Draws the blur muted: 60% saturation, 88% brightness. */
-        private val blurPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-            val m = android.graphics.ColorMatrix().apply { setSaturation(0.6f) }
-            m.postConcat(android.graphics.ColorMatrix().apply { setScale(0.88f, 0.88f, 0.88f, 1f) })
-            colorFilter = android.graphics.ColorMatrixColorFilter(m)
-        }
-        /** Fine monochrome grain (a tiled noise bitmap, fixed seed), like frosted glass. */
-        private val grain = Paint().apply {
-            val n = 96
-            val px = IntArray(n * n)
-            val rnd = java.util.Random(7)
-            for (i in px.indices) {
-                val v = if (rnd.nextBoolean()) 255 else 0
-                px[i] = Color.argb(rnd.nextInt(16), v, v, v)
+        /** What the last drawing showed: a frame in which no cover moved by a pixel costs nothing. */
+        private var drawnAs = 0L
+
+        fun show(p: List<CoverBoard.Piece<CoverRect>>, dy: Float) {
+            pieces = p; shift = dy
+            var h = p.size.toLong()
+            for (c in p) {
+                h = h * 31 + System.identityHashCode(c); h = h * 31 + floor(c.left).toInt(); h = h * 31 + floor(c.top).toInt()
+                h = h * 31 + ceil(c.right).toInt(); h = h * 31 + ceil(c.bottom).toInt(); h = h * 31 + (c.alpha * 255).toInt()
+                h = h * 31 + c.from; h = h * 31 + c.until
+                h = h * 31 + System.identityHashCode(c.dress); h = h * 31 + c.dressTop.roundToInt(); h = h * 31 + (c.before * 255).toInt()
             }
-            val bmp = android.graphics.Bitmap.createBitmap(px, n, n, android.graphics.Bitmap.Config.ARGB_8888)
-            shader = android.graphics.BitmapShader(bmp, android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT)
+            if (h != drawnAs) { drawnAs = h; invalidate() }
         }
-        private val clip = android.graphics.Path()
-        /** Soft card shadow under covers that do not fill the screen width. */
-        private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = context.getColor(R.color.cover)
-            setShadowLayer(10 * d, 0f, 2 * d, Color.argb(70, 0, 0, 0))
-        }
-        private val scrim = Paint()
-        private val hairline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 1 * d; color = Color.argb(45, 255, 255, 255)
-        }
+        private val d = context.resources.displayMetrics.density
+        /** Without a look: flat. */
+        private val flat = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val flatColor = context.getColor(R.color.cover)
+        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f }
+        private val rf = RectF()
         private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(90, 86, 80); textSize = 11 * d
         }
@@ -503,66 +566,62 @@ class Overlay(
             // If the window was placed below a cutout or similar, shift into display coordinates.
             getLocationOnScreen(loc)
             canvas.translate(-loc[0].toFloat(), -loc[1].toFloat())
-            // Content scrolled down by (contentY - anchorY) since capture: everything moved up.
-            canvas.translate(0f, anchorY - contentY)
-            for (b in debugBoxes) canvas.drawRect(RectF(b), outline)
+            if (debugBoxes.isNotEmpty()) {
+                canvas.save(); canvas.translate(0f, shift)
+                for (b in debugBoxes) canvas.drawRect(RectF(b), outline)
+                canvas.restore()
+            }
             val sw = resources.displayMetrics.widthPixels
-            for (c in rects) {
-                val rf = RectF(c.rect)
-                if (leadPx > 0) rf.top -= leadPx else rf.bottom -= leadPx
-                val layer = if (c === fading) canvas.saveLayerAlpha(rf, (fadeAlpha * 255).toInt()) else -1
-                // Edge to edge covers (a full-screen video) get square corners: a rounded card
-                // inset from nothing looked like a glitch. Smaller covers are soft cards.
-                val full = c.rect.width() >= sw - 2 * d
-                val r = if (full) 0f else 14 * d
-                if (!full) canvas.drawRoundRect(rf, r, r, shadow)
-                val blur = c.blur
-                if (blur != null) {
-                    // Opaque fill first (blurred pixels are opaque too; this only guards the edges).
-                    canvas.drawRoundRect(rf, r, r, fill)
-                    clip.reset(); clip.addRoundRect(rf, r, r, android.graphics.Path.Direction.CW)
-                    canvas.save(); canvas.clipPath(clip)
-                    // Frosted glass: the blur muted (less colour, a little darker), a faint sheen at
-                    // the top, a calm darkening towards the bottom, and fine grain over it all.
-                    canvas.drawBitmap(blur, null, rf, blurPaint)
-                    scrim.shader = android.graphics.LinearGradient(0f, rf.top, 0f, rf.bottom,
-                        intArrayOf(Color.argb(26, 255, 255, 255), Color.argb(0, 255, 255, 255), Color.argb(70, 0, 0, 0)),
-                        floatArrayOf(0f, 0.35f, 1f), android.graphics.Shader.TileMode.CLAMP)
-                    canvas.drawRect(rf, scrim)
-                    canvas.drawRect(rf, grain)
-                    canvas.restore()
-                    if (!full) canvas.drawRoundRect(rf, r, r, hairline)
-                } else {
-                    // Plain cover: the same glass finish over the theme colour, so it is not a flat block.
-                    canvas.drawRoundRect(rf, r, r, fill)
-                    clip.reset(); clip.addRoundRect(rf, r, r, android.graphics.Path.Direction.CW)
-                    canvas.save(); canvas.clipPath(clip)
-                    scrim.shader = android.graphics.LinearGradient(0f, rf.top, 0f, rf.bottom,
-                        intArrayOf(Color.argb(22, 255, 255, 255), Color.argb(0, 255, 255, 255), Color.argb(40, 0, 0, 0)),
-                        floatArrayOf(0f, 0.4f, 1f), android.graphics.Shader.TileMode.CLAMP)
-                    canvas.drawRect(rf, scrim)
-                    canvas.drawRect(rf, grain)
-                    canvas.restore()
-                    if (!full) canvas.drawRoundRect(rf, r, r, hairline)
+            for (p in pieces) {
+                val left = floor(p.left); val top = floor(p.top); val right = ceil(p.right); val bottom = ceil(p.bottom)
+                val from = maxOf(top, p.from.toFloat()); val until = minOf(bottom, p.until.toFloat())
+                if (from >= until) continue       // gone under a bar
+                val look = p.dress.skin?.look
+                val r = look?.radius ?: 0f
+                // Where the photo goes on beyond the visible part there is no corner and no line, and none of a straight one at the sides of the screen: they lie outside of what is drawn.
+                val out = r + 2; val side = if (r == 0f) 2f else 0f
+                rf.set(if (left <= 1) left - side else left, if (p.cutTop) top - out else top, if (right >= sw - 1) right + side else right, if (p.cutBottom) bottom + out else bottom)
+                canvas.save()
+                if (p.cutTop || p.cutBottom || from > top || until < bottom) canvas.clipRect(rf.left, from, rf.right, until)
+                surface(canvas, p.dress, blurred, p.dressTop, r, p.alpha)
+                if (p.before > 0f) {
+                    val f = p.former
+                    if (f != null) surface(canvas, f, blurred, p.formerTop, r, p.alpha * p.before)
+                    else if (!blurred) surface(canvas, p.dress, true, p.dressTop, r, p.alpha * p.before)
                 }
-                // No mark and no caption on the cover (user, 15 Dec 2026: the eye in the middle and the
-                // written reason looked amateurish). The glass itself says "hidden"; the reveal button
-                // sits in the corner, and the reason stays in the skip notice.
+                if (look != null) {
+                    line.color = look.line; line.alpha = (Color.alpha(look.line) * p.alpha).roundToInt()
+                    rf.inset(0.5f, 0.5f)
+                    if (r > 0f) canvas.drawRoundRect(rf, r - 0.5f, r - 0.5f, line) else canvas.drawRect(rf, line)
+                }
+                canvas.restore()
                 if (showLabels) {
-                    var y = c.rect.top + 16 * d
-                    for (line in c.reason.lines()) {
-                        canvas.drawText(line, c.rect.left + 10 * d, y, text); y += 13 * d
+                    var y = top + 16 * d
+                    for (row in p.cover.reason.lines()) {
+                        canvas.drawText(row, left + 10 * d, y, text); y += 13 * d
                     }
                 }
-                if (layer >= 0) canvas.restoreToCount(layer)
             }
         }
+
+        /** The surface of [c] over [rf]. Its texture lies still on the photo, whose upper edge is at [top]. */
+        private fun surface(canvas: Canvas, c: CoverRect, field: Boolean, top: Float, r: Float, alpha: Float) {
+            val paint = c.skin?.paint(field, c.rect.width(), c.rect.height()) ?: flat.also { it.color = flatColor }
+            paint.alpha = (alpha * 255).roundToInt()
+            val x = c.rect.left.toFloat(); val y = top.roundToInt().toFloat()
+            canvas.translate(x, y); rf.offset(-x, -y)
+            if (r > 0f) canvas.drawRoundRect(rf, r, r, paint) else canvas.drawRect(rf, paint)
+            canvas.translate(-x, -y); rf.offset(x, y)
+        }
     }
+
+    /** The colours of a reveal button. [edge]: a thin line around the disc, 0 = none. */
+    private class Tone(val disc: Int, val pressed: Int, val icon: Int, val track: Int, val ring: Int, val edge: Int = 0)
 
     /**
      * The small round button on a cover: an eye (tap to reveal), an eye with a ring (sure nudity:
      * hold [HOLD_MS] while the ring fills), or a crossed eye on a revealed photo (cover it again).
-     * The window is [BUTTON_DP] for an easy hit; the visible disc is smaller.
+     * The window is [BUTTON_DP] for an easy hit; the visible disc is smaller. Its colours are those of what it lies on ([Tone]).
      */
     private inner class RevealButton(
         context: Context, private val onAction: (RevealButton) -> Unit, private val onDown: () -> Unit,
@@ -570,29 +629,32 @@ class Overlay(
         var mode = RevealMode.REVEAL; private set
         var target: CoverRect? = null; private set
         private val d = density
-        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(125, 16, 16, 20) }
-        private val fillPressed = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(185, 16, 16, 20) }
-        private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 1 * d; color = Color.argb(80, 255, 255, 255)
-        }
-        private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 2.5f * d; color = Color.argb(70, 255, 255, 255)
-        }
-        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 2.5f * d; color = Color.WHITE; strokeCap = Paint.Cap.ROUND
-        }
-        private val eye = context.getDrawable(R.drawable.ic_eye)!!.mutate().apply { setTint(Color.argb(240, 255, 255, 255)) }
-        private val eyeOff = context.getDrawable(R.drawable.ic_eye_off)!!.mutate().apply { setTint(Color.argb(240, 255, 255, 255)) }
+        private var tone = ON_PHOTO
+        private var small = false
+        private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+        private val eye = context.getDrawable(R.drawable.ic_eye)!!.mutate()
+        private val eyeOff = context.getDrawable(R.drawable.ic_eye_off)!!.mutate()
         private var pressed0 = false
         val busy get() = pressed0 && visibility == View.VISIBLE
         private var progress = 0f
         private var hold: android.animation.ValueAnimator? = null
         private val arc = RectF()
 
-        fun bind(c: CoverRect, m: RevealMode) {
+        init { tint() }
+        private fun tint() { eye.setTint(tone.icon); eyeOff.setTint(tone.icon) }
+
+        fun bind(c: CoverRect, m: RevealMode, small: Boolean) {
             target = c
             if (mode != m) { mode = m; cancelHold(); invalidate() }
-            contentDescription = context.getString(if (m == RevealMode.RECOVER) R.string.recover_photo else R.string.reveal_photo)
+            val look = c.skin?.look
+            val t = when { m == RevealMode.RECOVER -> ON_PHOTO; blurred || look == null -> ON_CLOUDS; look.light -> ON_LIGHT; else -> ON_DARK }
+            if (tone !== t || this.small != small) { tone = t; this.small = small; tint(); invalidate() }
+            contentDescription = context.getString(when (m) {
+                RevealMode.RECOVER -> R.string.recover_photo
+                RevealMode.HOLD -> R.string.reveal_photo_hold
+                else -> R.string.reveal_photo
+            })
         }
 
         fun cancelHold() {
@@ -602,14 +664,17 @@ class Overlay(
 
         override fun onDraw(canvas: Canvas) {
             val cx = width / 2f; val cy = height / 2f
-            val r = DISC_DP * d / 2
-            canvas.drawCircle(cx, cy, r, if (pressed0) fillPressed else fill)
+            val r = (if (small) SMALL_DISC_DP else DISC_DP) * d / 2
+            disc.color = if (pressed0) tone.pressed else tone.disc
+            canvas.drawCircle(cx, cy, r, disc)
             if (mode == RevealMode.HOLD) {
                 arc.set(cx - r, cy - r, cx + r, cy + r)
-                canvas.drawCircle(cx, cy, r, track)
-                if (progress > 0f) canvas.drawArc(arc, -90f, 360f * progress, false, ring)
-            } else canvas.drawCircle(cx, cy, r, edge)
-            val s = (ICON_DP * d).toInt()
+                stroke.strokeWidth = 2.5f * d; stroke.color = tone.track
+                canvas.drawCircle(cx, cy, r, stroke)
+                stroke.color = tone.ring
+                if (progress > 0f) canvas.drawArc(arc, -90f, 360f * progress, false, stroke)
+            } else if (tone.edge != 0) { stroke.strokeWidth = 1 * d; stroke.color = tone.edge; canvas.drawCircle(cx, cy, r, stroke) }
+            val s = ((if (small) SMALL_ICON_DP else ICON_DP) * d).toInt()
             val m = if (mode == RevealMode.RECOVER) eyeOff else eye
             m.setBounds((cx - s / 2).toInt(), (cy - s / 2).toInt(), (cx + s / 2).toInt(), (cy + s / 2).toInt())
             m.draw(canvas)
@@ -672,13 +737,22 @@ class Overlay(
         const val ICON_DP = 18
         const val BUTTON_INSET_DP = 6
         const val MIN_COVER_DP = 96
+        /** On covers smaller than SMALL_COVER_DP (three in a row), dp. */
+        const val SMALL_COVER_DP = 160
+        const val SMALL_DISC_DP = 26
+        const val SMALL_ICON_DP = 15
+        /** The button on an open photo, on a blurred cover, and on a plain one: there it is only a shade of the surface. */
+        private val ON_PHOTO = Tone(Color.argb(125, 16, 16, 20), Color.argb(185, 16, 16, 20), Color.argb(240, 255, 255, 255), Color.argb(70, 255, 255, 255), Color.WHITE, Color.argb(80, 255, 255, 255))
+        private val ON_CLOUDS = Tone(Color.argb(87, 16, 17, 20), Color.argb(140, 16, 17, 20), Color.argb(235, 255, 255, 255), Color.argb(64, 255, 255, 255), Color.WHITE)
+        private val ON_LIGHT = Tone(Color.argb(18, 0, 0, 0), Color.argb(40, 0, 0, 0), Color.argb(140, 0, 0, 0), Color.argb(30, 0, 0, 0), Color.argb(160, 0, 0, 0))
+        private val ON_DARK = Tone(Color.argb(26, 255, 255, 255), Color.argb(56, 255, 255, 255), Color.argb(200, 255, 255, 255), Color.argb(40, 255, 255, 255), Color.argb(230, 255, 255, 255))
         const val MAX_BUTTONS = 6
         /** The screen must be still this long before the buttons appear. */
         const val BUTTON_DELAY_MS = 450L
         const val BUTTON_FADE_MS = 180L
-        const val REVEAL_FADE_MS = 160L
         const val HOLD_MS = 2000L
         const val HINT_MS = 1600L
+        const val EYE_HINT_MS = 5000L
         const val MAX_REVEALED = 24
         /** A cover of a later scan is the same revealed photo above this overlap. */
         const val REVEAL_IOU = 0.5f

@@ -69,6 +69,9 @@ object Ui {
     fun isIgnoringBatteryOptimizations(c: Context): Boolean =
         c.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(c.packageName) == true
 
+    /** Xiaomi, Redmi and POCO phones: a red accessibility warning, and one more background switch ([autostartAllowed]). */
+    val isXiaomi: Boolean get() = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)
+
     /** MIUI/HyperOS app-op behind the "Autostart" switch (not in the SDK). */
     private const val MIUI_OP_AUTO_START = 10008
 
@@ -79,7 +82,7 @@ object Ui {
      * service (it stays "crashed" until the user toggles it), with Autostart on it is back in under a minute.
      */
     fun autostartAllowed(c: Context): Boolean? {
-        if (!Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)) return null
+        if (!isXiaomi) return null
         return runCatching {
             val ops = c.getSystemService(AppOpsManager::class.java)
             val m = AppOpsManager::class.java.getMethod(
@@ -89,23 +92,15 @@ object Ui {
         }.getOrNull()
     }
 
-    /** Something that lets the phone stop the filter in the background: battery limits, or Xiaomi's Autostart off. */
-    fun backgroundRestricted(c: Context): Boolean =
-        !isIgnoringBatteryOptimizations(c) || autostartAllowed(c) == false
+    /** What still lets the phone stop the filter in the background: battery limits, then Xiaomi's Autostart off. */
+    fun backgroundStep(c: Context): BackgroundStep =
+        HomeStatus.backgroundStep(isIgnoringBatteryOptimizations(c), autostartAllowed(c))
 
     /**
-     * Opens this app's system settings page (Battery -> Unrestricted, and Autostart on HyperOS/MIUI)
-     * without requesting the Play-restricted REQUEST_IGNORE_BATTERY_OPTIMIZATIONS permission.
+     * Opens this app's system settings page (Battery -> Unrestricted) without requesting the Play-restricted
+     * REQUEST_IGNORE_BATTERY_OPTIMIZATIONS permission.
      */
     fun openBatterySettings(a: Activity) {
-        // HyperOS's app info page has no Autostart switch (Redmi 13, 17 Dec 2026): once battery is unrestricted,
-        // go straight to the Security app's "Autostart" list, where the user flips our switch.
-        if (isIgnoringBatteryOptimizations(a) && autostartAllowed(a) == false) {
-            val autostart = Intent().setComponent(
-                ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
-            )
-            if (runCatching { a.startActivity(autostart) }.isSuccess) return
-        }
         val appInfo = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
             .setData(Uri.fromParts("package", a.packageName, null))
         try {
@@ -113,5 +108,16 @@ object Ui {
         } catch (_: ActivityNotFoundException) {
             runCatching { a.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         }
+    }
+
+    /**
+     * Opens the Security app's "Autostart" list, where the user flips our switch: HyperOS's app info page has none
+     * (Redmi 13, 17 Dec 2026). Where that list does not open, the app info page does.
+     */
+    fun openAutostartSettings(a: Activity) {
+        val list = Intent().setComponent(
+            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+        )
+        if (runCatching { a.startActivity(list) }.isFailure) openBatterySettings(a)
     }
 }

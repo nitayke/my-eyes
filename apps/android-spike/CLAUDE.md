@@ -9,7 +9,7 @@ File roles, converter setup and install steps: `apps/android-spike/README.md`.
 
 ## Pipeline (as of 17 Dec 2026)
 - Our classifier (`Modesty.kt`, FP16 weights, dynamic `inputSize` read from TFLite tensor shape, LiteRT `1.4.2`) on every photo region: up to `MAX_CLASSIFY`=12 inferences within
-  800 ms; leftovers are skipped uncovered (user, 16 Dec 2026); `ScoreCache` reuses scores of photos seen before a short scroll; no
+  800 ms; leftovers stay uncovered (user, 16 Dec 2026) until the next scan, which starts at once (`ScanPlan`, 25 Dec 2026); `ScoreCache` reuses scores of photos seen before a short scroll; no
   corner sub-tiles since 6 Dec (they added false covers).
 - **Backend & latency findings on Redmi 13 (17 Dec 2026):**
   - **`conv-medium` is ruled out as the primary on-device model** (even at 256 px): on GPU (46–56 ms/region, ~180 ms batch 4) it causes noticeable scroll jank; on CPU XNNPACK 4t + LiteRT `1.4.2` during real Facebook scrolling it takes 240–280 ms/region (Facebook occupies the 2 big cores). Ship `conv-small` (`mv4s`).
@@ -53,8 +53,9 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   collector's home card is hosted in Compose through `AndroidView` (`FlavorHooks.onHomeCreate`).
 - Setup (16 Dec 2026): three steps on Home (consent, accessibility, battery). `GuideActivity`/`GuideScreen` shows a gentle
   "what to tap and why" page before the accessibility and battery settings; the accessibility guide opens only after the
-  disclosure's agree. Step 3 shows while the service runs and `Ui.backgroundRestricted` is true, until "later"
-  (`Prefs.batteryStepLater`). Since 23 Dec 2026 the welcome's button opens the disclosure directly (`play`; spike has no consent
+  disclosure's agree, and not when the switch is already on. Step 3 shows while the filter runs and `Ui.backgroundStep` is not
+  None, until "later" (`Prefs.batteryStepLater`). Steps 1 and 2 are only for a phone where the filter never ran
+  (`Stats.everActive`). Since 23 Dec 2026 the welcome's button opens the disclosure directly (`play`; spike has no consent
   gate and goes home), and privacy is explained only on the disclosure: do not repeat it on the welcome, home steps or guides.
   HyperOS battery "No restrictions" does flip `isIgnoringBatteryOptimizations` (17 Dec 2026).
 - **Xiaomi Autostart (phone, 17 Dec 2026):** clearing Recents (swiping our card = `SwipeUpClean`, "clear all" =
@@ -62,7 +63,7 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   `excludeFromRecents` (tried, reverted). Android then lists the service under "Crashed services" and, with MIUI op
   10008 (Autostart) off, never restarts it (100 s, no restart attempt logged); with it on, `ActivityManager` restarts
   the crashed service in ~50 s. So step 3 also shows while `Ui.autostartAllowed` is false (hidden
-  `AppOpsManager.checkOpNoThrow(10008, ...)`, Xiaomi only), and once battery is fine the guide's button opens
+  `AppOpsManager.checkOpNoThrow(10008, ...)`, Xiaomi only), and once battery is fine its own guide (`GuideKind.Autostart`) opens
   `com.miui.securitycenter/com.miui.permcenter.autostart.AutoStartManagementActivity` (HyperOS app info has no Autostart
   switch). Tests: `cmd appops set <pkg> 10008 allow|ignore` works; the Autostart list UI may not reflect an adb change.
 - HyperOS enable path (Redmi 13, 16 Dec 2026, collector build): Accessibility opens on the "General" tab; our service is
@@ -71,6 +72,9 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   ticked and "אישור" unlocks after a 10 s countdown; no second AOSP dialog follows. Back to the app = 3 "back" presses,
   so `FilterService.returnToSetup()` brings Home back when the guide opened Settings < 10 min ago (`Prefs.a11yGuideOpenedAt`;
   not yet seen on the phone, HyperOS may block background starts). The collector asks for notifications on return.
+- **What home says (25 Dec 2026):** `HomeStatus` (pure, tested) decides; "active" only when `ModelState` says that the model is loaded. A
+  service that is switched on but does not run is "starting" for a minute (3 s with Autostart off), then "stopped", with a guide to
+  switch it off and on. "Checked today" counts `ScoreCache.put`; the last check is every `Stats.addCovered` call, also with 0.
 - Home is three pages in one activity (`HomeScreen`: Main / Settings / Info; system back returns to Main). Every
   setting and action of the old single page is still there, only moved (design-system.md section 6, branch `ui-luxury`).
 - The hero lens PNGs are opaque RGB: anything drawn *behind* them is invisible. The glow is drawn on top with
@@ -92,6 +96,38 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
 - Compose added `app.enay.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core's own signature permission,
   not a user permission) to the merged manifest; no other permission changed. Debug APK 49 -> 63 MB, Play AAB ~20 MB
   (R8 still off).
+
+## Covers behind a menu, a dialog or a sheet (27 Dec 2026, `Behind.kt`; unit tests only, not yet on the phone)
+- From API 34 only the active window is photographed. A ⋮ menu, dialog or bottom sheet with a window of its own took the covers of the screen behind it away (window event -> `clearRects`), and the photos stayed in
+  sight around it until it closed. Now `FilterService.under` keeps them (window id + covers as drawn), and every scan of the new window leaves the parts that its picture does not hide (alpha 0 there), up to four strips a cover.
+  They stand still while the sheet scrolls (`CoverBoard.Ask.still`), have no eye, and count neither for auto-skip nor in the cover log. Back in the first window they return at once, before its scan.
+- **What tells a sheet from a new screen:** a window as large as the screen whose upper edge is empty. A new screen with a hole for a video that has not started has its status bar painted, so it takes the covers away as before;
+  a large window that is not drawn yet shows none until its next picture. Never over the home screen (its window is empty where the wallpaper shows).
+- To check on the phone: log line `behind this window: N parts of M covers stay`; `exp.txt` `behind=0` = the old way. Sheets that live in the app's own window (probably Facebook's, TikTok's comments) never had the problem.
+
+## Covers in motion (27 Dec 2026, branch `cover-ux`; measured in a replay on the PC, not yet on the phone)
+- **What Android tells:** `View` sends one scroll event 100 ms after the first motion the last one did not count, plus a frame (111 ms at 90 Hz, 117 at 60).
+  So covers that move with the events take ~9 steps a second and trail by up to 100 ms of motion, and the first ~110 ms of a gesture are blind. But the event
+  says exactly where the content was when it was sent (`eventTime`, uptimeMillis = the clock of the Choreographer), and no event for ~160 ms proves that it
+  stands where the last one said.
+- **`ScrollPath`** foretells the way between events (mean error on recorded gestures 9 px, holding the last offset 44) and knows where the content was a moment ago.
+  A finger down (`touchView`) stops a fling, so it stops the forecast at once. **`CoverGlide`** makes two offsets of it, for upper and lower edges, with
+  room for a wrong guess: outwards at once, inwards softly. **`CoverBoard`** keeps covers from scan to scan: the more exact measurement of each edge wins (one made in motion gets 30% of
+  what it may be off as room until then), a cover that a scan takes back fades out in 140 ms, a photo that comes in at an edge is covered as it comes (up to 4:5), bars of the app are learned from photos that
+  they cut, and the same picture at the same place although the content went on (a player above a list) no longer moves with the list.
+- **The frame of a screenshot** shows the content ~15 ms before the capture was asked for, not at its callback 50-100 ms later: anchors are `path.offset(frameTime())`,
+  taken again when the covers are applied (events that came since make it more exact). At the callback they were 40 px off on average while scrolling.
+- **`ScrollReplayTest`** plays 126 recorded gestures and 84 made-up ones with the way of 26 Dec and today's, and fails if any kind of gesture shows more of a photo than before.
+  In a feed: edges off their photos 31 -> 16 px (p95 137 -> 71), slips over 5 dp 17% -> 2.6% of the frames, photo that shows 121 -> 16 px. Change the constants only with it.
+  Single runs are another matter: in 17 of 2,100 (every gesture at 10 timings) a strip over 24 px showed for longer than before, by 0.2 s at most (a finger rubbing to and fro, the pager).
+- **Bars:** a cover used to ride over the clock until the next scan cut it. It goes under the status bar with its photo once a scan proved that the bar hides photos (`ScreenBars`: one colour
+  behind the bar *and* a photo whose edge stayed there while the rest went on; one frame alone proves nothing, the page may be empty there), and ends at the bounds of an old ListView (WhatsApp).
+  Never at a bar of the app that was only learned from cut photos: toolbars go away while scrolling, and the photo under them would show.
+- **Look (`CoverLook`, pure; `CoverSkin`, its paints):** made on the worker from the raw frame, one small texture per surface that the GPU stretches in a single pass (before: 5-6 passes, clip path, shadow and
+  a new gradient per draw). Plain = a shade of the page around the photo, by the app and not by the phone's dark mode; blurred = 6 cells with a B-spline. Corners are the photo's own, 0 when in doubt, and
+  everything a round corner leaves open is checked to be page. A cover wears the look of its first scan until 25% more of its photo is seen (`Piece.dress`), so its surface lies still on the photo.
+- **Cost:** covers are drawn anew on every frame while content moves *and* a cover is on the screen (before: ~9 times a second), nothing runs over a still screen, and a frame
+  in which no cover moved by a pixel is not drawn. `exp.txt` `glide=0` stands at the last event, for an A/B of stuck frames on the phone.
 
 ## No emulator (user, 15 Dec 2026)
 **Never start the emulator** (AVD `spike36` still exists; leave it). Every device check runs on the user's phone (below),
@@ -143,6 +179,8 @@ It pushes `tools/battery_phone.sh`, which runs on the phone under `setsid nohup`
 build by default (`SVC=`), removes every build of ours from the accessibility list in both arms, aborts below 40%, and
 restores the list, auto-brightness and media volume. `pull` runs `tools/battery_report.py`. Static content still scans:
 content events are rate-limited to one scan per `CONTENT_MIN_GAP_MS` (800 ms) with no "screen unchanged" check.
+Since 25 Dec 2026 (`ScanPlan`, battery not measured) an event inside the gap gets one scan when the gap ends, and every content scan that
+finds the same screen makes the gap longer, up to 2 s; a touch, scroll or new window sets it back.
 
 First run (17 Dec 2026, spike build, `tools/build/battery_20261218_0345/`): sysfs `current_now` is permission-denied on
 HyperOS, so the charge counter of `dumpsys battery` is used (~29.5 units per %). Scrolling: on 12.8 %/h, off 8.5 %/h,
@@ -329,6 +367,11 @@ GPU + `f30g` + `cellmap_ph5` scroll run (26 Dec 2026, spike build, `tools/build/
   window change ~145-160 ms vs ~240; static screen touches 6 of 6 skipped as unchanged; scans while scrolling 122 -> 98
   (median latency 221 -> 233 ms, within one-run noise). 80 ms for touch was too short: the scroll's first
   accessibility event comes ~130 ms after finger down, so the touch scan took the capture from 13 of 15 scrolls.
+  Until 25 Dec 2026 the settle timer (100 ms) replaced the planned touch scan and undid that wait; now it leaves a planned scan alone.
+- **From the code review of 25 Dec 2026, not yet checked on a phone:** an exception in a scan ends that scan only (`onWorker`), and a GPU error
+  while the model runs moves it to the CPU until the process ends (`Modesty.GpuError`; a native driver crash still kills the process).
+  `TYPE_WINDOWS_CHANGED` names no package: it tells that the shade hid the app window (covers go) or that the app is back (`onWindowsChanged`).
+  Known gap: a cover on a photo that goes on behind the keyboard hides the keys. Clipping it would uncover the photo when the keyboard closes.
 - Accessibility-tree walks are IPC (over 1 s in Chrome): never on the scan path (`treeWorker`, 40ms budget).
 - **litert-gpu-api 1.0.1 has no targetSdk in its manifest**, so the merger adds `READ_PHONE_STATE` and storage
   permissions; the main manifest strips them. Check `merged_manifest/playRelease` after any dependency

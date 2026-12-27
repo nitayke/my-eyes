@@ -182,7 +182,8 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
         buf.rewind()
         val o = if (batched) batchOut else out
         val t = System.nanoTime()
-        (if (batched) batchInterpreter!! else interpreter).run(buf, o)
+        try { (if (batched) batchInterpreter!! else interpreter).run(buf, o) }
+        catch (e: RuntimeException) { throw if (onGpu) GpuError(e) else e }
         val t4 = System.nanoTime()
         lastInvokeMs = (t4 - t) / 1_000_000
         stageNs[2] += t - tPut; stageNs[3] += t4 - t
@@ -266,6 +267,7 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
     }
 
     override fun close() {
+        ModelState.closed(this)
         pool?.shutdownNow()
         hybridPool?.shutdownNow()
         gpuPart?.close()
@@ -277,6 +279,9 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
         tile.recycle()
     }
 
+    /** The GPU started but failed while the model ran (a lost context, no memory left). The CPU can still do it ([createBest]). */
+    class GpuError(cause: Throwable) : RuntimeException("model on the GPU", cause)
+
     companion object {
         const val MODEL_ASSET = "modesty_320.tflite"
         const val SIZE = 320
@@ -287,12 +292,19 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
         /**
          * GPU by default since 20 Dec 2026 (mv4s on the Redmi 13, Facebook / TikTok / YouTube scroll A/B, apps/android-spike/CLAUDE.md):
          * ~20 ms per region vs 42-124 ms on CPU XNNPACK 4t, latency down 0-40%, jank about the same (+-1 pt). Falls back
-         * to CPU XNNPACK if the GPU delegate cannot start. `exp.txt` gpu=0 forces the CPU (spike only).
+         * to CPU XNNPACK if the GPU delegate cannot start. `exp.txt` gpu=0 forces the CPU (spike only), [gpu] = false after a [GpuError].
          */
-        fun createBest(context: Context): Modesty {
+        fun createBest(context: Context, gpu: Boolean = true): Modesty {
+            ModelState.loading()
+            return runCatching { create(context, gpu) }
+                .onSuccess { ModelState.loaded(it) }.onFailure { ModelState.failed() }
+                .getOrThrow()
+        }
+
+        private fun create(context: Context, gpu: Boolean): Modesty {
             fun cpu() = Modesty(context, threads = Exp.int("threads", 4), useGpu = false,
-                lanes = Exp.int("lanes", if (XnnpackDelegate.available) 1 else 3), hybrid = Exp.int("hybrid", 0) == 1)
-            if (Exp.int("gpu", 1) == 0) return cpu()
+                lanes = Exp.int("lanes", if (XnnpackDelegate.available) 1 else 3), hybrid = gpu && Exp.int("hybrid", 0) == 1)
+            if (!gpu || Exp.int("gpu", 1) == 0) return cpu()
             return runCatching { Modesty(context, threads = Exp.int("threads", 4), useGpu = true) }.getOrElse { cpu() }
         }
     }

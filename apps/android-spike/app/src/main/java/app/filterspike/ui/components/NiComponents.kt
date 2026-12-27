@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -72,8 +73,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.filterspike.R
 import app.filterspike.ui.theme.NiColors
@@ -81,6 +84,7 @@ import app.filterspike.ui.theme.NiDimens
 import app.filterspike.ui.theme.NiMotion
 import app.filterspike.ui.theme.NiTheme
 import app.filterspike.ui.theme.NiType
+import app.filterspike.ui.theme.balanced
 import app.filterspike.ui.theme.noOrphan
 import kotlinx.coroutines.delay
 
@@ -149,6 +153,7 @@ fun NiHeroEmblem(
     isProtected: Boolean,
     modifier: Modifier = Modifier,
     size: Dp = 240.dp,
+    height: Dp = size,   // the eye is wider than tall: less than [size] cuts only black above and below it
     contentDescription: String? = null,
 ) {
     val breath = rememberInfiniteTransition(label = "heroBreath")
@@ -165,12 +170,12 @@ fun NiHeroEmblem(
     )
     Box(
         modifier = modifier
-            .size(size)
+            .size(size, height)
             .background(NiColors.BgPureBlack)
             .drawWithContent {
                 drawContent()
                 if (glowAlpha > 0f) {
-                    val r = this.size.minDimension / 2f
+                    val r = this.size.width / 2f
                     // Wider than tall, like the eye; reaches a little past the image on both sides.
                     scale(scaleX = 1.2f, scaleY = 0.78f, pivot = center) {
                         drawCircle(
@@ -195,7 +200,7 @@ fun NiHeroEmblem(
             Image(
                 painter = painterResource(if (on) R.drawable.hero_lens_active else R.drawable.hero_lens_paused),
                 contentDescription = contentDescription,
-                contentScale = ContentScale.Fit,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
                     .scale(if (on) 1f + 0.03f * phase else 1f),
@@ -292,16 +297,41 @@ private fun NiPillButton(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(NiDimens.ButtonHeight)
+            .heightIn(min = NiDimens.ButtonHeight)   // large text makes it taller, never cut
             .tactileClick(enabled = enabled, strongHaptic = strongHaptic, onClick = onClick)
             .alpha(if (enabled) 1f else 0.4f)
             .clip(CircleShape)
             .background(background)
-            .then(if (border != null) Modifier.border(1.dp, border, CircleShape) else Modifier),
+            .then(if (border != null) Modifier.border(1.dp, border, CircleShape) else Modifier)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = text, style = NiType.Button, color = textColor)
+        Text(text = text, style = NiType.Button.balanced(), color = textColor, textAlign = TextAlign.Center)
     }
+}
+
+/**
+ * The bar pinned under a scrolling page: the main button and at most one quieter one, on the screen whatever the text size.
+ * The page's text fades into the black above it instead of being cut by a hard edge.
+ */
+@Composable
+fun NiBottomBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val fade = 32.dp.toPx()
+                drawRect(
+                    Brush.verticalGradient(listOf(Color.Transparent, NiColors.BgPureBlack), startY = -fade, endY = 0f),
+                    topLeft = Offset(0f, -fade),
+                    size = Size(size.width, fade),
+                )
+            }
+            .background(NiColors.BgPureBlack)
+            .padding(horizontal = NiDimens.ScreenPadding, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
 }
 
 /**
@@ -317,18 +347,18 @@ fun NiStatusPill(
 ) {
     val pulse = rememberInfiniteTransition(label = "statusPulse")
     val pulseAlpha by pulse.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.35f,
+        initialValue = 0.35f,
+        targetValue = 1f,   // where it stays with the phone's animations off
         animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "statusDot",
     )
     Row(
         modifier = modifier
-            .height(32.dp)
+            .heightIn(min = 32.dp)
             .clip(CircleShape)
             .background(NiColors.BgSurface)
             .border(1.dp, if (isActive) NiColors.BorderActive else NiColors.BorderSubtle, CircleShape)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -445,7 +475,9 @@ fun NiToggle(checked: Boolean, modifier: Modifier = Modifier) {
             .clip(CircleShape)
             .background(NiColors.BgSurfaceMuted)
             .drawBehind {
-                if (onAlpha > 0f) drawRect(Brush.horizontalGradient(NiColors.TecheletGradient), alpha = onAlpha)
+                // The thumb rests at the end side: the dark end of the gradient goes there, or white lies on light blue.
+                val track = if (layoutDirection == LayoutDirection.Rtl) NiColors.TecheletGradient.reversed() else NiColors.TecheletGradient
+                if (onAlpha > 0f) drawRect(Brush.horizontalGradient(track), alpha = onAlpha)
             }
             .padding(4.dp),
     ) {
@@ -565,7 +597,6 @@ fun NiSegmented(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp)
             .clip(CircleShape)
             .background(NiColors.BgSurface)
             .border(1.dp, NiColors.BorderSubtle, CircleShape)
@@ -573,17 +604,22 @@ fun NiSegmented(
     ) {
         val segment = maxWidth / options.size
         val thumbOffset by animateDpAsState(segment * selected, NiMotion.default(), label = "segThumb")
-        // offset() follows the layout direction, so in RTL the first option sits on the right.
-        Box(
-            Modifier
-                .offset(x = thumbOffset)
-                .width(segment)
-                .fillMaxHeight()
-                .clip(CircleShape)
-                .background(NiColors.BgSurfaceMuted)
-                .border(1.dp, NiColors.BorderHighlight, CircleShape)
-        )
-        Row(Modifier.fillMaxSize()) {
+        // A label is one word: beyond this size it would break inside a third of a small screen.
+        val labelSize = with(LocalDensity.current) { minOf(NiType.BodyStrong.fontSize.toDp(), 26.dp).toSp() }
+        // The labels set the height (it grows with large text); the thumb behind them takes it.
+        Box(Modifier.matchParentSize()) {
+            // offset() follows the layout direction, so in RTL the first option sits on the right.
+            Box(
+                Modifier
+                    .offset(x = thumbOffset)
+                    .width(segment)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(NiColors.BgSurfaceMuted)
+                    .border(1.dp, NiColors.BorderHighlight, CircleShape)
+            )
+        }
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             options.forEachIndexed { i, label ->
                 val color by animateColorAsState(
                     if (i == selected) NiColors.TextPrimary else NiColors.TextTertiary,
@@ -592,6 +628,7 @@ fun NiSegmented(
                 Box(
                     Modifier
                         .weight(1f)
+                        .heightIn(min = 40.dp)
                         .fillMaxHeight()
                         .tactileClick(role = Role.RadioButton, haptic = HapticFeedbackType.SegmentTick) {
                             if (i != selected) onSelect(i)
@@ -599,7 +636,7 @@ fun NiSegmented(
                         .semantics { this.selected = i == selected },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(label, style = NiType.BodyStrong, color = color)
+                    Text(label, style = NiType.BodyStrong.copy(fontSize = labelSize), color = color, textAlign = TextAlign.Center)
                 }
             }
         }

@@ -41,9 +41,19 @@
     <string name="welcome_setup_note">שלושה צעדים, כשתי דקות.</string>
     <string name="welcome_start">בואו נתחיל</string>
 
-    <!-- Home: today, counted on the phone only -->
+    <!-- Home: today, counted on the phone only. Two numbers side by side, and one quiet line under them. -->
+    <string name="stats_checked_today">תמונות נבדקו היום</string>
     <string name="stats_covered_today">כוסו היום</string>
-    <string name="stats_streak">ימים ברצף</string>
+    <!-- %1$s = one of the stats_ago_ texts. -->
+    <string name="stats_last_check">בדיקה אחרונה: %1$s</string>
+    <!-- %1$s = stats_last_check, %2$s = stats_streak (from the second day). -->
+    <string name="stats_last_check_streak">%1$s · %2$s</string>
+    <string name="stats_ago_moment">לפני רגע</string>
+    <!-- ICU plurals (n = the number) instead of <plurals>, which would follow the rules of the phone's language and not of these texts. -->
+    <string name="stats_ago_minutes">{n, plural, =1 {לפני דקה} =2 {לפני שתי דקות} other {לפני # דקות}}</string>
+    <string name="stats_ago_hours">{n, plural, =1 {לפני שעה} =2 {לפני שעתיים} other {לפני # שעות}}</string>
+    <string name="stats_ago_days">{n, plural, =1 {אתמול} =2 {לפני יומיים} other {לפני # ימים}}</string>
+    <string name="stats_streak">{n, plural, =1 {יום אחד} =2 {יומיים ברצף} other {# ימים ברצף}}</string>
 
     <!-- Home: setup steps while the filter is off -->
     <string name="setup_intro">בכל צעד נראה לכם בדיוק מה ללחוץ.</string>
@@ -56,6 +66,11 @@
     <!-- Home, when the filter already runs but the phone may still stop it (setup step 3). -->
     <string name="setup_battery_intro">הסינון כבר עובד. נשאר עוד צעד קטן, כדי שהטלפון לא יכבה אותו בשקט.</string>
     <string name="action_battery_step">לצעד האחרון</string>
+    <!-- The same step on Xiaomi phones, once the battery is settled: one more switch, in another list. -->
+    <string name="setup_autostart_intro">הסינון כבר עובד, והסוללה מסודרת. נשאר מתג אחד, כדי שהוא יחזור לבד אחרי שהטלפון סוגר אפליקציות.</string>
+    <string name="step_autostart_title">להדליק \"הפעלה אוטומטית\"</string>
+    <string name="step_autostart_sub">מתג אחד, ברשימה של הטלפון.</string>
+    <string name="action_autostart_step">למתג האחרון</string>
     <string name="action_later">אחר כך</string>
     <string name="status_level">רמה %1$d · %2$s</string>
     <string name="off_anytime">אפשר לכבות בכל רגע</string>
@@ -63,21 +78,55 @@
     <!-- Home: status -->
     <!-- Short status in the pill at the top of the home screen. -->
     <string name="status_pill_on">מוגן</string>
-    <string name="status_pill_off">מושהה</string>
+    <string name="status_pill_off">כבוי</string>
     <string name="status_pill_action">נדרשת פעולה</string>
-    <string name="status_no_consent_title">הסינון כבוי</string>
+    <string name="status_pill_starting">רגע…</string>
+    <string name="status_off_title">הסינון כבוי</string>
+    <!-- The filter worked on this phone before: the switch was turned off, or the consent was withdrawn. -->
+    <string name="status_off">המתג כבוי בהגדרות הטלפון, ולכן תמונות לא מתכסות.</string>
+    <string name="status_withdrawn">ביטלתם את ההסכמה, ולכן תמונות לא מתכסות. אפשר לקרוא ולהסכים שוב בכל רגע.</string>
+    <string name="action_turn_on_again">להדליק שוב</string>
     <string name="action_enable">הפעלת הסינון</string>
     <string name="status_service_off_title">כמעט סיימנו</string>
     <string name="action_open_settings">הראו לי איך</string>
     <string name="status_on_title">הסינון פעיל</string>
     <string name="action_turn_off">כיבוי בהגדרות הנגישות</string>
-    <string name="status_service_killed_title">השירות נעצר ברקע</string>
-    <string name="status_service_killed">הטלפון עצר את המסנן כדי לחסוך סוללה. זה קורה, ואפשר לתקן: מכבים ומדליקים שוב את \"%1$s\" בהגדרות הנגישות, ואז פותחים את כרטיס הסוללה למטה, כדי שזה לא יחזור.</string>
-    <string name="action_restart_service">הפעלה מחדש בהגדרות הנגישות</string>
+    <!-- Switched on, but not checking yet: the phone brings the service back (up to a minute), or the model loads (seconds). -->
+    <string name="status_starting_title">הסינון מתחיל לפעול…</string>
+    <string name="status_starting">זה יכול לקחת עד דקה. לא צריך לעשות כלום.</string>
+    <string name="status_service_killed_title">הסינון נעצר</string>
+    <string name="status_service_killed">הטלפון סגר אותו ברקע, ולכן תמונות לא מתכסות עכשיו. כיבוי והדלקה של המתג בהגדרות מחזירים אותו, ונראה לכם בדיוק איפה.</string>
+    <string name="status_failed_title">הסינון לא פועל כרגע</string>
+    <string name="status_failed">משהו השתבש בהפעלה, ולכן תמונות לא מתכסות. לפעמים כיבוי והדלקה של המתג פותרים את זה. אם זה חוזר, כדאי להפעיל מחדש את הטלפון, ואפשר גם לכתוב לנו.</string>
+    <string name="action_restart">להפעיל מחדש</string>
+    <!-- Paused with the button in the quick settings. %1$s = the hour it ends, "14:30". -->
+    <string name="status_pill_paused">מושהה</string>
+    <string name="status_paused_title">הסינון מושהה</string>
+    <string name="status_paused">תמונות לא מתכסות עד %1$s. אחר כך הסינון חוזר לבד.</string>
+    <string name="action_resume">לחזור לסנן עכשיו</string>
 
-    <!-- Home: battery optimization -->
-    <string name="battery_title">שהסינון לא ייכבה באמצע היום</string>
-    <string name="battery_body">הטלפון עדיין עלול לעצור את המסנן כדי לחסוך סוללה, בלי שתשימו לב. דקה אחת, ונראה לכם בדיוק מה ללחוץ.</string>
+    <!-- The button in the quick settings: a name and a smaller line under it. tile_label is also its name in the phone's list of buttons. -->
+    <string name="tile_label">השהיה ל-15 דקות</string>
+    <string name="tile_on">מסנן</string>
+    <string name="tile_paused">מושהה עד %1$s</string>
+    <string name="tile_paused_sub">לחיצה מחזירה</string>
+    <string name="tile_off">הסינון כבוי</string>
+    <string name="tile_off_sub">לחיצה להדלקה</string>
+
+    <!-- The one notification when the filter stopped, and the name of its kind in the phone's notification settings. -->
+    <string name="stop_channel">הסינון נעצר</string>
+    <string name="stop_title">הסינון כבוי</string>
+    <string name="stop_text">תמונות לא מתכסות עכשיו. לוחצים כאן כדי להדליק שוב.</string>
+    <!-- Home, once, after the first activation (Android 13 and up). -->
+    <string name="home_notice_question">להודיע לכם אם הסינון נעצר?</string>
+    <string name="home_notice_sub">לפעמים הטלפון סוגר אפליקציות ברקע. תקבלו התראה שקטה אחת, ורק אז.</string>
+    <string name="home_notice_yes">כן</string>
+    <string name="home_notice_no">לא צריך</string>
+
+    <!-- Home: the folded card while the phone may still stop the filter (battery limits, or Xiaomi's second switch) -->
+    <string name="battery_title">הטלפון עלול לכבות את הסינון</string>
+    <string name="battery_body">כדי לחסוך סוללה הוא עוצר לפעמים אפליקציות שעובדות ברקע, בלי שתשימו לב. דקה אחת, ונראה לכם בדיוק מה ללחוץ.</string>
+    <string name="autostart_body">כשמנקים את מסך האפליקציות האחרונות, הטלפון סוגר גם את הסינון. מתג אחד מחזיר אותו לבד.</string>
     <string name="battery_action">הראו לי איך</string>
 
     <!-- Setup guides (GuideActivity): shown right before a system settings screen opens, so the user
@@ -92,12 +141,21 @@
     <string name="guide_a11y_s3_title">מדליקים את המתג העליון</string>
     <string name="guide_a11y_s3_sub">זה שליד \"שימוש באפליקציה %1$s\". את \"קיצור הדרך\" שמתחתיו לא צריך.</string>
     <string name="guide_a11y_s4_title">מאשרים את האזהרה</string>
-    <string name="guide_a11y_s4_sub">תופיע אזהרה אדומה עם המילה \"סכנה\". זה תקין ומצופה. מסמנים את העיגול \"אני מודע לסיכונים\", מחכים כעשר שניות עד שכפתור \"אישור\" נדלק, ולוחצים עליו. בטלפונים אחרים האזהרה נראית אחרת, למשל \"לאפשר שליטה מלאה במכשיר?\", ואז לוחצים \"אישור\" או \"הרשאה\".</string>
+    <string name="guide_a11y_s4_sub">תופיע שאלה, למשל \"לאפשר שליטה מלאה במכשיר?\". זה תקין ומצופה. לוחצים \"אישור\" או \"הרשאה\".</string>
+    <!-- Xiaomi, Redmi and POCO phones only: their warning is red and has a waiting time. -->
+    <string name="guide_a11y_s4_sub_xiaomi">תופיע אזהרה אדומה עם המילה \"סכנה\". זה תקין ומצופה. מסמנים את העיגול \"אני מודע לסיכונים\", מחכים כעשר שניות עד שכפתור \"אישור\" נדלק, ולוחצים עליו.</string>
     <string name="guide_a11y_back_title">חוזרים לכאן</string>
     <string name="guide_a11y_back_sub">בדרך כלל האפליקציה חוזרת לכאן לבד. אם לא, לוחצים \"חזרה\" עד שמגיעים אליה, ונמשיך יחד משם.</string>
     <string name="guide_a11y_why_title">למה האזהרה נשמעת מפחידה?</string>
     <string name="guide_a11y_why_body">הטלפון מציג את אותה אזהרה לכל אפליקציית נגישות, גם לאפליקציות שמקריאות את המסך לעיוורים. היא מתארת כל מה ששירות כזה יכול לעשות, לא מה שאנחנו עושים. מה שקראתם במסך ההסבר נשאר נכון, ואפשר לכבות בכל רגע באותו מתג.</string>
     <string name="guide_a11y_open">פתיחת הגדרות הנגישות</string>
+
+    <!-- The same settings page when the switch is on but the filter does not run (the other steps are the guide_a11y_ ones). -->
+    <string name="guide_restart_title">מפעילים את הסינון מחדש</string>
+    <string name="guide_restart_s3_title">מכבים את המתג העליון, ומדליקים אותו שוב</string>
+    <string name="guide_restart_s3_sub">זה שליד \"שימוש באפליקציה %1$s\". אם הטלפון שואל אם לכבות, מאשרים. אם המתג כבר כבוי, רק מדליקים.</string>
+    <string name="guide_restart_why_title">למה לכבות ולהדליק?</string>
+    <string name="guide_restart_why_body">המתג דלוק, אבל הסינון עצמו לא רץ עכשיו. כיבוי והדלקה מתחילים אותו מחדש. כל ההגדרות שלכם נשמרות.</string>
 
     <string name="guide_battery_title">שהסינון לא ייכבה באמצע היום</string>
     <string name="guide_battery_intro">כדי לחסוך סוללה, הטלפון נוטה לעצור אפליקציות שעובדות ברקע, ולפעמים גם את המסנן. זה קורה בשקט, בלי שתשימו לב. ההגדרה הזו רק אומרת לטלפון: \"את זו לא עוצרים\". הנה מה לעשות:</string>
@@ -105,13 +163,24 @@
     <string name="guide_battery_s1_sub">במסך פרטי האפליקציה שייפתח. בחלק מהטלפונים זה נקרא \"חיסכון בסוללה\" או \"שימוש בסוללה של האפליקציה\".</string>
     <string name="guide_battery_s2_title">בוחרים \"ללא הגבלה\"</string>
     <string name="guide_battery_s2_sub">או \"ללא הגבלות\", לפי הטלפון.</string>
-    <string name="guide_battery_s3_title">בשיאומי, רדמי ופוקו: גם \"הפעלה אוטומטית\"</string>
-    <string name="guide_battery_s3_sub">זה מסך נפרד, \"הפעלה אוטומטית ברקע\": כשהסוללה כבר מסודרת, הכפתור למטה פותח אותו. מוצאים בו את האפליקציה ומדליקים את המתג לידה. בלי זה, ניקוי מסך האפליקציות האחרונות מכבה את הסינון. בטלפונים אחרים פשוט מדלגים על השלב.</string>
     <string name="guide_back_title">חוזרים לכאן</string>
     <string name="guide_battery_back_sub">לוחצים \"חזרה\" עד שמגיעים לכאן. וזהו, סיימתם.</string>
+    <!-- Instead of the line above while Xiaomi's second switch (guide_autostart_) is still off. -->
+    <string name="guide_battery_back_sub_more">לוחצים \"חזרה\" עד שמגיעים לכאן. יישאר עוד מתג אחד קטן.</string>
     <string name="guide_battery_why_title">ומה עם הסוללה?</string>
     <string name="guide_battery_why_body">המסנן עובד רק כשמשהו משתנה על המסך, וכשהמסך כבוי הוא נח. ההגדרה הזו לא גורמת לו לעבוד יותר, היא רק מונעת מהטלפון לעצור אותו.</string>
     <string name="guide_battery_open">פתיחת הגדרות הסוללה</string>
+
+    <!-- Xiaomi, Redmi and POCO phones only: their "Autostart" switch, once the battery is settled. -->
+    <string name="guide_autostart_title">עוד מתג אחד, ומסיימים</string>
+    <string name="guide_autostart_intro">הסוללה כבר מסודרת. בטלפונים של שיאומי, רדמי ופוקו יש עוד מתג, \"הפעלה אוטומטית\". הוא מחזיר את הסינון לבד אחרי שהטלפון סוגר אפליקציות.</string>
+    <string name="guide_autostart_s1_title">מוצאים את \"%1$s\" ברשימה</string>
+    <string name="guide_autostart_s1_sub">הרשימה נקראת \"הפעלה אוטומטית ברקע\". לפעמים צריך לגלול.</string>
+    <string name="guide_autostart_s2_title">מדליקים את המתג שליד \"%1$s\"</string>
+    <string name="guide_autostart_s2_sub">רק אותו. בשאר האפליקציות לא צריך לגעת.</string>
+    <string name="guide_autostart_why_title">למה צריך את זה?</string>
+    <string name="guide_autostart_why_body">כשמנקים את מסך האפליקציות האחרונות, הטלפון סוגר גם את הסינון. עם המתג הזה הוא חוזר לבד, תוך דקה בערך.</string>
+    <string name="guide_autostart_open">פתיחת הרשימה</string>
     <string name="guide_not_now">לא עכשיו</string>
 
     <!-- Home: level -->
@@ -124,13 +193,20 @@
     <string name="level_3_title">מורחב</string>
     <string name="level_3_desc">גם תמונות פחות צנועות.</string>
     <string name="home_level_hint">אפשר לשנות בכל רגע</string>
+    <!-- Home, once, after the setup: does the level the app came with fit? %1$d = level number, %2$s = its title. -->
+    <string name="home_level_question">הסינון עובד ברמה %1$d, %2$s. מתאים לכם?</string>
+    <string name="home_level_keep">כן, מתאים</string>
+    <string name="home_level_choose">לבחור רמה</string>
     <string name="home_options_title">אפשרויות</string>
     <string name="home_blur_covers">כיסוי מטושטש</string>
     <string name="home_blur_covers_sub">במקום מלבן אטום</string>
     <string name="home_reveal_button">הצגת תמונה שכוסתה</string>
-    <string name="home_reveal_button_sub">כפתור עין על הכיסוי. אפשר לכבות</string>
+    <string name="home_reveal_button_sub">עין בפינה של כיסויים גדולים. כדאי לכבות כשעוד מישהו משתמש בטלפון</string>
     <string name="home_auto_skip">דילוג על סרטון קצר</string>
     <string name="home_auto_skip_sub">כשהוא מכוסה, עוברים אוטומטית לבא</string>
+    <string name="home_tile">כפתור השהיה מהיר</string>
+    <string name="home_tile_sub">במגירה שנפתחת מלמעלה: השהיה ל-15 דקות, והסינון חוזר לבד</string>
+    <string name="home_tile_failed">לא הצלחנו להוסיף אותו. אפשר להוסיף בעריכה של המגירה</string>
 
     <!-- What the model saw: cover caption and skip notice -->
     <string name="why_nude">עירום</string>
@@ -139,8 +215,11 @@
     <string name="why_unclassified">עוד לא נבדק</string>
     <!-- Tap to reveal (spec 2.3.4): the small button on a cover, and the hint for sure nudity -->
     <string name="reveal_photo">הצג את התמונה</string>
+    <string name="reveal_photo_hold">לחיצה ארוכה מציגה את התמונה</string>
     <string name="recover_photo">כסה שוב</string>
     <string name="reveal_hold_hint">החזק כדי לראות</string>
+    <!-- Shown once, with the first eye button -->
+    <string name="reveal_eye_hint">כיסינו תמונה. לחיצה על העין שבפינה מציגה אותה</string>
     <string name="why_with_score">%1$s, ביטחון %2$d%%</string>
     <string name="skip_done">דילגתי: %1$s</string>
     <string name="skip_failed">הסרטון כוסה (%1$s). לא הצלחתי לדלג</string>
@@ -152,7 +231,8 @@
     <string name="secure_dont_ask">לא לשאול שוב על %1$s</string>
     <string name="secure_show">להציג בכל זאת</string>
     <string name="secure_back">חזרה</string>
-    <string name="secure_went_back">חזרתי אחורה: בחרת לא לפתוח %1$s</string>
+    <!-- After a remembered "back": the app went back by itself, and the answer can be undone in the settings (home_secure_reset). -->
+    <string name="secure_went_back">חזרנו אחורה, כמו שביקשתם. אפשר לשנות בהגדרות הסינון</string>
     <string name="secure_kind_wa_profile">תמונת פרופיל בוואטסאפ</string>
     <string name="secure_kind_wa_media">תמונה מוגנת בוואטסאפ</string>
     <string name="secure_kind_incognito">גלישה בסתר</string>
@@ -175,6 +255,7 @@
 
     <!-- Home: veil -->
     <string name="home_sensitivity_title">רגישות הכיסוי</string>
+    <string name="home_sensitivity_intro">הרמה קובעת מה מכסים. הרגישות קובעת מה עושים כשלא בטוחים.</string>
     <string name="home_sensitivity_relaxed">מקלה</string>
     <string name="home_sensitivity_balanced">מאוזנת</string>
     <string name="home_sensitivity_strict">מחמירה</string>
@@ -194,8 +275,12 @@
     <string name="home_privacy_note">כל הבדיקה נעשית על הטלפון. צילומי מסך ותמונות לא נשמרים ולא נשלחים. נתונים סטטיסטיים (מספרים בלבד, בלי מזהה) נשלחים רק כשהשיתוף דלוק, ואפשר לכבות אותו בהגדרות. בבנקים, תשלומים, קופות חולים וממשלה לא מוצג שום כיסוי.</string>
     <string name="home_privacy_policy">מדיניות הפרטיות המלאה</string>
     <string name="home_about_title">טוב לדעת</string>
-    <string name="home_about_note">המודל ממשיך להשתפר דרך עדכוני האפליקציה. לפעמים יהיה כיסוי מיותר, ולפעמים תמונה תתפספס. נשמח למשוב במייל enay.app@gmail.com</string>
-    <string name="home_withdraw">ביטול ההסכמה (הסינון נעצר מיד)</string>
+    <string name="home_about_note">המודל ממשיך להשתפר דרך עדכוני האפליקציה. לפעמים יהיה כיסוי מיותר, ולפעמים תמונה תתפספס. נשמח למשוב במייל %1$s</string>
+    <string name="home_withdraw">ביטול ההסכמה</string>
+    <string name="withdraw_title">לעצור את הסינון?</string>
+    <string name="withdraw_body">תמונות יפסיקו להתכסות מיד. אפשר להסכים שוב בכל רגע, מהמסך הראשי.</string>
+    <string name="withdraw_confirm">לעצור את הסינון</string>
+    <string name="withdraw_keep">להשאיר פעיל</string>
     <string name="home_licenses_title">רישיונות קוד פתוח</string>
     <string name="home_licenses_note">LiteRT (Google AI Edge), kotlinx.coroutines, Jetpack Compose ו-AndroidX, Material Components for Android ו-Material Icons, ברישיון Apache 2.0. הגופנים IBM Plex Sans Hebrew ו-Inter, ברישיון SIL Open Font License 1.1.</string>
     <string name="home_spike_panel">פאנל ניסויים (spike)</string>
@@ -204,7 +289,16 @@
 
     <!-- Home: the two pages behind the main page (all settings live on the first, privacy and about on the second) -->
     <string name="nav_settings_title">הגדרות הסינון</string>
+    <string name="nav_settings_subtitle">רמה, רגישות ואפליקציות</string>
     <string name="nav_info_title">פרטיות ומידע</string>
+    <!-- The address in docs/play/play-console.md and the privacy policy. Empty hides the "write to us" row. -->
+    <string name="contact_email" translatable="false">enay.app@gmail.com</string>
+    <string name="contact_title">לכתוב לנו</string>
+    <string name="contact_sub">תמונה שהתפספסה, כיסוי מיותר או שאלה</string>
+    <!-- The mail opens ready in the phone's mail app; the user reads it, changes it and sends it. -->
+    <string name="contact_subject">משוב על %1$s</string>
+    <string name="contact_body">כתבו כאן מה קרה, ובאיזו אפליקציה. אפשר לצרף צילום מסך, זה עוזר לנו מאוד. בבקשה בלי תמונות עירום, בלי תמונות של קטינים, ובלי שמות או הודעות פרטיות.\n\n\n\nהפרטים האלה עוזרים לנו להבין, ואפשר למחוק אותם:\nגרסה: %1$s\nרמה: %2$d\nרגישות: %3$s\nטלפון: %4$s\nאנדרואיד: %5$s</string>
+    <string name="contact_no_mail_app">לא מצאנו אפליקציית מייל בטלפון. הכתובת שלנו: %1$s</string>
     <string name="nav_back">חזרה</string>
 
     <!-- Settings: opt-in aggregated metrics (spec 6.2.8) and the "what was sent" page -->
