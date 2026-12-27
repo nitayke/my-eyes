@@ -3223,3 +3223,23 @@ Two of the reports above were covered only because of the nearer view, so its ru
 
 - Eight other ways to join the two views (one of them alone, 2/3 and 1/3 weights, the lower, the higher, the mean minus a part of the gap, the mean of the shares) are the same or worse. Both views have to agree ("the lower"): 2.0 against 1.6% at 92%, so that is not the way to fewer needless covers either.
 - No third view: it would cost time on the phone and gives nothing. What is left of the needless covers is the model's, not the noise of one look.
+
+## f32: f31's final weights + pictures of social networks (27 Dec 2026, 30,000 steps, 5.3 h on two T4s, one of them for the teachers)
+163,777 new pictures (`ml/kaggle_social`, 30% of the views) and 10,328 emojis (1%), more weight on level 3 (`ml/kaggle_long/f32.py`). **A draw with f31g, but for the new kind of picture.** Weights `ml/out/f32/f32g.pt`, thresholds `f32g.json`.
+
+The run's own exam, teachers as judges, pictures it never saw: needless covers (%) at 93-99% of what they cover at level 2, start (f31's weights) -> end: social pictures 5.9 -> **1.64**, phone regions 6.13 -> 5.58, public photos 2.1 -> 2.54, in imitated screens
+4.94 -> 5.23; nudity on public photos 5.25 -> 4.94. At step 25,000 phone regions still stood at 7.21: only the last steps, with the low learning rate, tell.
+
+Locked v11, needless covers at equal found, both views, paired bootstrap (`ml/out/auto/duo/equal.py`):
+
+| | f31g | f32g | difference, 95% |
+|---|---|---|---|
+| level 1 at 97 / 99% | 2.8 / 4.3 | 2.6 / 5.2 | -.7 to +.7 / -1.6 to +4.8 |
+| level 2 at 88 / 92 / 96.6% | .8 / 1.5 / 4.5 | .8 / 1.6 / 4.7 | -.4 to +.3 / -.7 to +.8 / -5.5 to +2.6 |
+| level 3 at 80 / 88 / 94.4% | 2.6 / 4.7 / 11.1 | 2.4 / 4.8 / 10.2 | -.9 to +.9 / -1.4 to +1.8 / -4.2 to +1.8 |
+
+- Five folds, found / needless: balanced level 1 97.8 / 3.4 (f31g 97.6 / 3.3), level 2 91.9 / 1.8 (91.9 / 1.6), level 3 88.0 / 4.4 (87.7 / 5.0); strict 99.3 / **12.3** (99.4 / 6.9), 96.6 / 4.9 (96.6 / 4.5), 95.0 / 10.4 (94.4 / 10.9).
+- The user's 118 screens, balanced: level 2 finds 45 of 52 (f31g 47), needless 2 (2); level 3 covers 57 regions (60). His 61 older reports: level 2 10 (9), level 3 17 (20).
+- **The six false covers of 27 Dec (f31g, level 2 balanced, all six covered on the phone): f32g covers one**, the screenshot of a page that the teachers cover too, and still covers the dress that was missed; at level 3 four of the six. They were picked by f31g's own errors,
+  so any other model of the same quality loses some of them: this is not the measure of the gain.
+- Not proposed for the phone: no gain where nothing was picked, two exposed regions fewer found on his screens, strict level 1 worse. It is the start of the next runs.

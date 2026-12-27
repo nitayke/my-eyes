@@ -50,11 +50,16 @@ Notes and plans of 24-27 Dec, word for word: [docs/archive/ml-runs-2026-12-24-to
    - Emojis as pictures of nobody (`ml/emoji_regions.py pack`: 10,328 regions, `"nobody": true` = the teachers are not asked). f31g still covers 3.0% of the people and hand emojis it never saw at level 2.
    - State: 166,646 pictures kept, 139 near-copies of test pictures out, check run passed, `modesty-long-f32full` pushed 27 Dec 10:55 (30,000 steps, about 5 hours), running since 12:25: after 55 minutes of the log 4,000 steps, `skipped` 0, `gap` .047. Judge it also on the eight reports of 27 Dec (RESULTS.md).
    - Watch in the first 20 minutes: `skipped` ~0, `gap` falling. Judge it like f31g; it goes to the user only if it is better.
-3. **The map:** a few days of use on the user's phone, then Play with the user's OK.
-4. **Labels for the next teachers:** still to use guide v8: `build_ft14.py`, `build_hard.py` (`z_back` out of the level-2 zones). `women4` parts 21-38 are not labeled. No bulk labeling with our own agents since 27 Dec (user); batches for Antigravity go through the user.
+   - Ended 27 Dec 16:58, 30,000 steps. Its own exam, start -> end, needless at 93-99% of the teachers' strong: unseen phone regions 6.13 -> 5.58, unseen social pictures 5.9 -> 1.64, public 2.1 -> 2.54; nudity 5.25 -> 4.94. **Judged: a draw with f31g on the locked test and on the user's screens, better only on social pictures** (RESULTS.md); not proposed for the phone, the next runs start from it.
+3. **Next: the recipe, not a bigger net** (user asked, 27 Dec). f31 copies its teachers on phone regions that it trained on (0% needless) and fails on unseen ones (24%, RESULTS.md): it learns pictures by heart, each phone region was shown ~240 times.
+   **Pushed 27 Dec 17:22: `modesty-long-f33mix0` and `-f33mix5`** (`ml/kaggle_long/f33.py`, 6,500 steps each, cap 7,000 s, 3.87 GPU hours were left until 2 Jan), from the same start, one difference: `--mix` (two pictures blended, the teachers answer the blend; written long ago, never used). Judge by the held-out phone regions. After it: fewer repeats of a phone region, `--dropout` / `--wd` (now 0 / .02).
+   Already tried in short trials without gain (24 Dec): loss centred on the thresholds, views with a large loss drawn more often, less colour change.
+4. **The map:** a few days of use on the user's phone, then Play with the user's OK.
+5. **Labels for the next teachers:** still to use guide v8: `build_ft14.py`, `build_hard.py` (`z_back` out of the level-2 zones). `women4` parts 21-38 are not labeled. No bulk labeling with our own agents since 27 Dec (user); batches for Antigravity go through the user.
 
 Also open:
 - `ml/data/domain_gap` train rows (~1,600) are not wired into training. Use ft8 soft labels but leave `t_woman` unlabeled (its recall there is 66%).
+- **The PC's disk was full (0 MB) on 27 Dec 17:19** and a judging step died of it: one judging needs ~180 MB. Look at `df -m /c` before every download.
 - `modesty-tpu-probe` (20 TPU hours a week, never used) has been in the queue since 27 Dec 00:40.
 - Cell map: staggered grids (Temu) still merge; they need cuts that are not full-length lines.
 
@@ -101,6 +106,7 @@ Numbers in different rows come from different test sets: do not compare across r
 | **f30b** | 24 Dec | mv4s | five teachers online | f29f + 12.5M views on an A100 (92 min), black repaired | In the app (beta8): both paid targets reached at the strict setting |
 | **f30g** | 25 Dec | mv4s | our labels, last layer only | f30b's last layer fitted on phone regions and hard pictures, nudity mixed with reveal, second view | **In the app** (0.6.1) |
 | **f31g** | 27 Dec | mv4s | three teachers online (new ones of 26 Dec) | f30b + 23M views on two T4s, 839,868 rows, last layer fitted again | Better than f30g everywhere; waits for the user's OK |
+| f32g | 27 Dec | mv4s | f31's teachers | f31's final weights + 163,777 pictures of social networks + emojis, 30,000 steps (5.3 h on two T4s) | A draw with f31g, better only on social pictures (needless 5.9 -> 1.6%); not shipped |
 
 ## Tried and not helpful: don't repeat without a new reason
 - **A medium or a cascade on the phone:** `mv4m` janks scrolling (GPU) or takes 240-280 ms per region (CPU). Parked; reconsider only if the student-teacher
