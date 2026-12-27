@@ -1,11 +1,41 @@
 """Levels from objective visible-skin answers (docs/labeling-guide.md section 4). The labeler never
 picks a level; this does. Used for the human/agent test labels from 4 Dec 2026 on."""
 
-L2_ZONES = ("swimwear_or_underwear", "breast_skin", "belly_skin", "shoulder_skin", "upper_thigh_skin")  # without back_skin since guide v8 (26 Dec 2026, user)
-STRONG_ZONES = tuple(z for z in L2_ZONES if z != "shoulder_skin")
+L2_ZONES = ("swimwear_or_underwear", "breast_skin", "belly_skin", "shoulder_skin", "upper_thigh_skin")  # historical t_reveal union (checked at level 3 in the app; without back_skin since guide v8)
+STRONG_ZONES = ("swimwear_or_underwear", "breast_skin")  # guide v9 (27 Dec 2026): zones that trigger level 2 (`t_strong`) on their own
 L3_ZONES = ("back_skin", "knee_or_thigh", "chest_below_collarbone", "leggings_no_skirt")  # leggings: guide v6; an open back alone: guide v8
 NO_LEVEL_ZONES = ("upper_arm_skin",)  # sleeves: still asked and learned (z_upper_arm), covered at no level since 23 Dec 2026 (user)
 DRAWN_ZONES = ("swimwear_or_underwear", "breast_skin")  # guide v5: the only zones a drawing can trigger
+
+
+def is_strong_combo(a):
+    """Guide v9 (27 Dec 2026): at least two of the three distinct secondary regions (belly, upper thigh, bare upper top = shoulder or low neckline)."""
+    if a.get("drawn"):
+        return False
+    upper_top = bool(a.get("shoulder_skin")) or bool(a.get("chest_below_collarbone"))
+    return int(bool(a.get("belly_skin"))) + int(bool(a.get("upper_thigh_skin"))) + int(upper_top) >= 2
+
+
+def is_strong_l2(a):
+    """Non-nude level-2 exposure for women (guide v9): swimwear/underwear, breast skin, or 2+ secondary regions."""
+    if a.get("drawn"):
+        return any(a.get(z) for z in DRAWN_ZONES)
+    return any(a.get(z) for z in STRONG_ZONES) or is_strong_combo(a)
+
+
+def strong_from_agreed(agreed):
+    """Guide v9 `t_strong` (non-nude part) from a dict of agreed booleans (missing key = disagreed/unknown -> None)."""
+    sw, br = agreed.get("swimwear_or_underwear"), agreed.get("breast_skin")
+    if sw is True or br is True:
+        return 1
+    be, th = agreed.get("belly_skin"), agreed.get("upper_thigh_skin")
+    sh, ch = agreed.get("shoulder_skin"), agreed.get("chest_below_collarbone")
+    up = True if (sh is True or ch is True) else (False if (sh is False and ch is False) else None)
+    if sum(v is True for v in (be, th, up)) >= 2:
+        return 1
+    if sw is False and br is False and sum(v is not False for v in (be, th, up)) < 2:
+        return 0
+    return None
 
 
 def is_nude(a):
@@ -46,25 +76,29 @@ def zone_targets(a, positives_only=False):
 
 
 def l2_kind(a):
-    """'strong' (an L2 zone other than bare shoulders, or nudity), 'shoulders' (L2 only through bare
-    shoulders), or None (not L2). Report L2 recall split this way (docs/labeling-guide.md section 4)."""
-    if a.get("drawn"):
-        a = {k: v for k, v in a.items() if k not in L2_ZONES or k in DRAWN_ZONES}
-    if is_nude(a) or any(a.get(z) for z in STRONG_ZONES):
+    """'strong' (covered at level 2: nudity, swimwear/underwear, breast skin, or 2+ secondary regions per guide v9),
+    'shoulders' (bare shoulders without level-2 exposure), 'single' (single-zone belly or upper thigh), or None."""
+    if is_nude(a) or is_strong_l2(a):
         return "strong"
-    return "shoulders" if a.get("shoulder_skin") else None
+    if a.get("drawn"):
+        return None
+    if a.get("shoulder_skin"):
+        return "shoulders"
+    return "single" if (a.get("belly_skin") or a.get("upper_thigh_skin")) else None
 
 
 def targets(a):
     """Answers (dict) -> the model targets. None when the region is unusable (minor+skip, unreadable)."""
     if a.get("skip") or a.get("unreadable"):
         return None
-    if a.get("drawn"):  # a drawing counts only for nudity and the strong zones (guide v5, section 1)
+    drawn = bool(a.get("drawn"))
+    if drawn:  # a drawing counts only for nudity and the strong zones (guide v5, section 1)
         a = {k: v for k, v in a.items() if k not in L2_ZONES + L3_ZONES or k in DRAWN_ZONES}
         a["woman_visible"] = "none"
     woman = a.get("woman_visible", "none") != "none"
     nude = is_nude(a)
     women_nude = bool(a.get("nudity")) or bool(a.get("implied_nudity"))
+    strong = women_nude or (any(a.get(z) for z in DRAWN_ZONES) if drawn else is_strong_l2(a))
     l2 = women_nude or any(a.get(z) for z in L2_ZONES)
     l3 = l2 or any(a.get(z) for z in L3_ZONES)
     return dict(
@@ -73,18 +107,18 @@ def targets(a):
         t_reveal=int(l2),
         t_manpart=int(bool(a.get("man_partial")) or bool(a.get("man_nude"))),
         t_nude=int(nude),
-        t_strong=int(women_nude or any(a.get(z) for z in STRONG_ZONES)),
+        t_strong=int(strong),
     )
 
 
 def level(a):
-    """Lowest user level (1-4) at which this region is covered for women; 0 = never (5 = no woman)."""
+    """Lowest user level (1-3) at which this region is covered for women (4 = modest woman only, 0 = no woman)."""
     t = targets(a)
     if t is None:
         return None
     if is_nude(a):
         return 1
-    if t["t_reveal"]:
+    if t["t_strong"]:
         return 2
     if t["t_casual"]:
         return 3
@@ -100,3 +134,17 @@ def to_v8(r):
     if r.get("t_nude") == 0 and r.get("t_strong") == 1 and r.get("z_back") == 1 and others == [0, 0, 0, 0]:
         return dict(r, t_strong=0, t_reveal=r.get("z_shoulder"), t_casual=1)
     return r
+
+
+def to_v9(r):
+    """A training row labeled under an earlier guide, converted to guide v9 (27 Dec 2026): single-zone belly or upper thigh moves from level 2 (`t_strong`) to level 3, while 2+ of `{z_belly, z_thigh_up, z_shoulder | z_chest}` is `t_strong=1`. Rows with missing zone labels keep their v8 targets."""
+    r = to_v8(r)
+    if r.get("t_nude") == 1 or r.get("t_woman") == 0:
+        return r
+    req = [r.get(z) for z in ("z_swim", "z_breast", "z_belly", "z_shoulder", "z_thigh_up")]
+    if any(v is None for v in req):
+        return r
+    sw, br, be, sh, th = (int(bool(v)) for v in req)
+    up = int(bool(sh) or bool(r.get("z_chest")))
+    strong = int(bool(sw or br or (be + th + up >= 2)))
+    return dict(r, t_strong=strong, t_casual=int(bool(r.get("t_casual")) or bool(be or th or up)))

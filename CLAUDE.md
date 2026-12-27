@@ -68,9 +68,8 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   9 thumbnails must be classified in < 1 s on the Redmi 13 (the user's phone, Android 14, HyperOS).
 - **Paid-launch targets:** spec 2.3.4 (since 5 Dec 2026: L1 nudity recall >= 99.5% with <= 25% false covers; L2 strong recall >= 97%
   with <= 20% annoying covers). Main open problem: false covers at high recall.
-- Modesty levels 0-3 (0 off, 1 nudity, 2 revealing/swimwear, thongs too, 3 also tank tops/open back/above knee/neckline below the
-  collarbones/leggings without a skirt; thong and back: user, 26 Dec 2026). Sleeves are never covered, however short, if the shoulder top is (user, 23 Dec 2026). **No level 4 (every woman) and no "block men" toggle (user, 23 Dec 2026):** men count only for nudity, shirtless men are
-  never covered. The app still has both until its UI is changed (`docs/TODO.md`). Definitions: `docs/labeling-guide.md`, `ml/levels.py`.
+- Modesty levels 0-3 (0 off, 1 nudity, 2 revealing: swimwear/underwear incl. thongs, clear breast/cleavage skin, or **2+ combined secondary regions** from `{belly, upper thigh, bare shoulders or neckline below collarbones}`, 3 also any single secondary region alone — belly alone, shorts/upper thigh alone, tank top/bare shoulders alone, neckline below collarbones alone — plus open back, knee, leggings without a skirt; guide v9: 27 Dec 2026). Statues, mannequins and unworn clothes never count as a person. Sleeves are never covered, however short, if the shoulder top is (user, 23 Dec 2026). **No level 4 (every woman) and no "block men" toggle (user, 23 Dec 2026):** men count only for nudity, shirtless men are
+  never covered (removed from the app UI since beta7, spec 3.2.3). Definitions: `docs/labeling-guide.md` (v9), `ml/levels.py`.
 - **Current state, training runs and the ordered next steps: `ml/RUNS.md`** (read it before planning work).
   Measured results: `ml/RESULTS.md`. App open items: `apps/android-spike/CLAUDE.md`.
 

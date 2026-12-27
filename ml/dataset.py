@@ -230,7 +230,7 @@ def zone_votes(d="ml/data/zones_claude"):
     """Two independent Claude votes per image (ml/pick_zones.py pool, docs/labeling-guide.md v4) ->
     {path: targets}. A field counts only where both votes agree; a level target is known only when every
     zone it depends on is agreed or one agreed zone already makes it 1. None = drop (minor, skip)."""
-    from levels import L2_ZONES, L3_ZONES, NO_LEVEL_ZONES, STRONG_ZONES
+    from levels import L2_ZONES, L3_ZONES, NO_LEVEL_ZONES, strong_from_agreed
     pool = {r["id"]: r["path"] for r in _jsonl(f"{d}/pool.jsonl")}
     A, B = {}, {}
     for v, D in (("A", A), ("B", B)):
@@ -265,7 +265,7 @@ def zone_votes(d="ml/data/zones_claude"):
         nude = level(("nudity", "implied_nudity") if "implied_nudity" in a and "implied_nudity" in b else ("nudity",))
         t["t_nude"] = 1 if nude or agreed.get("man_nude") else (0 if nude == 0 and agreed.get("man_nude") is False else None)
         t["t_reveal"] = 1 if nude else level(L2_ZONES) if nude == 0 else None
-        t["t_strong"] = 1 if nude else level(STRONG_ZONES) if nude == 0 else None
+        t["t_strong"] = 1 if nude else strong_from_agreed(agreed) if nude == 0 else None
         l3 = level(L3_ZONES)
         t["t_casual"] = 1 if (t["t_reveal"] or l3) else (0 if t["t_reveal"] == 0 and l3 == 0 else None)
         wv = a.get("woman_visible") if a.get("woman_visible") == b.get("woman_visible") else None
