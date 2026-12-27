@@ -76,10 +76,11 @@ def signature(im):
     return np.packbits((a[:, 1:] > a[:, :-1]).flatten()), np.packbits((b[:, 1:] > b[:, :-1]).flatten()), np.asarray(im.resize((8, 8), Image.BILINEAR), dtype=np.int16).flatten()
 
 
-def files_of(group, name, n):
+def files_of(group, name, n, some=None):
+    """some = (column, the values that are taken, which part of these pictures)."""
     d = json.load(urllib.request.urlopen(urllib.request.Request(f"https://huggingface.co/api/datasets/{name}", headers=UA), timeout=60))
     f = sorted(s["rfilename"] for s in d["siblings"] if s["rfilename"].endswith((".arrow", ".parquet")))
-    return [(group, f"https://huggingface.co/datasets/{name}/resolve/main/{v}") for v in (f if not n else random.Random(5).sample(f, min(n, len(f))))]
+    return [(group, f"https://huggingface.co/datasets/{name}/resolve/main/{v}", some) for v in (f if not n else random.Random(5).sample(f, min(n, len(f))))]
 
 
 class Pictures(torch.utils.data.IterableDataset):
@@ -96,13 +97,17 @@ class Pictures(torch.utils.data.IterableDataset):
             time.sleep(10)
         return None
 
-    def blobs(self, f):
+    def blobs(self, f, some):
         import pyarrow as pa
         import pyarrow.parquet as pq
-        batches = pa.ipc.open_stream(pa.memory_map(f)) if f.endswith(".arrow") else pq.ParquetFile(f).iter_batches(batch_size=128, columns=["image"])
+        batches = pa.ipc.open_stream(pa.memory_map(f)) if f.endswith(".arrow") else pq.ParquetFile(f).iter_batches(batch_size=128, columns=["image"] + ([some[0]] if some else []))
+        rng = random.Random(f)
         for b in batches:
-            for v in b.column(b.schema.get_field_index("image")).to_pylist():
-                if v and v.get("bytes"):
+            take = [v in some[1] and rng.random() < some[2] for v in b.column(b.schema.get_field_index(some[0])).to_pylist()] if some else [True] * b.num_rows
+            if not any(take):
+                continue
+            for v, t in zip(b.column(b.schema.get_field_index("image")).to_pylist(), take):
+                if t and v and v.get("bytes"):
                     yield v["bytes"]
 
     def __iter__(self):
@@ -116,7 +121,7 @@ class Pictures(torch.utils.data.IterableDataset):
                 job = ex.submit(self.fetch, mine[q + 1]) if q + 1 < len(mine) else None
                 if not f:
                     continue
-                for i, b in enumerate(self.blobs(f)):
+                for i, b in enumerate(self.blobs(f, self.files[k][2])):
                     try:
                         im = Image.open(io.BytesIO(b))
                         im.draft("RGB", (640, 640))
@@ -141,7 +146,7 @@ def together(b):
 def main():
     files = [f for p in PLAN for f in files_of(*p)]
     random.Random(1).shuffle(files)
-    say(len(files), "files", dict(Counter(g for g, _ in files)))
+    say(len(files), "files", dict(Counter(v[0] for v in files)))
     gpu, dev = torch.cuda.device_count(), torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     far, half = torch.device("cuda:1") if gpu > 1 else dev, torch.float16 if gpu else torch.float32
     names, weights = zip(*(t.split("=") for t in TEACHERS.split(",")))
@@ -166,7 +171,7 @@ def main():
 
     rng, tally, seen, rows, keep, disputed = random.Random(3), defaultdict(Counter), set(), {"soc0": [], "socheld": []}, defaultdict(list), {"no": [], "yes": []}
     at = {k: [0, 0, open(f"{OUT}/{k}_0.bin", "wb")] for k in rows}  # number of the file, place in it, the file
-    dl, n = torch.utils.data.DataLoader(Pictures(files, big.view), batch_size=192 if gpu else 16, num_workers=4, collate_fn=together, prefetch_factor=3, pin_memory=bool(gpu)), 0
+    dl, n = torch.utils.data.DataLoader(Pictures(files, big.view), batch_size=192 if gpu else 16, num_workers=int(os.environ.get("WORKERS", "4")), collate_fn=together, prefetch_factor=3, pin_memory=bool(gpu)), 0
     with ThreadPoolExecutor(2) as ex:
         for step, (gs, ids, data, xs, xt, sigs) in enumerate(dl):
             a, b = ex.submit(near, xs, xt), ex.submit(lambda v: big(v.to(far), True)[0].float().cpu().numpy(), xt)

@@ -57,7 +57,7 @@ def main():
         if r.get("t_casual") == 1 and not any(r.get(k) for k in LEVEL3_WHY):
             r["t_casual"] = None
     phone = json.load(open(f"{IN}/ft14_extra.json", encoding="utf-8"))["extra_rows"]
-    hard = json.load(open("ml/out/auto/list_hard_all.json", encoding="utf-8"))
+    hard = json.load(open("ml/out/auto/list_hard_all_v9.json" if guide == "v9" else "ml/out/auto/list_hard_all.json", encoding="utf-8"))  # v9 needs the zones
     out = {norm(r["path"]) for r in json.load(open(f"{IN}/held.json", encoding="utf-8"))}
     test = [json.loads(v) for v in open(MANIFEST, encoding="utf-8")]
     want, look = {norm(r["path"]) for q in (rows, phone, hard, test) for r in q}, {os.path.basename(r["path"]): norm(r["path"]) for r in hard}
@@ -85,6 +85,7 @@ def main():
     nobody = np.array([r.get("src") in NOPEOPLE for r in rows])
     w = np.concatenate([np.where(nobody, .1 / max(nobody.sum(), 1), .9 / (~nobody).sum()) * len(rows), np.full(len(phone), 3.0), np.full(len(hard), hard_w)])
     data = rows + phone + hard
+    test = get(test)  # rows that joined the test later have no vector here
     xa, xt = vec(data), vec(test)
     print(name, f"(guide {guide})", len(rows), "older rows,", len(phone), "phone rows,", len(hard), "hard pictures,", len(held), "held out", flush=True)
     A, B = [], []
@@ -93,7 +94,9 @@ def main():
         A.append(a)
         B.append(b)
     A, B = torch.stack(A), torch.cat(B)
-    p = torch.sigmoid(xt @ A.T + B)[:, :6].numpy().round(4)
+    p = torch.sigmoid(xt @ A.T + B).numpy().round(4)
+    np.savez_compressed(f"ml/out/locked_v7_all_{name}.npz", sha1=[r["sha1"] for r in test], p=p.astype("float32"))  # the zones too
+    p = p[:, :6]
     json.dump({r["sha1"]: v.tolist() for r, v in zip(test, p)}, open(f"ml/out/locked_v7_scores_{name}.json", "w"))
     if held:
         z = (vec(held) @ A.T + B).numpy()
