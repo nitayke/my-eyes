@@ -3,12 +3,14 @@ package app.filterspike
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -34,6 +36,21 @@ class SecureGate(context: Context) {
     private val wm = context.getSystemService(WindowManager::class.java)
     private val d = context.resources.displayMetrics.density
 
+    /** The app's icon and name above the question: the window covers the whole screen, and must say whose it is. */
+    private val brand = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(ImageView(ctx).apply {
+            setImageDrawable(context.applicationInfo.loadIcon(context.packageManager))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams((32 * d).toInt(), (32 * d).toInt()))
+        addView(TextView(ctx).apply {
+            setTextColor(ctx.getColor(R.color.ink))
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            text = ctx.getString(R.string.app_name)
+        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = (10 * d).toInt() })
+    }
     private val title = TextView(ctx).apply {
         setTextColor(ctx.getColor(R.color.ink))
         textSize = 20f
@@ -67,6 +84,7 @@ class SecureGate(context: Context) {
         val p = (20 * d).toInt()
         val question = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
+            addView(brand, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = (14 * d).toInt() })
             addView(title)
             addView(body, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = (10 * d).toInt() })
             addView(dontAsk, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = (12 * d).toInt() })
