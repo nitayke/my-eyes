@@ -3257,3 +3257,23 @@ Both start from f32's final weights with f32's recipe and half its learning rate
 
 - On phone regions, the measure that was set before the runs, blending is worse in both numbers. Elsewhere it is a little closer to the teachers. No confidence interval was computed; neither run goes on to the locked test, because neither beats its own start.
 - **Both ended worse than they started.** A short run that opens again with a high learning rate first loses what the long one had polished, and 6,500 steps do not bring it back (nudity worst). So such a pair compares two recipes with each other only, and a recipe has to be judged in a full run.
+
+## Guide v9 without a training: f31g's level 2 fitted again, `f31v9h` (27 Dec 2026, locked v12)
+Locked v12 = v11 with 67 rows (51 phone regions) of one bare belly or upper thigh alone moved to level 3. Only the `strong` output was fitted again (`refit_head.py --guide v9`, phone regions + the hard pictures with their zone answers, `ml/out/auto/list_hard_all_v9.json`:
+`list_hard_all.json` has no zones, so `to_v9` passed its 1,588 level-2 rows by). Thresholds keep what the app finds today under the new labels (`ml/out/auto/v12/cal.py`). Weights `ml/out/f31/f31v9h.pt`, thresholds `f31v9h.json`.
+
+| balanced, level 2 | f31g (the app) | f31v9h |
+|---|---|---|
+| locked v12, five folds: found / needless on phone regions | 92.2 / 1.6% | 91.9 / **1.2%** |
+| the same, strict | 96.6 / 4.6% | 96.6 / 3.9% |
+| 135,677 app regions: modest women / no person / exposed | 31 / 39 / 299 | **20 / 30** / 293 |
+| the user's 61 older reports covered | 9 | **5** |
+| the user's 118 screens: of the teachers' 52 (old guide) / needless | 47 / 2 | 44 / 1 |
+| today's six false covers (picked by f31g's errors) | 6 | 1, and the missed dress is still covered |
+| **one bare belly or thigh alone, still covered at level 2** | 45 of 51 | **40 of 51** (relaxed 41 -> 31) |
+
+- At equal found on phone regions over 302 px the gain is inside the noise (92%: -.25, -.73 to +.15; 96.6%: -.72, -1.99 to 0); every other check points the same way. Levels 1 and 3 are untouched (level 3: 89.0 / 5.3% both).
+- Of the four screen regions that are no longer covered two are a bare thigh alone, as decided, one of which the teachers would not cover either; two are real level-2 pictures close to the threshold (seen by numbers only).
+- **The new definition itself hardly arrives: four of five such pictures stay covered at level 2.** The phone model copied teachers that learned "a belly is level 2"; a last layer cannot undo it. That needs teachers under guide v9 and a full training of the phone model.
+- The one-third cut measured before (1.93 -> 1.31%, training labels, out of fold) is about a quarter here (1.6 -> 1.2%).
+- Two more fits (phone regions alone; `--lam .01`) are the same within the noise.

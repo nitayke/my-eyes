@@ -56,7 +56,11 @@ Notes and plans of 24-27 Dec, word for word: [docs/archive/ml-runs-2026-12-24-to
    No full run with `--mix`. Next lever, in a full run when the hours renew on 2 Jan (0.86 GPU hours are left until then): fewer repeats of a phone region (`--phone-share`), then `--dropout` / `--wd` (now 0 / .02).
    Already tried in short trials without gain (24 Dec): loss centred on the thresholds, views with a large loss drawn more often, less colour change.
 4. **The map:** a few days of use on the user's phone, then Play with the user's OK.
-5. **Guide v9 (27 Dec 2026, `docs/labeling-guide.md`, `ml/levels.py`) for the next shipped model and teachers:** single-zone `belly_skin` and single-zone `upper_thigh_skin` move from level 2 (`t_strong`) to level 3, while 2+ combined zones from `{belly, upper_thigh, shoulder | chest_below_collarbone}` stay level 2 (`levels.to_v9`; zero relabeling needed). Out-of-fold refit on `f31g` features across 8,527 labeled phone regions: balanced L2 annoying covers 1.93% -> 1.31%, modest women 1.29% -> 0.70%. Keep `v11` / `to_v8` while judging `f33` against `f31g`, then build `locked_test_v12` and switch `refit_head.py`, `build_ft14.py` and `build_hard.py` to `to_v9`. `women4` parts 21-38 are not labeled. No bulk labeling with our own agents since 27 Dec (user); batches for Antigravity go through the user.
+5. **Guide v9 (27 Dec 2026, `docs/labeling-guide.md`, `ml/levels.py`):** one bare belly or upper thigh alone is level 3, 2+ of {belly, upper thigh, bare shoulder | low neckline} stay level 2 (`levels.to_v9`).
+   - Done 27 Dec: `locked_test_v12` (the default now), and f31g's level 2 fitted again: **`ml/out/f31/f31v9h.pt` + `.json`, needless at level 2 1.6 -> 1.2% at the same found, his 61 reports 9 -> 5** (RESULTS.md). Not in an app build yet.
+   - But 40 of 51 pictures of one bare zone are still covered at level 2. **So the full run of 2 Jan needs teachers under v9 first:** the linear teachers (`lp1`, `lp2`) can be fitted again on this PC, the fine-tuned ones (`ft15`, `ft17`) with `ml/kaggle_ft14` (`GUIDE=v9`, the default there). One change per run: v9 teachers first, fewer repeats of phone regions after it.
+   - `to_v9` turned an unknown level 3 into "no" on 1,776 of the hard pictures; fixed 27 Dec in `levels.py` and `kaggle_ft14/run.py`. Rows need their zones: use `list_hard_all_v9.json` with `--guide v9`, never `list_hard_all.json`.
+   - `women4` parts 21-38 are not labeled. No bulk labeling with our own agents since 27 Dec (user); batches for Antigravity go through the user.
 
 Also open:
 - `ml/data/domain_gap` train rows (~1,600) are not wired into training. Use ft8 soft labels but leave `t_woman` unlabeled (its recall there is 66%).
@@ -109,6 +113,7 @@ Numbers in different rows come from different test sets: do not compare across r
 | **f31g** | 27 Dec | mv4s | three teachers online (new ones of 26 Dec) | f30b + 23M views on two T4s, 839,868 rows, last layer fitted again | Better than f30g everywhere; waits for the user's OK |
 | f32g | 27 Dec | mv4s | f31's teachers | f31's final weights + 163,777 pictures of social networks + emojis, 30,000 steps (5.3 h on two T4s) | A draw with f31g, better only on social pictures (needless 5.9 -> 1.6%); not shipped |
 | f33mix0, f33mix5 | 27 Dec | mv4s | f31's teachers | f32's final weights, 6,500 steps each, without / with blended pictures | Blending is worse on unseen phone regions (7.66 against 5.69%); both worse than their start; not judged further |
+| f31v9h | 27 Dec | mv4s | our labels, last layer only | f31g's level 2 fitted again under guide v9 | Needless at level 2 1.6 -> 1.2%, same found; one bare zone alone mostly still covered; not in a build yet |
 
 ## Tried and not helpful: don't repeat without a new reason
 - **A medium or a cascade on the phone:** `mv4m` janks scrolling (GPU) or takes 240-280 ms per region (CPU). Parked; reconsider only if the student-teacher
