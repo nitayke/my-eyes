@@ -549,12 +549,15 @@ class FilterService : AccessibilityService() {
         // Keep currentPkg accurate even if a late window event from the previous app arrived
         // or the foreground app only sent scroll/content events (phone, 5 Dec 2026: YouTube stayed
         // stuck as currentPkg while scrolling Facebook).
-        if (pkg != currentPkg && (currentPkg.isEmpty() || e.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED)) {
+        if (pkg != currentPkg && (currentPkg.isEmpty() ||
+                e.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED ||
+                e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)) {
             onAppChanged(pkg)
         }
+        // Before handling the event, so synchronous scans (e.g. onScrolled) and noteUnder() already see the window id.
+        rememberAppWindow(pkg, e)
         when (e.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
-                if (pkg != currentPkg) onAppChanged(pkg)
                 currentWindowCls = e.className?.toString() ?: ""
                 // Display capture (API 30-33) gives a black frame, not an error, and our own question
                 // window is in that frame: leaving the protected screen is noticed here instead.
@@ -572,8 +575,6 @@ class FilterService : AccessibilityService() {
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> onScrolled(e)
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> onContentChanged()
         }
-        // After the app switch above, so onAppChanged's reset does not wipe it.
-        rememberAppWindow(pkg, e)
     }
 
     /**
@@ -1001,7 +1002,7 @@ class FilterService : AccessibilityService() {
                         Rect().also { root!!.getBoundsInScreen(it) }.takeIf { !it.isEmpty } ?: displayBounds()
                     } else displayBounds()
                     captureWindow(fallbackId) { bmp, err ->
-                        if (bmp == null && err != "throttled") {
+                        if (bmp == null && err != "throttled" && err != "secure") {
                             Log.w(TAG, "fallback window capture failed ($err): using display capture")
                             windowCaptureFallbackUntil = SystemClock.uptimeMillis() + WINDOW_FALLBACK_RETRY_MS
                             startDisplayCapture(gen, reason, trigger, motionAt, scanStart)
