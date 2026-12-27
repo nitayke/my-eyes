@@ -59,7 +59,7 @@ Notes and plans of 24-27 Dec, word for word: [docs/archive/ml-runs-2026-12-24-to
 
 Also open:
 - `ml/data/domain_gap` train rows (~1,600) are not wired into training. Use ft8 soft labels but leave `t_woman` unlabeled (its recall there is 66%).
-- **The PC's disk was full (0 MB) on 27 Dec 17:19** and a judging step died of it: one judging needs ~180 MB. Look at `df -m /c` before every download.
+- **The PC's disk was full (0 MB) on 27 Dec 17:19** and a judging step died of it: one judging needs ~180 MB. 50 GB are free since the evening (the user had the emulator, the Premiere and npm caches and the Docker data deleted). Look at `df -m /c` before a big download.
 - `modesty-tpu-probe` (20 TPU hours a week, never used) has been in the queue since 27 Dec 00:40.
 - Cell map: staggered grids (Temu) still merge; they need cuts that are not full-length lines.
 
