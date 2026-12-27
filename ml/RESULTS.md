@@ -3243,3 +3243,17 @@ Locked v11, needless covers at equal found, both views, paired bootstrap (`ml/ou
 - **The six false covers of 27 Dec (f31g, level 2 balanced, all six covered on the phone): f32g covers one**, the screenshot of a page that the teachers cover too, and still covers the dress that was missed; at level 3 four of the six. They were picked by f31g's own errors,
   so any other model of the same quality loses some of them: this is not the measure of the gain.
 - Not proposed for the phone: no gain where nothing was picked, two exposed regions fewer found on his screens, strict level 1 worse. It is the start of the next runs.
+
+## f33: blending two pictures does not help on phone pictures (27 Dec 2026, two short runs of 6,500 steps, 1.4 h each on two T4s)
+Both start from f32's final weights with f32's recipe and half its learning rate; one difference, `--mix` 0 or .5 (`ml/kaggle_long/f33.py`). The run's own exam, teachers as judges, pictures it never saw: needless covers (%), in brackets the mean distance from the teachers.
+
+| | start (f32) | end, no blending | end, blending |
+|---|---|---|---|
+| phone regions (1,664) | 5.58 (48.1) | **5.69 (50.2)** | 7.66 (51.5) |
+| social pictures (2,080) | 1.64 (27.1) | 2.60 (28.3) | 2.64 (27.7) |
+| public photos (5,966) | 2.54 (36.5) | 3.79 (38.5) | 2.68 (37.8) |
+| in imitated screens | 5.23 (30.7) | 7.85 (34.1) | 7.20 (33.1) |
+| nudity on public photos | 4.94 | 14.12 | 13.54 |
+
+- On phone regions, the measure that was set before the runs, blending is worse in both numbers. Elsewhere it is a little closer to the teachers. No confidence interval was computed; neither run goes on to the locked test, because neither beats its own start.
+- **Both ended worse than they started.** A short run that opens again with a high learning rate first loses what the long one had polished, and 6,500 steps do not bring it back (nudity worst). So such a pair compares two recipes with each other only, and a recipe has to be judged in a full run.
