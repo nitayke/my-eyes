@@ -592,6 +592,8 @@ class FilterService : AccessibilityService() {
         currentPkg = pkg
         currentWindowCls = ""
         scroll.onAppChanged()
+        listProbe.reset()
+        pendingList.set(null)
         secureShownKind = null
         secureGate.hide()
         memoryEpoch++
@@ -672,7 +674,11 @@ class FilterService : AccessibilityService() {
         peekWhy = null
         generation++
         memoryEpoch++   // untracked motion: page positions are no longer comparable
-        if (kind == "window") noteUnder()
+        if (kind == "window") {
+            listProbe.reset()
+            pendingList.set(null)
+            noteUnder()
+        }
         // System trigger: rects never follow moving content, they just go.
         overlay.clearRects()
         if (kind == "window") coverAround()
@@ -785,12 +791,19 @@ class FilterService : AccessibilityService() {
     /** Measures an AdapterView scroll on the tree worker (IPC), then moves the covers. */
     private fun probeList(e: AccessibilityEvent) {
         if (pendingList.getAndSet(AccessibilityEvent(e)) != null) return   // a probe is already queued
+        val gen = generation
+        val pkg = currentPkg
         treeWorker.execute {
             val ev = pendingList.getAndSet(null) ?: return@execute
             val dy = runCatching { listProbe.measure(ev) }.getOrNull()
             val at = listProbe.measuredAt
             val top = listProbe.top; val bottom = listProbe.bottom; val boundsAt = listProbe.boundsAt
-            if (dy != null && dy != 0) main.post { overlay.within(top, bottom, boundsAt); scroll.addMove(dy, sentAt = at); onContentMoved() }
+            if (dy != null && dy != 0) main.post {
+                if (generation != gen || currentPkg != pkg) return@post
+                overlay.within(top, bottom, boundsAt)
+                scroll.addMove(dy, sentAt = at)
+                onContentMoved()
+            }
         }
     }
 
@@ -1242,11 +1255,19 @@ class FilterService : AccessibilityService() {
                 val tf = SystemClock.elapsedRealtimeNanos()
                 val finder = prefs.regionFinder
                 val cm = cellMap
-                val cellMask = if (treeRegions != null || finder == RegionFinder.RULES || cm == null || local.isEmpty) null
+                val opened = treeRegions?.firstOrNull { Screenshot.isOpened(ints(it), ints(local)) }
+                val cellMask = if ((treeRegions != null && opened == null) || finder == RegionFinder.RULES || cm == null || local.isEmpty) null
                     else runCatching { cm.mask(bmp, local) }.onFailure { Log.e(TAG, "cellmap", it) }.getOrNull()
-                lastCellMask = cellMask
-                lastFinder = if (cellMask == null) "rules" else finder.name.lowercase()
-                seen = treeRegions ?: PhotoRegions.find(bmp, local, cellMask, finder == RegionFinder.UNION)
+                val parts = if (opened == null || cellMask == null) null
+                    else Screenshot.parts(ints(opened), PhotoRegions.find(bmp, local, cellMask, false).map { ints(it) }, Overlay.dp(this, AVATAR_MAX_DP))
+                if (parts != null) Log.d(TAG, "opened picture is a screenshot: ${parts.size} photos in it")
+                val byMap = treeRegions == null || parts != null
+                lastCellMask = if (byMap) cellMask else null
+                lastFinder = if (cellMask == null || !byMap) "rules" else finder.name.lowercase()
+                seen = when {
+                    parts != null -> treeRegions!!.filter { it !== opened && !Rect.intersects(it, opened!!) } + parts.map { Rect(it[0], it[1], it[2], it[3]) }
+                    else -> treeRegions ?: PhotoRegions.find(bmp, local, cellMask, finder == RegionFinder.UNION)
+                }
                 Log.d(TAG, "regions: ${seen.size} in %.1f ms (finder=$lastFinder, cellmap %.1f ms, tree=${treeRegions != null}, cs=${bmp.colorSpace?.name}, cfg=${bmp.config})"
                     .format(java.util.Locale.US, (SystemClock.elapsedRealtimeNanos() - tf) / 1e6, if (cellMask != null) cm!!.lastMs else 0.0))
                 tiles = when {

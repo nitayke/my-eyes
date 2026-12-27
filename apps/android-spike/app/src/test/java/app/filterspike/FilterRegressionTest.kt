@@ -38,11 +38,19 @@ class FilterRegressionTest {
                 dx = 0, dy = 0, maxScrollY = 0, itemCount = 30, fromIndex = 0,
             )
         )
-        // If real deltas exist, ListScrollProbe is not needed.
+        // ListView with maxScrollY == 0 never reports real item scroll deltas: small non-zero dy
+        // values are overscroll/bounce (WhatsApp phone logs, 27 Dec 2026), so ListScrollProbe must
+        // still handle it. A list with maxScrollY > 0 or horizontal dx does not use the probe.
+        assertTrue(
+            ListScrollProbe.appliesClass(
+                className = "android.widget.ListView",
+                dx = 0, dy = 14, maxScrollY = 0, itemCount = 50, fromIndex = 10,
+            )
+        )
         assertFalse(
             ListScrollProbe.appliesClass(
                 className = "android.widget.ListView",
-                dx = 0, dy = 120, maxScrollY = 0, itemCount = 50, fromIndex = 10,
+                dx = 0, dy = 120, maxScrollY = 2000, itemCount = 50, fromIndex = 10,
             )
         )
     }
