@@ -31,7 +31,7 @@
 
 ## 2. מפתח החתימה (upload key) – 10 דקות, פעם אחת
 > **נוצר (14 בדצמבר 2026):** `~/.keystores/imagefilter-upload.jks` (CN=Enay, alias `upload`) ו-`keystore.properties`.
-> ה-AAB של `bundlePlayRelease` נחתם בו (נבדק ב-jarsigner). נשאר לך: הסיסמה במנהל סיסמאות וגיבוי של קובץ ה-jks.
+> ה-AAB של `bundlePlayRelease` נחתם בו (נבדק ב-jarsigner). **קובץ ה-jks מגובה ב-Drive הפרטי של המפתח** (`imagefilter-upload.jks`, 27 בדצמבר 2026). נשאר: הסיסמה במנהל סיסמאות.
 
 Play App Signing מחזיק את מפתח האפליקציה עצמו. אתה מחזיק רק את מפתח ההעלאה. אם הוא אובד, אפשר
 לבקש מגוגל איפוס, אבל זה לוקח ימים. לכן: גיבוי.
