@@ -1,6 +1,7 @@
 {
- "model": "cellmap_ph5 (ml/out/cellmap_export_ph5)",
+ "model": "map100p (ml/out/cellmap_m100p/last.pt, exported to ml/out/cellmap_export_m100p)",
  "down": 4,
- "thr": 0.25,
- "note": "26 Dec 2026, spike only until it is tried on the phone (user's OK): the same misses as ph2b_d4, less extra area (phonetest 11.0% instead of 13.7%, WhatsApp 6.0 instead of 11.1)"
+ "pad": 32,
+ "thr": 0.2,
+ "note": "27 Dec 2026, spike only until it is tried on the phone: fewer missed photos than ph5 (19 of 25 over 92 dp), a quarter to a third less extra area, a third fewer emojis taken for photos"
 }
