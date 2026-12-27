@@ -1,6 +1,7 @@
 package app.filterspike
 
 import android.graphics.Rect
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import kotlin.math.abs
 
@@ -11,10 +12,10 @@ import kotlin.math.abs
  * few visible items through the accessibility tree and compares items seen in both this and the
  * previous event.
  *
- * Because [measure] runs asynchronously on the tree worker, the list can cross an item boundary
- * between event creation (`e.fromIndex`) and the live `src.getChild(i)` IPC; matching verifies
- * item geometry (horizontal bounds, unclipped height, and multi-item agreement) and tolerates a
- * small index shift instead of comparing two different messages.
+ * Matching uses each child node's stable accessibility identity (`AccessibilityNodeInfo.hashCode()`,
+ * backed by `View.mAccessibilityViewId` + `windowId`) grouped by index shift so stale `e.fromIndex`,
+ * full-width clipped photo rows, and recycled views cannot produce wrong-direction jumps (WhatsApp
+ * phone logs, 27 Dec 2026).
  *
  * Tree reads are IPC: call [measure] on the tree worker only, never on the scan path.
  */
@@ -27,6 +28,7 @@ class ListScrollProbe {
         val bottom: Int,
         val at: Long,
         val row: Int = -1,
+        val id: Int = 0,
     )
 
     private var key = ""
@@ -74,9 +76,11 @@ class ListScrollProbe {
             val t = if (r.top > list.top) r.top else UNKNOWN
             val b = if (r.bottom < list.bottom) r.bottom else UNKNOWN
             val row = c.collectionItemInfo?.rowIndex ?: -1
-            items += Item(r.left, r.right, t, b, at, row)
+            items += Item(r.left, r.right, t, b, at, row, c.hashCode())
         }
-        return measureItems(k, e.fromIndex, items)
+        val dy = measureItems(k, e.fromIndex, items)
+        Log.d(TAG, "list probe: from=${e.fromIndex} n=${items.size} dy=$dy")
+        return dy
     }
 
     /** Pure matching logic, unit-tested on the JVM without Android mocks. */
@@ -90,7 +94,9 @@ class ListScrollProbe {
             return null
         }
 
-        val match = matchByRow(prev, items) ?: matchByIndex(prev, items, fromIndex - from)
+        val hasIds = prev.any { it.id != 0 } && items.any { it.id != 0 }
+        val match = matchByRow(prev, items)
+            ?: if (hasIds) matchById(prev, items) else matchByIndex(prev, items, fromIndex - from)
         key = k
         from = if (match != null) fromIndex + match.err else fromIndex
         prev = items
@@ -99,7 +105,7 @@ class ListScrollProbe {
         return match.dy
     }
 
-    private class Match(val dy: Int, val at: Long, val score: Int, val err: Int)
+    private class Match(val dy: Int, val at: Long, val score: Int, val err: Int, val count: Int = 1)
 
     /** When AccessibilityNodeInfo provides live row indices, pair by row directly (never stale). */
     private fun matchByRow(prev: List<Item>, curr: List<Item>): Match? {
@@ -116,8 +122,41 @@ class ListScrollProbe {
     }
 
     /**
-     * Pairs [curr] against [prev] using the event's index delta, falling back to small shifts
-     * (±1, ±2) when the list moved past an item boundary before `src.getChild(i)` ran.
+     * Pairs visible children by their live view identity (`Item.id`), grouped by index shift
+     * `prevIndex - currIndex`. All non-recycled children share the exact same shift, so a view
+     * recycled from one end of the list to the other cannot corrupt or veto the real scroll.
+     */
+    private fun matchById(prev: List<Item>, curr: List<Item>): Match? {
+        val prevIdx = HashMap<Int, Int>(prev.size * 2)
+        for (j in prev.indices) {
+            val id = prev[j].id
+            if (id != 0) prevIdx[id] = j
+        }
+        val byShift = HashMap<Int, ArrayList<Pair<Item, Item>>>()
+        for (i in curr.indices) {
+            val id = curr[i].id
+            if (id == 0) continue
+            val j = prevIdx[id] ?: continue
+            val shift = j - i
+            byShift.getOrPut(shift) { ArrayList() }.add(prev[j] to curr[i])
+        }
+        var best: Match? = null
+        for ((_, pairs) in byShift) {
+            val m = verifyPairs(pairs, err = 0) ?: continue
+            if (best == null ||
+                m.count > best.count ||
+                (m.count == best.count && abs(m.dy) < abs(best.dy)) ||
+                (m.count == best.count && abs(m.dy) == abs(best.dy) && m.score > best.score)
+            ) {
+                best = m
+            }
+        }
+        return best
+    }
+
+    /**
+     * Fallback when node IDs are unavailable (unit tests): pairs [curr] against [prev] using the
+     * event's index delta, tolerating small shifts (±1, ±2).
      */
     private fun matchByIndex(prev: List<Item>, curr: List<Item>, expected: Int): Match? {
         var best: Match? = null
@@ -130,8 +169,6 @@ class ListScrollProbe {
             }
             if (pairs.isEmpty()) continue
             val m = verifyPairs(pairs, err) ?: continue
-            // A shifted alignment needs at least two agreeing edges (one full unclipped item or
-            // two items) so a single ambiguous clipped edge cannot hallucinate a shift.
             if (err != 0 && m.score < 2) continue
             if (err == 0 && m.score >= 2) return m
             if (best == null || m.score > best.score) best = m
@@ -144,6 +181,7 @@ class ListScrollProbe {
         var minDy = Int.MAX_VALUE
         var maxDy = Int.MIN_VALUE
         var score = 0
+        var count = 0
         var chosenDy = 0
         var chosenAt = 0L
         var bestWeight = 0
@@ -159,6 +197,7 @@ class ListScrollProbe {
             if (dy < minDy) minDy = dy
             if (dy > maxDy) maxDy = dy
             score += weight
+            count++
             if (weight > bestWeight) {
                 bestWeight = weight
                 chosenDy = dy
@@ -166,10 +205,11 @@ class ListScrollProbe {
             }
         }
         if (score == 0 || maxDy - minDy > MAX_SPREAD_PX) return null
-        return Match(chosenDy, chosenAt, score, err)
+        return Match(chosenDy, chosenAt, score, err, count)
     }
 
     companion object {
+        private const val TAG = "FilterSpike"
         private const val PROBE_ITEMS = 5
         internal const val UNKNOWN = Int.MIN_VALUE
         private const val EDGE_TOL = 2

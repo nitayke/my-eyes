@@ -13,8 +13,8 @@ import org.junit.Test
  */
 class ListScrollProbeTest {
 
-    private fun item(left: Int, right: Int, top: Int, bottom: Int, at: Long = 1000L, row: Int = -1) =
-        ListScrollProbe.Item(left, right, top, bottom, at, row)
+    private fun item(left: Int, right: Int, top: Int, bottom: Int, at: Long = 1000L, row: Int = -1, id: Int = 0) =
+        ListScrollProbe.Item(left, right, top, bottom, at, row, id)
 
     @Test
     fun appliesToListViewEvenWithSmallVerticalBounceDelta() {
@@ -185,6 +185,59 @@ class ListScrollProbeTest {
             probe.measureItems(
                 k, fromIndex = 5, items = listOf(
                     item(313, 1080, ListScrollProbe.UNKNOWN, 1160, at = 1110L),
+                )
+            )
+        )
+    }
+
+    @Test
+    fun fullWidthClippedPhotoRowsMatchedByNodeIdDoNotJumpBackwards() {
+        val probe = ListScrollProbe()
+        val k = "7/android.widget.ListView"
+        // Exact WhatsApp phone-log failure (12:44:06 / 12:44:09): two full-width (0..1080)
+        // clipped photo rows; top child has top=UNKNOWN, bottom child has bottom=UNKNOWN.
+        assertNull(
+            probe.measureItems(
+                k, fromIndex = 50, items = listOf(
+                    item(0, 1080, ListScrollProbe.UNKNOWN, 1400, at = 1000L, id = 101),
+                    item(0, 1080, 1420, ListScrollProbe.UNKNOWN, at = 1002L, id = 102),
+                )
+            )
+        )
+        // User scrolls UP (content moves DOWN by 200 px); new row id=103 enters at top while
+        // e.fromIndex is still stale at 50. Without node IDs, both clipped edges agreed on +1064!
+        assertEquals(
+            -200,
+            probe.measureItems(
+                k, fromIndex = 50, items = listOf(
+                    item(0, 1080, ListScrollProbe.UNKNOWN, 336, at = 1110L, id = 103),
+                    item(0, 1080, 356, 1600, at = 1112L, id = 101),
+                    item(0, 1080, 1620, ListScrollProbe.UNKNOWN, at = 1114L, id = 102),
+                )
+            )
+        )
+    }
+
+    @Test
+    fun recycledViewAtOppositeEndDoesNotCorruptNodeIdMatch() {
+        val probe = ListScrollProbe()
+        val k = "7/android.widget.ListView"
+        assertNull(
+            probe.measureItems(
+                k, fromIndex = 50, items = listOf(
+                    item(0, 1080, ListScrollProbe.UNKNOWN, 1200, at = 1000L, id = 101),
+                    item(0, 1080, 1220, 1600, at = 1002L, id = 102),
+                )
+            )
+        )
+        // Row id=102 scrolled off the bottom and was recycled as the new top row (still id=102),
+        // while row id=101 stayed on screen and moved down by 200 px.
+        assertEquals(
+            -200,
+            probe.measureItems(
+                k, fromIndex = 50, items = listOf(
+                    item(0, 1080, 100, 480, at = 1110L, id = 102),
+                    item(0, 1080, 500, 1400, at = 1112L, id = 101),
                 )
             )
         )
