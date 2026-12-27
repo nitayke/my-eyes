@@ -1,6 +1,7 @@
 {
- "model": "cellmap_ph2b_d4 (ml/out/cellmap_ph2b_d4/best.pt)",
+ "model": "map100p (ml/out/cellmap_m100p/last.pt, exported to ml/out/cellmap_export_m100p)",
  "down": 4,
+ "pad": 32,
  "thr": 0.2,
- "note": "16 Dec 2026: DOWN=4 (1/4-res), 0/265 missed on phonetest, 13.7% extra area, 5.33 regions/screen"
+ "note": "27 Dec 2026, spike only until it is tried on the phone: fewer missed photos than ph5 (19 of 25 over 92 dp), a quarter to a third less extra area, a third fewer emojis taken for photos"
 }

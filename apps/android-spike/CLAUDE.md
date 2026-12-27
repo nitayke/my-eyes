@@ -389,6 +389,8 @@ GPU + `f30g` + `cellmap_ph5` scroll run (26 Dec 2026, spike build, `tools/build/
   User-Agent (the default one names the Android build). A new report field = schema 2 (supabase/README.md).
   Per-app: the day's top 6 of the `ReportApps` allowlist (~30 photo-heavy apps, by covers then scans), the rest as "other";
   the allowlist must match `schema.ts` and docs/metrics.md section 4 (`MetricsReportTest.allowlistMatchesServerAndDocs`).
+- **Git tags (user, 27 Dec 2026):** every version bump gets a tag `v<versionName>`, and every bundle uploaded with `--commit`
+  gets `play-<versionCode>` on the exact commit it was built from (assets included), so what is on Play can be read from git.
 - **Play uploads (17 Dec 2026):** `tools/play_upload.py` (Play Developer API, service account
   `play-upload@enay-play.iam.gserviceaccount.com`, key at `~/.play/enay-play-upload.json`, outside the repo; never print it).
   Default = dry run in a discarded edit; `--commit` publishes to the track (ask the user first); `--check` lists tracks.
