@@ -3208,3 +3208,18 @@ Seven needless covers and one miss, all from the user's phone; one picture was d
   On the ten old and new reports of a whole WhatsApp picture it helps little: 6 -> 5 covered at level 2 balanced, 8 -> 7 at level 3, 7 -> 7 and 9 -> 9 strict, and one of those left is covered in part. Seven of the ten are one photo, where only a better model helps.
 - **The miss is not the model's and not this rule's.** The dress is covered at levels 2 and 3, balanced and strict, as the drawn box and as a whole screen with black, dark or white around it (`fn_check.py`), and all three maps find it. A drawn box means the app had no region there.
   Found by reading the code: with any list on a WhatsApp screen only the images inside the list counted, so a photo opened above a strip of thumbnails was dropped and nothing asked the map. Fixed in `WhatsAppPhotos.kt`; **that this was the user's screen is a guess**, no screen structure was saved. To check on the phone.
+
+## The two looks are joined in the best way already, and a third look adds nothing (27 Dec 2026, f31g, locked v11)
+
+Two of the reports above were covered only because of the nearer view, so its rule was looked at again. Phone regions over 302 px with a possible woman, needless covers at equal found, threshold from four fifths and numbers from the last (20 splits), every region looked at twice; in brackets the 95% interval of the paired difference to the app's rule (`ml/out/auto/duo/combine.py`, `combine3.py`).
+
+| | level 2 at 92% | level 2 at 97% | level 3 at 88% | level 3 at 94% |
+|---|---|---|---|---|
+| first view only | 2.5 (0 to +2.0) | 5.5 (-.2 to +3.4) | 4.9 (-.7 to +2.5) | 9.8 (-2.8 to +2.8) |
+| **first + 12% nearer, mean (the app)** | **1.4** | **4.0** | **4.2** | **10.1** |
+| + mirrored | 1.5 (-.4 to +.9) | 4.1 (-1.3 to +1.0) | 3.7 (-1.2 to +.5) | 9.8 (-1.6 to +1.1) |
+| + mirrored and nearer | 1.4 (-.7 to +.3) | 4.4 (-.9 to +1.8) | 5.0 (-.4 to +1.6) | 11.0 (-.9 to +2.4) |
+| seven views (also 25% nearer, upper and lower four fifths) | 1.4 (-.7 to +.3) | 3.8 (-1.6 to +.8) | 4.8 (-.8 to +1.6) | 9.6 (-2.4 to +2.3) |
+
+- Eight other ways to join the two views (one of them alone, 2/3 and 1/3 weights, the lower, the higher, the mean minus a part of the gap, the mean of the shares) are the same or worse. Both views have to agree ("the lower"): 2.0 against 1.6% at 92%, so that is not the way to fewer needless covers either.
+- No third view: it would cost time on the phone and gives nothing. What is left of the needless covers is the model's, not the noise of one look.
