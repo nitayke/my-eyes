@@ -137,7 +137,7 @@ def apply_guide(rows, guide):
                 strong = int(bool(sw or br or (be + th + up >= 2)))
                 if r.get("t_strong") != strong:
                     n_v9 += 1
-                r = dict(r, t_strong=strong, t_casual=int(bool(r.get("t_casual")) or bool(be or th or up)))
+                r = dict(r, t_strong=strong, t_casual=1 if (be or th or up) else r.get("t_casual"))
         out.append(r)
     return out, n_v8, n_v9
 

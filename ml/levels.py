@@ -137,7 +137,7 @@ def to_v8(r):
 
 
 def to_v9(r):
-    """A training row labeled under an earlier guide, converted to guide v9 (27 Dec 2026): single-zone belly or upper thigh moves from level 2 (`t_strong`) to level 3, while 2+ of `{z_belly, z_thigh_up, z_shoulder | z_chest}` is `t_strong=1`. Rows with missing zone labels keep their v8 targets."""
+    """A training row labeled under an earlier guide, converted to guide v9 (27 Dec 2026): single-zone belly or upper thigh moves from level 2 (`t_strong`) to level 3, while 2+ of `{z_belly, z_thigh_up, z_shoulder | z_chest}` is `t_strong=1`. Rows with missing zone labels keep their v8 targets. An unknown level 3 stays unknown."""
     r = to_v8(r)
     if r.get("t_nude") == 1 or r.get("t_woman") == 0:
         return r
@@ -147,4 +147,4 @@ def to_v9(r):
     sw, br, be, sh, th = (int(bool(v)) for v in req)
     up = int(bool(sh) or bool(r.get("z_chest")))
     strong = int(bool(sw or br or (be + th + up >= 2)))
-    return dict(r, t_strong=strong, t_casual=int(bool(r.get("t_casual")) or bool(be or th or up)))
+    return dict(r, t_strong=strong, t_casual=1 if (be or th or up) else r.get("t_casual"))

@@ -39,6 +39,8 @@ v11 (27 Dec 2026) = v10 + ml/locked_test_fixes_v11.jsonl + ml/locked_test_add_v1
 15 clear mistakes (8 strapless or off-the-shoulder dresses and 5 necklines, slits or leggings had been called modest). 87 pictures of two searches for crowds got `slice: crowd`: every person in them is tiny, the guide asks the skin
 questions only from 1/6 of the picture's height on, and the labelers had split 32 to 53; they count at levels 1 and 2 and not at level 3 (a tenth of the level-3 positives were such crowds, and they had set the app's level-3 thresholds).
 New: 142 photos of Wikimedia Commons (set commons3: 81 nude or implied, 61 that show no nudity, mostly men; two Haiku votes agreed), half dev and half test by series. Again kinder to every model than the version before.
+v12 (27 Dec 2026) = v11 + ml/locked_test_fixes_v12.jsonl: guide v9 (user, 27 Dec 2026): one bare belly or one bare upper thigh alone is level 3. 67 rows (51 phone regions, 16 of the web sets) move from `l2_strong` to `shoulders`; found by the answers the labels
+were made from, and the main session looked at every one (3 that the answers would move stay: a bra-like top, a bodysuit, a strip of belly over shorts). Web rows without zone answers (25) keep their label. Level 2 and level 3 of v11 and v12 are never compared.
 
 Two numbers, each on its own rows (the set is not balanced, and need not be):
   - recall: share of positives covered (L1 nude rows for the nude rule, L2 strong rows for the level-2 rule);
@@ -59,14 +61,14 @@ os.environ.setdefault("LETTERBOX", "stretch")
 os.environ.setdefault("OUTPUTS", "zones")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11")
+VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12")
 VERSION = os.environ.get("LOCKED_VERSION", VERSIONS[-1])
 MANIFEST = f"ml/locked_test_{VERSION}.jsonl"
 FIXES = {"v2": ("v1", "ml/locked_test_fixes_v2.jsonl"), "v3": ("v2", "ml/locked_test_fixes_v3.jsonl"),
          "v5": ("v4", "ml/locked_test_fixes_v5.jsonl"), "v6": ("v5", "ml/locked_test_fixes_v6.jsonl"),
          "v7": ("v6", "ml/locked_test_fixes_v7.jsonl"), "v8": ("v7", "ml/locked_test_fixes_v8.jsonl"),
          "v9": ("v8", "ml/locked_test_fixes_v9.jsonl"), "v10": ("v9", "ml/locked_test_fixes_v10.jsonl"),
-         "v11": ("v10", "ml/locked_test_fixes_v11.jsonl")}  # version -> (base version, fixes file)
+         "v11": ("v10", "ml/locked_test_fixes_v11.jsonl"), "v12": ("v11", "ml/locked_test_fixes_v12.jsonl")}  # version -> (base version, fixes file)
 ADD = {"v11": "ml/locked_test_add_v11.jsonl"}  # version -> new rows, with their sha1
 NEG_CATS = ("no_person", "man", "modest_woman", "level3_only", "drawing", "other_neg")
 TW = 0.40  # the app's level-2 woman gate (assets/modesty_320.json rule)
