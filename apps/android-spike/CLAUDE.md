@@ -200,6 +200,8 @@ TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the sc
 GPU + `f30g` + `cellmap_ph5` scroll run (26 Dec 2026, spike build, `tools/build/battery_20261226_2018/`): on 11.6 %/h (251 / 379 mAh/h, 93->91% and 85->82%, max 39 C), off 9.2 %/h (252 / 252 mAh/h, 90->88% and 87->85%), extra **+2.3 %/h (+25%)** vs +4.3 %/h (+50%) on CPU in Dec 17; Facebook jank 3.23/5.00% on vs 1.89/1.95% off, YouTube jank 4.60% on vs 2.17% off; PSS 208–221 MB; 2 h screen-off idle with wireless adb: 82->79% (~1.6 %/h). Active phases completed cleanly; `accelerometer_rotation` was turned on by a feed app and reset to 0 after.
 
 ## Hard-won facts (don't rediscover these)
+- **WhatsApp's tree says where the images are, not which are photos** (27 Dec 2026). `WhatsAppPhotos.kt`: images inside the list count only when the list is the screen (half of it, or there is a text field); a strip of thumbnails is not. Before, a photo opened next to
+  any list was never judged. `Screenshot.kt`: an opened picture (over half the screen) is asked about photo by photo when the map finds several in it. Log: `wa tree: ... lists= input= images=` and `opened picture is a screenshot`. Not checked on the phone yet.
 - **Protected screens (`SecureGate`, 15 Dec 2026, phone):** `takeScreenshotOfWindow` fails with
   `ERROR_TAKE_SCREENSHOT_SECURE_WINDOW` (6) on FLAG_SECURE windows; `takeScreenshot` (display, API 30-33 or "always the
   whole screen" in the spike panel) returns them pure black with no error, so the spike's display mode tests the old-API

@@ -48,7 +48,7 @@ Notes and plans of 24-27 Dec, word for word: [docs/archive/ml-runs-2026-12-24-to
    - Before the training, on this PC: `ml/leak_sigs.py` against the locked test (v11's new pictures are in its list), then `ml/f32_lists.py`; pictures that the teachers call exposed and the phone model does not stay out (on web pictures three of four of these are the teachers' mistakes: clothes without a person, sleeveless tops); those that only the
      phone model calls exposed are drawn more often.
    - Emojis as pictures of nobody (`ml/emoji_regions.py pack`: 10,328 regions, `"nobody": true` = the teachers are not asked). f31g still covers 3.0% of the people and hand emojis it never saw at level 2.
-   - State: 166,646 pictures kept, 139 near-copies of test pictures out, check run passed, `modesty-long-f32full` pushed 27 Dec 10:55 (30,000 steps, about 5 hours, plus the queue).
+   - State: 166,646 pictures kept, 139 near-copies of test pictures out, check run passed, `modesty-long-f32full` pushed 27 Dec 10:55 (30,000 steps, about 5 hours), running since 12:25: after 55 minutes of the log 4,000 steps, `skipped` 0, `gap` .047. Judge it also on the eight reports of 27 Dec (RESULTS.md).
    - Watch in the first 20 minutes: `skipped` ~0, `gap` falling. Judge it like f31g; it goes to the user only if it is better.
 3. **The map:** a few days of use on the user's phone, then Play with the user's OK.
 4. **Labels for the next teachers:** still to use guide v8: `build_ft14.py`, `build_hard.py` (`z_back` out of the level-2 zones). `women4` parts 21-38 are not labeled. No bulk labeling with our own agents since 27 Dec (user); batches for Antigravity go through the user.

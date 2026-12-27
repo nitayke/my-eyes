@@ -3187,3 +3187,24 @@ So who is wrong, the teachers or the phone model? The women of the locked phone 
 - **Needless covers of two maps must be counted by place, not by cut.** Counted by cut, the new map had 3 needless covers at level 2 balanced against 1 and looked worse. All but one lay on photos that `ph5` covers too: the teachers' `strong` fell from .39 to .26 or from .30 to .26 because the cut moved by 20 to 60 px. `map_real_use.py` now takes
   a place as right when the teachers cover any map's cut of it. It also knows the app's rule for side strips of a carousel (nudity only).
 - Export: 866 KB, the same numbers as torch (difference .00001), 8.7 ms on the Redmi against 7.4 for `ph5` (XNNPACK, 4 threads, `tools/bench_cellmap.sh`; on the GPU 13.0 against 10.4). Assets with the sidecar (`pad` 32): `ml/out/app_assets_map100p/`. In the spike since 27 Dec 11:13 (0.6.3); 52 scans of YouTube there without an error.
+
+## The first eight reports on f31g + map100p (0.6.3, 27 Dec 2026, level 2 balanced)
+
+Seven needless covers and one miss, all from the user's phone; one picture was dropped by the child gate and nobody saw it. `strong` of the phone model as reported, against the teachers' on the same cut (cover from .107):
+
+| report | what it is | phone model | teachers | why |
+|---|---|---|---|---|
+| WhatsApp status, whole screen | woman in a sweatshirt cutting an onion | .40 | .18 | model; both unsure (one teacher .93) |
+| Chrome | hand on dough, taken for nudity | nude .34 | nude .01 | model; on the saved file only .07 |
+| WhatsApp, small round picture | dark sleeveless-looking top | .15 | .01 | model; second view only |
+| WhatsApp, a screenshot of a page | modest dress, and at the edge half a woman in swimwear | .95 | .99 | right about the edge, but it covered the whole screen: the app |
+| Facebook reel | long white dress, mirror | .36 | .06 | model |
+| WhatsApp status with an ad | long skirt, long sleeves | .19 | .11 | model, at the threshold |
+| WhatsApp, **missed** | long dress, thin straps, deep neckline | .31 | .69 | the app never asked: the user had to draw the box |
+
+- The four modest women and the hand lie under the teachers' own bar (`strong` .265, nude .05, `ml/real_use.py`), so the teachers would cover none of them: this is what f32 trains on. The reports stay test data.
+- **An opened picture that is a screenshot** (`Screenshot.kt`, 0.6.4): the tree gives one image, so a small photo in it was judged together with everything around it. Now the map's photos in it are judged one by one, unless one of them is 60% of the picture.
+  Made-up screens from the locked test (level 2 balanced, 120 each, `ml/out/auto/duo/wa_split.py`): exposed photo + modest photo in a white feed 92 -> 110 covered; exposed photo that fills the viewer 111 -> 110 (one lost); two modest photos 4 -> 2 screens covered.
+  On the ten old and new reports of a whole WhatsApp picture it helps little: 6 -> 5 covered at level 2 balanced, 8 -> 7 at level 3, 7 -> 7 and 9 -> 9 strict, and one of those left is covered in part. Seven of the ten are one photo, where only a better model helps.
+- **The miss is not the model's and not this rule's.** The dress is covered at levels 2 and 3, balanced and strict, as the drawn box and as a whole screen with black, dark or white around it (`fn_check.py`), and all three maps find it. A drawn box means the app had no region there.
+  Found by reading the code: with any list on a WhatsApp screen only the images inside the list counted, so a photo opened above a strip of thumbnails was dropped and nothing asked the map. Fixed in `WhatsAppPhotos.kt`; **that this was the user's screen is a guess**, no screen structure was saved. To check on the phone.
