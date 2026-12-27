@@ -297,7 +297,7 @@
     <string name="contact_sub">תמונה שהתפספסה, כיסוי מיותר או שאלה</string>
     <!-- The mail opens ready in the phone's mail app; the user reads it, changes it and sends it. -->
     <string name="contact_subject">משוב על %1$s</string>
-    <string name="contact_body">כתבו כאן מה קרה, ובאיזו אפליקציה. אפשר לצרף צילום מסך, זה עוזר לנו מאוד. בבקשה בלי תמונות עירום, ובלי שמות או הודעות פרטיות.\n\n\n\nהפרטים האלה עוזרים לנו להבין, ואפשר למחוק אותם:\nגרסה: %1$s\nרמה: %2$d\nרגישות: %3$s\nטלפון: %4$s\nאנדרואיד: %5$s</string>
+    <string name="contact_body">כתבו כאן מה קרה, ובאיזו אפליקציה. אפשר לצרף צילום מסך, זה עוזר לנו מאוד. בבקשה בלי תמונות עירום, בלי תמונות של קטינים, ובלי שמות או הודעות פרטיות.\n\n\n\nהפרטים האלה עוזרים לנו להבין, ואפשר למחוק אותם:\nגרסה: %1$s\nרמה: %2$d\nרגישות: %3$s\nטלפון: %4$s\nאנדרואיד: %5$s</string>
     <string name="contact_no_mail_app">לא מצאנו אפליקציית מייל בטלפון. הכתובת שלנו: %1$s</string>
     <string name="nav_back">חזרה</string>
 
