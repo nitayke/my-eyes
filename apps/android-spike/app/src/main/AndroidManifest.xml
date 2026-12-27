@@ -74,18 +74,6 @@
                 android:resource="@xml/accessibility_config" />
         </service>
 
-        <!-- Quick settings: pause for 15 minutes. -->
-        <service
-            android:name=".FilterTile"
-            android:exported="true"
-            android:icon="@drawable/ic_eye"
-            android:label="@string/tile_label"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-        </service>
-
         <!-- A short look whether the filter still runs, and the same after an update of the app. -->
         <service
             android:name=".StopCheck"

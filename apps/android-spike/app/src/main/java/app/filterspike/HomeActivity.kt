@@ -1,11 +1,8 @@
 package app.filterspike
 
 import android.Manifest
-import android.app.StatusBarManager
-import android.content.ComponentName
 import android.content.Intent
 import android.content.SharedPreferences
-import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -85,7 +82,6 @@ class HomeActivity : AppCompatActivity() {
             onRevealButton = { prefs.revealButton = it; refresh() },
             onAutoSkip = { prefs.autoSkip = it; refresh() },
             onSecureReset = { prefs.clearSecureAnswers(); refresh() },
-            onAddTile = ::addTile,
             onNotice = { yes ->
                 prefs.noticeAsked = true
                 if (yes && Build.VERSION.SDK_INT >= 33) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -165,7 +161,6 @@ class HomeActivity : AppCompatActivity() {
         }
         // The service connected, or its model was loaded, failed or was closed.
         ModelState.onChange = { runOnUiThread { refresh() } }
-        FilterService.onPauseChange = { runOnUiThread { refresh() } }
         refresh()
         Stats.prefs(this).registerOnSharedPreferenceChangeListener(statsListener)
         FlavorHooks.onHomeResume(this)
@@ -176,7 +171,6 @@ class HomeActivity : AppCompatActivity() {
         super.onPause()
         Stats.prefs(this).unregisterOnSharedPreferenceChangeListener(statsListener)
         ModelState.onChange = null
-        FilterService.onPauseChange = null
         main.removeCallbacks(recheck)
     }
 
@@ -192,30 +186,12 @@ class HomeActivity : AppCompatActivity() {
         val connected = FilterService.instance != null
         val comesBack = Ui.autostartAllowed(this) != false
         val down = downMs()
-        val status = HomeStatus.status(prefs.consented, Ui.isServiceEnabled(this), connected, ModelState.ready, down, comesBack, pausedTill() != 0L)
+        val status = HomeStatus.status(prefs.consented, Ui.isServiceEnabled(this), connected, ModelState.ready, down, comesBack)
         // A service that does not come back sends no event: look again once, when the wait for it is over.
         main.removeCallbacks(recheck)
         // In the other states only the time of the last check gets old.
         main.postDelayed(recheck, if (status == FilterStatus.Starting && !connected) HomeStatus.patienceMs(comesBack) - down + 100L else REDRAW_MS)
         return status
-    }
-
-    private fun pausedTill() = FilterService.instance?.pausedTill ?: 0L
-
-    /** Android's own question whether to add our button to the quick settings (Android 13+; before that people add it while they edit them). */
-    private fun addTile() {
-        if (Build.VERSION.SDK_INT < 33) return
-        getSystemService(StatusBarManager::class.java)?.requestAddTileService(
-            ComponentName(this, FilterTile::class.java), getString(R.string.tile_label), Icon.createWithResource(this, R.drawable.ic_eye), mainExecutor,
-        ) { result ->
-            when {
-                result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
-                    result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> prefs.tileAdded = true
-                result != StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED ->
-                    Toast.makeText(this, R.string.home_tile_failed, Toast.LENGTH_LONG).show()
-            }
-            refresh()
-        }
     }
 
     /** The pinned main button, for the status it was drawn with. */
@@ -224,7 +200,6 @@ class HomeActivity : AppCompatActivity() {
             FilterStatus.NoConsent -> DisclosureActivity.open(this)
             FilterStatus.ServiceOff -> GuideActivity.open(this, GuideKind.Accessibility)
             FilterStatus.ServiceKilled, FilterStatus.ModelFailed -> GuideActivity.open(this, GuideKind.Restart)
-            FilterStatus.Paused -> { FilterService.instance?.resumeNow(); refresh() }
             FilterStatus.Starting, FilterStatus.Running, null -> {}
         }
     }
@@ -260,8 +235,6 @@ class HomeActivity : AppCompatActivity() {
             level = prefs.modestyLevel,
             askLevel = !prefs.levelChosen,
             askNotice = !prefs.noticeAsked && !StopNotice.mayNotify(this),
-            pausedUntil = pausedTill().let { if (it == 0L) "" else FilterTile.hour(this, it) },
-            offerTile = Build.VERSION.SDK_INT >= 33 && !prefs.tileAdded,
             checkedToday = today.checked,
             coveredToday = today.covered,
             lastCheck = HomeStatus.sinceCheck(Stats.lastCheck(this), System.currentTimeMillis(), ZoneId.systemDefault()),

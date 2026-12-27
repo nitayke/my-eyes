@@ -101,11 +101,6 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("noticeAsked", false)
         set(v) = sp.edit().putBoolean("noticeAsked", v).apply()
 
-    /** Our button is in the quick settings ([FilterTile]). */
-    var tileAdded: Boolean
-        get() = sp.getBoolean("tileAdded", false)
-        set(v) = sp.edit().putBoolean("tileAdded", v).apply()
-
     /** Cover sensitivity (spec 3.3.9.1). BALANCED = the model's default thresholds. */
     var sensitivity: Sensitivity
         get() = sp.getString("sensitivity", null)?.let { runCatching { Sensitivity.valueOf(it) }.getOrNull() }

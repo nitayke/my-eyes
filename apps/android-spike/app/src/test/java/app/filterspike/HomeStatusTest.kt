@@ -16,8 +16,7 @@ class HomeStatusTest {
         model: Boolean? = true,
         downMs: Long = 0,
         comesBack: Boolean = true,
-        paused: Boolean = false,
-    ) = HomeStatus.status(consented, switchedOn, connected, model, downMs, comesBack, paused)
+    ) = HomeStatus.status(consented, switchedOn, connected, model, downMs, comesBack)
 
     @Test
     fun active_onlyWithALoadedModel() {
@@ -32,14 +31,6 @@ class HomeStatusTest {
         assertEquals("consent withdrawn while the switch is off", FilterStatus.NoConsent, status(consented = false, switchedOn = false))
         assertEquals(FilterStatus.ServiceOff, status(switchedOn = false, connected = false))
         assertEquals("a model left from before says nothing", FilterStatus.ServiceOff, status(switchedOn = false, connected = false, model = true))
-    }
-
-    @Test
-    fun aPause_isNotAFault() {
-        assertEquals(FilterStatus.Paused, status(paused = true))
-        assertEquals("the model may be loading meanwhile", FilterStatus.Paused, status(paused = true, model = null))
-        assertEquals("a pause ends with the service", FilterStatus.ServiceOff, status(paused = true, switchedOn = false, connected = false))
-        assertEquals("nothing is filtered without consent", FilterStatus.NoConsent, status(paused = true, consented = false))
     }
 
     @Test

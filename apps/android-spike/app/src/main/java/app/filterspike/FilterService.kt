@@ -214,8 +214,7 @@ class FilterService : AccessibilityService() {
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_ON) {
-                endPauseIfOver()   // the phone slept, and with it the timer
-                if (pausedTill == 0L) DailyMetrics.onScreen(this@FilterService, true)
+                DailyMetrics.onScreen(this@FilterService, true)
                 return
             }
             if (intent?.action != Intent.ACTION_SCREEN_OFF) return
@@ -441,60 +440,10 @@ class FilterService : AccessibilityService() {
         if (prefs.consented) ensureStarted() else stopFiltering()
     }
 
-    // ---- the pause of the quick-settings tile ([FilterTile]; user, 26 Dec 2026) ----------------
-
-    /** When the pause ends, in [SystemClock.elapsedRealtime]. Never saved: a service that starts again filters. */
-    private var pauseEnd = 0L
-    /** The same by the clock on the wall, for the tile and the home screen. 0 = no pause. */
-    @Volatile var pausedTill = 0L
-        private set
-    private val endPause = Runnable { endPauseIfOver() }
-
-    /** The filter works now, or is paused: the tile has something to do. Not when the model could not be loaded. */
-    val isFiltering get() = started && ModelState.ready != false
-
-    /** Every app is treated like one without filtering for [ms]: no capture, no covers. The filter comes back by itself. Main thread. */
-    fun pauseFor(ms: Long) {
-        if (!started) return
-        pauseEnd = SystemClock.elapsedRealtime() + ms
-        pausedTill = System.currentTimeMillis() + ms
-        main.removeCallbacks(endPause)
-        main.postDelayed(endPause, ms)
-        cancelScans()
-        generation++
-        excluded = true
-        overlay.detach()
-        secureGate.hide()
-        DailyMetrics.onFilterStopped(this)
-        onPauseChange?.invoke()
-    }
-
-    /** Ends the pause now. Main thread. */
-    fun resumeNow() {
-        if (pausedTill == 0L) return
-        pauseEnd = 0L
-        pausedTill = 0L
-        main.removeCallbacks(endPause)
-        onPauseChange?.invoke()
-        if (!started) return
-        DailyMetrics.onFilterStarted(this)
-        excluded = isExcluded(currentPkg)
-        if (excluded) return
-        under = null
-        overlay.attach()
-        onMotion("window", WINDOW_DEBOUNCE_MS)
-    }
-
-    /** The timer stands still while the phone sleeps, this clock does not: asked at every event and when the screen goes on. */
-    private fun endPauseIfOver() {
-        if (pausedTill != 0L && SystemClock.elapsedRealtime() >= pauseEnd) resumeNow()
-    }
-
     /** Consent withdrawn in the app: remove every overlay and stop capturing at once. */
     private fun stopFiltering() {
         if (!started) return
         started = false
-        resumeNow()   // consent given again starts without the old pause
         DailyMetrics.onFilterStopped(this)
         FlavorHooks.onServiceStopped(this)
         if (screenOffRegistered) {
@@ -537,7 +486,6 @@ class FilterService : AccessibilityService() {
 
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         if (!ensureStarted()) return
-        endPauseIfOver()
         if (e.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) return onWindowsChanged()   // it names no package
         val pkg = e.packageName?.toString() ?: return
         if (pkg in OVERLAY_PKGS && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) onSystemWindow()
@@ -2172,7 +2120,7 @@ class FilterService : AccessibilityService() {
     private fun isNoApp(pkg: String): Boolean = pkg == packageName || pkg in OVERLAY_PKGS || pkg.contains("inputmethod") ||
         pkg == keyboardPackage(Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD))
 
-    private fun isExcluded(pkg: String): Boolean = pausedTill != 0L || isExcludedPackage(pkg) || pkg in prefs.excludedApps
+    private fun isExcluded(pkg: String): Boolean = isExcludedPackage(pkg) || pkg in prefs.excludedApps
 
     companion object {
         /** How long after the guide opened Settings an enable still brings the setup screen back. */
@@ -2233,8 +2181,6 @@ class FilterService : AccessibilityService() {
         }
         private const val TAG = "FilterSpike"
         @Volatile var instance: FilterService? = null
-        /** The home screen, while it is open: the pause of the tile began or ended. */
-        @Volatile var onPauseChange: (() -> Unit)? = null
 
         const val SCROLL_DEBOUNCE_MS = 140L
         /** Android's minimum interval between accessibility screenshots (ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT). */

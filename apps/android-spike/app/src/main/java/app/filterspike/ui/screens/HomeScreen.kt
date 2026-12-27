@@ -111,10 +111,6 @@ data class HomeUiState(
     val askLevel: Boolean = false,
     /** Android has not allowed notifications yet and the user was not asked: ask, once, whether to say it when the filter stops. */
     val askNotice: Boolean = false,
-    /** The hour the pause ends, while [status] is [FilterStatus.Paused]. */
-    val pausedUntil: String = "",
-    /** Our button is not in the quick settings, and Android can offer to add it. */
-    val offerTile: Boolean = false,
     val checkedToday: Int,
     val coveredToday: Int,
     /** null = never. */
@@ -167,8 +163,6 @@ class HomeActions(
     val onRevealButton: (Boolean) -> Unit,
     val onAutoSkip: (Boolean) -> Unit,
     val onSecureReset: () -> Unit,
-    /** Asks Android to offer our button for the quick settings. */
-    val onAddTile: () -> Unit = {},
     /** The answer to the one-time question about the notification. */
     val onNotice: (Boolean) -> Unit = {},
     val onVeilMode: (Int) -> Unit,
@@ -385,7 +379,6 @@ private fun mainButton(state: HomeUiState): Int? = when (state.status) {
     FilterStatus.ServiceOff -> if (state.ranBefore) R.string.action_turn_on_again else R.string.action_open_settings
     FilterStatus.Starting -> null
     FilterStatus.ServiceKilled, FilterStatus.ModelFailed -> R.string.action_restart
-    FilterStatus.Paused -> R.string.action_resume
     FilterStatus.Running -> when {
         !state.backgroundStepPending -> null
         state.background == BackgroundStep.Autostart -> R.string.action_autostart_step
@@ -401,7 +394,6 @@ private fun statusTitle(state: HomeUiState) = when (state.status) {
     FilterStatus.ServiceKilled -> R.string.status_service_killed_title
     FilterStatus.ModelFailed -> R.string.status_failed_title
     FilterStatus.Running -> R.string.status_on_title
-    FilterStatus.Paused -> R.string.status_paused_title
 }
 
 /** The sentence under the title; none when there is nothing to explain. */
@@ -411,7 +403,6 @@ private fun statusBody(state: HomeUiState): Int? = when (state.status) {
     FilterStatus.Starting -> R.string.status_starting
     FilterStatus.ServiceKilled -> R.string.status_service_killed
     FilterStatus.ModelFailed -> R.string.status_failed
-    FilterStatus.Paused -> R.string.status_paused
     FilterStatus.Running -> when {
         !state.backgroundStepPending -> null
         state.background == BackgroundStep.Autostart -> R.string.setup_autostart_intro
@@ -440,7 +431,6 @@ private fun TopRow(state: HomeUiState, modifier: Modifier = Modifier) {
                     FilterStatus.NoConsent -> R.string.status_pill_off
                     FilterStatus.ServiceOff -> if (state.ranBefore) R.string.status_pill_off else R.string.status_pill_action
                     FilterStatus.ServiceKilled, FilterStatus.ModelFailed -> R.string.status_pill_action
-                    FilterStatus.Paused -> R.string.status_pill_paused
                 }
             ),
             isActive = state.status == FilterStatus.Running,
@@ -453,16 +443,15 @@ private fun TopRow(state: HomeUiState, modifier: Modifier = Modifier) {
 @Composable
 private fun StatusBlock(state: HomeUiState, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     AnimatedContent(
-        targetState = state.status to state.pausedUntil,
-        contentKey = { it.first },
+        targetState = state.status,
         transitionSpec = {
             (fadeIn(NiMotion.default()) + scaleIn(NiMotion.default(), initialScale = 0.97f))
                 .togetherWith(fadeOut(NiMotion.default()))
         },
         modifier = modifier,
         label = "status",
-    ) { (status, pausedUntil) ->
-        val shown = state.copy(status = status, pausedUntil = pausedUntil)   // the one fading out keeps its own words
+    ) { status ->
+        val shown = state.copy(status = status)   // the one fading out keeps its own words
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 stringResource(statusTitle(shown)),
@@ -474,8 +463,7 @@ private fun StatusBlock(state: HomeUiState, onOpenSettings: () -> Unit, modifier
             val body = statusBody(shown)
             if (body != null) {
                 Text(
-                    // Only the pause names an hour; the other sentences have no place for it.
-                    (if (status == FilterStatus.Paused) stringResource(body, shown.pausedUntil) else stringResource(body)).noOrphan(),
+                    stringResource(body).noOrphan(),
                     style = NiType.Body.balanced(),
                     textAlign = TextAlign.Center,
                 )
@@ -769,11 +757,6 @@ private fun SettingsPage(
                     NiDivider(startIndent = 56.dp)
                     NiNavRow(R.drawable.ic_eye_off, stringResource(R.string.excluded_title),
                         stringResource(R.string.excluded_row_sub), onOpenExcluded)
-                    if (state.offerTile) {
-                        NiDivider(startIndent = 56.dp)
-                        NiNavRow(R.drawable.ic_power, stringResource(R.string.home_tile),
-                            stringResource(R.string.home_tile_sub), actions.onAddTile)
-                    }
                 }
                 if (state.hasSecureAnswers) {
                     NiTextButton(
