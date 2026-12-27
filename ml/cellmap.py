@@ -227,11 +227,16 @@ def _pad8(x):
 
 class TrainSet(torch.utils.data.Dataset):
     """Random crops of labeled screens. synth: (imgs, masks) arrays from ml/cellmap_synth.py, drawn with
-    probability synth_p. dark_p: light real screens get their UI turned to dark mode (photos untouched)."""
+    probability synth_p. dark_p: light real screens get their UI turned to dark mode (photos untouched).
+    emoji: a sheet of 32 px emojis (ml/out/map_inputs/emoji.webp), pasted on every third screen: they are never a photo (today's map takes a third of them for one, 27 Dec 2026)."""
 
     def __init__(self, screens, crop=(192, 128), n=4000, seed=0, synth=None, synth_p=0.5, dark_p=0.5,
-                 pseudo=None, pseudo_p=0.5):
+                 pseudo=None, pseudo_p=0.5, emoji=None):
         self.s, self.crop, self.n = screens, crop, n
+        self.emoji = None
+        if emoji:
+            e = torch.from_numpy(np.array(Image.open(emoji).convert("RGBA"))).permute(2, 0, 1).float() / 255
+            self.emoji = e.unfold(1, 32, 32).unfold(2, 32, 32).permute(1, 2, 0, 3, 4).reshape(-1, 4, 32, 32)
         self.synth, self.synth_p, self.dark_p = synth, synth_p, dark_p
         self.pseudo, self.pseudo_p = pseudo, pseudo_p
         self.rng = np.random.default_rng(seed)
@@ -270,6 +275,14 @@ class TrainSet(torch.utils.data.Dataset):
                 if photo.any() and rng.random() < 0.15:  # night photo: dark must not mean "not a photo"
                     x = torch.where(photo[None], x * rng.uniform(0.15, 0.5), x)
             x = x.clamp(0, 1)
+        if self.emoji is not None and rng.random() < 0.33:
+            x = x.clone()
+            for _ in range(5):
+                q = int(rng.integers(10, 58) * 4 // DOWN)  # 40-230 px of the phone
+                if rng.random() < 0.6 and q < min(x.shape[1:]):
+                    e = F.interpolate(self.emoji[rng.integers(len(self.emoji))][None], size=(q, q), mode="bilinear", align_corners=False, antialias=q < 32)[0].clamp(0, 1)
+                    y0, x0 = rng.integers(x.shape[1] - q), rng.integers(x.shape[2] - q)
+                    x[:, y0:y0 + q, x0:x0 + q] = x[:, y0:y0 + q, x0:x0 + q] * (1 - e[3:]) + e[:3] * e[3:]
         sc = rng.uniform(0.8, 1.25)  # zoom: other densities / font sizes
         if abs(sc - 1) > 0.02:
             size = (max(int(x.shape[1] * sc), 16), max(int(x.shape[2] * sc), 16))
@@ -588,7 +601,7 @@ def load_synth(pattern):
 
 
 def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 40), hardneg=0.0, flatw=False,
-          init=None, lr=3e-3, pseudo=None, pseudo_p=0.5):
+          init=None, lr=3e-3, pseudo=None, pseudo_p=0.5, emoji=None):
     os.makedirs(out, exist_ok=True)
     torch.manual_seed(seed)
     torch.set_num_threads(4)
@@ -597,17 +610,17 @@ def train(out, epochs, seed, synth_glob=None, n_per_epoch=2400, widths=(16, 32, 
     synth = load_synth(synth_glob) if synth_glob else None
     crop = (192 * (8 // DOWN), 128 * (8 // DOWN))
     ds = TrainSet([(d[0], d[1]) for d in tdata], crop=crop, n=n_per_epoch, seed=seed, synth=synth,
-                  dark_p=0.5 if synth_glob else 0.0, pseudo=load_synth(pseudo) if pseudo else None, pseudo_p=pseudo_p)
+                  dark_p=0.5 if synth_glob else 0.0, pseudo=load_synth(pseudo) if pseudo else None, pseudo_p=pseudo_p, emoji=emoji)
     dl = torch.utils.data.DataLoader(ds, batch_size=16, shuffle=True, num_workers=0)
     model, kind = CellNet(widths, down=DOWN), {}
     if init:  # fine-tune from a checkpoint (e.g. v2, whose training screens are lost): its widths win
         ck0 = torch.load(init, map_location="cpu")
         widths = tuple(ck0.get("widths", widths))
-        model = CellNet(widths, down=DOWN)
         kind = {k: ck0[k] for k in ("kind",) if k in ck0}
         if ck0.get("down", 8) == DOWN:
             model = from_ck(ck0)
         else:
+            model = CellNet(widths, down=DOWN)
             sd = {k: v for k, v in ck0["model"].items() if not k.startswith("stem.")}
             model.load_state_dict(sd, strict=False)
             print(f"init body+head from {init} (down {ck0.get('down', 8)} -> {DOWN}, ep {ck0.get('ep')}), lr {lr}", flush=True)
@@ -974,6 +987,7 @@ def main():
     ap.add_argument("--pseudo", default=None, help="train: <name>_imgs.npy of teacher-labeled phone screens "
                     "(ml/cellmap_teacher.py label)")
     ap.add_argument("--pseudo-p", type=float, default=0.5, help="train: their share among the non-synthetic draws")
+    ap.add_argument("--emoji", default=None, help="train: a sheet of 32 px emojis to paste on every third screen (ml/out/map_inputs/emoji.webp)")
     ap.add_argument("--no-apps", action="store_true", help="train: drop the rebuilt app_bench/cells screens")
     ap.add_argument("--down", type=int, default=8, choices=[4, 8], help="train: screen px per input px (4 or 8)")
     ap.add_argument("--part", default="dev", choices=["dev", "test", "mvtest", "phonetest", "watest"])
@@ -988,7 +1002,7 @@ def main():
         NO_APPS.append(True)
     if a.cmd == "train":
         train(a.out, a.epochs, a.seed, a.synth, a.n_per_epoch, tuple(int(v) for v in a.widths.split(",")),
-              a.hardneg, a.flatw, a.init, a.lr, pseudo=a.pseudo, pseudo_p=a.pseudo_p)
+              a.hardneg, a.flatw, a.init, a.lr, pseudo=a.pseudo, pseudo_p=a.pseudo_p, emoji=a.emoji)
     elif a.cmd == "kinds":
         ms, th = (a.models or a.out).split(","), [float(v) for v in a.thr.split(",")]
         res = kinds_eval(ms, a.synth, th) if a.synth else real_kinds_eval(ms, th)

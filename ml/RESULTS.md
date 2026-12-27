@@ -3154,3 +3154,36 @@ So who is wrong, the teachers or the phone model? The women of the locked phone 
 - The locked test has 207 such tiny regions too (14 of its 644 level-2 positives). Fitted without them the thresholds stay the same (strict, level 3) or move by a hair (balanced t_strong .107 -> .122), five folds inside .3 points: left as they are.
 - The user's 61 reports, level 2, balanced: 9 are still covered. Two are narrow strips at the side of a carousel (the app covers such strips only for nudity since 24 Dec), two are one tiny runner in a tank top, and the rest are a chat-list picture glued to an icon, a screenshot of a chat, a beige skirt that
   looks like skin, a woman from behind in jeans with a piece of the neighbour photo, and a cartoon of two brown horses.
+
+## Four new photo maps from 29,304 public screens (27 Dec 2026, `ml/cellmap_big.py`, `modesty-map-train-full`, two T4s, 1.5 h)
+13,219 web pages and 11,045 app screens with boxes, 5,040 app screens with the map teachers' answers only, 4,000 made-up screens; emojis pasted on every third view; 1.6M views for each net; no private screen. Regions the app would get, missed photos / extra area:
+
+| map @ threshold | MACs | phonetest (265) | WhatsApp chats (31) | web (370) | MobileViews (643) |
+|---|---|---|---|---|---|
+| `ph5` @.25 (the spike today) | 87M | 1 / 11.0% | **2 / 6.0%** | 19 / 9.8% | **14** / 24.2% |
+| w24 @.3 (the same net) | 87M | 0 / 11.2% | 4 / 9.3% | 18 / 9.7% | 20 / 14.8% |
+| w24 @.4 | | 0 / 9.0% | 5 / 7.6% | 20 / 7.8% | 26 / 12.3% |
+| map55 @.4 | 55M | 1 / 9.4% | 4 / 8.8% | 19 / 7.2% | 29 / 11.5% |
+| map100 @.3 | 115M | 0 / 13.9% | 4 / 10.7% | 18 / 8.3% | 16 / 14.8% |
+| map100 @.4 | | 0 / 11.2% | 4 / 8.4% | 18 / 7.0% | 23 / 12.5% |
+| map180 @.4 | 203M | 1 / 8.5% | 5 / 7.7% | 18 / 7.1% | 26 / 11.0% |
+
+- **Better everywhere but in WhatsApp**, whose wallpapers and bubbles they never saw: a quarter to a half less extra area on web pages and in other apps at about the same misses, and phone screens as good as `ph5`, which was trained on them. A box fits its photo (IoU >= .7) on web pages in 72% (map180) against 61%.
+- The size of the net hardly matters (w24 has 29 thousand weights, map180 452 thousand): the screens do.
+- Speed on this PC, one XNNPACK thread: `ph5` 3.4 ms, map55 4.5, map100 4.6, map180 7.7 (`ph5` takes 7.3 ms on the Redmi, so map100 about 10).
+- **Emojis: today's maps take a third of the emojis of a chat for a photo** and hand them to the model (485 test emojis of 60-230 px on the user's test chats: `ph5` 33% of hands and people, 29% of the others; `ph2b_d4` 44%, 35%), `ml/out/auto/duo/emoji_map.py`.
+- Map and model together on the user's 118 real screens (`ml/map_real_use.py`, new; f31g with its thresholds, the older five teachers judge), needless covers / photos found: `ph5` level 2 strict 3 / 51 of 54, balanced 1 / 46, level 3 balanced 1 / 58 of 62; `ph2b_d4` 5 / 49, 2 / 46, 2 / 58.
+
+**map100 trained on at home** (10 epochs, 27 minutes on this PC, on the user's 2,590 phone screens, which stay here, made-up screens and emojis; `ml/out/cellmap_m100p/last.pt`). Missed photos in all / those over 92 dp, which are the only ones the app sends to the model (`cellmap_compare.py` prints both now):
+
+| map @ threshold | MobileViews (643) | WhatsApp (31) | phonetest (265) | web (370) | over 92 dp, all | emojis taken for a photo, hands and people / others |
+|---|---|---|---|---|---|---|
+| `ph5` @.25 (the spike today) | 14 / 5, extra 24.2% | 2 / 0, 6.0% | 1 / 1, 11.0% | 19 / 19, 9.8% | 25 | 33% / 29% |
+| **map100p @.2** | 19 / 2, 15.1% | 3 / 0, 6.7% | 0 / 0, 10.0% | 17 / 17, 7.8% | **19** | 24% / 19% |
+| map100p @.25 | 21 / 4, 12.9% | 4 / 0, 4.8% | 1 / 1, 8.3% | 20 / 20, 6.9% | 25 | 17% / 15% |
+
+- **map100p @.2 is the next map of the spike:** at .25 it misses as many photos as `ph5` with a quarter to a half less extra area; .2 finds six more (recall comes first) and still adds less than `ph5` everywhere but in WhatsApp (+.7, inside the noise). The mean of the public and the home weights is no better.
+- With the phone model on the user's 118 real screens (f31g, level 2 strict / balanced, level 3 strict / balanced): found 52 / 47 / 61 / 58 instead of 51 / 46 / 60 / 58, needless 5 / 1 / 4 / 2 instead of 3 / 1 / 6 / 1, and a fifth fewer regions for the model (226 instead of 277; WhatsApp 11 instead of 22).
+- **Needless covers of two maps must be counted by place, not by cut.** Counted by cut, the new map had 3 needless covers at level 2 balanced against 1 and looked worse. All but one lay on photos that `ph5` covers too: the teachers' `strong` fell from .39 to .26 or from .30 to .26 because the cut moved by 20 to 60 px. `map_real_use.py` now takes
+  a place as right when the teachers cover any map's cut of it. It also knows the app's rule for side strips of a carousel (nudity only).
+- Export: 866 KB, the same numbers as torch (difference .00001), about 10 ms on the Redmi (estimated from this PC, not measured). Assets with the sidecar (`pad` 32): `ml/out/app_assets_map100p/`. Not in the app yet.

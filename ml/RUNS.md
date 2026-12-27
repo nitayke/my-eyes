@@ -6,9 +6,9 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 
 ## Current state (27 Dec 2026, morning)
 - **App model: f30g with the second view** (0.6.1, the user's phone and Play's open test): `ml/out/f30/f30g.pt`, assets `ml/out/app_assets_061/`. Rollback `ml/out/app_assets_beta8/` (f30b).
-- **Next model, ready and not installed: f31g** = f31's final weights, levels 2 and 3 fitted again on our labels: `ml/out/f31/f31g.pt` + `f31g.json`, assets `ml/out/app_assets_062/`, built into 0.6.2 on the branch `app-polish` (`../my-eyes-app`). As much found as f30g; needless covers at strict / balanced (locked v11): level 1 9.2 -> 6.9 / 4.0 -> 3.3%, level 2 5.6 -> 4.5 / 1.8 -> 1.6%, level 3 11.8 -> 10.9 / 5.2 -> 5.0%; on a
-  public collection that nobody trained on a tenth of the needless covers, on app screens a quarter (RESULTS.md, 27 Dec). It has guide v8 (thong = level 2, open back alone = level 3); the app's model does not. **The model file and `modesty_320.json` go into the assets TOGETHER.**
-- **Photo map:** `cellmap_ph5` @0.25 in the spike since 26 Dec 19:07 (the user tries it before Play gets it), `cellmap_ph2b_d4` in Play.
+- **In the spike since 27 Dec 08:41 (0.6.2): f31g** = f31's final weights, levels 2 and 3 fitted again on our labels: `ml/out/f31/f31g.pt` + `f31g.json`, assets `ml/out/app_assets_062/`, 0.6.2, merged into `main`; Play still has f30g (0.6.1). As much found as f30g; needless covers at strict / balanced (locked v11): level 1 9.2 -> 6.9 / 4.0 -> 3.3%, level 2 5.6 -> 4.5 / 1.8 -> 1.6%, level 3 11.8 -> 10.9 / 5.2 -> 5.0%; on a
+  public collection that nobody trained on a tenth of the needless covers, on app screens a quarter (RESULTS.md, 27 Dec). It has guide v8 (thong = level 2, open back alone = level 3); f30g does not. **The model file and `modesty_320.json` go into the assets TOGETHER.**
+- **Photo map:** `cellmap_ph5` @0.25 in the spike since 26 Dec 19:07 (the user tries it before Play gets it), `cellmap_ph2b_d4` in Play. **Next: map100p @.2** (`ml/out/app_assets_map100p/`), better than `ph5` on every count (RESULTS.md, 27 Dec); before it goes in: its speed on the Redmi (`tools/bench_cellmap.sh`) and the user's OK.
 - **Teachers of the phone model** (chosen on DEV): `ft8+ft10+ft12+ft17*3+lp1_raw=40:40,ft15=30:30,lp2=30:30` (`ml/merge_teachers.py`; averages of weights are one network each). Teachers never train on test rows; new ones only with new labels.
 - **What is left to learn from them: at most a factor of two** (needless at 97% of strong 2.1% against 1.0%, level 3 at 95% 6.7% against 4.3%). The gap is on phone-like pictures it never saw: there nothing moved after step 20,000 of f31. So the next training is about different pictures, not about steps.
 - **Judge a student with `bash ml/judge_student.sh NAME WEIGHTS OUTDIR`** (locked v11, five folds, real use, reports; 17-28 minutes), then `ml/app_eval.py` (features from `ml/kaggle_app_feats/f31`), `ml/out/auto/pub` (public collection), `ml/export_tflite.py`. No `ml/mix_head.py` for students whose teachers were mixed (`nude_mix`).
@@ -49,7 +49,7 @@ Notes and plans of 24-27 Dec, word for word: [docs/archive/ml-runs-2026-12-24-to
      phone model calls exposed are drawn more often.
    - Emojis as pictures of nobody (`ml/emoji_regions.py pack`: 10,328 regions, `"nobody": true` = the teachers are not asked). f31g still covers 3.0% of the people and hand emojis it never saw at level 2.
    - Watch in the first 20 minutes: `skipped` ~0, `gap` falling. Judge it like f31g; it goes to the user only if it is better.
-3. **The map:** `modesty-map-train-full` (four nets on 80,000 made-up screens and public web pages, with emojis pasted in) -> `ml/cellmap_compare.py` against `cellmap_ph5`, fine-tuning on the PC, export (notes in `ml/CLAUDE.md`).
+3. **The map:** map100p is ready (above): put `ml/out/app_assets_map100p/cellmap.*` into `app/src/spike/assets`, build, measure and install with the user's OK.
 4. **Labels for the next teachers:** still to use guide v8: `build_ft14.py`, `build_hard.py` (`z_back` out of the level-2 zones). `women4` parts 21-38 are not labeled. No bulk labeling with our own agents since 27 Dec (user); batches for Antigravity go through the user.
 
 Also open:

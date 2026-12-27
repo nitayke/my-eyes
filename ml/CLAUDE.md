@@ -130,6 +130,7 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
 - **Compare against v2 only on clean real screens:** the web test (`ml/data/region_bench`, 370 photos) is the only
   intact real test. App screens in `app_bench` are now REBUILT copies: v2 scores ~+0.05-0.12 extra area on them, so
   app numbers there are biased and only fair between two models both trained on the same rebuilt screens.
+- **Two maps on real screens: count needless covers by place, not by cut** (27 Dec 2026, `ml/map_real_use.py`): the teachers' answer on one photo flips when the cut moves by 20 px. And of the missed photos only those over 92 dp matter: smaller ones the app never checks.
 - **Compare at equal misses, not at equal threshold** (models calibrate differently), and read 0-2 missed photos of
   370 as noise. The real gap between runs is usually 1-2 pts of extra area.
 - **Do NOT train on the rebuilt screens** (`ml/ungrid_cells.py`): the model learns their blur and inpainted bands

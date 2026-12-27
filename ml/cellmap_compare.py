@@ -48,13 +48,14 @@ for part in sys.argv[1].split(","):
                 p = x["photo"]
                 x["strip"] = min(p[2] - p[0], min(p[3], b) - max(p[1], t)) < 200 and (p[1] <= t + 8 or p[3] >= b - 8)
                 x["id"] = (os.path.basename(row[0]), tuple(p))
+                x["asked"] = max(p[2] - p[0], p[3] - p[1]) > .234 * W  # larger than 92 dp: smaller pictures the app never sends to the model
                 R[s].append(x)
             E[s].append(rb.extra_area(boxes + ign, regs, H, W)); N[s].append(len(regs))
     base = np.array(E[specs[0][0]], float)
     for s in R:
         x = R[s]; e = np.array(E[s], float); rng = np.random.default_rng(0)
         d = [(e - base)[rng.integers(len(e), size=len(e))].mean() * 100 for _ in range(1000)]
-        print(f"{part:9} {s:24} photos {len(x)} missed {sum(v['cov'] < .5 and not v['strip'] for v in x):3d} "
+        print(f"{part:9} {s:24} photos {len(x)} missed {sum(v['cov'] < .5 and not v['strip'] for v in x):3d} (over 92 dp {sum(v['cov'] < .5 and not v['strip'] and v['asked'] for v in x)}) "
               f"(+{sum(v['cov'] < .5 and v['strip'] for v in x)} strips) iou>=.7 {np.mean([v['iou'] >= .7 for v in x]):.3f} "
               f"merged {np.mean([v['merged'] for v in x]):.3f} split {np.mean([v['split'] for v in x]):.3f} "
               f"extra {e.mean():.3f} (vs first {np.mean(e - base) * 100:+.1f} [{np.percentile(d, 2.5):+.1f},{np.percentile(d, 97.5):+.1f}]) "
