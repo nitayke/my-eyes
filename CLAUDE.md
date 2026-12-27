@@ -123,7 +123,7 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
 - A photo that was not classified (past `MAX_CLASSIFY` or time budget) is left uncovered (user, 16 Dec 2026: never cover unknown content blindly).
 - No on-device online learning; thresholds change only through reviewed batches (spec 3.3.9).
 - The personal app never fights the user (user, 24 Dec 2026, spec 1.4). It is free during the launch period; never write "free forever"
-  or "stays free": what is paid later is undecided (user, 26 Dec 2026, spec 1.4.1). Locking exists only in a separate paid app outside Play
+  or "stays free": the decided model is free filtering, paid locking (user, 27 Dec 2026, spec 1.4.1). Locking exists only in a separate paid app outside Play
   (adults first, after a free pilot; children are 2.0) and must always have a release path. No payment or link to one inside the Play app.
 
 ## Repository layout
