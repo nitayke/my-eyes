@@ -1,13 +1,13 @@
 {
- "model": "f31g",
- "ckpt": "ml/out/f31/f31g.pt",
- "eval_part": "locked_test_v11, all rows",
+ "model": "f31v9h",
+ "ckpt": "ml/out/f31/f31v9h.pt",
+ "eval_part": "locked_test_v12, all rows",
  "thresholds": {
   "t_nude": 0.2058,
   "t_nude_no_woman": 0.2315,
-  "t_nude_l2": 0.1824,
+  "t_nude_l2": 0.1419,
   "t_nude_no_woman_l2": 0.2315,
-  "t_strong": 0.107,
+  "t_strong": 0.095,
   "t_strong_small": 0.6,
   "t_reveal": 0.13,
   "t_casual": 0.42,
@@ -25,22 +25,22 @@
    "t_nude": 0.0954,
    "t_nude_no_woman": 0.0954,
    "t_nude_l2": 0.0725,
-   "t_nude_no_woman_l2": 0.0725,
-   "t_strong": 0.0363,
-   "t_strong_small": 0.0363,
-   "t_reveal": 0.09,
-   "t_casual": 0.11
+   "t_nude_no_woman_l2": 0.1091,
+   "t_strong": 0.031,
+   "t_strong_small": 0.031,
+   "t_reveal": 0.1,
+   "t_casual": 0.09
   },
   "relaxed": {
    "t_nude": 0.3209,
    "t_nude_no_woman": 0.3544,
-   "t_nude_l2": 0.1824,
+   "t_nude_l2": 0.1419,
    "t_nude_no_woman_l2": 0.4256,
-   "t_strong": 0.264,
+   "t_strong": 0.21,
    "t_strong_small": 0.6,
    "t_reveal": 0.2,
-   "t_casual": 0.7
+   "t_casual": 0.64
   }
  },
- "note": "f31 (45,000 steps, three teachers), levels 2 and 3 fitted on our labels of phone regions, app screens and hard photos; level-3 thresholds from the corrected test (v11)"
+ "note": "f31g with level 2 fitted again under guide v9 (one bare belly or upper thigh alone is level 3); no new training"
 }

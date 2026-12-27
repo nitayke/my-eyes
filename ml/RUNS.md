@@ -13,7 +13,7 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 - **What is left to learn from them: at most a factor of two** (needless at 97% of strong 2.1% against 1.0%, level 3 at 95% 6.7% against 4.3%). The gap is on phone-like pictures it never saw: there nothing moved after step 20,000 of f31. So the next training is about different pictures, not about steps.
 - **Judge a student with `bash ml/judge_student.sh NAME WEIGHTS OUTDIR`** (locked v11, five folds, real use, reports; 17-28 minutes), then `ml/app_eval.py` (features from `ml/kaggle_app_feats/f31`), `ml/out/auto/pub` (public collection), `ml/export_tflite.py`. No `ml/mix_head.py` for students whose teachers were mixed (`nude_mix`).
 - Locked test **v11** decides (dev) and reports (test): level-3 labels looked at, crowds of tiny people do not count at level 3, 142 new Commons photos. Level 3 is where nothing got better since f30g: the needless covers there are modestly dressed women, a third of them with a short sleeve.
-- **No more GPU on Modal without a new OK** (about $1.9 of free credit until 1 January). Kaggle: 30 GPU hours a week, new ones Saturday 08:00 PC time.
+- **GPU: VAST from now on (user, 27 Dec 2026; `ml/CLAUDE.md`), once the user has opened the account and saved the key.** Modal: the free credit of December is used up ($29.3 of 30), new on 1 January; nothing beyond it without a new OK. Kaggle: 30 GPU hours a week, new ones Saturday 08:00 PC time.
 
 | spec 2.3.4 paid-launch target, strict setting, locked v11, five folds | target | f30g (app) | f31g (next) |
 |---|---|---|---|
@@ -57,9 +57,12 @@ Notes and plans of 24-27 Dec, word for word: [docs/archive/ml-runs-2026-12-24-to
    Already tried in short trials without gain (24 Dec): loss centred on the thresholds, views with a large loss drawn more often, less colour change.
 4. **The map:** a few days of use on the user's phone, then Play with the user's OK.
 5. **Guide v9 (27 Dec 2026, `docs/labeling-guide.md`, `ml/levels.py`):** one bare belly or upper thigh alone is level 3, 2+ of {belly, upper thigh, bare shoulder | low neckline} stay level 2 (`levels.to_v9`).
-   - Done 27 Dec: `locked_test_v12` (the default now), and f31g's level 2 fitted again: **`ml/out/f31/f31v9h.pt` + `.json`, needless at level 2 1.6 -> 1.2% at the same found, his 61 reports 9 -> 5** (RESULTS.md). Not in an app build yet.
+   - Done 27 Dec: `locked_test_v12` (the default now), and f31g's level 2 fitted again: **`ml/out/f31/f31v9h.pt` + `.json`, needless at level 2 1.6 -> 1.2% at the same found, his 61 reports 9 -> 5** (RESULTS.md). In the spike build 0.6.5 (16), `ml/out/app_apk/spike_065.apk`, assets `ml/out/app_assets_065/`; not installed yet.
    - But 40 of 51 pictures of one bare zone are still covered at level 2. **So the full run of 2 Jan needs teachers under v9 first:** the linear teachers (`lp1`, `lp2`) can be fitted again on this PC, the fine-tuned ones (`ft15`, `ft17`) with `ml/kaggle_ft14` (`GUIDE=v9`, the default there). One change per run: v9 teachers first, fewer repeats of phone regions after it.
    - `to_v9` turned an unknown level 3 into "no" on 1,776 of the hard pictures; fixed 27 Dec in `levels.py` and `kaggle_ft14/run.py`. Rows need their zones: use `list_hard_all_v9.json` with `--guide v9`, never `list_hard_all.json`.
+   - **The older teacher rows had not been converted** (a zone unknown = the old label stayed): fixed 27 Dec, `levels.strong_v9`, the same function in `kaggle_ft14/run.py`; one zone alone or nothing on record = unknown.
+   - **Order on VAST:** v9 teachers, judged on dev against today's; then two full runs side by side with them, one with fewer repeats of phone regions. If neither beats f31v9h beyond the noise: stop, and collect different screens instead.
+   - **A pack of drawings** (cartoons, illustrations, comics; child gate, then the teachers' answers, no labels): four of the seven false covers of 27 Dec evening are drawings called nude, and the teachers get them right.
    - `women4` parts 21-38 are not labeled. No bulk labeling with our own agents since 27 Dec (user); batches for Antigravity go through the user.
 
 Also open:

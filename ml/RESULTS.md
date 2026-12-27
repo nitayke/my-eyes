@@ -3269,7 +3269,7 @@ Locked v12 = v11 with 67 rows (51 phone regions) of one bare belly or upper thig
 | 135,677 app regions: modest women / no person / exposed | 31 / 39 / 299 | **20 / 30** / 293 |
 | the user's 61 older reports covered | 9 | **5** |
 | the user's 118 screens: of the teachers' 52 (old guide) / needless | 47 / 2 | 44 / 1 |
-| today's six false covers (picked by f31g's errors) | 6 | 1, and the missed dress is still covered |
+| today's first six false covers, scored on the PC from the saved picture | 3 (the phone had covered all six) | 1, and the missed dress is still covered |
 | **one bare belly or thigh alone, still covered at level 2** | 45 of 51 | **40 of 51** (relaxed 41 -> 31) |
 
 - At equal found on phone regions over 302 px the gain is inside the noise (92%: -.25, -.73 to +.15; 96.6%: -.72, -1.99 to 0); every other check points the same way. Levels 1 and 3 are untouched (level 3: 89.0 / 5.3% both).
@@ -3277,3 +3277,25 @@ Locked v12 = v11 with 67 rows (51 phone regions) of one bare belly or upper thig
 - **The new definition itself hardly arrives: four of five such pictures stay covered at level 2.** The phone model copied teachers that learned "a belly is level 2"; a last layer cannot undo it. That needs teachers under guide v9 and a full training of the phone model.
 - The one-third cut measured before (1.93 -> 1.31%, training labels, out of fold) is about a quarter here (1.6 -> 1.2%).
 - Two more fits (phone regions alone; `--lam .01`) are the same within the noise.
+
+## The reports of 27 Dec, both models, and the gap between the phone and the PC (27 Dec 2026, evening)
+Eight more reports (14 on that day, 12 with a picture). All 65 false-cover reports with a picture, the app's rule with both views on the saved picture (`ml/out/auto/v12/both_reports.py`), covered at level 2:
+
+| | f31g strict / balanced / relaxed | f31v9h |
+|---|---|---|
+| 55 older reports | 18 / 12 / 6 | 14 / **5** / 2 |
+| 10 of 27 Dec (f31g's own errors) | 8 / 4 / 2 | 8 / 3 / 2 |
+
+- **Four of the seven new false covers are drawings, taken for nudity** (nude .24, .27, .39, .64 on the phone); on the one cartoon with a picture the teachers say .02. The phone model does not copy its teachers on drawings, so drawings judged by the teachers are a pack for the next training: no labels needed.
+- By the user's own words, all 98 false-cover reports: modest women 42, no person 16, dressed men 14, drawings 13, other 13.
+- New miss: a woman in a swimsuit under water, small in the picture. Teachers strong .98, f31g .16 / .39 in the two views with woman .23: not covered at balanced by either model.
+- **The phone covered all ten, the same model on the saved picture covers four.** Shrinking is not the reason (`ml/shrink_test.py`, `ml/out/auto/v12/gap.py`): one bilinear step against halving steps (commit 4613cf1) moves strong by .09 log-odds in the middle, .37 at the 90th percentile
+  and 1.3 at most over 85 big regions of real screens, and changes no count (396 regions, balanced: found 47 and needless 2 with both; the same after cutting a few pixels to the side). The halving is right and costs nothing, but it is no cure. More likely the photo was judged while it was cut
+  or on another frame and the answer was kept; the other half of 4613cf1 (a slice's answer is not reused for the whole photo) is about that. Not proven: no picture of the moment of judging is kept in a report. And reports are picked by a high answer, so a second look is lower on average anyway.
+
+## An outside look at the level definitions, guide v9 (27 Dec 2026, an Opus agent, read only)
+- **`to_v9` did not reach the teachers' older rows, checked here:** 3,445 of their 5,696 level-2 rows have a zone that nobody answered, 2,984 of these without swimwear or breast on record (970 are Fashionpedia rows with nothing but "upper thigh"), and kept the old label. They would have gone on teaching "one zone = level 2".
+  Fixed in `levels.strong_v9` and `kaggle_ft14/run.py`: what is recorded decides when the open zones cannot change it, otherwise unknown.
+- Its numbers (f31v9h on the phone regions of locked v12, thresholds picked on the same rows; not checked again here): at 92% found, 145 of 441 level-3-only regions are covered at level 2 against 29 of 2,245 truly needless ones, ~93 of the 145 tank tops.
+  So most of what a level-2 user sees covered beyond the definition is level-3 clothing: teaching, not wording. "2+ zones" counted by the app from the zone outputs is no better than the one output (needless 1.29% both, one zone alone 33 against 38 of 51).
+- Hard for a small model: knee edge (AUC .82 -> .85 with 1,200 labels), low neckline against cleavage, a small person's swimsuit. Its proposals for the user: no cover for a bare knee alone, a higher bar for a low neckline, a partly bare buttock to level 2, modest swimwear and a worn towel by zones.

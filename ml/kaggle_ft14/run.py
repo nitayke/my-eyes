@@ -116,6 +116,22 @@ def drop_sleeves(rows):
     return n
 
 
+def strong_v9(sw, br, be, th, sh, ch, old):
+    """Level 2 under guide v9 from zone answers (1, 0 or None = nobody answered). `old` = the label of an earlier guide.
+
+    What is recorded decides when the open zones cannot change it. Otherwise an old "yes" becomes unknown: it may have been one bare zone alone, which is
+    level 3 now (3,445 of the teachers' 5,696 older level-2 rows have an open zone, 2,984 of them no swimwear or breast; 27 Dec 2026). An old "no" stays: it already said that no belly and no thigh is bare."""
+    def level(blank):
+        a, b, c, d, e, f = (int(bool(blank if v is None else v)) for v in (sw, br, be, th, sh, ch))
+        return int(bool(a or b or c + d + int(bool(e or f)) >= 2))
+    low, high = level(0), level(1)
+    if None not in (sw, br, be, th, sh) and (sh or ch is not None or low == high):
+        return low
+    if old is None or old == 0:
+        return old
+    return 1 if low else None
+
+
 def apply_guide(rows, guide):
     """Applies guide v8 (thong -> L2, open back alone -> L3) and, when guide == 'v9', guide v9 (single-zone belly or shorts -> L3, 2+ combo -> L2), matching ml/levels.py."""
     n_v8, n_v9 = 0, 0
@@ -130,14 +146,11 @@ def apply_guide(rows, guide):
         if (r.get("t_nude"), r.get("t_strong")) != (old_nude, old_strong):
             n_v8 += 1
         if guide == "v9" and r.get("t_nude") != 1 and r.get("t_woman") != 0:
-            req = [r.get(z) for z in ("z_swim", "z_breast", "z_belly", "z_shoulder", "z_thigh_up")]
-            if not any(v is None for v in req):
-                sw, br, be, sh, th = (int(bool(v)) for v in req)
-                up = int(bool(sh) or bool(r.get("z_chest")))
-                strong = int(bool(sw or br or (be + th + up >= 2)))
-                if r.get("t_strong") != strong:
-                    n_v9 += 1
-                r = dict(r, t_strong=strong, t_casual=1 if (be or th or up) else r.get("t_casual"))
+            sw, br, be, sh, th, ch = (r.get(z) for z in ("z_swim", "z_breast", "z_belly", "z_shoulder", "z_thigh_up", "z_chest"))
+            strong = strong_v9(sw, br, be, th, sh, ch, r.get("t_strong"))
+            if r.get("t_strong") != strong:
+                n_v9 += 1
+            r = dict(r, t_strong=strong, t_casual=1 if (be or th or sh or ch) else r.get("t_casual"))
         out.append(r)
     return out, n_v8, n_v9
 

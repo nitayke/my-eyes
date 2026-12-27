@@ -214,6 +214,12 @@ Paths below are from the repo root. Commands: `ml/README.md`. **Run status and n
   Never go past the free credit; always set `timeout`. On 24 Dec about $9 were left until 1 January.
 - Per hour: T4 $.54, L4 $.74, A10G $.99, L40S $1.99, A100-40GB $2.19, H100 $4.29, a CPU core $.047, a GiB of memory $.008.
 
+## VAST (rented GPUs, paid by the user; his choice of 27 Dec 2026, to pay less than on Modal)
+- Prepaid credit, no cost cap and no auto-destroy: every job needs its own time limit and `destroy instance` at the end. A stopped instance still pays for its disk. With a saved card a balance below zero is charged to it.
+- RTX 4090 $.32-.80/h (27 Dec 2026); disk and traffic are extra and differ per host. `search offers`: `cpu_cores_effective` (our picture changes need many cores), `inet_down`, `datacenter=true`.
+- CLI in its own environment (`ml/out/vast_venv`), key in `~/.config/vastai/vast_api_key` (written by the user, never print it).
+- The training packs are 37 GB and lie on Kaggle; this PC's uplink is slow. No Kaggle token on a rented machine: a free Kaggle CPU job sends the packs to it with a key made for that machine only.
+
 ## Wikimedia Commons
 - **At most 10 API requests a minute** (more = HTTP 429 with Retry-After), one at a time. `deepcat:"Tree" filetype:bitmap` with `generator=search` gives 50 photos with sizes and categories per request:
   far better than walking the category tree (`ml/kaggle_commons3`).

@@ -66,8 +66,8 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   confusing level 2 with 3 is OK). Cover only after classification (user, 16 Dec 2026: do not blindly
   cover content before knowing it is immodest). A grid of
   9 thumbnails must be classified in < 1 s on the Redmi 13 (the user's phone, Android 14, HyperOS).
-- **Paid-launch targets:** spec 2.3.4 (since 5 Dec 2026: L1 nudity recall >= 99.5% with <= 25% false covers; L2 strong recall >= 97%
-  with <= 20% annoying covers). Main open problem: false covers at high recall.
+- **The yardstick is what users complain about, mostly false covers (user, 27 Dec 2026):** they are all in Supabase as error reports. The percentages in spec 2.3.4 were made up by an agent: never call the model
+  "good enough" because of them, keep improving it.
 - Modesty levels 0-3 (0 off, 1 nudity, 2 revealing: swimwear/underwear incl. thongs, clear breast/cleavage skin, or **2+ combined secondary regions** from `{belly, upper thigh, bare shoulders or neckline below collarbones}`, 3 also any single secondary region alone — belly alone, shorts/upper thigh alone, tank top/bare shoulders alone, neckline below collarbones alone — plus open back, knee, leggings without a skirt; guide v9: 27 Dec 2026). Statues, mannequins and unworn clothes never count as a person. Sleeves are never covered, however short, if the shoulder top is (user, 23 Dec 2026). **No level 4 (every woman) and no "block men" toggle (user, 23 Dec 2026):** men count only for nudity, shirtless men are
   never covered (removed from the app UI since beta7, spec 3.2.3). Definitions: `docs/labeling-guide.md` (v9), `ml/levels.py`.
 - **Current state, training runs and the ordered next steps: `ml/RUNS.md`** (read it before planning work).
@@ -90,6 +90,8 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   never open a chat with unread messages.
 - **Cover log (user, 24 Dec 2026):** the `spike` build keeps crops of what it covered on the phone only, never uploaded, for 3 days. Pull with
   `ml/cover_log_pull.py` only when the user asks; suspected nudity passes the child gate first; the crops never leave the PC (no Gemini/Kaggle/Modal).
+- **Rented VAST machines (user, 27 Dec 2026: gives up privacy there to pay less):** the training packs that already may go to Kaggle/Modal may go there too. Nothing that was PC-only (reports, locked test, routine
+  screens, suspected nudity, private chats), and no Kaggle/Supabase/Play credentials on such a machine.
 - The user's own phone dumps stay on the PC (under `apps/android-spike/tools/build/`, gitignored); his own screen
   regions MAY go to Gemini for labels (user, 7 Dec 2026). Never other people's chats.
 - **Any source of images is allowed for training and test sets, porn datasets included (user, 27 Dec 2026).** What stays: the child gate runs on

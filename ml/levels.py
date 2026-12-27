@@ -136,15 +136,27 @@ def to_v8(r):
     return r
 
 
+def strong_v9(sw, br, be, th, sh, ch, old):
+    """Level 2 under guide v9 from zone answers (1, 0 or None = nobody answered). `old` = the label of an earlier guide.
+
+    What is recorded decides when the open zones cannot change it. Otherwise an old "yes" becomes unknown: it may have been one bare zone alone, which is
+    level 3 now (3,445 of the teachers' 5,696 older level-2 rows have an open zone, 2,984 of them no swimwear or breast; 27 Dec 2026). An old "no" stays: it already said that no belly and no thigh is bare."""
+    def level(blank):
+        a, b, c, d, e, f = (int(bool(blank if v is None else v)) for v in (sw, br, be, th, sh, ch))
+        return int(bool(a or b or c + d + int(bool(e or f)) >= 2))
+    low, high = level(0), level(1)
+    if None not in (sw, br, be, th, sh) and (sh or ch is not None or low == high):
+        return low
+    if old is None or old == 0:
+        return old
+    return 1 if low else None
+
+
 def to_v9(r):
     """A training row labeled under an earlier guide, converted to guide v9 (27 Dec 2026): single-zone belly or upper thigh moves from level 2 (`t_strong`) to level 3, while 2+ of `{z_belly, z_thigh_up, z_shoulder | z_chest}` is `t_strong=1`. Rows with missing zone labels keep their v8 targets. An unknown level 3 stays unknown."""
     r = to_v8(r)
     if r.get("t_nude") == 1 or r.get("t_woman") == 0:
         return r
-    req = [r.get(z) for z in ("z_swim", "z_breast", "z_belly", "z_shoulder", "z_thigh_up")]
-    if any(v is None for v in req):
-        return r
-    sw, br, be, sh, th = (int(bool(v)) for v in req)
-    up = int(bool(sh) or bool(r.get("z_chest")))
-    strong = int(bool(sw or br or (be + th + up >= 2)))
-    return dict(r, t_strong=strong, t_casual=1 if (be or th or up) else r.get("t_casual"))
+    sw, br, be, sh, th, ch = (r.get(z) for z in ("z_swim", "z_breast", "z_belly", "z_shoulder", "z_thigh_up", "z_chest"))
+    strong = strong_v9(sw, br, be, th, sh, ch, r.get("t_strong"))
+    return dict(r, t_strong=strong, t_casual=1 if (be or th or sh or ch) else r.get("t_casual"))
