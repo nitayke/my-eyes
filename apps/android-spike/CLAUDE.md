@@ -128,6 +128,8 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   everything a round corner leaves open is checked to be page. A cover wears the look of its first scan until 25% more of its photo is seen (`Piece.dress`), so its surface lies still on the photo.
 - **Cost:** covers are drawn anew on every frame while content moves *and* a cover is on the screen (before: ~9 times a second), nothing runs over a still screen, and a frame
   in which no cover moved by a pixel is not drawn. `exp.txt` `glide=0` stands at the last event, for an A/B of stuck frames on the phone.
+  Measured 27 Dec 2026 on the Redmi (25 swipes a run): the app's own janky frames with / without it: Facebook 5.1, 5.6 / 5.0, 4.5%, YouTube 3.9 / 4.2%; our overlay's on YouTube 7.3 / 7.0%. No clear cost; too few covers in the Facebook runs to judge the overlay there.
+  After such a test check that `exp.txt` is empty: a dropped link left `glide=0` behind, and `pkill -f 'x'` in an adb shell also kills that shell (write `[x]`).
 
 ## No emulator (user, 15 Dec 2026)
 **Never start the emulator** (AVD `spike36` still exists; leave it). Every device check runs on the user's phone (below),
