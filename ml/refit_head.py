@@ -14,7 +14,7 @@ import re
 import numpy as np
 import torch
 
-from levels import to_v8
+from levels import to_v8, to_v9
 
 PLACE = dict(t_woman=0, t_casual=1, t_reveal=2, t_manpart=3, t_nude=4, t_strong=5)
 ROWS = "ml/out/ft14_inputs/ft14_extra.json"  # ml/build_ft14.py
@@ -66,14 +66,16 @@ def main():
     ap.add_argument("--phone-x", type=float, default=1.0, help="weight of a phone region in the fit against a picture of --also")
     ap.add_argument("--also", default="", help="more pictures with labels: files of ml/head_feats.py and their lists, whose rows carry the targets, a group and an id: hard2.npz=ml/out/auto/list_hard2.json,nude.npz=...")
     ap.add_argument("--two", action="store_true", help="fit on both views of every picture (the app's second look): needs the :0.12 files of ml/head_feats.py for all of them")
+    ap.add_argument("--guide", choices=("v8", "v9"), default=os.environ.get("GUIDE", "v8"), help="level-definition conversion (v8 while judging f33 against f31g; v9 for next shipped model)")
     a = ap.parse_args()
+    conv = to_v9 if a.guide == "v9" else to_v8
     sd = torch.load(a.src, map_location="cpu")
     net = sd.get("model", sd)
     w, b0 = net["head.3.weight"].clone(), net["head.3.bias"].clone()
     f = np.load(f"{a.feats}/phone.npz")
     near = lambda n: [hidden(np.load(f"{a.feats}/{n}_inner12.npz")["h"], net)] if a.two else []  # noqa: E731
     xi = near("phone")
-    lab = {r["path"]: to_v8(r) for r in json.load(open(ROWS, encoding="utf-8"))["extra_rows"]}
+    lab = {r["path"]: conv(r) for r in json.load(open(ROWS, encoding="utf-8"))["extra_rows"]}
     rows, x = [lab.get(str(p), {}) for p in f["paths"]], hidden(f["h"], net)
     word = [re.sub(r"_\d+(_\d+)?\.jpg$", "", str(p).split("/")[-1]) for p in f["paths"]]
     files = list(f["paths"])
@@ -81,7 +83,7 @@ def main():
     for spec in filter(None, a.also.split(",")):
         f, lst = spec.split("=")
         xi += near(f[:-4])
-        f, lst = np.load(f"{a.feats}/{f}"), {r["path"]: to_v8(r) for r in json.load(open(lst, encoding="utf-8"))}
+        f, lst = np.load(f"{a.feats}/{f}"), {r["path"]: conv(r) for r in json.load(open(lst, encoding="utf-8"))}
         more = [lst.get(str(p), dict(group="no label", id=os.path.basename(str(p)))) for p in f["paths"]]  # a picture that got no label (left out, doubtful) plays no part
         rows, x = rows + more, np.concatenate([x, hidden(f["h"], net)])
         files += list(f["paths"])

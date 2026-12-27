@@ -88,6 +88,11 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
     private val batchOut: Array<FloatArray>
     private val tile: Bitmap
     private val canvas: Canvas
+    /** Intermediate 2x and 4x tiles for progressive halving when a region is >2x or >4x [inputSize] (full-screen photos). */
+    private var midTile: Bitmap? = null
+    private var midCanvas: Canvas? = null
+    private var farTile: Bitmap? = null
+    private var farCanvas: Canvas? = null
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     var lastInvokeMs = 0L; private set
     /** Summed time per stage since [resetTimes], in nanoseconds: draw (scale + letterbox), pixels, float fill, invoke. */
@@ -234,8 +239,33 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
         val t0 = System.nanoTime()
         val r = Rect(region).apply { intersect(0, 0, src.width, src.height) }
         canvas.drawColor(Color.BLACK)
-        val s = inputSize.toFloat() / max(r.width(), r.height())
-        canvas.drawBitmap(src, r, Rect(0, 0, (r.width() * s).toInt(), (r.height() * s).toInt()), paint)
+        val longSide = max(r.width(), r.height())
+        if (longSide > 0) {
+            val s = inputSize.toFloat() / longSide
+            val dw = max(1, (r.width() * s).toInt()).coerceAtMost(inputSize)
+            val dh = max(1, (r.height() * s).toInt()).coerceAtMost(inputSize)
+            // Single-step Canvas.drawBitmap only samples 2x2 texels without mipmapping, skipping ~90% of pixels on a
+            // full-screen 1080x2000 photo (phone nude .34 vs .06 antialiased, 27 Dec 2026). Progressive 2x halving into
+            // 4*dst -> 2*dst -> dst makes the last steps exact 2x2 area averages with every source pixel sampled.
+            when {
+                longSide > inputSize * 4 -> {
+                    val ft = farTile ?: Bitmap.createBitmap(inputSize * 4, inputSize * 4, Bitmap.Config.ARGB_8888)
+                        .apply { setHasMipMap(true) }.also { farTile = it; farCanvas = Canvas(it) }
+                    val mt = midTile ?: Bitmap.createBitmap(inputSize * 2, inputSize * 2, Bitmap.Config.ARGB_8888)
+                        .apply { setHasMipMap(true) }.also { midTile = it; midCanvas = Canvas(it) }
+                    farCanvas!!.drawBitmap(src, r, Rect(0, 0, dw * 4, dh * 4), paint)
+                    midCanvas!!.drawBitmap(ft, Rect(0, 0, dw * 4, dh * 4), Rect(0, 0, dw * 2, dh * 2), paint)
+                    canvas.drawBitmap(mt, Rect(0, 0, dw * 2, dh * 2), Rect(0, 0, dw, dh), paint)
+                }
+                longSide > inputSize * 2 -> {
+                    val mt = midTile ?: Bitmap.createBitmap(inputSize * 2, inputSize * 2, Bitmap.Config.ARGB_8888)
+                        .apply { setHasMipMap(true) }.also { midTile = it; midCanvas = Canvas(it) }
+                    midCanvas!!.drawBitmap(src, r, Rect(0, 0, dw * 2, dh * 2), paint)
+                    canvas.drawBitmap(mt, Rect(0, 0, dw * 2, dh * 2), Rect(0, 0, dw, dh), paint)
+                }
+                else -> canvas.drawBitmap(src, r, Rect(0, 0, dw, dh), paint)
+            }
+        }
         val t1 = System.nanoTime()
         // Ints read in native (little-endian) order from R,G,B,A bytes are 0xAABBGGRR.
         val rgba = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN && tile.rowBytes == inputSize * 4
@@ -276,6 +306,8 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
         batchInterpreter?.close()
         xnn.forEach { it.close() }
         gpus.forEach { it.close() }
+        midTile?.recycle(); midTile = null; midCanvas = null
+        farTile?.recycle(); farTile = null; farCanvas = null
         tile.recycle()
     }
 

@@ -116,6 +116,32 @@ def drop_sleeves(rows):
     return n
 
 
+def apply_guide(rows, guide):
+    """Applies guide v8 (thong -> L2, open back alone -> L3) and, when guide == 'v9', guide v9 (single-zone belly or shorts -> L3, 2+ combo -> L2), matching ml/levels.py."""
+    n_v8, n_v9 = 0, 0
+    out = []
+    for r in rows:
+        old_nude, old_strong = r.get("t_nude"), r.get("t_strong")
+        others = [r.get(z) for z in ("z_swim", "z_breast", "z_belly", "z_thigh_up")]
+        if r.get("t_nude") == 1 and others[:2] == [1, 0] and r.get("t_woman") == 1 and not r.get("t_manpart"):
+            r = dict(r, t_nude=0, t_strong=1, t_reveal=1, t_casual=1)
+        elif r.get("t_nude") == 0 and r.get("t_strong") == 1 and r.get("z_back") == 1 and others == [0, 0, 0, 0]:
+            r = dict(r, t_strong=0, t_reveal=r.get("z_shoulder"), t_casual=1)
+        if (r.get("t_nude"), r.get("t_strong")) != (old_nude, old_strong):
+            n_v8 += 1
+        if guide == "v9" and r.get("t_nude") != 1 and r.get("t_woman") != 0:
+            req = [r.get(z) for z in ("z_swim", "z_breast", "z_belly", "z_shoulder", "z_thigh_up")]
+            if not any(v is None for v in req):
+                sw, br, be, sh, th = (int(bool(v)) for v in req)
+                up = int(bool(sh) or bool(r.get("z_chest")))
+                strong = int(bool(sw or br or (be + th + up >= 2)))
+                if r.get("t_strong") != strong:
+                    n_v9 += 1
+                r = dict(r, t_strong=strong, t_casual=int(bool(r.get("t_casual")) or bool(be or th or up)))
+        out.append(r)
+    return out, n_v8, n_v9
+
+
 class TrainDS(torch.utils.data.Dataset):
     def __init__(self, rows, size):
         self.rows, (self.crop, self.zoom, self.careful, _), self.size = rows, views(size), size
@@ -321,6 +347,9 @@ def main():
     print("older rows of the same photos, taken out:", n - len(rows), flush=True)
     rows += [dict(r, new=1) for r in hard]
     boost.update({r["path"]: r["boost"] for r in hard})
+    guide = os.environ.get("GUIDE", "v9")
+    rows, n_v8, n_v9 = apply_guide(rows, guide)
+    print(f"guide {guide} applied: {n_v8} rows changed by v8, {n_v9} rows changed by v9", flush=True)
     print("possible leggings, level 3 now unknown:", masked, "| new phone rows:", len(new["extra_rows"]), flush=True)
     rows = [r for r in rows if any(r.get(t) is not None for t in TARGETS)]
     nop = np.array([r.get("src") in NOPEOPLE for r in rows])
@@ -412,4 +441,5 @@ def train(gpu, seed, name, model, size, opt, rows, w, test):
     print(f"{name} saved at {(time.time() - T0) / 60:.0f} min", flush=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

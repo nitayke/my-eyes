@@ -104,6 +104,18 @@ class PhotoPlaceTest {
         assertFalse(PhotoPlace.atOneSide(intArrayOf(0, 232, 1080, 968), view))
     }
 
+    @Test fun cutPhotoIsClassifiedAgainOnceSeenWhole() {
+        val sliceArea = 1080L * 800
+        // Still entering at the bottom edge (<= 1.3x area, still cut): reuse scores to avoid re-classifying every scroll step.
+        assertTrue(PhotoPlace.mayReuseGrown(intArrayOf(0, 1312, 1080, 2312), view, wasWhole = false, baseArea = sliceArea, growMax = 1.3))
+        // Now completely inside the screen (seen whole, even within 1.3x area): must NOT keep the cut slice's score.
+        assertFalse(PhotoPlace.mayReuseGrown(intArrayOf(0, 1100, 1080, 2100), view, wasWhole = false, baseArea = sliceArea, growMax = 1.3))
+        // Already classified whole, minor box growth (<= 1.3x): keep reusing.
+        assertTrue(PhotoPlace.mayReuseGrown(intArrayOf(0, 1100, 1080, 2100), view, wasWhole = true, baseArea = sliceArea, growMax = 1.3))
+        // Past 1.3x growth: always classify again.
+        assertFalse(PhotoPlace.mayReuseGrown(intArrayOf(0, 900, 1080, 2100), view, wasWhole = true, baseArea = sliceArea, growMax = 1.3))
+    }
+
     @Test fun sampleReadsWhereDiffLooks() {
         val raw = screen(3 to card)
         val grid = PhotoPlace.sample(raw, w, card)

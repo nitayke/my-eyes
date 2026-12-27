@@ -96,14 +96,15 @@ class PhotoMemory(private val capacity: Int = 48) {
     /**
      * A photo that was classified smaller and has grown a little (it keeps entering the screen): [region] contains a
      * remembered photo, shows the same pixels over it, and is at most [GROW_MAX] times its classified area. Its scores
-     * are reused (user, 18 Dec 2026: do not classify the same photo again as more of it shows). Null otherwise.
+     * are reused while it keeps entering (user, 18 Dec 2026: do not classify the same photo again on every scroll step),
+     * unless it was classified as a cut slice and is now seen whole on screen ([PhotoPlace.mayReuseGrown]). Null otherwise.
      */
-    fun getGrown(pkg: String, bmp: Bitmap, raw: IntArray, region: Rect, content: Rect): Hit? {
+    fun getGrown(pkg: String, bmp: Bitmap, raw: IntArray, region: Rect, content: Rect, view: Rect): Hit? {
+        val c = ints(content); val v = ints(view)
         val dx = region.left - content.left; val dy = region.top - content.top
-        val area = content.width().toLong() * content.height()
         for (e in entries) {
             if (e.pkg != pkg || e.strip || !inside(e.rect, content)) continue   // a strip says nothing about its photo
-            if (area > e.baseArea * GROW_MAX) continue
+            if (!PhotoPlace.mayReuseGrown(c, v, e.whole, e.baseArea, GROW_MAX)) continue
             if (!samePixels(e, bmp, raw, e.rect, dx, dy)) continue
             return Hit(e.rect, e.scores, e.baseArea)
         }
@@ -146,7 +147,7 @@ class PhotoMemory(private val capacity: Int = 48) {
         val r = ints(region)
         entries.addFirst(Entry(pkg, Rect(content), PhotoPlace.sample(raw, bmp.width, r), PhotoPlace.gridW(r), scores,
             if (baseArea > 0) baseArea else content.width().toLong() * content.height(),
-            x, whole = !strip && !PhotoPlace.cutAbove(c, v), strip = strip, atOneSide = PhotoPlace.atOneSide(c, v)))
+            x, whole = PhotoPlace.isWhole(c, v), strip = strip, atOneSide = PhotoPlace.atOneSide(c, v)))
         while (entries.size > capacity) entries.removeLast()
     }
 

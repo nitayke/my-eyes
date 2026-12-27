@@ -17,6 +17,7 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
 import audit_old  # noqa: E402
+import levels  # noqa: E402
 import train_student as ts  # noqa: E402
 from locked_test import MANIFEST  # noqa: E402
 
@@ -45,6 +46,8 @@ def main():
     name, model, files = sys.argv[1:4]
     opt = dict(v[2:].split("=") if "=" in v else (v[2:], sys.argv[k + 1] if k + 1 < len(sys.argv) else "") for k, v in enumerate(sys.argv) if v.startswith("--"))
     hard_w, lam = float(opt.get("hard", 1)), float(opt.get("lam", .008))
+    guide = opt.get("guide", os.environ.get("GUIDE", "v8"))
+    conv = dict(v7=lambda r: r, v8=levels.to_v8, v9=levels.to_v9)[guide]
     torch.set_num_threads(4)
     norm = lambda p: p.replace("\\", "/")  # noqa: E731
     rows, _ = audit_old.old_rows()
@@ -76,14 +79,14 @@ def main():
     x = torch.tensor(np.concatenate(parts))
     del parts
     get = lambda q: [r for r in q if norm(r["path"]) in at]  # noqa: E731
-    held = [r for r in get(hard) if norm(r["path"]) in out]
-    rows, phone, hard = get(rows), get(phone), [r for r in get(hard) if norm(r["path"]) not in out]
+    held = [conv(r) for r in get(hard) if norm(r["path"]) in out]
+    rows, phone, hard = [conv(r) for r in get(rows)], [conv(r) for r in get(phone)], [conv(r) for r in get(hard) if norm(r["path"]) not in out]
     vec = lambda q: x[[at[norm(r["path"])] for r in q]]  # noqa: E731
     nobody = np.array([r.get("src") in NOPEOPLE for r in rows])
     w = np.concatenate([np.where(nobody, .1 / max(nobody.sum(), 1), .9 / (~nobody).sum()) * len(rows), np.full(len(phone), 3.0), np.full(len(hard), hard_w)])
     data = rows + phone + hard
     xa, xt = vec(data), vec(test)
-    print(name, len(rows), "older rows,", len(phone), "phone rows,", len(hard), "hard pictures,", len(held), "held out", flush=True)
+    print(name, f"(guide {guide})", len(rows), "older rows,", len(phone), "phone rows,", len(hard), "hard pictures,", len(held), "held out", flush=True)
     A, B = [], []
     for t in ts.TARGETS:
         a, b = fit(xa, np.array([-1.0 if r.get(t) is None else float(r[t]) for r in data]), w, lam)

@@ -20,7 +20,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_ft10 import BOOST, L2, SURE_NO, SURE_YES  # noqa: E402
-from levels import ZONES  # noqa: E402
+from levels import ZONES, to_v8, to_v9  # noqa: E402
 from locked_test import locked_paths_and_hashes, sha1  # noqa: E402
 
 ROUNDS, LIMBS, OUT = ("ml/out/label_e", "ml/out/label_g"), "ml/out/label_f", "ml/out/ft14_inputs"
@@ -82,9 +82,11 @@ def main():
             st["guide v7: a woman, the two labels disagree on level 2 -> unknown"] += 1
         where[p] = r
     add = list(new.values())
+    guide = next((v.split("=", 1)[1] for v in sys.argv if v.startswith("--guide=")), os.environ.get("GUIDE", "v8"))
+    conv = to_v9 if guide == "v9" else to_v8
     drop = sorted(set(d["drop"]) | {p for q in (*ROUNDS, LIMBS) for p in json.load(open(f"{q}/drop.json", encoding="utf-8"))})
-    rows = [r for r in list(old.values()) + add if r["path"] not in set(drop)]
-    print(len(d["extra_rows"]), "rows before,", len(rows), "now;", len(drop), "dropped (were", len(d["drop"]), ")")
+    rows = [conv(r) for r in list(old.values()) + add if r["path"] not in set(drop)]
+    print(f"(guide {guide})", len(d["extra_rows"]), "rows before,", len(rows), "now;", len(drop), "dropped (were", len(d["drop"]), ")")
     for k, v in sorted(st.items()):
         print(f"  {k}: {v}")
     print({t: dict(collections.Counter(str(r.get(t)) for r in add)) for t in KEEP[4:10]})

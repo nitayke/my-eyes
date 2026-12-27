@@ -1366,7 +1366,7 @@ class FilterService : AccessibilityService() {
                     val explain = PhotoPlace.explained(ints(r), placedBoxes)
                     if (explain.isNotEmpty()) { explainedHits++; explain.forEach { usePlaced(it) }; continue }
                     val tGrow = System.nanoTime()
-                    val grown = photoMemory.getGrown(currentPkg, bmp, raw, r, pageRect(r))
+                    val grown = photoMemory.getGrown(currentPkg, bmp, raw, r, pageRect(r), pageRect(local))
                     memNs += System.nanoTime() - tGrow
                     if (grown != null) {
                         // The same photo, a little more of it showing: keep its scores, remember the larger box.

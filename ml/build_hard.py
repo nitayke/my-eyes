@@ -33,7 +33,7 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_ft10 import SURE_YES  # noqa: E402
 from build_ft14 import masked  # noqa: E402
-from levels import ZONES, to_v8  # noqa: E402
+from levels import ZONES, to_v8, to_v9  # noqa: E402
 
 ALL = ("t_woman", "t_casual", "t_reveal", "t_manpart", "t_nude", "t_strong", *ZONES)
 W, C, R, M, N, G = range(6)
@@ -119,8 +119,10 @@ def write(dirs):
     photo = lambda r: os.path.basename(r["path"].replace("\\", "/"))  # noqa: E731
     everyone, seen_all = [], {}
 
+    conv = to_v9 if os.environ.get("GUIDE", "v8") == "v9" else to_v8
+
     def add(r, t, d):
-        t = to_v8(t)  # labels made before 26 Dec 2026
+        t = conv(t)  # labels made under earlier guides
         seen_all.setdefault(r["id"], dict(path=f"{d}/look/{name(r['id'])}.jpg", group=r["group"], id=r["id"], **{k: t.get(k) for k in ALL[:6]}))
         if is_held(r["id"]):
             held.append(dict(id=r["id"], group=r["group"], look=r["look"], path=f"{d}/look/{name(r['id'])}.jpg", teacher=r["teacher"][:6], f30b=r["f30b"][:6], **{k: t.get(k) for k in ALL}))
@@ -206,5 +208,9 @@ def write(dirs):
 
 
 if __name__ == "__main__":
+    for v in list(sys.argv[2:]):
+        if v.startswith("--guide="):
+            os.environ["GUIDE"] = v.split("=", 1)[1]
+            sys.argv.remove(v)
     dirs = [v.replace("\\", "/").rstrip("/") for v in sys.argv[2:]]
     look(dirs[0]) if sys.argv[1] == "look" else write(dirs)

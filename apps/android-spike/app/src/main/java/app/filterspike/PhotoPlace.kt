@@ -134,6 +134,17 @@ object PhotoPlace {
         return atOneSide(r, view) && w < STRIP_WIDTH * (view[2] - view[0]) && r[3] - r[1] >= STRIP_ASPECT * w
     }
 
+    /** Whole on screen: neither a side strip nor cut by the top or bottom of [view]. */
+    fun isWhole(r: IntArray, view: IntArray) = !isSideStrip(r, view) && !cutAbove(r, view)
+
+    /**
+     * May a larger box [now] reuse the scores of a smaller box inside it ([wasWhole], [baseArea], [growMax])?
+     * While a photo is still entering the screen (still cut by [view]), reusing avoids re-classifying every scroll step;
+     * once the photo is seen whole on screen, a score from a cut slice must not stick to the whole photo.
+     */
+    fun mayReuseGrown(now: IntArray, view: IntArray, wasWhole: Boolean, baseArea: Long, growMax: Double): Boolean =
+        area(now) <= baseArea * growMax && (wasWhole || !isWhole(now, view))
+
     private fun intersect(a: IntArray, b: IntArray) = intArrayOf(max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3]))
     private fun area(r: IntArray) = max(0, r[2] - r[0]).toLong() * max(0, r[3] - r[1])
     private fun overlap(a: IntArray, b: IntArray) = area(intersect(a, b))
