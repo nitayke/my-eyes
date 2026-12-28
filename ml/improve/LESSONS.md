@@ -36,6 +36,8 @@ One line per thing: what, result, where the numbers are (search `ml/RESULTS.md` 
 - With ~2,300 needless regions a difference under ~0.4 points at level 2 and ~1 at level 3 is noise. The same thresholds for both models or the same share found, never something else.
 - A little less found with fewer needless covers is mostly a moved threshold, not a better model (f34m at level 3).
 - At level 3 f34m covers twice as many modest women as its teachers at the same share found (23 against 12% at 88%). Not the short sleeve, not small or cut women, not the phone look: close calls of clothing everywhere ["Where f34m still covers"].
+- The teachers' 12% there is about half wrong labels of the test: 25 of the 63 level-3 pictures they "miss" show none. Really 5-8%; f34m about 14-16% ["The teachers' 12%"].
+- One Haiku vote "nothing bare" is wrong in a third of the close calls; its "bare" is right.
 - `ts.load_teacher` answers in logits: sigmoid before any threshold (28 Dec: a first count was wrong because of it).
 - Level 3 is where most is left: modestly dressed women, short sleeves taken for bare shoulders.
 

@@ -4,6 +4,7 @@
     ml/.venv/Scripts/python ml/label_round.py read ml/out/label_e                         # checks, hidden controls, rows.json
     ... make DIR list.json --grid [--size 108]                                            # four pictures on a sheet, as large as alone: 2.5 times cheaper; the agent reads sheets_<n>.txt
     ... make DIR list.json --test                                                         # a second look at LOCKED test images, for a new version of the test; `read` refuses to write training rows
+--keep-order: the first parts hold the first rows of the list (when the labeler may stop early).
 make: numbered copies (img/e0001.jpg, so a name tells the labeler nothing), parts batch_<n>.txt with 4 hidden images of known answers, TASK.md.
 One agent per part, at most 5 at once; the agent's prompt only names TASK.md and its part.
 read: rows.json = training rows as in ml/build_ft10.py (+ group, id); drop.json = may show a minor, never trained. Locked test images are refused.
@@ -68,12 +69,13 @@ def sheet(items, path):
     page.save(path, quality=90)
 
 
-def make(out, rows, size, test=False, grid=False):
+def make(out, rows, size, test=False, grid=False, order=False):
     from locked_test import locked_paths_and_hashes, sha1
     lp, lh = locked_paths_and_hashes()
     os.makedirs(f"{out}/img", exist_ok=True)
     rng = random.Random(11)
-    rng.shuffle(rows)
+    if not order:
+        rng.shuffle(rows)
     m, lines = {}, []
     for k, r in enumerate(rows):
         p = r["path"].replace("\\", "/")
@@ -142,6 +144,6 @@ def read(out):
 
 if __name__ == "__main__":
     if sys.argv[1] == "make":
-        make(sys.argv[2], json.load(open(sys.argv[3], encoding="utf-8")), int(sys.argv[sys.argv.index("--size") + 1]) if "--size" in sys.argv else 108 if "--grid" in sys.argv else 46, "--test" in sys.argv, "--grid" in sys.argv)
+        make(sys.argv[2], json.load(open(sys.argv[3], encoding="utf-8")), int(sys.argv[sys.argv.index("--size") + 1]) if "--size" in sys.argv else 108 if "--grid" in sys.argv else 46, "--test" in sys.argv, "--grid" in sys.argv, "--keep-order" in sys.argv)
     else:
         read(sys.argv[2])

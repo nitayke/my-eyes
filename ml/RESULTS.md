@@ -3348,3 +3348,19 @@ Level 3, women of the phone regions (692 modest, 520 of level 3), casual or reve
 - **Nor is it the phone:** on the 2,082 held-out social pictures f34m covers 410 at level 3 and the teachers disagree (< .5) with only 25; at the same sureness of the teachers the mean logit gap is about 1.0 on phone regions and 0.8-1.0 on the social ones (there only the covered ones were scored, so this is weaker evidence).
   What differs is how many close calls there are. So the gap is borderline clothing anywhere, and web pictures of it are useful: `ml/kaggle_women` collects them.
 
+## The teachers' 12% at level 3: about half of it is wrong labels of the test (28 Dec 2026, locked v12, `ml/teacher_errors.py`)
+At 88% of level 3 found the teachers cover 81 of 692 modest women and miss 63 of 520. These 144, mixed with 56 pictures where label and teachers agree, went blind to five Haiku agents (one vote each, `ml/out/f36/teach`);
+the 71 disputed answers and 5 agreed ones were then decided by the main session on shuffled contact sheets without their group.
+- **Haiku's "yes" is good, its "no" is not:** on the agreed pictures it found 17 of 28 exposed ones and never called a modest one exposed. It misses sweetheart and square necklines, open jackets, a shoulder at the edge (now in `ml/label_task.md`).
+- **Of the 63 "missed", 25 are not level 3 at all** (short sleeves, closed clothes, no woman; 19 of them are old labels of the web sets), 12 undecided, the rest real. **Of the 81 "covered", at least 9 do show skin.**
+- Modest women covered at 88% found (95% interval):
+
+| labels | teachers | f34m |
+|---|---|---|
+| v12 | 11.7% (7.7-16.0) | 23.1% (15.0-31.9) |
+| decided ones fixed | 5.8% (3.9-9.0) | 15.8% (9.9-22.1) |
+| undecided ones left out too | 4.8% (3.1-6.6) | 13.6% (8.5-19.1) |
+
+- **Read the lower rows as the good end:** only pictures where the teachers disagree with the label were looked at again, and that can only help them. Of the 28 agreed level-3 pictures 1 was wrong too; about 16 such labels in the whole set would add some two points.
+- So the teachers' real error is nearer 5-8%, and the phone model is two to three times worse than they are: the training with new pictures (f36) has more to give than better teachers.
+- The locked test is still v12: a v13 with these 34 fixes is open, and `yt_beach_vlog_11_0.jpg` (maybe a minor) has to leave it.

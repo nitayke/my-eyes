@@ -1,4 +1,4 @@
-# Task: label images (guide v7) for an image-modesty filter
+# Task: label images (guide v9) for an image-modesty filter
 
 You are labeling public photos and crops of a phone screen (public search results: YouTube, TikTok, Google Images,
 shops, Wikimedia Commons, Open Images) for an on-device image-modesty filter. You answer factual yes/no questions about visible skin and one
@@ -74,6 +74,8 @@ One JSON object per line, with exactly these keys (booleans are JSON `true`/`fal
 - Sheer tights are visible skin: a skirt or dress ending above mid-thigh over sheer tights is `upper_thigh_skin` and `knee_or_thigh` true.
 - Tiny thumbnails still get real answers: a sports bra with a bare belly is `swimwear_or_underwear` and `belly_skin` true.
 - `chest_below_collarbone` is still missed in half of the cases. Rule of thumb: a tank top, thin straps, a halter with a V, a strapless or off-the-shoulder top seen from the front is almost always true, because its upper edge is far below the collarbones. Answer false only when fabric reaches the collarbones (crew neck, high neck) or the chest is not in view.
+- Also missed (28 Dec 2026, 10 of 28 exposed pictures): a sweetheart or square neckline of an evening or bridal gown, also with long sleeves; an open blazer or jacket over a low or strapless top; one bare shoulder or strap at the edge of a cut picture;
+  a slit that shows the knee or thigh. Look once more at the neckline, both shoulders and the hem before you answer "false" to everything. A short sleeve that covers the top of the shoulder is still not `shoulder_skin`.
 - `back_skin` was missed: a strip of bare lower back between top and waistband, and a V-back, racerback or low back that shows skin below the tops of the shoulder blades, are true.
 - `belly_skin` was missed: any bare strip about a finger wide between top and waistband, also at the side or on a body cut by the edge.
 - `breast_skin` is the opposite: a low neckline without a visible cleft or breast curve is false. Skin-coloured or tight fabric is not skin.
