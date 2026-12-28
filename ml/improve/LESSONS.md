@@ -39,4 +39,5 @@ One line per thing: what, result, where the numbers are (search `ml/RESULTS.md` 
 
 ## Machines
 - VAST: North America only, 2.8 h for 30,000 steps on one RTX 4090, everything goes through `ml/improve/train.py` (time cap, destroys the machine). f34 cost $7.8 with all mistakes.
+- A looking command's error text is not an answer: on 28 Dec ssh's "Connection ..." was read as the job's end and a healthy machine was destroyed after 18,750 steps ($1.4). `soft()` returns only what the machine itself said; two empty lists before "the machine is gone".
 - Kaggle: 30 GPU hours a week, new ones Saturday 08:00. A source whose job failed is left out silently: push with `ml/kaggle_push.py`.

@@ -161,11 +161,12 @@ class Machine:
         return p.stdout
 
     def soft(self, c):
-        """For looking: a broken connection is no reason to give up."""
+        """For looking: a broken connection is no reason to give up, and ssh's own words ("Connection reset ...") are never an answer (28 Dec 2026: they were read as END, and a healthy machine was destroyed)."""
         try:
-            return self.sh(c, 60, False)
-        except subprocess.TimeoutExpired:
+            p = subprocess.run(["ssh", *self.opt(), "-p", str(self.where[1]), f"root@{self.where[0]}", c], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", timeout=60)
+        except (subprocess.TimeoutExpired, OSError):
             return ""
+        return "" if p.returncode == 255 else p.stdout
 
     def put(self, a, b):
         self.sh(f"mkdir -p {os.path.dirname(b)}")
@@ -376,6 +377,7 @@ def watch(m, s, d):
     kept, told, have = {}, {}, set()
     while True:
         end = m.soft("cat /root/out/END 2>/dev/null").strip()
+        end = end if end.isdigit() else ""  # only an exit code is an end
         for n in names(s):
             if n in have or not m.get(f"/root/out/{n}.log", f"{d}/{n}.log"):
                 continue
@@ -396,11 +398,14 @@ def watch(m, s, d):
         if len(have) == len(names(s)):
             return
         if end and end != "0":
-            raise RuntimeError("the job failed: " + m.soft("tail -qc 500 /root/out/*.log"))
+            raise RuntimeError(f"the job failed, exit {end}: " + m.soft("tail -qc 500 /root/out/*.log"))
         m.left()
         if not m.soft("echo fine").strip():
             try:
                 gone = not any(v["id"] == m.id for v in vast("show", "instances"))
+                if gone:  # one empty answer proves nothing
+                    time.sleep(60)
+                    gone = not any(v["id"] == m.id for v in vast("show", "instances"))
             except (RuntimeError, subprocess.TimeoutExpired, OSError):  # this PC has no line
                 gone = False
             if gone:

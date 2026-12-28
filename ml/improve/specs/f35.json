@@ -1,10 +1,10 @@
 {
  "name": "f35",
- "change": "longer: f34b's recipe goes on from f34m for 45,000 steps instead of 30,000 (the distance from the teachers still fell at the end of f34); two runs with other seeds, their mean is judged",
+ "change": "longer: f34b's recipe goes on from f34m for 40,000 steps instead of 30,000 (the distance from the teachers still fell at the end of f34); two runs with other seeds, their mean is judged",
  "where": "vast",
- "hours": 12,
+ "hours": 10,
  "runs": 2,
  "run": {
-  "steps": 45000
+  "steps": 40000
  }
 }
