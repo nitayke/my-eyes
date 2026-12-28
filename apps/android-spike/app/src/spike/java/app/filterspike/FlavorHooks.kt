@@ -59,11 +59,13 @@ object FlavorHooks {
         }
         if (app == service.packageName || !ReportBuffer.allowed(app)) { ReportBuffer.last = null; return }
         val s = ReportBuffer.SCALE
-        val half = Bitmap.createScaledBitmap(bmp, (bmp.width * s).roundToInt(), (bmp.height * s).roundToInt(), true)
+        // A copy of its own: the caller recycles bmp, and scaling to the same size would hand bmp itself back.
+        val kept = if (s == 1f) bmp.copy(Bitmap.Config.ARGB_8888, false) ?: return
+            else Bitmap.createScaledBitmap(bmp, (bmp.width * s).roundToInt(), (bmp.height * s).roundToInt(), true)
         fun sc(r: Rect) = Rect((r.left * s).roundToInt(), (r.top * s).roundToInt(),
             (r.right * s).roundToInt(), (r.bottom * s).roundToInt())
         val scaledRegions = regions.map { it.copy(rect = sc(it.rect)) }
-        ReportBuffer.last = ReportFrame(half, app, System.currentTimeMillis(),
+        ReportBuffer.last = ReportFrame(kept, app, System.currentTimeMillis(),
             scaledRegions, level, nudeGate)
         // Routine captures keep the full-resolution frame and boxes (user, 19 Dec 2026). Runs synchronously:
         // the caller recycles bmp right after onFrame returns.

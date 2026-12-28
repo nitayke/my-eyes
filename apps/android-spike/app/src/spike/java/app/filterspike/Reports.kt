@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -16,8 +17,8 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * The last scanned frame of an allowed app, kept in RAM only, at half size, for the report screen.
- * [regions] are in this half-size bitmap's coordinates.
+ * The last scanned frame of an allowed app, kept in RAM only, at full size, for the report screen.
+ * [regions] are in this bitmap's coordinates.
  */
 class ReportFrame(
     val bmp: Bitmap, val pkg: String, val at: Long, val regions: List<FrameRegion>,
@@ -32,7 +33,11 @@ object ReportBuffer {
 
     /** Frames older than this are not offered: the user has moved on. */
     const val MAX_AGE_MS = 10 * 60_000L
-    const val SCALE = 0.5f
+    /**
+     * Full size since 28 Dec 2026: a half-size 512 px picture is another picture for the model (320 px input). Three needless covers that
+     * the PC could not repeat on the saved file came out the same to .02 on the cover log's 960 px crop of the same moment.
+     */
+    const val SCALE = 1f
 
     /**
      * Every app the service scans can be reported from (user, 11 Dec 2026, spec 6.2.7): collector friends agree that
@@ -47,8 +52,10 @@ object ReportBuffer {
 
 /** Reports saved on the phone (filesDir/reports): `<id>.json` and, when allowed, `<id>.jpg`. */
 object ReportStore {
-    /** Saved crops are at most this many pixels on the long side (ml/data stores images at max side 512). */
-    private const val MAX_SIDE = 512
+    /** Saved crops are at most this many pixels on the long side: three times the model's input. */
+    private const val MAX_SIDE = 960
+    /** The server takes at most 450 KB (`supabase/functions/collector-upload/schema.ts`). */
+    private const val MAX_BYTES = 440 * 1024
 
     private fun dir(c: Context) = File(c.filesDir, "reports").apply { mkdirs() }
 
@@ -66,7 +73,7 @@ object ReportStore {
         dir(c).listFiles { f -> f.isFile && f.name.endsWith(".json") }?.sortedBy { it.name } ?: emptyList()
 
     /**
-     * Saves one report. [box] is in [frame]'s (half-size) coordinates. The crop is written only when
+     * Saves one report. [box] is in [frame]'s coordinates. The crop is written only when
      * [withImage]; otherwise the report keeps its metadata alone (a box without scores, spec 6.2.7).
      */
     fun save(
@@ -84,9 +91,14 @@ object ReportStore {
                 val s = MAX_SIDE.toFloat() / max(r.width(), r.height())
                 val out = if (s < 1f) Bitmap.createScaledBitmap(crop, (r.width() * s).roundToInt(),
                     (r.height() * s).roundToInt(), true) else crop
-                File(dir(c), "$id.jpg").outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                var jpg = ByteArray(0)
+                for (q in intArrayOf(90, 80, 65, 50)) {
+                    jpg = ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, q, it) }.toByteArray()
+                    if (jpg.size <= MAX_BYTES) break
+                }
+                File(dir(c), "$id.jpg").writeBytes(jpg)
                 if (out !== crop) out.recycle()
-                crop.recycle()
+                if (crop !== frame.bmp) crop.recycle()   // createBitmap hands back the frame itself for a full-frame box
                 saved = true
             }
         }

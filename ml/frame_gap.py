@@ -1,4 +1,6 @@
-"""Which picture did the app judge? The 7 needless covers of 27 Dec 2026 where the model is right on the saved picture and the phone covered anyway.
+"""WRONG LEAD, kept as a warning (28 Dec 2026): the cover log shows that at least three of these were judged whole; the saved 512 px file was the difference (apps/android-spike/CLAUDE.md). With ~60 views one always fits.
+
+Which picture did the app judge? The 7 needless covers of 27 Dec 2026 where the model is right on the saved picture and the phone covered anyway.
 A report keeps the six scores of the phone, so every way in which the judged frame could differ (cut by an edge, shifted box, dimmed, blurred, a loading placeholder, mid-animation) is tried on
 the saved picture, and the one whose six scores come nearest to the phone's is printed. Only scores are read, nobody looks at a picture.
 
