@@ -506,7 +506,7 @@ class FilterService : AccessibilityService() {
         rememberAppWindow(pkg, e)
         when (e.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
-                currentWindowCls = e.className?.toString() ?: ""
+                currentWindowCls = screenClass(currentPkg, e.className?.toString() ?: "", currentWindowCls)
                 // Display capture (API 30-33) gives a black frame, not an error, and our own question
                 // window is in that frame: leaving the protected screen is noticed here instead.
                 if (usesDisplayCapture()) {
@@ -1869,7 +1869,7 @@ class FilterService : AccessibilityService() {
         lastSig = null
         overlay.hideVeil(immediate = true)
         val name = secureKindName(kind)
-        val answer = prefs.secureAnswer(secureAnswerKey(kind)) ?: prefs.secureAnswer(kind)   // the second: kept per screen until 25 Dec 2026
+        val answer = prefs.secureAnswer(secureAnswerKey(kind), ::secureAnswerKey)
         when (answer) {
             true -> { secureShownKind = kind; secureGate.hide() }
             false -> {
@@ -1938,7 +1938,7 @@ class FilterService : AccessibilityService() {
     private fun secureKindKey(): String = when {
         SECURE_APP_PKGS.any { currentPkg.startsWith(it) } || BROWSER_PKGS.any { currentPkg.startsWith(it) } -> currentPkg
         // The avatar popup and the full profile photo viewer show the same photo: one question.
-        isWhatsAppPackage(currentPkg) && currentWindowCls in WA_PROFILE_SCREENS -> "$currentPkg/profile"
+        isWhatsAppPackage(currentPkg) && isWaProfileScreen(currentWindowCls) -> "$currentPkg/$WA_PROFILE"
         else -> "$currentPkg/$currentWindowCls"
     }
 
@@ -1947,7 +1947,7 @@ class FilterService : AccessibilityService() {
         val pkg = kind.substringBefore('/')
         val cls = kind.substringAfter('/', "")
         return when {
-            isWhatsAppPackage(pkg) && cls.contains("Profile", ignoreCase = true) -> getString(R.string.secure_kind_wa_profile)
+            isWhatsAppPackage(pkg) && isWaProfileScreen(cls) -> getString(R.string.secure_kind_wa_profile)
             isWhatsAppPackage(pkg) -> getString(R.string.secure_kind_wa_media)
             BROWSER_PKGS.any { pkg.startsWith(it) } -> getString(R.string.secure_kind_incognito)
             else -> {
@@ -2144,10 +2144,25 @@ class FilterService : AccessibilityService() {
                 className.contains("PhotoView") || className.contains("Thumbnail")
         /**
          * What "don't ask again" is kept for. The question names the app, so the answer holds for all its screens; only in
-         * WhatsApp does it name a kind of screen (a profile photo, a protected photo).
+         * WhatsApp does it name a kind of screen (a profile photo, a protected photo). Never the window's class: the same question
+         * came back under another class name although the user had ticked "don't ask again" (user, 28 Dec 2026).
          */
-        internal fun secureAnswerKey(kind: String): String =
-            kind.substringBefore('/').let { pkg -> if (isWhatsAppPackage(pkg)) kind else pkg }
+        internal fun secureAnswerKey(kind: String): String {
+            val pkg = kind.substringBefore('/')
+            if (!isWhatsAppPackage(pkg)) return pkg
+            return if (isWaProfileScreen(kind.substringAfter('/', ""))) "$pkg/$WA_PROFILE" else "$pkg/$WA_MEDIA"
+        }
+
+        /** The avatar popup and the profile photo viewer, whatever package WhatsApp keeps them in; also [WA_PROFILE] itself. */
+        internal fun isWaProfileScreen(cls: String): Boolean =
+            cls.contains("profile", ignoreCase = true) || cls.contains("QuickContact")
+
+        /**
+         * The class of the screen after a window event. In WhatsApp a menu, dialog or sheet (android.widget.FrameLayout, an
+         * obfuscated X.…) does not replace the screen it opened over: a profile photo stays a profile photo.
+         */
+        internal fun screenClass(pkg: String, eventCls: String, before: String): String =
+            if (isWhatsAppPackage(pkg) && !eventCls.startsWith("com.whatsapp")) before else eventCls
 
         /** The package of the default keyboard, from the setting's "package/.Service" form. */
         internal fun keyboardPackage(defaultInputMethod: String?): String? =
@@ -2251,11 +2266,9 @@ class FilterService : AccessibilityService() {
         const val WA_VIEWER_MIN_PX = 180
 
         /** Windows drawn over the current app by the system: their events are ignored. */
-        /** WhatsApp screens that show a contact's profile photo (both protected, phone 15 Dec 2026). */
-        val WA_PROFILE_SCREENS = setOf(
-            "com.whatsapp.contact.ui.quickcontact.QuickContactActivity",
-            "com.whatsapp.profile.ui.ViewProfilePhoto",
-        )
+        /** The two kinds of protected WhatsApp screens in a kind key, see [secureAnswerKey]. */
+        private const val WA_PROFILE = "profile"
+        private const val WA_MEDIA = "media"
 
         /**
          * A protected screen in a display capture: at least [BLACK_FRAC] of the sampled content

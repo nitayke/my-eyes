@@ -131,8 +131,10 @@ class SecureGate(context: Context) {
     fun show(key: String, kindName: String, onAnswer: (show: Boolean, remember: Boolean) -> Unit) {
         this.key = key
         body.text = ctx.getString(R.string.secure_body, kindName)
-        dontAsk.text = ctx.getString(R.string.secure_dont_ask, kindName)
-        dontAsk.isChecked = false
+        val dontAskText = ctx.getString(R.string.secure_dont_ask, kindName)
+        // The same question may be asked anew while it is open (the window's class changed): a tick already made stays.
+        if (!attached || dontAsk.text.toString() != dontAskText) dontAsk.isChecked = false
+        dontAsk.text = dontAskText
         showBtn.setOnClickListener { onAnswer(true, dontAsk.isChecked) }
         backBtn.setOnClickListener { onAnswer(false, dontAsk.isChecked) }
         if (!attached) {

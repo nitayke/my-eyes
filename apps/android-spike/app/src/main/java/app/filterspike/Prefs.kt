@@ -164,8 +164,10 @@ class Prefs(context: Context) {
      * Remembered answers to the protected-screen question ([SecureGate]), per kind of screen:
      * true = show it without asking, false = go back without asking, null = ask.
      */
-    fun secureAnswer(kind: String): Boolean? =
-        if (sp.contains("secure:$kind")) sp.getBoolean("secure:$kind", false) else null
+    fun secureAnswer(key: String, keyOf: (String) -> String): Boolean? = secureAnswerIn(
+        sp.all.entries.mapNotNull { (k, v) -> if (k.startsWith("secure:") && v is Boolean) k.removePrefix("secure:") to v else null }.toMap(),
+        key, keyOf,
+    )
 
     fun setSecureAnswer(kind: String, show: Boolean) = sp.edit().putBoolean("secure:$kind", show).apply()
 
@@ -179,3 +181,10 @@ class Prefs(context: Context) {
     }
 
 }
+
+/**
+ * The remembered answer for [key]. Answers used to be kept per screen class (until 28 Dec 2026): those that belong to the
+ * same question ([keyOf]) still hold, as long as they agree.
+ */
+internal fun secureAnswerIn(saved: Map<String, Boolean>, key: String, keyOf: (String) -> String): Boolean? =
+    saved[key] ?: saved.filterKeys { keyOf(it) == key }.values.distinct().singleOrNull()
