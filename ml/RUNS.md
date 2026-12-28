@@ -4,7 +4,9 @@ Status, conclusions and next steps first; then one row per run. Measured details
 change that downloads a run's results. **Full cards, plans and day-by-day notes until 23 Dec 2026 (including the rejected plans):**
 [docs/archive/ml-runs-until-2026-12-23.md](../docs/archive/ml-runs-until-2026-12-23.md). It is history: where it disagrees with this file, this file wins.
 
-## Current state (27 Dec 2026, morning)
+## Current state (28 Dec 2026)
+- **Newest and best model: f34m** (`ml/out/f34/f34m.pt` + `.json`, assets `ml/out/app_assets_066/`; not in any build that is installed): the mean of two full trainings of 28 Dec with teachers under guide v9 and drawings. As much found at levels 1 and 2 as f31v9h, a little less covered for nothing everywhere (each difference
+  alone inside the noise), level 3 a third less needless covers for 2.5 points less found, 7 instead of 8 of the user's 65 reports, both missed photos of 27 Dec found (RESULTS.md). Weights for the next start: Kaggle dataset `modesty-f34-state`.
 - **App model: f30g with the second view** (0.6.1, the user's phone and Play's open test): `ml/out/f30/f30g.pt`, assets `ml/out/app_assets_061/`. Rollback `ml/out/app_assets_beta8/` (f30b).
 - **In the spike since 27 Dec 08:41 (0.6.2): f31g** = f31's final weights, levels 2 and 3 fitted again on our labels: `ml/out/f31/f31g.pt` + `f31g.json`, assets `ml/out/app_assets_062/`, 0.6.2, merged into `main`; Play got it in 0.6.3. As much found as f30g; needless covers at strict / balanced (locked v11): level 1 9.2 -> 6.9 / 4.0 -> 3.3%, level 2 5.6 -> 4.5 / 1.8 -> 1.6%, level 3 11.8 -> 10.9 / 5.2 -> 5.0%; on a
   public collection that nobody trained on a tenth of the needless covers, on app screens a quarter (RESULTS.md, 27 Dec). It has guide v8 (thong = level 2, open back alone = level 3); f30g does not. **The model file and `modesty_320.json` go into the assets TOGETHER.**
@@ -55,6 +57,9 @@ Notes and plans of 24-27 Dec, word for word: [docs/archive/ml-runs-2026-12-24-to
    **f33 (27 Dec, two runs of 6,500 steps, one difference: `--mix`): blending two pictures does not help.** Unseen phone regions, needless: start 5.58, without blending 5.69, with it 7.66 (RESULTS.md). Both ended worse than f32, their start: a short run from a finished model measures mostly the restart.
    No full run with `--mix`. Next lever, in a full run when the hours renew on 2 Jan (0.86 GPU hours are left until then): fewer repeats of a phone region (`--phone-share`), then `--dropout` / `--wd` (now 0 / .02).
    Already tried in short trials without gain (24 Dec): loss centred on the thresholds, views with a large loss drawn more often, less colour change.
+   **Done 28 Dec as f34 (VAST), both at once:** teachers under v9 and fewer repeats. The cause of the repeats was the T4: three teachers there answer 96 views a second, so f32 used each view 9 times; on an RTX 4090 3 times.
+   **Next full run (Kaggle from 2 Jan, or VAST in North America, $1.1/h, ~5 h with the preparation):** on from f34m with `phone_share` .07 and longer (the distance still fell at the end), more kinds of pictures that nobody showed it yet: dressed women on phone screens first (42 of the 98 false-cover reports), dressed men, objects.
+   The recipe is `ml/vast/` (make_jobs.py f34); on a T4 the teachers' answers should be stored once instead of asked online.
 4. **The map:** a few days of use on the user's phone, then Play with the user's OK.
 5. **Guide v9 (27 Dec 2026, `docs/labeling-guide.md`, `ml/levels.py`):** one bare belly or upper thigh alone is level 3, 2+ of {belly, upper thigh, bare shoulder | low neckline} stay level 2 (`levels.to_v9`).
    - Done 27 Dec: `locked_test_v12` (the default now), and f31g's level 2 fitted again: **`ml/out/f31/f31v9h.pt` + `.json`, needless at level 2 1.6 -> 1.2% at the same found, his 61 reports 9 -> 5** (RESULTS.md). In the spike build 0.6.5 (16), `ml/out/app_apk/spike_065.apk`, assets `ml/out/app_assets_065/`; not installed yet.
@@ -116,6 +121,9 @@ Numbers in different rows come from different test sets: do not compare across r
 | **f31g** | 27 Dec | mv4s | three teachers online (new ones of 26 Dec) | f30b + 23M views on two T4s, 839,868 rows, last layer fitted again | Better than f30g everywhere; waits for the user's OK |
 | f32g | 27 Dec | mv4s | f31's teachers | f31's final weights + 163,777 pictures of social networks + emojis, 30,000 steps (5.3 h on two T4s) | A draw with f31g, better only on social pictures (needless 5.9 -> 1.6%); not shipped |
 | f33mix0, f33mix5 | 27 Dec | mv4s | f31's teachers | f32's final weights, 6,500 steps each, without / with blended pictures | Blending is worse on unseen phone regions (7.66 against 5.69%); both worse than their start; not judged further |
+| ft19, ft20 | 28 Dec | SigLIP base 224, SigLIP 2 base 320 | labels, guide v9 | three epochs on from the mean of ft8, ft10, ft12, 3 x ft17 / from ft15, 35 min on an RTX 4090 each | They know v9 (one bare zone: strong .92 -> .57); as a committee not better than the old one on DEV (2.1 against 1.1%, noise). `ml/out/ft19_vast`, `ft20_vast` |
+| f34a, f34b | 28 Dec | mv4s | `ft19*6+lp1v9_raw`, ft20, lp2v9 | f32's final weights + 120,912 drawings, 30,000 steps, 2.8 h on an RTX 4090 each; real phone regions 20 / 7% of the views | Both a little better than f31v9h, b better than a on public pictures and drawings |
+| **f34m** | 28 Dec | mv4s | | mean of f34a and f34b | The best so far, see above |
 | f31v9h | 27 Dec | mv4s | our labels, last layer only | f31g's level 2 fitted again under guide v9 | Needless at level 2 1.6 -> 1.2%, same found; one bare zone alone mostly still covered; not in a build yet |
 
 ## Tried and not helpful: don't repeat without a new reason

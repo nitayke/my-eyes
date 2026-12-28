@@ -3299,3 +3299,35 @@ Eight more reports (14 on that day, 12 with a picture). All 65 false-cover repor
 - Its numbers (f31v9h on the phone regions of locked v12, thresholds picked on the same rows; not checked again here): at 92% found, 145 of 441 level-3-only regions are covered at level 2 against 29 of 2,245 truly needless ones, ~93 of the 145 tank tops.
   So most of what a level-2 user sees covered beyond the definition is level-3 clothing: teaching, not wording. "2+ zones" counted by the app from the zone outputs is no better than the one output (needless 1.29% both, one zone alone 33 against 38 of 51).
 - Hard for a small model: knee edge (AUC .82 -> .85 with 1,200 labels), low neckline against cleavage, a small person's swimsuit. Its proposals for the user: no cover for a bare knee alone, a higher bar for a low neckline, a partly bare buttock to level 2, modest swimwear and a worn towel by zones.
+
+## f34: teachers under guide v9, drawings, each view used 3 times instead of 9 (28 Dec 2026, locked v12)
+Two full trainings side by side on a rented 2 x RTX 4090 (VAST, $7.8 with all mistakes): 30,000 steps from f32's final weights, 2.8 h each, f32's recipe with new teachers (`ft19*6+lp1v9_raw=40:40,ft20=30:30,lp2v9=30:30`), 120,912 drawings (6% of the views) and
+real phone regions 20% (**f34a**) or 7% (**f34b**) of the views. **f34m** = the mean of the two final weights. Last layer fitted on our labels as always (`ml/judge_student.sh`), files in `ml/out/f34/`.
+
+**The teachers.** ft19 = three epochs on from the mean of ft8, ft10, ft12, 3 x ft17; ft20 = on from ft15 (320 px). On phone regions of DEV (118 exposed, 623 needless) the new committee is not better than the old one: level 2 needless 2.1 against 1.1% (+1.0, -1.3 to +3.8). It did learn the definition: on DEV rows that v9
+moved to level 3 the median of `strong` falls .92 -> .57 (over .5: 86 -> 67%; 22 and 12 rows), on exposed ones it stays .99.
+
+**Its own exam** (KL to the new teachers on pictures nobody trained on, start -> f34a / f34b): phone 56.4 -> 49.0 / 49.5, public 43.7 -> 36.1 / 33.5, social 34.7 -> 23.8 / 23.7, drawings 21.9 -> 13.5 / 11.9. In f32 the phone number had not moved (49.3 -> 48). Still falling at the end.
+
+| locked v12, five folds: found / needless | f31v9h (0.6.5) | f34a | f34b | **f34m** |
+|---|---|---|---|---|
+| balanced, level 1 (of all that is not nude) | 97.6 / 3.3 | 97.7 / 3.2 | 97.8 / 3.3 | 97.8 / **2.9** |
+| balanced, level 2, phone | 91.9 / 1.2 | 91.9 / 1.1 | 91.7 / 1.2 | 91.9 / **.9** |
+| balanced, level 3, phone (modest women) | 89.0 / 5.3 (16.7) | 86.8 / 3.8 (11.8) | 86.8 / 3.6 (11.0) | 86.5 / 3.7 (12.2) |
+| strict, level 2 | 96.6 / 3.9 | 96.6 / 4.2 | 96.1 / 3.9 | 96.8 / 3.9 |
+| strict, level 3 (modest women) | 95.1 / 10.9 (34.5) | 94.6 / 9.5 (31.8) | 94.4 / 8.7 (28.2) | 94.4 / 8.7 (29.2) |
+| 65 false-cover reports covered, balanced, level 2 / 3 | 8 / 27 | 9 / 23 | 6 / 20 | 7 / 21 |
+| the same, strict | 22 / 38 | 20 / 29 | 19 / 31 | 18 / 28 |
+| 2 missed ones, found at level 2, balanced | 1 | 1 | **2** | **2** |
+| the user's 118 screens: of the teachers' 52 (old guide) / needless | 44 / 1 | 41 / 1 | 41 / 1 | 42 / 1 |
+
+- At equal found, against f31v9h, paired: every difference of f34m is inside the noise, but nearly all point down. Level 1 at 97%: -.72 (-1.56 to +.10); level 2 at 92%: -.30 (-.83 to +.25), at 96.6%: +.08; level 3 at 88%: -.41 (-1.80 to +1.03), at 94.4%: -2.08 (-5.73 to +.36). f34b the same (-.47, -.35, -.21, -.57, -2.11).
+- **Part of the gain at level 3 is the threshold** (2.5 points less found). The reports are errors of f30g and f31g, so a new model looks better on them than it is.
+- Fewer repeats of real phone regions (f34b) are no worse on phone pictures and better on public ones and drawings: keep `phone_share` .07.
+- The woman under water that both older models missed (27 Dec) is found by f34b and f34m. Of the drawings reported on 27 Dec the one that f31v9h still covered is free.
+- One bare zone alone: median of `strong` on the 67 moved rows .19 (f31v9h) -> .18 (f34m). The refitted last layer had done that part already.
+- Drawings: 1,268 of 121,777 were covered at level 2 by f31v9h and not by the teachers (of 32 looked at, all wrong covers: animals, hands, noses, an ear); they were drawn four times as often.
+- **App screens (`ml/app_eval.py`, 135,677 regions, one view; f31v9h -> f34m), a quarter fewer needless covers at level 2 and no less found:** balanced level 2: exposed 293 -> 290, needless (modest women, men, drawings, nobody) 96 -> 73, of these drawings 42 -> 25 and modest women 20 -> 12, no person 30 -> 32; not labeled 123 -> 98.
+  Balanced level 3: exposed 314 -> 310, needless 227 -> 183. Balanced level 1: needless 37 -> 26. Features: `ml/out/app_feats_f34m`, `app_feats_f34b` (f34b is the same within a few covers).
+- **Strict level 2 was worse there** (needless 202 -> 258, modest women 58 -> 103): a handful of hard positives had pulled the threshold of `strong` down to .0088. Set to **.02** by hand: needless 197, exposed 314 against 310; on locked v12 (regions over 302 px, threshold and numbers on the same rows) found 96.2 against 96.9% (4 of 572), needless 3.6 against 3.9%.
+  So at strict level 2 the new model is a draw. The strict rows of the table above are with .0088.
