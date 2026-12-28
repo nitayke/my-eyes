@@ -208,7 +208,7 @@ GPU + `f30g` + `cellmap_ph5` scroll run (26 Dec 2026, spike build, `tools/build/
   path on the Redmi. WhatsApp protects a contact's photo in `QuickContactActivity` (avatar popup) and `ViewProfilePhoto`,
   but not a group's photo in the same screens. While the popup turns into the viewer one capture of the chat list
   behind it succeeded: a single good capture must not end a protected screen (two in a row, or another screen class).
-  "Don't ask again" is kept per question, never per window class (28 Dec 2026, not yet on the phone): WhatsApp has two keys, `profile` and
+  "Don't ask again" is kept per question, never per window class (28 Dec 2026; phone: profile photos pass, `media` not tried): WhatsApp has two keys, `profile` and
   `media`, and a dialog's class does not replace the screen's (`screenClass`). A window event may name any class, so the same question used to come back.
   Chrome incognito: same `ChromeTabbedActivity`, capture refused. `uiautomator dump` fails on our Compose home ("could not
   get idle state") and then `cat` prints the PREVIOUS dump: check its output line before reading the file.
