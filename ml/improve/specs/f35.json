@@ -1,0 +1,7 @@
+{
+ "name": "f35",
+ "change": "longer: f34b's recipe goes on from f34m for 45,000 steps instead of 30,000 (the distance from the teachers still fell at the end of f34)",
+ "where": "vast",
+ "hours": 6,
+ "run": {"steps": 45000}
+}

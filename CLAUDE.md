@@ -54,6 +54,8 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
 - **Never block the conversation on a wait.** Kaggle kernels, dataset processing, labeling, training,
   long builds and phone benchmarks run in the background (`run_in_background` + a `Monitor` watchdog
   with a heartbeat), so the session stays free to talk and wakes up when the job ends.
+- **The user may close this PC at any moment, without a warning (user, 28 Dec 2026).** Long jobs must survive it: save what is done as they go, and go on from there when started again. What costs money (rented machines) must
+  end by itself without this PC. When the user is back, look at what stopped before starting anything again.
 - **One session at a time owns the phone and Kaggle.** Only the session doing device or Kaggle work
   runs `adb`, phone scripts (e.g. `tools/bench_phone.sh`) or Kaggle pushes/cancels. Any other open
   session is for conversation, analysis and code only: it reads results and logs, and if it needs the
