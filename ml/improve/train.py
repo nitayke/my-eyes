@@ -9,7 +9,8 @@
     $P ml/improve/train.py destroy                               # whatever machine an earlier run left behind (its id is in ml/out/improve/machine.json)
 
 SPEC (ml/improve/specs/NAME.json; what is not said comes from BASE, the recipe of f34b):
-  {"name": "f35", "change": "the one thing that is different", "where": "vast", "hours": 6, "run": {"steps": 45000}, "files": {"new/teacher-ft19/ft_last.pt": "ml/out/ft19_vast/ft_last.pt"}, "before": ["ml/out/vast/draw.py"]}
+  {"name": "f35", "change": "the one thing that is different", "where": "vast", "hours": 6, "run": {"steps": 45000}, "files": {"new/teacher-ft19/ft_last.pt": "ml/out/ft19_vast/ft_last.pt"}, "before": ["ml/out/vast/draw.py"], "runs": 2}
+  runs: 2 = the same training twice with other seeds, one after the other on one GPU, and the mean of their weights is judged (LESSONS.md: the mean beats one run). Cheaper than two GPUs, and the machine needs this PC less.
   files: from this PC to /kaggle/input of the machine. before: scripts that make packs there (they write into HP_OUT; ml/vast/make_jobs.py draw writes one). kernels / datasets: more Kaggle sources.
 Money: the time cap is the smaller of `hours` and what the allowed sum buys. The machine is destroyed at the end, after an error and after Ctrl+C; and it asks for its own end when the cap is over, in case this PC is off.
 """
@@ -52,25 +53,33 @@ def spec(f):
     unknown = {k for k in s.get("run", {}) if "--" + k.replace("_", "-") not in open("ml/train_long.py", encoding="utf-8").read()} - {"packs", "teachers", "shape"}
     if unknown:
         sys.exit(f"ml/train_long.py has no option {unknown}")
-    s = {**dict(where="vast", hours=6, before=["ml/out/vast/draw.py"], kernels=[], datasets=[]), **s}
+    s = {**dict(where="vast", hours=6, before=["ml/out/vast/draw.py"], runs=1, kernels=[], datasets=[]), **s}
     return {**s, "run": {**BASE, **s.get("run", {})}, "files": {**FILES, **s.get("files", {})}}
 
 
+def names(s):
+    return [s["name"]] if s["runs"] == 1 else [s["name"] + "abcd"[k] for k in range(s["runs"])]
+
+
 def on_machine(s):
+    return [one_job(s, n, k) for k, n in enumerate(names(s))][0]
+
+
+def one_job(s, n, seed):
     """The training as one file, as ml/vast/make_jobs.py f34 writes it."""
     b = io.BytesIO()
     with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
         for f in CODE:
             z.write(f"ml/{f}", os.path.basename(f))
     t = open("ml/kaggle_long/template.py", encoding="utf-8").read()
-    for a, v in (("__RUN__", repr(dict(s["run"], name=s["name"]))), ("__CODE__", repr(base64.b85encode(b.getvalue()).decode())), ("if room > size + 8e9:", "if False:")):  # the packs are on this disk already
+    for a, v in (("__RUN__", repr(dict(s["run"], name=n, seed=seed))), ("__CODE__", repr(base64.b85encode(b.getvalue()).decode())), ("if room > size + 8e9:", "if False:")):  # the packs are on this disk already
         if t.count(a) != 1:
             sys.exit(f"ml/kaggle_long/template.py changed: {a}")
         t = t.replace(a, v)
-    t = t.replace('"/tmp', f'"/tmp/{s["name"]}').replace('"/kaggle/working', '"/root/out')
+    t = t.replace('"/tmp', f'"/tmp/{n}').replace('"/kaggle/working', '"/root/out')
     compile(t, "job", "exec")
     os.makedirs(f"{OUT}/{s['name']}", exist_ok=True)
-    f = f"{OUT}/{s['name']}/job.py"
+    f = f"{OUT}/{s['name']}/{n}.py"
     open(f, "w", encoding="utf-8", newline="\n").write(t)
     return f
 
@@ -86,7 +95,7 @@ def vast(*a, raw=True):
 
 
 def price(o, hours):
-    return hours * (o["dph_total"] + DISK * max(0.0, o["storage_cost"]) / 720) + 45 * o["inet_down_cost"] + 1 * o["inet_up_cost"]
+    return hours * (o["dph_total"] + DISK * max(0.0, o["storage_cost"]) / 720) + 65 * o["inet_down_cost"] + 1 * o["inet_up_cost"]
 
 
 def offers(hours):
@@ -113,8 +122,8 @@ class Machine:
         for k in (self.key, self.send):
             if not os.path.exists(k):
                 subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "improve", "-f", k], check=True)
-        last = "curl -s -X DELETE -H \"Authorization: Bearer $CONTAINER_API_KEY\" https://console.vast.ai/api/v0/instances/$CONTAINER_ID/"
-        boot = f"touch ~/.no_auto_tmux; (sleep {int(hours * 3600)}; {last}) >/dev/null 2>&1 &"
+        guard = base64.b64encode(open("ml/improve/guard.sh", "rb").read().replace(b"\r", b"")).decode()
+        boot = f"touch ~/.no_auto_tmux; mkdir -p /kaggle/input/new /root/app /root/out; echo {guard} | base64 -d > /root/guard.sh; nohup bash /root/guard.sh {int(hours * 3600)} 3600 > /dev/null 2>&1 &"
         got = vast("create", "instance", o["id"], "--image", IMAGE, "--disk", DISK, "--ssh", "--direct", "--label", f"improve-{name}", "--cancel-unavail", "--onstart-cmd", boot)
         self.id = got.get("new_contract")
         if not self.id:
@@ -138,6 +147,10 @@ class Machine:
 
     def opt(self):
         return ["-i", self.key, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=20", "-o", "ServerAliveInterval=20", "-o", "BatchMode=yes"]
+
+    def start(self, script, log, end="/dev/null"):
+        """In the background, with nothing that holds the ssh connection open."""
+        self.sh(f"cd /root/app; nohup bash -c 'bash {script} > {log} 2>&1; echo $? > {end}' > /dev/null 2>&1 < /dev/null &", 60)
 
     def sh(self, c, timeout=120, ok=True):
         p = subprocess.run(["ssh", *self.opt(), "-p", str(self.where[1]), f"root@{self.where[0]}", c], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", timeout=timeout)
@@ -170,7 +183,13 @@ class Machine:
 
     def wait(self, what, look, every=20, most=1800):
         t = time.time()
-        while not look():
+
+        def safe():
+            try:
+                return look()
+            except (RuntimeError, subprocess.TimeoutExpired, OSError):  # the line, or this PC slept
+                return False
+        while not safe():
             self.left()
             if time.time() - t > most:
                 raise RuntimeError(f"gave up after {most // 60} minutes: {what}")
@@ -231,6 +250,7 @@ def sick(q):
 def senders(s, m):
     """Free Kaggle CPU jobs bring the packs (ml/vast/send_template.py): this PC's line is slow, and no Kaggle token goes to the machine."""
     base = json.load(open("ml/kaggle_long/long-f33mix0/kernel-metadata.json"))
+    base.pop("machine_shape", None)
     skip, dirs = [".log", "/state.pt", "ft_scores", "look.tar", "__results__", "soc_scores", "/ema_", "/ft_last.pt"], []
     for k in range(SENDERS):
         d = f"{OUT}/{s['name']}/send{k}"
@@ -238,11 +258,35 @@ def senders(s, m):
         t = open("ml/vast/send_template.py", encoding="utf-8").read().replace("__WHERE__", repr((*m.where, open(m.send).read(), skip, [], k, SENDERS)))
         open(f"{d}/run.py", "w", encoding="utf-8", newline="\n").write(t)
         slug = f"modesty-improve-send{k}"
-        json.dump(dict(base, id=f"nitayke/{slug}", title=slug, enable_gpu=False, machine_shape="", dataset_sources=base["dataset_sources"] + [f"nitayke/modesty-{v}" for v in s["datasets"]],
+        json.dump(dict(base, id=f"nitayke/{slug}", title=slug, enable_gpu=False, dataset_sources=base["dataset_sources"] + [f"nitayke/modesty-{v}" for v in s["datasets"]],
                        kernel_sources=base["kernel_sources"] + [f"nitayke/modesty-{v}" for v in s["kernels"]]), open(f"{d}/kernel-metadata.json", "w", newline="\n"), indent=1)
         dirs.append(d)
     if subprocess.run([PY, "ml/kaggle_push.py", "5400", *dirs], stdout=subprocess.PIPE).returncode:
         raise RuntimeError("the sending jobs were not pushed")
+
+
+def keeper(s, m):
+    d, slug = f"{OUT}/{s['name']}/keeper", "modesty-improve-keeper"
+    os.makedirs(d, exist_ok=True)
+    left = int(min(m.left(), 11.8 * 3600))
+    t = open("ml/improve/keeper.py", encoding="utf-8").read().replace("__WHERE__", repr((*m.where, open(m.send).read()))).replace("__SECONDS__", str(left - 900))
+    open(f"{d}/run.py", "w", encoding="utf-8", newline="\n").write(t)
+    json.dump(dict(id=f"nitayke/{slug}", title=slug, code_file="run.py", language="python", kernel_type="script", is_private=True, enable_gpu=False, enable_tpu=False, enable_internet=True, dataset_sources=[], competition_sources=[], kernel_sources=[]),
+              open(f"{d}/kernel-metadata.json", "w", newline="\n"), indent=1)
+    if subprocess.run([PY, "ml/kaggle_push.py", str(left), d], stdout=subprocess.PIPE).returncode:
+        raise RuntimeError("the keeper was not pushed")
+
+
+def from_kaggle(s, d):
+    """What the keeper saved, when the machine is gone."""
+    t = f"{d}/kept"
+    subprocess.run([KAGGLE, "kernels", "output", "nitayke/modesty-improve-keeper", "-p", t, "-o"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=dict(os.environ, PYTHONUTF8="1"))
+    for n in names(s):
+        log, w = f"{t}/out/{n}.log", f"{t}/out/{n}/last_ema.pt"
+        if os.path.exists(log) and "min] exit 0" in open(log, encoding="utf-8", errors="replace").read() and os.path.exists(w):
+            shutil.copyfile(w, f"{d}/{n}_last.pt")
+            shutil.copyfile(log, f"{d}/{n}.log")
+            say(f"{n}: its last weights were kept on Kaggle")
 
 
 def rent(s, dollars):
@@ -256,52 +300,89 @@ def rent(s, dollars):
     try:
         m = Machine(best[0], s["hours"], n)
         m.up()
+        m.note(n, False)
         m.put("ml/vast/setup.sh", "/root/app/setup.sh")
-        m.sh("cd /root/app && nohup bash setup.sh > /root/setup.log 2>&1 &", 60)
-        senders(s, m)
+        m.start("setup.sh", "/root/setup.log")
+        m.wait("the machine can end itself", lambda: m.soft("cat /root/self.txt").strip() == "200", most=300)
         for a, b in s["files"].items():
             m.put(b, f"/kaggle/input/{a}")
-        m.put(f"{d}/job.py", "/root/app/job.py")
+        for v in names(s):
+            m.put(f"{d}/{v}.py", f"/root/app/{v}.py")
         for i, f in enumerate(s["before"]):
             m.put(f, f"/root/app/before{i}.py")
-        m.wait("the machine is set up", lambda: m.soft("tail -1 /root/setup.log").strip() == "ready", most=1200)
-        m.wait("the packs are there", lambda: m.soft("ls /kaggle/SENT_* 2>/dev/null | wc -l").strip() == str(SENDERS), 30, 3600)
-        do = ["set -e", "export PYTHONUNBUFFERED=1 TOKENIZERS_PARALLELISM=false GUIDE=v9", 'for f in $(find /kaggle/input -name probe_heads.pt); do cp /kaggle/input/probe_heads.new "$f"; done']
+        # From here on the machine and Kaggle do not need this PC: the job itself waits for the packs, the keeper brings the weights to Kaggle
+        do = ["set -e", "touch /root/out/STARTED", "until grep -qx ready /root/setup.log; do sleep 5; done", f"for i in $(seq 360); do [ $(ls /kaggle/SENT_* 2>/dev/null | wc -l) = {SENDERS} ] && break; sleep 10; done; [ $(ls /kaggle/SENT_* | wc -l) = {SENDERS} ]", "export PYTHONUNBUFFERED=1 TOKENIZERS_PARALLELISM=false GUIDE=v9", 'for f in $(find /kaggle/input -name probe_heads.pt); do cp /kaggle/input/probe_heads.new "$f"; done']
         for i in range(len(s["before"])):
             do.append(f"mkdir -p /root/pack{i} /root/tmp{i}; WORKERS=20 HP_ROOT=/kaggle/input HP_OUT=/root/pack{i} HP_TMP=/root/tmp{i} python before{i}.py > /root/out/before{i}.log 2>&1; mv /root/pack{i}/*.bin /root/pack{i}/rows_*.json /kaggle/input/new/; rm -rf /root/tmp{i}")
-        do.append("python job.py > /root/out/run.log 2>&1")
+        do += [f"python {v}.py > /root/out/{v}.log 2>&1" for v in names(s)]
         open(f"{d}/all.sh", "w", encoding="utf-8", newline="\n").write("\n".join(do) + "\n")
         m.put(f"{d}/all.sh", "/root/app/all.sh")
-        m.sh("cd /root/app && (nohup bash all.sh > /root/out/all.log 2>&1; echo $? > /root/out/END) > /dev/null 2>&1 &", 60)
-        m.note(n, True)
-        watch(m, n, d)
-    finally:
+        senders(s, m)
+        keeper(s, m)
+        m.start("all.sh", "/root/out/all.log", "/root/out/END")
+    except BaseException:
         over(m)
+        raise
+    m.note(n, True)
+    say("started: from now on this PC may be closed")
+    follow(m, s, d)
 
 
-def watch(m, n, d):
-    kept, told = "", 0
+def follow(m, s, d):
+    """Gives the machine back only when the weights are here, the training is bad or the time is over (RuntimeError). Any other trouble is this PC's own: the machine works on, `resume` goes back to it."""
+    try:
+        watch(m, s, d)
+    except RuntimeError:
+        over(m)
+        from_kaggle(s, d)
+        if not all(os.path.exists(f"{d}/{n}_last.pt") for n in names(s)):
+            raise
+    else:
+        over(m)
+    mean(s, d)
+
+
+def watch(m, s, d):
+    kept, told, have = {}, {}, set()
     while True:
         end = m.soft("cat /root/out/END 2>/dev/null").strip()
-        m.get("/root/out/run.log", f"{d}/run.log")
-        q = steps(open(f"{d}/run.log", encoding="utf-8", errors="replace").read()) if os.path.exists(f"{d}/run.log") else []
-        if q and q[-1]["step"] >= told + 5000:
-            told = q[-1]["step"]
-            say(f"step {told}: gap_new {q[-1]['gap_new']} (first {q[0]['gap_new']}), skipped {q[-1]['skipped']}, {q[-1]['ms']:.0f} ms a step")
-        if q and q[-1]["step"] >= 1500 and sick(q):
-            raise RuntimeError(f"stopped, it does not learn: {sick(q)}")
-        new = m.soft(f"cd /root/out/{n} 2>/dev/null && ls -t ema_*.pt | grep -v fp16 | head -1").strip()
-        if new.endswith(".pt") and new != kept and m.get(f"/root/out/{n}/{new}", f"{d}/latest_ema.pt"):
-            kept = new
-        if end:
-            if end != "0":
-                raise RuntimeError("the job failed: " + m.soft("tail -c 600 /root/out/all.log /root/out/before0.log /root/out/run.log"))
-            if not m.get(f"/root/out/{n}/last_ema.pt", f"{d}/raw.pt"):
-                raise RuntimeError("the last weights did not arrive")
-            m.get(f"/root/out/{n}/log.json", f"{d}/log.json")
+        for n in names(s):
+            if n in have or not m.get(f"/root/out/{n}.log", f"{d}/{n}.log"):
+                continue
+            log = open(f"{d}/{n}.log", encoding="utf-8", errors="replace").read()
+            q = steps(log)
+            if q and q[-1]["step"] >= told.get(n, 0) + 5000:
+                told[n] = q[-1]["step"]
+                say(f"{n} step {told[n]}: gap_new {q[-1]['gap_new']} (first {q[0]['gap_new']}), skipped {q[-1]['skipped']}, {q[-1]['ms']:.0f} ms a step")
+            if q and q[-1]["step"] >= 1500 and sick(q):
+                raise RuntimeError(f"stopped, it does not learn: {sick(q)}")
+            new = m.soft(f"cd /root/out/{n} 2>/dev/null && ls -t ema_*.pt | grep -v fp16 | head -1").strip()
+            if new.endswith(".pt") and new != kept.get(n) and m.get(f"/root/out/{n}/{new}", f"{d}/{n}_latest_ema.pt"):
+                kept[n] = new
+            if "min] exit 0" in log and m.get(f"/root/out/{n}/last_ema.pt", f"{d}/{n}_last.pt"):  # brought here at once, not only at the very end
+                m.get(f"/root/out/{n}/log.json", f"{d}/{n}_log.json")
+                have.add(n)
+                say(f"{n} is over, its weights are here")
+        if len(have) == len(names(s)):
             return
+        if end and end != "0":
+            raise RuntimeError("the job failed: " + m.soft("tail -qc 500 /root/out/*.log"))
         m.left()
+        if not m.soft("echo fine").strip():
+            try:
+                gone = not any(v["id"] == m.id for v in vast("show", "instances"))
+            except (RuntimeError, subprocess.TimeoutExpired, OSError):  # this PC has no line
+                gone = False
+            if gone:
+                raise RuntimeError("the machine is gone")
         time.sleep(120)
+
+
+def mean(s, d):
+    import torch
+    v = [torch.load(f"{d}/{n}_last.pt", map_location="cpu") for n in names(s)]
+    torch.save({k: sum(q[k].float() for q in v).div(len(v)).to(v[0][k].dtype) if v[0][k].is_floating_point() else v[0][k] for k in v[0]}, f"{d}/raw.pt")
+    say(f"raw.pt = the mean of {names(s)}")
 
 
 def resume(s):
@@ -313,18 +394,23 @@ def resume(s):
             sys.exit(f"the machine on record works on {q['name']}")
         if not any(v["id"] == q["id"] for v in vast("show", "instances")):
             os.remove(f)
-            sys.exit("the machine is gone, its time was over" + (f"; the last weights that came here: {d}/latest_ema.pt" if os.path.exists(f"{d}/latest_ema.pt") else ""))
+            say("the machine has ended itself")
+            return resume(s)
         m = Machine.again(q)
         if not q["started"]:
+            if m.where and "x" in m.soft("[ -e /root/out/STARTED ] && echo x"):  # closed in the second between the start and the note
+                m.note(s["name"], True)
+                return resume(s)
             over(m)
             sys.exit("this PC was closed before the training began: the machine is given back, start again with `go`")
         say(f"back at machine {m.id}")
-        try:
-            watch(m, s["name"], d)
-        finally:
-            over(m)
+        return follow(m, s, d)
+    if not os.path.exists(f"{d}/raw.pt") and not all(os.path.exists(f"{d}/{n}_last.pt") for n in names(s)):
+        from_kaggle(s, d)
+    if not os.path.exists(f"{d}/raw.pt") and all(os.path.exists(f"{d}/{n}_last.pt") for n in names(s)):
+        mean(s, d)
     elif not os.path.exists(f"{d}/raw.pt"):
-        sys.exit("no machine on record and no weights: nothing to go on with")
+        sys.exit(f"no machine on record, and not all the weights are here or on Kaggle; look into {d}")
 
 
 def over(m):

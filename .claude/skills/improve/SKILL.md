@@ -39,7 +39,7 @@ Tell the user in a few lines: what was found, the one change, what it should mov
 Write `ml/improve/specs/NAME.json` (see the top of `ml/improve/train.py`; read `ml/CLAUDE.md` first when new data comes in). New pictures: child gate, `ml/leak_sigs.py`, a line in `ml/CLAUDE.md`.
 `$P ml/improve/train.py check SPEC` (free), then in the background `$P ml/improve/train.py go SPEC [--ok-dollars N]`.
 - Rented machines cost the user money: `--ok-dollars` only with the sum the user agreed to for THIS run. One machine at a time. When the job ends badly, first make sure that the machine is gone (`train.py destroy`).
-- The user may close this PC at any moment. The machine works on alone and keeps the weights until its time cap; then it is gone with them. Back again: `$P ml/improve/train.py resume SPEC` in the background, never a second `go`. A judging that was cut off: `judge SPEC` again.
+- The user may close this PC at any moment. Once `go` says "this PC may be closed", the machine works alone, a free Kaggle job (`modesty-improve-keeper`) copies weights and logs to Kaggle every 5 minutes, and the machine ends itself when all is copied, at the time cap in any case, or after an hour if nothing was started (`guard.sh`; tried on a real machine 28 Dec 2026). Back again: `$P ml/improve/train.py resume SPEC` in the background, never a second `go`: it goes back to the machine, or takes the weights from Kaggle, then judges. A judging that was cut off: `judge SPEC` again.
 - The run stops by itself when it does not learn. One new try after a bug that you understood, and only inside the agreed sum.
 - Kaggle and the phone belong to one session at a time: ask when another one may be using them.
 
