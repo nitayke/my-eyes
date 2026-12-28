@@ -16,6 +16,7 @@ Money: the time cap is the smaller of `hours` and what the allowed sum buys. The
 """
 import base64
 import glob
+import hashlib
 import io
 import json
 import os
@@ -24,6 +25,7 @@ import subprocess
 import sys
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 os.chdir(ROOT)
@@ -172,6 +174,26 @@ class Machine:
                 return
         raise RuntimeError(f"could not send {a}")
 
+    def put_big(self, a, b, part=4_000_000):
+        """In eight connections: one alone fell to 0.15 MB a second (28 Dec 2026), eight carried 125 MB in 70 s."""
+        data, t = open(a, "rb").read(), f"/root/up_{hashlib.md5(b.encode()).hexdigest()[:8]}"
+        self.sh(f"mkdir -p {t} {os.path.dirname(b)}")
+
+        def up(q):
+            v = data[q:q + part]
+            for _ in range(15):
+                try:
+                    r = subprocess.run(["ssh", *self.opt(), "-p", str(self.where[1]), f"root@{self.where[0]}", f"cat > {t}/{q:012d}; md5sum {t}/{q:012d}"], input=v, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=240)
+                    if r.stdout[:32].decode() == hashlib.md5(v).hexdigest():
+                        return
+                except subprocess.TimeoutExpired:
+                    pass
+                time.sleep(3)
+            raise RuntimeError(f"could not send {a}")
+        with ThreadPoolExecutor(8) as ex:
+            list(ex.map(up, range(0, len(data), part)))
+        self.sh(f"cat {t}/0* > {t}/all && mv {t}/all {b} && rm -r {t}")
+
     def get(self, a, b):
         try:
             good = not subprocess.run(["scp", "-q", *self.opt(), "-P", str(self.where[1]), f"root@{self.where[0]}:{a}", b + ".part"], stderr=subprocess.DEVNULL, timeout=600).returncode
@@ -251,7 +273,7 @@ def senders(s, m):
     """Free Kaggle CPU jobs bring the packs (ml/vast/send_template.py): this PC's line is slow, and no Kaggle token goes to the machine."""
     base = json.load(open("ml/kaggle_long/long-f33mix0/kernel-metadata.json"))
     base.pop("machine_shape", None)
-    skip, dirs = [".log", "/state.pt", "ft_scores", "look.tar", "__results__", "soc_scores", "/ema_", "/ft_last.pt"], []
+    skip, dirs = [".log", "/state.pt", "ft_scores", "look.tar", "__results__", "soc_scores", "/ema_"], []  # the old teachers go too: ml/out/vast/draw.py needs them (28 Dec 2026: left out, the job died after 45 minutes)
     for k in range(SENDERS):
         d = f"{OUT}/{s['name']}/send{k}"
         os.makedirs(d, exist_ok=True)
@@ -304,22 +326,30 @@ def rent(s, dollars):
         m.put("ml/vast/setup.sh", "/root/app/setup.sh")
         m.start("setup.sh", "/root/setup.log")
         m.wait("the machine can end itself", lambda: m.soft("cat /root/self.txt").strip() == "200", most=300)
+        big = {b: f"/kaggle/input/{a}" for a, b in s["files"].items() if os.path.getsize(b) > 3e7}
         for a, b in s["files"].items():
-            m.put(b, f"/kaggle/input/{a}")
+            if b not in big:
+                m.put(b, f"/kaggle/input/{a}")
         for v in names(s):
             m.put(f"{d}/{v}.py", f"/root/app/{v}.py")
         for i, f in enumerate(s["before"]):
             m.put(f, f"/root/app/before{i}.py")
-        # From here on the machine and Kaggle do not need this PC: the job itself waits for the packs, the keeper brings the weights to Kaggle
-        do = ["set -e", "touch /root/out/STARTED", "until grep -qx ready /root/setup.log; do sleep 5; done", f"for i in $(seq 360); do [ $(ls /kaggle/SENT_* 2>/dev/null | wc -l) = {SENDERS} ] && break; sleep 10; done; [ $(ls /kaggle/SENT_* | wc -l) = {SENDERS} ]", "export PYTHONUNBUFFERED=1 TOKENIZERS_PARALLELISM=false GUIDE=v9", 'for f in $(find /kaggle/input -name probe_heads.pt); do cp /kaggle/input/probe_heads.new "$f"; done']
+        # From here on the machine and Kaggle do not need this PC: the job itself waits for the packs and the big files, the keeper brings the weights to Kaggle
+        there = [f'for i in $(seq 360); do [ "$(md5sum {b} 2>/dev/null | cut -c1-32)" = {v} ] && break; sleep 5; done; [ "$(md5sum {b} | cut -c1-32)" = {v} ]' for b, v in ((b, hashlib.md5(open(a, "rb").read()).hexdigest()) for a, b in big.items())]
+        do = ["set -e", "touch /root/out/STARTED", *there, "until grep -qx ready /root/setup.log; do sleep 5; done", f"for i in $(seq 360); do [ $(ls /kaggle/SENT_* 2>/dev/null | wc -l) = {SENDERS} ] && break; sleep 10; done; [ $(ls /kaggle/SENT_* | wc -l) = {SENDERS} ]", "export PYTHONUNBUFFERED=1 TOKENIZERS_PARALLELISM=false GUIDE=v9", 'for f in $(find /kaggle/input -name probe_heads.pt); do cp /kaggle/input/probe_heads.new "$f"; done']
         for i in range(len(s["before"])):
             do.append(f"mkdir -p /root/pack{i} /root/tmp{i}; WORKERS=20 HP_ROOT=/kaggle/input HP_OUT=/root/pack{i} HP_TMP=/root/tmp{i} python before{i}.py > /root/out/before{i}.log 2>&1; mv /root/pack{i}/*.bin /root/pack{i}/rows_*.json /kaggle/input/new/; rm -rf /root/tmp{i}")
         do += [f"python {v}.py > /root/out/{v}.log 2>&1" for v in names(s)]
         open(f"{d}/all.sh", "w", encoding="utf-8", newline="\n").write("\n".join(do) + "\n")
         m.put(f"{d}/all.sh", "/root/app/all.sh")
-        senders(s, m)
-        keeper(s, m)
+        m.wait("rsync is there", lambda: "/" in m.soft("which rsync"), every=5, most=600)
+        with ThreadPoolExecutor(2) as ex:
+            for r in (ex.submit(senders, s, m), ex.submit(keeper, s, m)):
+                r.result()
         m.start("all.sh", "/root/out/all.log", "/root/out/END")
+        for a, b in big.items():
+            m.put_big(a, b)
+            say(a, "is there")
     except BaseException:
         over(m)
         raise

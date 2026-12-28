@@ -92,7 +92,7 @@ class Pictures(torch.utils.data.IterableDataset):
     def fetch(self, k):
         f = f"{TMP}/dl_{k}{os.path.splitext(self.files[k][1])[1]}"
         for _ in range(4):
-            if subprocess.run(["curl", "-sfL", "--retry", "4", "-o", f, self.files[k][1]]).returncode == 0:
+            if subprocess.run(["curl", "-sfL", "--retry", "4", "--speed-time", "60", "--speed-limit", "200000", "-o", f, self.files[k][1]]).returncode == 0:
                 return f
             time.sleep(10)
         return None
