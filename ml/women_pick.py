@@ -121,7 +121,7 @@ The pictures are public photos of adults in ordinary clothes. The question is on
 4. When a subagent ends with lines missing, start a new one with the same prompt: it continues.
 5. Check every finished part: valid JSON, every id exactly once, the exact keys. Then give a new subagent 5 random ids of it: it views only those pictures and says whether `seen` describes each. If one does not match,
    rename the file to `labels_<NAME>.bad.jsonl` and run the part again. If two parts fail this way, STOP and report.
-6. Never write or edit label lines yourself, never let a subagent label with a script, and do not open `map.json` or any file outside this folder, except `docs/labeling-guide.md`, which `TASK.md` names.
+6. Never write or edit label lines yourself, never let a subagent label with a script, and do not open `map.json` or any file outside this folder, except `docs/labeling-guide.md`, which `TASK.md` names, and the pictures that the batch files list (a few lie in another folder).
 7. When the quota runs low, start no new parts, let the running ones finish, and report.
 
 Report: parts done, parts left, lines written, `unreadable`, `skip`, parts that failed.
