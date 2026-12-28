@@ -32,7 +32,27 @@ class ExcludedPackagesTest {
     fun realHealthAndGovernmentApps_areExcluded() = assertExcluded(
         "clalit.android", "com.ideomobile.maccabi", "org.meuhedet.android", "leumit.mobile",
         "com.govil.mygov", "com.police.civilapp", "com.myJourney", "il.gov.ims.app",
+        "il.co.sheba.app", "com.assuta.mobile", "com.ichilov.app", "com.hadassah.portal",
+        "com.rambam.health", "com.mda.mdais", "com.alert.meserhadash",
     )
+
+    @Test
+    fun financeInsuranceAndPasswordManagers_areExcluded() = assertExcluded(
+        "com.israelpost.bank", "il.co.israelpost.mobile", "com.pepper.pay", "il.co.max.app",
+        "il.co.ibi.trade", "il.co.meitav.trade", "il.co.altshuler.app", "com.harel.mobile",
+        "il.co.fnx.mobile", "il.co.migdal.mobile", "il.co.menoramivt.mobile", "il.co.clalbit.mobile",
+        "io.riseup.app", "com.ravkavonline.app", "com.hopon.ravpass",
+        "com.google.android.apps.authenticator2", "com.azure.authenticator", "com.authy.authy",
+        "com.1password.android", "com.x8bit.bitwarden", "com.kunzisoft.keepass.free",
+        "com.dashlane", "com.lastpass.lpandroid",
+    )
+
+    @Test
+    fun overlayPackages_includeNonDefaultKeyboardsAndGms() {
+        assertTrue("com.google.android.gms" in FilterService.OVERLAY_PKGS)
+        assertTrue("com.samsung.android.honeyboard" in FilterService.OVERLAY_PKGS)
+        assertTrue("com.touchtype.swiftkey" in FilterService.OVERLAY_PKGS)
+    }
 
     @Test
     fun appsWithPhotos_stayFiltered() {

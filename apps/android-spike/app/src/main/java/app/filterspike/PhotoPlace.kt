@@ -45,7 +45,13 @@ object PhotoPlace {
     /** The luma of [r] every [STEP] px, row by row, [gridW] samples in a row. */
     fun sample(raw: IntArray, w: Int, r: IntArray): ByteArray {
         val gw = gridW(r); val gh = max(1, (r[3] - r[1]) / STEP)
-        return ByteArray(gw * gh) { k -> luma(raw[(r[1] + k / gw * STEP + STEP / 2) * w + r[0] + k % gw * STEP + STEP / 2]).toByte() }
+        val maxY = max(0, raw.size / w - 1)
+        val maxX = max(0, w - 1)
+        return ByteArray(gw * gh) { k ->
+            val y = min(maxY, r[1] + k / gw * STEP + min(STEP / 2, max(0, r[3] - r[1] - 1)))
+            val x = min(maxX, r[0] + k % gw * STEP + min(STEP / 2, max(0, r[2] - r[0] - 1)))
+            luma(raw[y * w + x]).toByte()
+        }
     }
 
     fun gridW(r: IntArray) = max(1, (r[2] - r[0]) / STEP)

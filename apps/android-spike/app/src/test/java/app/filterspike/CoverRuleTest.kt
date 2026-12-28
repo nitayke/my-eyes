@@ -102,4 +102,15 @@ class CoverRuleTest {
         assertEquals(0.25f, m.strong, 1e-4f)
         assertEquals(0.5f, scores(strong = 0f).mean(scores(strong = 1f)).strong, 1e-2f)
     }
+
+    @Test fun logOddsMeanStaysFiniteAtProbabilityExtremes() {
+        val extremes = listOf(0f, 1e-7f, 1f - 1e-7f, 1f)
+        for (a in extremes) for (b in extremes) {
+            val m = scores(woman = a, casual = a, reveal = a, man = a, nude = a, strong = a)
+                .mean(scores(woman = b, casual = b, reveal = b, man = b, nude = b, strong = b))
+            for (v in listOf(m.woman, m.casual, m.reveal, m.manPartial, m.nude, m.strong)) {
+                assertEquals("non-finite for ($a, $b): $v", true, v.isFinite() && v in 0f..1f)
+            }
+        }
+    }
 }

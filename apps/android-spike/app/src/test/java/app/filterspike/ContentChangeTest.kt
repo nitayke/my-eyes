@@ -2,6 +2,7 @@ package app.filterspike
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -53,5 +54,25 @@ class ContentChangeTest {
         assertFalse(ContentChange.confinedToRegions(IntArray(10), grid(), w, h, area, listOf(player), 0))
         assertEquals(-1, ContentChange.changedCount(IntArray(10), grid()))
         assertEquals(w * 2, ContentChange.changedCount(grid(), changedRows(3..4)))
+    }
+
+    @Test fun maskedOwnCoversCountAsUnchanged() {
+        val prev = grid()
+        val cur = changedRows(0..11)   // changes inside the player area (y 100..700)
+        val mask = ContentChange.masked(w, h, area, listOf(player))
+        assertNotNull(mask)
+        val ignored = ContentChange.ignoring(prev, cur, mask)
+        assertEquals(0, ContentChange.changedCount(prev, ignored))
+        // A change outside the masked cover is still detected.
+        val curWithOutside = changedRows(0..15)
+        assertTrue(ContentChange.changedCount(prev, ContentChange.ignoring(prev, curWithOutside, mask)) > 0)
+    }
+
+    @Test fun emptyMaskReturnsNullAndLeavesGridUntouched() {
+        val prev = grid()
+        val cur = changedRows(0..3)
+        val mask = ContentChange.masked(w, h, area, emptyList())
+        assertEquals(null, mask)
+        assertEquals(w * 4, ContentChange.changedCount(prev, ContentChange.ignoring(prev, cur, mask)))
     }
 }

@@ -104,6 +104,15 @@ class PhotoPlaceTest {
         assertFalse(PhotoPlace.atOneSide(intArrayOf(0, 232, 1080, 968), view))
     }
 
+    @Test fun thinRegionAtBottomRightEdgeDoesNotOverflowSample() {
+        val raw = IntArray(w * h) { 0xFF808080.toInt() }
+        val thinCorner = intArrayOf(w - 4, h - 4, w, h)
+        val grid = PhotoPlace.sample(raw, w, thinCorner)
+        assertEquals(1, grid.size)
+        val thinStrip = intArrayOf(0, h - 3, w, h)
+        assertEquals(PhotoPlace.gridW(thinStrip), PhotoPlace.sample(raw, w, thinStrip).size)
+    }
+
     @Test fun cutPhotoIsClassifiedAgainOnceSeenWhole() {
         val base = 1080L * 800
         fun reuse(then: IntArray, now: IntArray) = PhotoPlace.mayReuseGrown(then, now, view, base, 1.3)
