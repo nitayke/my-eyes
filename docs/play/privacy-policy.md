@@ -4,7 +4,7 @@
 > הפרטים בסוגריים המרובעים, ולהדביק את הכתובת ב-Play Console ובקבוע `PRIVACY_POLICY_URL`
 > ב-`HomeActivity.kt`. השם "עיניי" בלי "(בטא)" מ-24 בדצמבר 2026 (spec 8.1). כשמשנים שם, מעדכנים גם כאן.
 
-**עדכון אחרון:** 24 בדצמבר 2026 · **מפתח:** נתאי קסנר · **יצירת קשר:** enay.app@gmail.com
+**עדכון אחרון:** 28 בדצמבר 2026 · **מפתח:** נתאי קסנר · **יצירת קשר:** enay.app@gmail.com
 
 ## בקצרה
 האפליקציה מכסה תמונות לא צנועות על המסך. כל הבדיקה נעשית על הטלפון עצמו. **שום צילום מסך,
@@ -30,7 +30,7 @@
 - אין שמירה של צילומי מסך או תמונות, לא בטלפון ולא בשום מקום אחר.
 - שום תמונה או טקסט שהשירות רואה לא נשלחים מהטלפון, ואין שיתוף עם צד שלישי. הדבר היחיד שיכול לצאת
   מהטלפון הוא המספרים המצטברים שמתוארים בהמשך, ורק אם בחרת בזה.
-- השירות לא קורא את מה שמקלידים ולא משנה הגדרות; הוא לא מבצע פעולות בשם המשתמש אלא אם המשתמש הפעיל במפורש דילוג אוטומטי על סרטון קצר שכוסה.
+- השירות לא קורא את מה שמקלידים ולא משנה הגדרות; הוא לא מבצע פעולות בשם המשתמש, מלבד שתי פעולות קבועות ורק לפי בחירת המשתמש: דילוג אוטומטי על סרטון קצר שכוסה (כבוי כברירת מחדל), וחזרה ממסך מוגן מצילום כשהמשתמש בוחר "חזרה".
 - באפליקציות של בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.
 
 ## מידע שנשמר על הטלפון
@@ -94,7 +94,7 @@
 
 # Privacy Policy – Enay
 
-**Last updated:** 24 December 2026 · **Developer:** נתאי קסנר · **Contact:** enay.app@gmail.com
+**Last updated:** 28 December 2026 · **Developer:** נתאי קסנר · **Contact:** enay.app@gmail.com
 
 **Summary.** The app covers immodest images on the screen. All analysis happens on the device.
 **No screenshot, image or on-screen text is stored or leaves the device.** The app's internet
@@ -112,8 +112,8 @@ first, and the service does nothing until the user accepts it.
   discarded.
 - *Not done:* screenshots and images are never stored or transmitted; no image or text the service
   sees is sent or shared with third parties; the service does not read typed text or change settings, and does not perform
-  actions for the user unless the user explicitly enables optional auto-skip on covered short
-  videos; no overlay is shown in banking, payment, health-fund and government apps.
+  actions for the user except two fixed actions, both only on the user's choice: optional auto-skip on covered short
+  videos (off by default), and the system Back action when the user chooses "Back" on a screenshot-protected screen; no overlay is shown in banking, payment, health-fund and government apps.
 
 **Stored on the device:** the user's settings, their consents, and today's counters (covers,
 reveals, scan times, CPU time, screen-on time and scans while the phone was hot, per app as below).

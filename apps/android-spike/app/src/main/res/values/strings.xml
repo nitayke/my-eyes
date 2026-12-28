@@ -10,7 +10,7 @@
     <string name="app_name">עיניי</string>
     <string name="service_label">עיניי</string>
     <!-- Shown by Android on the service's page in Settings > Accessibility. -->
-    <string name="service_description">מכסה תמונות לא צנועות על המסך, לפי רמת הסינון שבחרת. השירות מצלם את האפליקציה הפתוחה, ומודל שרץ על הטלפון בודק את התמונות שבה. שום צילום מסך או תמונה לא נשמרים ולא יוצאים מהטלפון. נתונים סטטיסטיים (מספרים בלבד) נשלחים רק אם הסכמת לכך באפליקציה. אפשר לכבות את השירות כאן בכל רגע.</string>
+    <string name="service_description">מכסה תמונות לא צנועות על המסך, לפי רמת הסינון שבחרתם. השירות מצלם את האפליקציה הפתוחה, ומודל שרץ על הטלפון בודק את התמונות שבה. שום צילום מסך או תמונה לא נשמרים ולא יוצאים מהטלפון. נתונים סטטיסטיים (מספרים בלבד) נשלחים רק כשהשיתוף פעיל באפליקציה. אפשר לכבות את השירות כאן בכל רגע.</string>
 
     <!-- Prominent disclosure (Play User Data policy, AccessibilityService API). Keep the same claims
          in docs/play/privacy-policy.md and docs/play/play-console.md. This is the only setup screen that
@@ -22,7 +22,7 @@
     <string name="disclosure_leaves_title">מה יוצא מהטלפון?</string>
     <string name="disclosure_leaves_body">שום דבר ממה שמופיע על המסך. את התמונות בודק מודל שנמצא בתוך הטלפון, בלי לשלוח אותן לשרת. הצילום לא נשמר, הוא נמחק מיד אחרי הבדיקה. לכן גם אנחנו לא יכולים לראות מה היה אצלכם על המסך: לא תמונות, לא הודעות ולא אתרים.\nבמסך הבא תבחרו, בנפרד, אם לשתף פעם ביום נתונים סטטיסטיים: מספרים בלבד, כולל כמה תמונות כוסו באפליקציות נפוצות. הסינון עובד גם בלי זה.</string>
     <string name="disclosure_control_title">מה עוד חשוב לדעת</string>
-    <string name="disclosure_control_body">• השירות לא קורא את מה שמקלידים ולא משנה הגדרות. הוא גם לא לוחץ במקומכם, אלא אם תפעילו דילוג אוטומטי על סרטון קצר שכוסה.\n• באפליקציות בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.\n• אפשר לכבות את השירות בכל רגע בהגדרות > נגישות, ולהסיר את האפליקציה כרגיל.</string>
+    <string name="disclosure_control_body">• השירות לא קורא את מה שמקלידים ולא משנה הגדרות. הוא גם לא לוחץ במקומכם, מלבד שתי פעולות לפי בחירתכם: דילוג אוטומטי על סרטון קצר שכוסה (כבוי כברירת מחדל), וחזרה ממסך מוגן כשבוחרים \"חזרה\".\n• באפליקציות בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.\n• אפשר לכבות את השירות בכל רגע בהגדרות > נגישות, ולהסיר את האפליקציה כרגיל.</string>
     <string name="disclosure_agree">אני מסכים/ה, להמשך</string>
     <string name="disclosure_decline">לא עכשיו</string>
     <!-- Aggregated metrics (spec 6.2.8, docs/metrics.md): its own page right after the disclosure, because Google wants the
@@ -205,13 +205,13 @@
     <!-- Shown once, with the first eye button -->
     <string name="reveal_eye_hint">כיסינו תמונה. לחיצה על העין שבפינה מציגה אותה</string>
     <string name="why_with_score">%1$s, ביטחון %2$d%%</string>
-    <string name="skip_done">דילגתי: %1$s</string>
-    <string name="skip_failed">הסרטון כוסה (%1$s). לא הצלחתי לדלג</string>
-    <string name="skip_streak_stop">דילגתי כמה פעמים ברצף ועצרתי. אפשר להמשיך לגלול</string>
+    <string name="skip_done">דילגנו: %1$s</string>
+    <string name="skip_failed">הסרטון כוסה (%1$s). לא הצלחנו לדלג</string>
+    <string name="skip_streak_stop">דילגנו כמה פעמים ברצף ועצרנו. אפשר להמשיך לגלול</string>
 
     <!-- Protected screens (FLAG_SECURE): the whole screen is covered and the user is asked. %1$s = a kind below. -->
     <string name="secure_title">את המסך הזה אי אפשר לבדוק</string>
-    <string name="secure_body">פתחת %1$s. המסך הזה מוגן מצילום, ולכן לא נוכל לבדוק אותו ולכסות בו תמונות לא צנועות.\nבטוח שרוצים לראות אותו?</string>
+    <string name="secure_body">פתחתם %1$s. המסך הזה מוגן מצילום, ולכן לא נוכל לבדוק אותו ולכסות בו תמונות לא צנועות.\nבטוח שרוצים לראות אותו?</string>
     <string name="secure_dont_ask">לא לשאול שוב על %1$s</string>
     <string name="secure_show">להציג בכל זאת</string>
     <string name="secure_back">חזרה</string>
@@ -281,7 +281,7 @@
     <string name="contact_sub">תמונה שהתפספסה, כיסוי מיותר או שאלה</string>
     <!-- The mail opens ready in the phone's mail app; the user reads it, changes it and sends it. -->
     <string name="contact_subject">משוב על %1$s</string>
-    <string name="contact_body">כתבו כאן מה קרה, ובאיזו אפליקציה. אפשר לצרף צילום מסך, זה עוזר לנו מאוד. בבקשה בלי תמונות עירום, בלי תמונות של קטינים, ובלי שמות או הודעות פרטיות.\n\n\n\nהפרטים האלה עוזרים לנו להבין, ואפשר למחוק אותם:\nגרסה: %1$s\nרמה: %2$d\nרגישות: %3$s\nטלפון: %4$s\nאנדרואיד: %5$s</string>
+    <string name="contact_body">כתבו כאן מה קרה, ובאיזו אפליקציה (בלי לצרף צילומי מסך או תמונות).\n\n\n\nהפרטים האלה עוזרים לנו להבין, ואפשר למחוק אותם:\nגרסה: %1$s\nרמה: %2$d\nרגישות: %3$s\nטלפון: %4$s\nאנדרואיד: %5$s</string>
     <string name="contact_no_mail_app">לא מצאנו אפליקציית מייל בטלפון. הכתובת שלנו: %1$s</string>
     <string name="nav_back">חזרה</string>
 
