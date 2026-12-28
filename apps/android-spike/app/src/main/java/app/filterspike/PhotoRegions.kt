@@ -262,6 +262,13 @@ object PhotoRegions {
         return rawPixels
     }
 
+    /** Releases the ~10 MB full-screen pixel buffer and bitmap reference when idle (worker thread only). */
+    internal fun clearCache() {
+        rawPixels = IntArray(0)
+        rawOf = null
+        rawGen = -1
+    }
+
     /** 0xAABBGGRR <-> 0xAARRGGBB (swaps the R and B bytes; its own inverse). */
     private fun argb(p: Int) = (p and 0xFF00FF00.toInt()) or ((p and 0xFF) shl 16) or ((p shr 16) and 0xFF)
 

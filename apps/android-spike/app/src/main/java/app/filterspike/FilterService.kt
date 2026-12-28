@@ -225,6 +225,7 @@ class FilterService : AccessibilityService() {
             // hold screen pixels), and a pending protected-screen grace period.
             scroll.settle()
             appFrames.clear()
+            runCatching { worker.execute { PhotoRegions.clearCache() } }
             // An open question would lie on the lock screen and take its touches. It comes back with the first refused capture.
             if (::secureGate.isInitialized && secureGate.isShown) secureGate.hide() else secureSeenKind = null
             if (::overlay.isInitialized) {
@@ -460,6 +461,7 @@ class FilterService : AccessibilityService() {
             modesty?.close(); modesty = null
             cellMap?.close(); cellMap = null
             scoreCache.clear()
+            PhotoRegions.clearCache()
         }
     }
 
@@ -482,6 +484,7 @@ class FilterService : AccessibilityService() {
         worker.execute {
             modesty?.close(); modesty = null
             cellMap?.close(); cellMap = null
+            PhotoRegions.clearCache()
         }
         worker.shutdown()
         treeWorker.shutdown()
@@ -849,8 +852,10 @@ class FilterService : AccessibilityService() {
     private fun scanIsNear() = main.hasCallbacks(scanRunnable) && scanDueAt - SystemClock.uptimeMillis() <= CAPTURE_GAP_MS
 
     /** Drops every scan and look that is planned. */
+    private val stuckWatchdog = Runnable { if (scanStuck()) overlay.hideVeil() }
+
     private fun cancelScans() {
-        for (r in arrayOf(scanRunnable, settleRunnable, watchRunnable, missedContent)) main.removeCallbacks(r)
+        for (r in arrayOf(scanRunnable, settleRunnable, watchRunnable, missedContent, stuckWatchdog)) main.removeCallbacks(r)
     }
 
     /** No motion by the user behind this scan: the app's content changed, or the service looked by itself. */
@@ -922,7 +927,8 @@ class FilterService : AccessibilityService() {
         scanInFlight = true
         scanStartedAt = SystemClock.uptimeMillis()
         // Also fires when no further event arrives to notice a stuck scan.
-        main.postDelayed({ if (scanStuck()) overlay.hideVeil() }, SCAN_STUCK_MS + 50)
+        main.removeCallbacks(stuckWatchdog)
+        main.postDelayed(stuckWatchdog, SCAN_STUCK_MS + 50)
         val gen = generation
         val reason = scanReason
         val trigger = if (quiet(reason)) reason else lastMotionKind
@@ -2338,7 +2344,10 @@ class FilterService : AccessibilityService() {
             "com.android.chrome", "com.chrome.", "com.sec.android.app.sbrowser", "org.mozilla.",
             "com.microsoft.emmx", "com.brave.browser", "com.opera.", "com.mi.globalbrowser", "com.android.browser",
         )
-        val OVERLAY_PKGS = setOf("com.android.systemui", "miui.systemui.plugin", "com.miui.freeform")
+        val OVERLAY_PKGS = setOf(
+            "com.android.systemui", "miui.systemui.plugin", "com.miui.freeform",
+            "com.google.android.gms", "com.samsung.android.honeyboard", "com.touchtype.swiftkey",
+        )
 
         /** Full-screen video player: the largest photo is this wide (share of the screen)... */
         const val VIDEO_MIN_WIDTH_FRAC = 0.85f
@@ -2375,9 +2384,10 @@ class FilterService : AccessibilityService() {
             "hapoalim", "leumi", "mizrahi", "tefahot", "discountbank", "fibi", "otsar",
             "bnhp", "paybox", "maccabi", "clalit", "meuhedet", "leumit",
             "isracard", "leumicard", "creditcard", "bankyahav", "bankmassad", "mercantile",
+            "israelpost", "assuta", "ichilov", "hadassah", "rambam",
         )
 
-        /** System screens and exact Israeli banking/credit/HMO/government apps: no overlay at all. Lower case only. */
+        /** System screens and exact Israeli banking/credit/HMO/government/security apps: no overlay at all. Lower case only. */
         val EXCLUDE_PACKAGES = setOf(
             // System / Play / permissions
             "com.android.settings", "com.android.vending", "com.google.android.packageinstaller",
@@ -2387,23 +2397,31 @@ class FilterService : AccessibilityService() {
             "com.ideomobile.hapoalim", "com.bankhapoalim.bit", "com.leumi.leumiwallet",
             "il.co.leumi.mobile", "com.mizrahi.tefahot", "il.co.mizrahi.tefahot",
             "com.ideomobile.discount", "il.co.discountbank.mobile", "com.fibi.mobile",
-            "il.co.fibi.mobile", "com.otsar.mobile", "com.pepper.bank", "il.co.onezero.mobile",
+            "il.co.fibi.mobile", "com.otsar.mobile", "com.pepper.bank", "com.pepper.pay", "il.co.onezero.mobile",
             "com.bankyahav.mobile", "il.co.bankmassad.mobile", "il.co.mercantile.mobile",
-            "il.co.ubi.mobile", "com.unionbank.il",
+            "il.co.ubi.mobile", "com.unionbank.il", "com.israelpost.bank", "il.co.israelpost.mobile",
             // Seen on the store pages (25 Dec 2026), not covered by a brand above: Pepper, ONE ZERO, esh, Yahav, Massad, Pagi,
             // U-Bank, Jerusalem, Hapoalim's trading app, Discount for businesses.
             "com.pepper.ldb", "il.co.firstdigitalbank", "com.esh.bank_il", "il.co.yahav.mobbanking", "com.masad.nativeapp",
             "com.pagi.nativeapp", "com.ubank.nativeapp", "com.bankjerusalem", "com.ideomobile.hmarket", "com.ideomobile.discountbusiness",
-            // Credit cards & wallets
-            "com.payboxapp", "com.isracard.mobile", "com.cal.mobile", "com.max.mobile",
+            // Credit cards, wallets, investments & insurance
+            "com.payboxapp", "com.isracard.mobile", "com.cal.mobile", "com.max.mobile", "il.co.max.app",
             "com.leumicard.mobile", "com.isracard.hatavot", "com.bnhp.payments.paymentsapp",
             "com.google.android.apps.walletnfcrel", "com.samsung.android.spay",
             "com.onoapps.cal4u", "com.americanexpress.android", "com.paypal.android.p2pmobile", "com.paypal.merchant.client",
             "com.revolut.revolut", "com.transferwise.android", "com.payoneer.android", "com.remitly.androidapp",
-            // HMOs & government
+            "il.co.ibi.trade", "il.co.meitav.trade", "il.co.altshuler.app", "com.harel.mobile",
+            "il.co.fnx.mobile", "il.co.migdal.mobile", "il.co.menoramivt.mobile", "il.co.clalbit.mobile",
+            "io.riseup.app", "com.ravkavonline.app", "com.hopon.ravpass",
+            // HMOs, hospitals, emergency & government
             "com.maccabi.health", "il.co.maccabi4u", "com.clalit.mobile", "il.co.clalit.app",
             "com.meuhedet.mobile", "il.co.meuhedet", "com.leumit.mobile", "il.co.leumit",
+            "il.co.sheba.app", "il.co.sheba.shebaconnect", "com.mda.mdais", "com.alert.meserhadash",
             "il.gov.mygov", "il.gov.btl", "com.govil.mygov", "com.police.civilapp", "com.myjourney",
+            // Password managers & 2FA authenticators
+            "com.google.android.apps.authenticator2", "com.azure.authenticator", "com.authy.authy",
+            "com.1password.android", "com.x8bit.bitwarden", "com.kunzisoft.keepass.free",
+            "com.dashlane", "com.lastpass.lpandroid",
         )
     }
 }

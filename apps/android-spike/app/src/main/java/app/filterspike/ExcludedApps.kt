@@ -23,9 +23,9 @@ object ExcludedApps {
         // Calculator
         "com.google.android.calculator", "com.android.calculator2", "com.miui.calculator",
         "com.sec.android.app.popupcalculator",
-        // Sound recorder, compass, authenticator
+        // Sound recorder, compass
         "com.google.android.apps.recorder", "com.android.soundrecorder", "com.sec.android.app.voicenote",
-        "com.miui.compass", "com.google.android.apps.authenticator2",
+        "com.miui.compass",
     )
 
     /** The apps that are not filtered now. */

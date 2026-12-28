@@ -56,7 +56,7 @@ object StopNotice {
             c.getSystemService(NotificationManager::class.java)?.cancel(NOTICE)
             val jobs = c.getSystemService(JobScheduler::class.java) ?: return
             jobs.cancel(JOB_SOON)
-            if (jobs.getPendingJob(JOB_REGULAR) == null) jobs.schedule(job(c, JOB_REGULAR).setPeriodic(EVERY_MS).build())
+            if (jobs.getPendingJob(JOB_REGULAR) == null) jobs.schedule(job(c, JOB_REGULAR).setPeriodic(EVERY_MS).setPersisted(true).build())
         }
     }
 
@@ -110,9 +110,9 @@ class StopCheck : JobService() {
     override fun onStopJob(p: JobParameters?) = false
 }
 
-/** The app was updated: Android stops the service and should start it again. */
+/** The app was updated or the phone booted: Android stops the service and should start it again. */
 class UpdateReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
-        if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) StopNotice.lookSoon(c)
+        if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED || i.action == Intent.ACTION_BOOT_COMPLETED) StopNotice.lookSoon(c)
     }
 }

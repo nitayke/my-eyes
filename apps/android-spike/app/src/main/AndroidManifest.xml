@@ -11,6 +11,8 @@
 
     <!-- One quiet notification when the filter stopped (StopNotice, user 26 Dec 2026). Asked for after the first activation; the filter works without it. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Persists the StopCheck job across phone reboots so a service that failed to rebind after reboot is still noticed. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- The "apps without filtering" list shows launchable apps (package visibility, no permission). -->
     <queries>
@@ -84,6 +86,7 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
     </application>

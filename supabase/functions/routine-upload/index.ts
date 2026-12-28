@@ -1,6 +1,7 @@
-// Private routine full-screen capture upload for the developer's spike build (user 17 Dec 2026).
-// Validates X-Collector-Token, validates metadata + JPEG, enforces a server-side nudity gate across
-// all regions, and stores <install>/<id>.json + .jpg in the private `routine-screens` bucket.
+// Private routine full-screen capture upload for the developer's spike build (user 19 Dec 2026).
+// Validates X-Collector-Token, validates metadata + JPEG (including suspected nudity, which is
+// screened by the local PC child gate on ingest), and stores <install>/<id>.json + .jpg in the
+// private `routine-screens` bucket without overwriting existing objects.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { validateRoutineUpload } from "./schema.ts";
 
@@ -21,10 +22,40 @@ function timingSafeEqual(a: string, b: string): boolean {
   const enc = new TextEncoder();
   const ab = enc.encode(a);
   const bb = enc.encode(b);
-  if (ab.length !== bb.length) return false;
-  let diff = 0;
-  for (let i = 0; i < ab.length; i++) diff |= ab[i] ^ bb[i];
+  const len = Math.max(ab.length, bb.length);
+  let diff = ab.length ^ bb.length;
+  for (let i = 0; i < len; i++) diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
   return diff === 0;
+}
+
+async function readTextLimited(req: Request, maxBytes: number): Promise<string | null> {
+  const cl = Number(req.headers.get("content-length"));
+  if (Number.isFinite(cl) && cl > maxBytes) return null;
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  return new TextDecoder().decode(merged);
 }
 
 Deno.serve(async (req: Request) => {
@@ -35,8 +66,8 @@ Deno.serve(async (req: Request) => {
   const gotToken = req.headers.get("x-collector-token") ?? "";
   if (!timingSafeEqual(gotToken, expectedToken)) return reply(401);
 
-  const text = await req.text();
-  if (text.length > MAX_BODY) return reply(413);
+  const text = await readTextLimited(req, MAX_BODY);
+  if (text === null) return reply(413);
 
   let body: unknown;
   try {
@@ -52,9 +83,10 @@ Deno.serve(async (req: Request) => {
   const { error: imgErr } = await db.storage.from(BUCKET).upload(
     `${prefix}.jpg`,
     parsed.imageBytes,
-    { contentType: "image/jpeg", upsert: true },
+    { contentType: "image/jpeg", upsert: false },
   );
   if (imgErr) {
+    if (imgErr.message.toLowerCase().includes("already exists")) return reply(409);
     console.error("routine image upload failed", imgErr.message);
     return reply(500);
   }
@@ -63,9 +95,10 @@ Deno.serve(async (req: Request) => {
   const { error: metaErr } = await db.storage.from(BUCKET).upload(
     `${prefix}.json`,
     jsonBytes,
-    { contentType: "application/json", upsert: true },
+    { contentType: "application/json", upsert: false },
   );
   if (metaErr) {
+    if (metaErr.message.toLowerCase().includes("already exists")) return reply(409);
     console.error("routine meta upload failed", metaErr.message);
     return reply(500);
   }
