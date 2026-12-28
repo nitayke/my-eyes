@@ -62,7 +62,7 @@ class FilterService : AccessibilityService() {
     /** The protected-screen question (FLAG_SECURE screens we cannot capture). */
     private lateinit var secureGate: SecureGate
     /** Class of the current app's last TYPE_WINDOW_STATE_CHANGED (activity or dialog): names a kind of screen. */
-    private var currentWindowCls = ""
+    @Volatile private var currentWindowCls = ""
     /** The kind of protected screen the user chose to see on this visit; asked again after it is left. */
     private var secureShownKind: String? = null
     /** Window captures that worked in a row since the last refused one (see [onCaptured]). */
@@ -90,7 +90,7 @@ class FilterService : AccessibilityService() {
     private var memoryEpochSeen = 0
     private var scanReason = "start"
 
-    private var currentPkg = ""
+    @Volatile private var currentPkg = ""
     /** Last blurred frame per app (a few hundred bytes each, RAM only): the app-switch curtain. */
     private val appFrames = object : LinkedHashMap<String, Pair<Bitmap, Rect>>(16, 0.75f, true) {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<Bitmap, Rect>>) = size > 24
@@ -455,6 +455,7 @@ class FilterService : AccessibilityService() {
         overlay.opened.clear()
         overlay.detach()
         secureGate.hide()
+        appFrames.clear()
         worker.execute {
             modesty?.close(); modesty = null
             cellMap?.close(); cellMap = null
@@ -463,11 +464,13 @@ class FilterService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        val wasStarted = started
         instance = null
+        started = false
         StopNotice.onStopped(this)
         DailyMetrics.onFilterStopped(this)
         DailyMetrics.flush(this)
-        if (started) FlavorHooks.onServiceStopped(this)
+        if (wasStarted) FlavorHooks.onServiceStopped(this)
         if (screenOffRegistered) {
             runCatching { unregisterReceiver(screenOffReceiver) }
             screenOffRegistered = false
@@ -475,7 +478,11 @@ class FilterService : AccessibilityService() {
         main.removeCallbacksAndMessages(null)
         if (::overlay.isInitialized) overlay.detach()
         if (::secureGate.isInitialized) secureGate.hide()
-        worker.execute { modesty?.close() }
+        appFrames.clear()
+        worker.execute {
+            modesty?.close(); modesty = null
+            cellMap?.close(); cellMap = null
+        }
         worker.shutdown()
         treeWorker.shutdown()
         captureWorker.shutdown()
@@ -1017,6 +1024,11 @@ class FilterService : AccessibilityService() {
             main.postDelayed({ overlay.setPeek(false) }, PEEK_MAX_MS)   // a capture that never answers must not uncover for long
         }
         main.postDelayed({
+            if (!started || excluded || gen != generation || instance !== this) {
+                overlay.setPeek(false)
+                scanInFlight = false
+                return@postDelayed
+            }
             val before = if (tracked && !peek) overlay.drawn().map { ints(it.second) } else emptyList()
             captureDisplay { bmp, err ->
                 overlay.setPeek(false)
@@ -1103,11 +1115,13 @@ class FilterService : AccessibilityService() {
         } else if (secureGate.isShown) {
             // A display capture shows our own question window: nothing to classify, and it is not
             // a sign the screen changed (window events end the question on this path).
+            bmp.recycle()
             scanInFlight = false
             return
         } else if (mayShowSecureScreens(currentPkg) && isBlackFrame(bmp, contentRect(displayBounds()))) {
             // API 30-33: a protected screen captures as pure black, with no error (spec 4.3.6).
             logDebug { "black display frame: protected screen ${secureKindKey()}" }
+            bmp.recycle()
             scanInFlight = false
             onRefused(gen)
             return
@@ -1115,6 +1129,9 @@ class FilterService : AccessibilityService() {
         secureSeenKind = null   // a capture worked: any protected-screen grace period starts over
         val display = displayBounds()
         val content = contentRect(display)
+        // Snapshot app identity on the main thread so a mid-scan app switch never pollutes PhotoMemory or FrameSig.
+        val scanPkg = currentPkg
+        val scanWindowCls = currentWindowCls
         // This capture is the second look at the covers the last scan held back.
         val second = held?.takeIf { it.gen == gen }
         // ... or at covers the last look found clean but kept.
@@ -1129,7 +1146,7 @@ class FilterService : AccessibilityService() {
             // Same pixels as the last applied scan, nothing cleared or moved since (same generation, same scroll):
             // its covers are still right, so skip regions, cell map and classifier (most touch / settle / content
             // scans on a static screen).
-            val sig = frameSig(bmp, content, windowBounds, gen, anchorY)
+            val sig = frameSig(bmp, content, windowBounds, gen, anchorY, scanPkg)
             val prev = lastSig
             val sameLayout = sig != null && prev != null && !veilAtCapture && prev.pkg == sig.pkg && prev.gen == sig.gen &&
                 prev.anchorY == sig.anchorY && prev.w == sig.w && prev.h == sig.h
@@ -1198,7 +1215,7 @@ class FilterService : AccessibilityService() {
                 // WhatsApp exposes clean ImageView nodes in its accessibility tree; using them
                 // avoids false regions on the chat doodle wallpaper and gives exact photo bounds.
                 // Falls back to PhotoRegions if the tree walk misses its budget or fails.
-                val treeRegions = if (isWhatsAppPackage(currentPkg))
+                val treeRegions = if (isWhatsAppPackage(scanPkg))
                     whatsAppImageRegions(content, off, bmp.width, bmp.height) else null
                 val tf = SystemClock.elapsedRealtimeNanos()
                 val finder = prefs.regionFinder
@@ -1223,7 +1240,7 @@ class FilterService : AccessibilityService() {
                     own != null -> emptyList()            // tiles would be full of our own covers
                     // A full-screen video frame can be too dark/flat to count as a "photo";
                     // in video feeds fall back to the coarse full-screen tiles.
-                    VIDEO_FEED_PKGS.any { currentPkg.startsWith(it) } -> tilesFor(local)
+                    VIDEO_FEED_PKGS.any { scanPkg.startsWith(it) } -> tilesFor(local)
                     else -> emptyList()                  // text / UI only: no inference at all
                 }
             } else {
@@ -1344,7 +1361,7 @@ class FilterService : AccessibilityService() {
                 // (frames look alike), nor where our own covers are in the frame.
                 val tPlace = System.nanoTime()
                 val placed = if (fullScreenVideo || own != null) emptyList()
-                    else photoMemory.placed(currentPkg, bmp, raw, local, -off.left, -pageDy, anchorX)
+                    else photoMemory.placed(scanPkg, bmp, raw, local, -off.left, -pageDy, anchorX)
                 val placedBoxes = placed.map { ints(it.box) }
                 val placedUsed = HashSet<Int>()
                 var explainedHits = 0
@@ -1354,7 +1371,7 @@ class FilterService : AccessibilityService() {
                 for (r in classifyAreas.sortedByDescending { it.width() * it.height() }) {
                     if (isAvatarSized(r)) { skippedSmall++; continue }
                     val tMem = System.nanoTime()
-                    val remembered = photoMemory.get(currentPkg, bmp, raw, r, pageRect(r), pageRect(local))
+                    val remembered = photoMemory.get(scanPkg, bmp, raw, r, pageRect(r), pageRect(local))
                     memNs += System.nanoTime() - tMem
                     if (remembered != null) {
                         memoryHits++
@@ -1370,12 +1387,12 @@ class FilterService : AccessibilityService() {
                     }
                     if (explain.isNotEmpty()) { explainedHits++; explain.forEach { usePlaced(it) }; continue }
                     val tGrow = System.nanoTime()
-                    val grown = photoMemory.getGrown(currentPkg, bmp, raw, r, pageRect(r), pageRect(local))
+                    val grown = photoMemory.getGrown(scanPkg, bmp, raw, r, pageRect(r), pageRect(local))
                     memNs += System.nanoTime() - tGrow
                     if (grown != null) {
                         // The same photo, a little more of it showing: keep its scores, remember the larger box.
                         grownHits++
-                        photoMemory.put(currentPkg, bmp, raw, r, pageRect(r), pageRect(local), anchorX, grown.scores, grown.baseArea)
+                        if (memoryEpoch == epoch) photoMemory.put(scanPkg, bmp, raw, r, pageRect(r), pageRect(local), anchorX, grown.scores, grown.baseArea)
                         usedPages += pageRect(r)
                         modScores += r to grown.scores
                         continue
@@ -1386,7 +1403,7 @@ class FilterService : AccessibilityService() {
                     val thumb = scoreCache.thumb(bmp, r)
                     thumbNs += System.nanoTime() - tt
                     val cached = scoreCache.get(r, thumb)
-                    if (cached != null) photoMemory.put(currentPkg, bmp, raw, r, pageRect(r), pageRect(local), anchorX, cached)
+                    if (cached != null && memoryEpoch == epoch) photoMemory.put(scanPkg, bmp, raw, r, pageRect(r), pageRect(local), anchorX, cached)
                     when {
                         cached != null -> modScores += r to cached
                         todo.size >= MAX_CLASSIFY -> unclassified += r
@@ -1421,10 +1438,12 @@ class FilterService : AccessibilityService() {
                 }
                 // No corner sub-tiles (removed 6 Dec 2026): on app-like regions they raised false covers
                 // (student v6z: non-nude over the nude threshold 3% -> 11%) with no recall gain (ml/RESULTS.md).
-                for ((r, thumb) in fresh) {
-                    val sc = modScores.first { it.first === r }.second
-                    scoreCache.put(r, thumb, sc)
-                    photoMemory.put(currentPkg, bmp, raw, r, pageRect(r), pageRect(local), anchorX, sc)
+                if (memoryEpoch == epoch) {
+                    for ((r, thumb) in fresh) {
+                        val sc = modScores.first { it.first === r }.second
+                        scoreCache.put(r, thumb, sc)
+                        photoMemory.put(scanPkg, bmp, raw, r, pageRect(r), pageRect(local), anchorX, sc)
+                    }
                 }
                 newlyCovered = fresh.count { (r, _) ->
                     covers(modScores.first { it.first === r }.second, r) != null &&
@@ -1433,7 +1452,7 @@ class FilterService : AccessibilityService() {
                 // Remembered photos still on screen (same pixels) that this scan's finder missed or cut differently.
                 var kept = 0
                 val tVis = System.nanoTime()
-                val visibleHits = if (fullScreenVideo) emptyList() else photoMemory.visible(currentPkg, bmp, raw, pageRect(local), -off.left, -pageDy, usedPages)
+                val visibleHits = if (fullScreenVideo) emptyList() else photoMemory.visible(scanPkg, bmp, raw, pageRect(local), -off.left, -pageDy, usedPages)
                 memVisNs = System.nanoTime() - tVis
                 for (h in visibleHits) {
                     val sr = onScreen(h.page)
@@ -1478,7 +1497,7 @@ class FilterService : AccessibilityService() {
             Stats.markActive(this)
             Stats.addCovered(this, newlyCovered)
             DailyMetrics.markActive(this)
-            DailyMetrics.onCovers(this, currentPkg, newlyCovered, 0)
+            DailyMetrics.onCovers(this, scanPkg, newlyCovered, 0)
             val t2 = SystemClock.uptimeMillis()
             val screenRegions = regions.map { Rect(it).apply { offset(off.left, off.top) } }
             val plainRects = modCovers
@@ -1512,11 +1531,11 @@ class FilterService : AccessibilityService() {
                 val rest = regions.filter { r -> known.none { Rect.intersects(it.rect, r) } }
                     .map { FrameRegion(Rect(it), null, covered(it)) }
                 // Suspected nudity in a developer report: never a looser gate than the balanced one, whatever the sensitivity.
-                FlavorHooks.onFrame(this, bmp, Rect(off), currentPkg, known + rest, level,
+                FlavorHooks.onFrame(this, bmp, Rect(off), scanPkg, known + rest, level,
                     min(th.nudeL2, mod?.thresholds(Sensitivity.BALANCED)?.nudeL2 ?: th.nudeL2))
             }.onFailure { Log.e(TAG, "report frame", it) }
             val coverScan = if (!FlavorHooks.wantsCovers) null else CoverScan(
-                currentPkg, currentWindowCls, reason, trigger, level, prefs.sensitivity.name, th,
+                scanPkg, scanWindowCls, reason, trigger, level, prefs.sensitivity.name, th,
                 min(th.nudeL2, mod?.thresholds(Sensitivity.BALANCED)?.nudeL2 ?: th.nudeL2),
                 modScores.map { (r, s) -> Rect(r).apply { offset(off.left, off.top) } to s }, plainRects.map { it.rect },
                 frameRect, anchorY, motionToFrameMs = capturedAt - motionAt, captureMs = capturedAt - scanStart)
@@ -1532,7 +1551,7 @@ class FilterService : AccessibilityService() {
                 fun r(b: android.graphics.RectF) = "[${b.left.toInt()},${b.top.toInt()},${b.right.toInt()},${b.bottom.toInt()}]"
                 fun r(b: Rect) = "[${b.left},${b.top},${b.right},${b.bottom}]"
                 java.io.File(dumpDir, "scan.json").writeText(buildString {
-                    append("{\"pkg\":\"$currentPkg\",\"offset\":[${off.left},${off.top}],")
+                    append("{\"pkg\":\"$scanPkg\",\"offset\":[${off.left},${off.top}],")
                     append("\"finder\":\"$lastFinder\",\"content\":${r(Rect(local).apply { offset(off.left, off.top) })},")
                     lastCellMask?.let { m -> append("\"cellmask\":\"${m.joinToString("") { if (it) "1" else "0" }}\",\"cellmap_thr\":${cellMap?.threshold},") }
                     append("\"regions\":[${screenRegions.joinToString(",") { r(it) }}],")
@@ -1684,14 +1703,14 @@ class FilterService : AccessibilityService() {
      * A coarse sample of the content area (24 x 48 pixels, ~1 ms): two captures with equal samples show the same
      * screen. Null when the content area is empty. Read before the bitmap is recycled.
      */
-    private fun frameSig(bmp: Bitmap, content: Rect, windowBounds: Rect?, gen: Int, anchorY: Float): FrameSig? {
+    private fun frameSig(bmp: Bitmap, content: Rect, windowBounds: Rect?, gen: Int, anchorY: Float, pkg: String): FrameSig? {
         val off = windowBounds ?: Rect(0, 0, 0, 0)
         val r = Rect(content).apply { offset(-off.left, -off.top) }
         if (!r.intersect(0, 0, bmp.width, bmp.height) || r.width() < SIG_W || r.height() < SIG_H) return null
         val px = IntArray(SIG_W * SIG_H)
         for (j in 0 until SIG_H) for (i in 0 until SIG_W)
             px[j * SIG_W + i] = bmp.getPixel(r.left + (2 * i + 1) * r.width() / (2 * SIG_W), r.top + (2 * j + 1) * r.height() / (2 * SIG_H))
-        return FrameSig(currentPkg, gen, anchorY, bmp.width, bmp.height, px, intArrayOf(r.left, r.top, r.right, r.bottom))
+        return FrameSig(pkg, gen, anchorY, bmp.width, bmp.height, px, intArrayOf(r.left, r.top, r.right, r.bottom))
     }
 
     /** Splits the content area into 2 tiles overlapping by ~16% (spec 3.3.3). */
@@ -1981,11 +2000,18 @@ class FilterService : AccessibilityService() {
                     ?.let { hw -> hw.copy(Bitmap.Config.ARGB_8888, false).also { hw.recycle() } }
             }.getOrNull()
             hb.close()
-            main.post { done(bmp, if (bmp == null) "wrapHardwareBuffer failed" else null) }
+            main.post {
+                if (!started || instance !== this@FilterService) {
+                    bmp?.recycle()
+                    return@post
+                }
+                done(bmp, if (bmp == null) "wrapHardwareBuffer failed" else null)
+            }
         }
 
         override fun onFailure(errorCode: Int) {
             main.post {
+                if (!started || instance !== this@FilterService) return@post
                 done(null, when (errorCode) {
                     ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT -> "throttled"
                     ERROR_TAKE_SCREENSHOT_SECURE_WINDOW -> "secure"

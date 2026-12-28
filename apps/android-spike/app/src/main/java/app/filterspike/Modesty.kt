@@ -126,8 +126,10 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
                 else { numThreads = threads; useXNNPACK = true }
             }
         }
+        var createdInterpreter: Interpreter? = null
         try {
-            interpreter = Interpreter(model, options("modesty_b1"))
+            createdInterpreter = Interpreter(model, options("modesty_b1"))
+            interpreter = createdInterpreter
             val shape = interpreter.getInputTensor(0).shape()
             nchw = shape.size == 4 && shape[1] == 3
             inputSize = if (nchw) shape[2] else shape[1]
@@ -142,7 +144,14 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
                 }
             }.getOrNull() else null
         } catch (e: Throwable) {
-            gpus.forEach { it.close() }; throw e
+            runCatching { pool?.shutdownNow() }
+            runCatching { hybridPool?.shutdownNow() }
+            runCatching { gpuPart?.close() }
+            helpers.forEach { runCatching { it.close() } }
+            runCatching { createdInterpreter?.close() }
+            xnn.forEach { runCatching { it.close() } }
+            gpus.forEach { runCatching { it.close() } }
+            throw e
         }
         input = ByteBuffer.allocateDirect(4 * 3 * inputSize * inputSize).order(ByteOrder.nativeOrder())
         pixels = IntArray(inputSize * inputSize)
@@ -253,6 +262,8 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
                         .apply { setHasMipMap(true) }.also { farTile = it; farCanvas = Canvas(it) }
                     val mt = midTile ?: Bitmap.createBitmap(inputSize * 2, inputSize * 2, Bitmap.Config.ARGB_8888)
                         .apply { setHasMipMap(true) }.also { midTile = it; midCanvas = Canvas(it) }
+                    farCanvas!!.drawColor(Color.BLACK)
+                    midCanvas!!.drawColor(Color.BLACK)
                     farCanvas!!.drawBitmap(src, r, Rect(0, 0, dw * 4, dh * 4), paint)
                     midCanvas!!.drawBitmap(ft, Rect(0, 0, dw * 4, dh * 4), Rect(0, 0, dw * 2, dh * 2), paint)
                     canvas.drawBitmap(mt, Rect(0, 0, dw * 2, dh * 2), Rect(0, 0, dw, dh), paint)
@@ -260,6 +271,7 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
                 longSide > inputSize * 2 -> {
                     val mt = midTile ?: Bitmap.createBitmap(inputSize * 2, inputSize * 2, Bitmap.Config.ARGB_8888)
                         .apply { setHasMipMap(true) }.also { midTile = it; midCanvas = Canvas(it) }
+                    midCanvas!!.drawColor(Color.BLACK)
                     midCanvas!!.drawBitmap(src, r, Rect(0, 0, dw * 2, dh * 2), paint)
                     canvas.drawBitmap(mt, Rect(0, 0, dw * 2, dh * 2), Rect(0, 0, dw, dh), paint)
                 }
