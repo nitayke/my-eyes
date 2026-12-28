@@ -35,6 +35,8 @@ One line per thing: what, result, where the numbers are (search `ml/RESULTS.md` 
 - "Solved by today's model" is judged on the saved picture. The phone covered ten of ten reports of 27 Dec, the same model on the saved pictures only four: the reason, seen in the cover log for three of them: the report kept a half-size 512 px file, and on the picture that was really judged the PC says what the phone said. So the cause "app" is not to be trusted for reports before the full-size ones (app builds after 28 Dec): look in the cover log first.
 - With ~2,300 needless regions a difference under ~0.4 points at level 2 and ~1 at level 3 is noise. The same thresholds for both models or the same share found, never something else.
 - A little less found with fewer needless covers is mostly a moved threshold, not a better model (f34m at level 3).
+- At level 3 f34m covers twice as many modest women as its teachers at the same share found (23 against 12% at 88%). Not the short sleeve, not small or cut women, not the phone look: close calls of clothing everywhere ["Where f34m still covers"].
+- `ts.load_teacher` answers in logits: sigmoid before any threshold (28 Dec: a first count was wrong because of it).
 - Level 3 is where most is left: modestly dressed women, short sleeves taken for bare shoulders.
 
 ## Machines

@@ -3331,3 +3331,20 @@ moved to level 3 the median of `strong` falls .92 -> .57 (over .5: 86 -> 67%; 22
   Balanced level 3: exposed 314 -> 310, needless 227 -> 183. Balanced level 1: needless 37 -> 26. Features: `ml/out/app_feats_f34m`, `app_feats_f34b` (f34b is the same within a few covers).
 - **Strict level 2 was worse there** (needless 202 -> 258, modest women 58 -> 103): a handful of hard positives had pulled the threshold of `strong` down to .0088. Set to **.02** by hand: needless 197, exposed 314 against 310; on locked v12 (regions over 302 px, threshold and numbers on the same rows) found 96.2 against 96.9% (4 of 572), needless 3.6 against 3.9%.
   So at strict level 2 the new model is a draw. The strict rows of the table above are with .0088.
+
+## Where f34m still covers modest women, and why (28 Dec 2026, locked v12; `ml/phone_errors.py`, `ml/held_errors.py`, `ml/cut_probe.py`, `ml/cut_compare.py`)
+Level 3, women of the phone regions (692 modest, 520 of level 3), casual or reveal whichever is higher; f34m with its fitted last layer, the teachers of f34 as the mean of their logits. Modest women covered at the same share found:
+
+| found | f34m | its teachers | 95% interval of the difference |
+|---|---|---|---|
+| 80% | 8.5% | 5.1% | +0.0 to +8.2 |
+| 88% | **23.1%** | **11.7%** | +3.7 to +18.8 |
+| 95% | 47.5% | 34.1% | +1.7 to +24.0 |
+
+- **So up to a factor of two is left to learn from the teachers** (dev alone 23.9 / 10.0%, test 20.8 / 13.2%).
+- With the app's thresholds (balanced) f34m covers 67 of the 692. In only 4 of them the teachers are sure (< .15); in 38 they are under .5. These are close calls for the teachers too.
+- Haiku described the 67 without knowing the model's answer (with 33 controls mixed in): a short sleeve in only 8, the woman cut by the edge in 43, small in 36 (controls that are left open: 8 and 6 of 16), clothes not visible in half. One vote each.
+- **But size and cuts are not the cause:** the distance from the teachers is the same for every size of region (39-56), and on 1,100 cuts of exposed women (57). Cuts of modest pictures with a firm "no", added to the fit of the last layer: 24.4 -> 22.5% at 88% found (-3.1 to +1.0), inside the noise. This says nothing about a full training.
+- **Nor is it the phone:** on the 2,082 held-out social pictures f34m covers 410 at level 3 and the teachers disagree (< .5) with only 25; at the same sureness of the teachers the mean logit gap is about 1.0 on phone regions and 0.8-1.0 on the social ones (there only the covered ones were scored, so this is weaker evidence).
+  What differs is how many close calls there are. So the gap is borderline clothing anywhere, and web pictures of it are useful: `ml/kaggle_women` collects them.
+

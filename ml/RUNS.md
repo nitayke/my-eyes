@@ -39,6 +39,11 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 8. **Cleavage at level 3 does not help accuracy** (30 of 551 L2 positives): a product choice only.
 9. **Test sets:** L2 strong is now usable (602 test positives). L1 is not (378, mostly Commons photos, few screens): ~1,450 are needed to prove the target.
 
+## Now (28 Dec 2026, evening): this comes before the older list below
+- **f35 (f34b's recipe, longer) was stopped at step 18,750 of 45,000 by a bug of `ml/improve/train.py`** (a broken ssh connection was read as the end of the job; fixed, tested) and is not started again: about $1.9 of the $7 are gone, no result. Its spec stays (40,000 steps).
+- **f36 instead: new pictures of borderline clothing.** Why: RESULTS.md, "Where f34m still covers modest women". `modesty-women-p0` to `-p4` (free CPU, started 17:26, up to 8.2 h each) collect them.
+  Then: `ml/leak_sigs.py` against the locked test, a look by Haiku at `look.tar`, the teachers' answers on the machine before the training (as `ml/out/vast/draw.py`), a spec with `packs` + `women0..4`, `exam_rows` + `womenheld0..4`, `shares` with `/women/`. Money: only with a new OK of the user; free Kaggle hours from 2 January.
+
 ## Next steps, in order
 Notes and plans of 24-27 Dec, word for word: [docs/archive/ml-runs-2026-12-24-to-27.md](../docs/archive/ml-runs-2026-12-24-to-27.md).
 
