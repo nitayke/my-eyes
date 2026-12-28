@@ -16,9 +16,13 @@ import app.filterspike.ui.theme.NiTheme
  * A short guide ([GuideScreen]) right before a system settings screen: what to tap there and why.
  * Accessibility comes after the disclosure's "agree" (never before it, spec 8.4.2); battery, and then Autostart on
  * Xiaomi phones, are setup step 3 and the home battery card; restart is for a service that is on but does not run.
- * "Open" launches the settings screen and closes the guide, so "back" from settings lands on home, which shows the next step.
+ * "Open" keeps the guide on the back stack so a user who gets lost in Settings returns to the instructions;
+ * once the step is done, [onResume] closes the guide automatically so they land on home.
  */
 class GuideActivity : AppCompatActivity() {
+
+    private var kind: GuideKind = GuideKind.Accessibility
+    private var openedSettings = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -26,7 +30,8 @@ class GuideActivity : AppCompatActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
-        val kind = runCatching { GuideKind.valueOf(intent.getStringExtra(EXTRA_KIND) ?: "") }
+        openedSettings = savedInstanceState?.getBoolean(STATE_OPENED, false) ?: false
+        kind = runCatching { GuideKind.valueOf(intent.getStringExtra(EXTRA_KIND) ?: "") }
             .getOrDefault(GuideKind.Accessibility)
         val prefs = Prefs(this)
         val background = kind == GuideKind.Battery || kind == GuideKind.Autostart
@@ -41,6 +46,7 @@ class GuideActivity : AppCompatActivity() {
                     xiaomi = Ui.isXiaomi,
                     autostartLeft = autostartLeft,
                     onOpen = {
+                        openedSettings = true
                         when (kind) {
                             GuideKind.Accessibility, GuideKind.Restart -> {
                                 prefs.a11yGuideOpenedAt = System.currentTimeMillis()
@@ -49,7 +55,6 @@ class GuideActivity : AppCompatActivity() {
                             GuideKind.Battery -> Ui.openBatterySettings(this)
                             GuideKind.Autostart -> Ui.openAutostartSettings(this)
                         }
-                        finish()
                     },
                     onNotNow = {
                         if (background) prefs.batteryStepLater = true
@@ -62,8 +67,26 @@ class GuideActivity : AppCompatActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_OPENED, openedSettings)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (openedSettings && isStepDone()) finish()
+    }
+
+    private fun isStepDone(): Boolean = when (kind) {
+        GuideKind.Accessibility -> Ui.isServiceEnabled(this)
+        GuideKind.Restart -> FilterService.instance != null
+        GuideKind.Battery -> Ui.isIgnoringBatteryOptimizations(this)
+        GuideKind.Autostart -> Ui.autostartAllowed(this) != false
+    }
+
     companion object {
         private const val EXTRA_KIND = "kind"
+        private const val STATE_OPENED = "opened"
 
         fun open(a: Activity, kind: GuideKind) {
             a.startActivity(Intent(a, GuideActivity::class.java).putExtra(EXTRA_KIND, kind.name))
