@@ -50,19 +50,31 @@ fun main() {
     val pos = Modesty.Scores(.98f, .9f, .9f, 0f, 0f, .90f); val neg = Modesty.Scores(.98f, .27f, .15f, 0f, 0f, .07f)
     val whole = Rect(0, 104, 1080, 2280); val a = frame(150); val b = frame(40)
     val main = Rect(0, 366, 1080, 2142); val strip = Rect(0, 104, 1080, 350)
-    var m = PhotoMemory(); m.put("x", bmp, a, whole, whole, pos)
+    var m = PhotoMemory(); m.put("x", bmp, a, whole, whole, whole, 0, pos)
     check("the same frame reuses its score", m.get("x", bmp, a, main, main, whole)?.scores == pos)
     check("a changed frame is classified again", m.get("x", bmp, b, main, main, whole) == null)
     check("a still strip does not bring back the old cover", m.get("x", bmp, b, strip, strip, whole) == null)
-    m.put("x", bmp, b, main, main, neg)
+    m.put("x", bmp, b, main, main, whole, 0, neg)
     check("the new score replaces the old one for good", m.visible("x", bmp, a, whole, 0, 0, setOf(main)).isEmpty())
     // Unchanged on purpose: a still photo leaving the screen keeps its whole score (user, 7 Dec 2026).
-    m = PhotoMemory(); m.put("x", bmp, a, whole, whole, pos)
+    m = PhotoMemory(); m.put("x", bmp, a, whole, whole, whole, 0, pos)
     val c = frame(150, 1400); val slice = Rect(0, 104, 1080, 880); val page = Rect(0, 1504, 1080, 2280); val view = Rect(0, 1504, 1080, 3680)
     check("a slice of a photo that scrolls away keeps its score", m.get("x", bmp, c, slice, page, view)?.scores == pos)
     // A small region inside a large photo (a badge) does not evict the photo.
-    m.put("x", bmp, a, Rect(100, 600, 400, 900), Rect(100, 600, 400, 900), neg)
+    m.put("x", bmp, a, Rect(100, 600, 400, 900), Rect(100, 600, 400, 900), whole, 0, neg)
     check("a small region does not evict the photo around it", m.get("x", bmp, a, main, main, whole)?.scores == pos)
+    // An answer on a cut photo is not the answer for the whole photo (reports of 27 Dec 2026).
+    val screen = Rect(0, 104, 1080, 2460); val all = Rect(0, 500, 1080, 1900)
+    fun judged(then: Rect) = PhotoMemory().also { it.put("x", bmp, a, then, then, screen, 0, pos) }
+    m = judged(Rect(0, 600, 1080, 1800))
+    check("a photo that was still opening is classified again", m.get("x", bmp, a, all, all, screen) == null && m.getGrown("x", bmp, a, all, all, screen) == null)
+    m = judged(Rect(150, 500, 1080, 1900))
+    check("a photo that was swiped in is classified again", m.get("x", bmp, a, all, all, screen) == null && m.getGrown("x", bmp, a, all, all, screen) == null)
+    m = judged(Rect(0, 510, 1080, 1890))
+    check("the finder's edge moved a little: the answer stays", m.get("x", bmp, a, all, all, screen)?.scores == pos)
+    val low = Rect(0, 104, 1080, 1700); val lower = Rect(0, 104, 1080, 1850)
+    m = PhotoMemory(); m.put("x", bmp, a, Rect(0, 500, 1080, 1700), Rect(0, 500, 1080, 1700), low, 0, pos)
+    check("a photo that is still entering keeps its answer", m.getGrown("x", bmp, a, Rect(0, 500, 1080, 1850), Rect(0, 500, 1080, 1850), lower)?.scores == pos)
     if (failed > 0) kotlin.system.exitProcess(1)
 }
 """
@@ -81,7 +93,7 @@ def main():
         for name, text in (("Shim", SHIM), ("Stub", STUB), ("Main", MAIN)):
             src.append(os.path.join(d, name + ".kt"))
             Path(src[-1]).write_text(text, encoding="utf-8")
-        src.append(str(HERE.parent / "app/src/main/java/app/filterspike/PhotoMemory.kt"))
+        src += [str(HERE.parent / f"app/src/main/java/app/filterspike/{n}.kt") for n in ("PhotoMemory", "PhotoPlace", "CoverHold")]
         r = subprocess.run([p.JAVA, "-cp", cp, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-classpath", std,
                             "-d", d + "/cls"] + src, capture_output=True, text=True)
         if r.returncode:

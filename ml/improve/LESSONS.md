@@ -32,7 +32,7 @@ One line per thing: what, result, where the numbers are (search `ml/RESULTS.md` 
 
 ## Measuring
 - Reports are test data. They were chosen because an older model failed on them, so every new model looks better on them than it is. Only reports made on the model that is in the app now are fair.
-- "Solved by today's model" is judged on the saved picture. The phone covered ten of ten reports of 27 Dec, the same model on the saved pictures only four: part of the errors is the frame, not the model ["gap between the phone and the PC"].
+- "Solved by today's model" is judged on the saved picture. The phone covered ten of ten reports of 27 Dec, the same model on the saved pictures only four: part of the errors is the frame, not the model ["gap between the phone and the PC"]. Five of seven fit a cut view of the photo (`ml/frame_gap.py`), fixed in the app on 28 Dec (0.6.6).
 - With ~2,300 needless regions a difference under ~0.4 points at level 2 and ~1 at level 3 is noise. The same thresholds for both models or the same share found, never something else.
 - A little less found with fewer needless covers is mostly a moved threshold, not a better model (f34m at level 3).
 - Level 3 is where most is left: modestly dressed women, short sleeves taken for bare shoulders.

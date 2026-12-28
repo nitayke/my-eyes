@@ -105,15 +105,43 @@ class PhotoPlaceTest {
     }
 
     @Test fun cutPhotoIsClassifiedAgainOnceSeenWhole() {
-        val sliceArea = 1080L * 800
-        // Still entering at the bottom edge (<= 1.3x area, still cut): reuse scores to avoid re-classifying every scroll step.
-        assertTrue(PhotoPlace.mayReuseGrown(intArrayOf(0, 1312, 1080, 2312), view, wasWhole = false, baseArea = sliceArea, growMax = 1.3))
-        // Now completely inside the screen (seen whole, even within 1.3x area): must NOT keep the cut slice's score.
-        assertFalse(PhotoPlace.mayReuseGrown(intArrayOf(0, 1100, 1080, 2100), view, wasWhole = false, baseArea = sliceArea, growMax = 1.3))
-        // Already classified whole, minor box growth (<= 1.3x): keep reusing.
-        assertTrue(PhotoPlace.mayReuseGrown(intArrayOf(0, 1100, 1080, 2100), view, wasWhole = true, baseArea = sliceArea, growMax = 1.3))
+        val base = 1080L * 800
+        fun reuse(then: IntArray, now: IntArray) = PhotoPlace.mayReuseGrown(then, now, view, base, 1.3)
+        // Still entering at the bottom edge: reuse scores to avoid re-classifying every scroll step.
+        assertTrue(reuse(intArrayOf(0, 1512, 1080, 2312), intArrayOf(0, 1312, 1080, 2312)))
         // Past 1.3x growth: always classify again.
-        assertFalse(PhotoPlace.mayReuseGrown(intArrayOf(0, 900, 1080, 2100), view, wasWhole = true, baseArea = sliceArea, growMax = 1.3))
+        assertFalse(reuse(intArrayOf(0, 1512, 1080, 2312), intArrayOf(0, 1112, 1080, 2312)))
+        // Free of the edges: judged again, also when the smaller box touched no edge (a photo that was still opening).
+        assertFalse(reuse(intArrayOf(0, 1300, 1080, 2100), intArrayOf(0, 1100, 1080, 2100)))
+        // Swiped in from the right: reused while it is cut there, judged once it fills the width.
+        assertTrue(reuse(intArrayOf(300, 900, 1080, 1700), intArrayOf(150, 900, 1080, 1700)))
+        assertFalse(reuse(intArrayOf(150, 900, 1080, 1700), intArrayOf(0, 900, 1080, 1700)))
+        // A photo that always touches one side but grew downwards.
+        assertFalse(reuse(intArrayOf(728, 1500, 1080, 1800), intArrayOf(728, 1500, 1080, 1888)))
+    }
+
+    @Test fun anAnswerOnACutPhotoIsNotTakenOverByAFewPixels() {
+        // Cut by the bottom, then (page scrolled by 100) 30 px more of it: within the tolerance, but free now.
+        val scrolled = intArrayOf(0, 204, 1080, 2412)
+        assertTrue(PhotoPlace.cutThenFree(intArrayOf(0, 1312, 1080, 2312), true, false, intArrayOf(0, 1312, 1080, 2342), scrolled))
+        // A photo as tall as the screen that the finder now cuts smaller: nothing new to see.
+        assertFalse(PhotoPlace.cutThenFree(view, true, false, intArrayOf(0, 366, 1080, 2142), view))
+        // Leaving the screen: the whole photo's answer stays with the slice.
+        assertFalse(PhotoPlace.cutThenFree(intArrayOf(0, 900, 1080, 1900), false, false, intArrayOf(0, 1500, 1080, 2312), view))
+        // Still cut; and a small region inside a large cut photo.
+        assertFalse(PhotoPlace.cutThenFree(intArrayOf(0, 1312, 1080, 2312), true, false, intArrayOf(0, 1330, 1080, 2312), view))
+        assertFalse(PhotoPlace.cutThenFree(intArrayOf(0, 1312, 1080, 2312), true, false, intArrayOf(200, 1500, 500, 1800), view))
+        // Cut at the side by a swipe, then as wide as the screen.
+        assertTrue(PhotoPlace.cutThenFree(intArrayOf(40, 900, 1080, 1700), false, true, intArrayOf(0, 900, 1080, 1700), view))
+    }
+
+    @Test fun onePhotoAnswersOnlyForWhatItShowed() {
+        val photo = intArrayOf(0, 900, 1080, 1700)
+        assertTrue(PhotoPlace.showsMore(photo, false, intArrayOf(0, 900, 1080, 1850), view))
+        assertFalse(PhotoPlace.showsMore(photo, false, intArrayOf(0, 890, 1080, 1720), view))   // the finder's edge moved
+        // A neighbour glued on at the side: the photo still answers. Where the photo itself was cut at the side it does not.
+        assertFalse(PhotoPlace.showsMore(intArrayOf(100, 900, 900, 1700), false, intArrayOf(100, 900, 1060, 1700), view))
+        assertTrue(PhotoPlace.showsMore(intArrayOf(150, 900, 1080, 1700), true, intArrayOf(0, 900, 1080, 1700), view))
     }
 
     @Test fun sampleReadsWhereDiffLooks() {

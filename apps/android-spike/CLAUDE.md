@@ -292,6 +292,9 @@ GPU + `f30g` + `cellmap_ph5` scroll run (26 Dec 2026, spike build, `tools/build/
   shows `N grown`. Facebook down/up 12 swipes: classified 58 -> 49 and 48 -> 46 (6 and 4 grown reuses). A pHash check of the
   classified regions found only 7 of 106 similar to an earlier one: most "repeats" are different photos of a grid row, so
   the saving is small. Diagnostic `classified:` log line (size, edge cut, aHash, woman score) stays in the spike build.
+- **An answer on a cut photo stayed for the whole photo (28 Dec 2026, PC only, not yet on the phone).** Of the 7 needless covers of 27 Dec where the model is right on the saved picture, the phone's six scores of 5 fit a cut view of it (`ml/frame_gap.py`).
+  "Whole" used to mean "touches neither top nor bottom", so a photo cut by a swipe or by an opening animation counted as whole, and up to 1.3x growth kept its answer for good. Now (`PhotoPlace.mayReuseGrown`, `cutThenFree`, `showsMore`): a grown box reuses only while it is
+  still cut on the side where it grows; `get` and `explained` no longer hand a cut photo's answer to the same photo standing free. The Chrome hand (12:11) and the Facebook drawing (23:24) fit no cut well: unexplained. Cost: at most one more classification per photo that settles.
 - **Stale cover from page memory (23 Dec 2026, reproduced on the JVM, fixed, not yet seen on the phone):** after a video changed and was classified clean,
   a still strip of it matched the earlier frame's `PhotoMemory` entry and brought back that entry's cover over the whole video. `get` now checks all
   the visible part of the remembered photo, and a new score for at least half of a remembered photo evicts it. Test: `tools/test_photo_memory.py`.

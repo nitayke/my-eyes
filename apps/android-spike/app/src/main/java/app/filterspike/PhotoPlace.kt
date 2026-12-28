@@ -137,13 +137,36 @@ object PhotoPlace {
     /** Whole on screen: neither a side strip nor cut by the top or bottom of [view]. */
     fun isWhole(r: IntArray, view: IntArray) = !isSideStrip(r, view) && !cutAbove(r, view)
 
+    /** Region edges move this much with the cell grid and growing, without showing more of the photo. */
+    const val TOL = 48
+
     /**
-     * May a larger box [now] reuse the scores of a smaller box inside it ([wasWhole], [baseArea], [growMax])?
-     * While a photo is still entering the screen (still cut by [view]), reusing avoids re-classifying every scroll step;
-     * once the photo is seen whole on screen, a score from a cut slice must not stick to the whole photo.
+     * May a larger box [now] reuse the scores of a smaller box [then] inside it (classified at [baseArea])? Only while the photo is
+     * still cut by [view] on the side where it grows: that avoids classifying it at every scroll step. Once it stands free there, the
+     * whole photo is judged. Where [then] lay does not matter: a photo that is opening or swiped in is cut without touching the top or
+     * the bottom, and its answer used to stay for good (five of the seven needless covers of 27 Dec 2026, `ml/frame_gap.py`).
      */
-    fun mayReuseGrown(now: IntArray, view: IntArray, wasWhole: Boolean, baseArea: Long, growMax: Double): Boolean =
-        area(now) <= baseArea * growMax && (wasWhole || !isWhole(now, view))
+    fun mayReuseGrown(then: IntArray, now: IntArray, view: IntArray, baseArea: Long, growMax: Double): Boolean =
+        area(now) <= baseArea * growMax && (cutAbove(now, view) || (atOneSide(now, view) && !outgrewUpDown(then, now)))
+
+    private fun outgrewUpDown(then: IntArray, now: IntArray) = now[1] < then[1] - TOL || now[3] > then[3] + TOL
+    private fun outgrewSideways(then: IntArray, now: IntArray) = now[0] < then[0] - TOL || now[2] > then[2] + TOL
+
+    /**
+     * Was [then] a cut view of the photo that [now] shows free of the same edge? Then its answer is not taken over, even when the
+     * boxes differ by less than [TOL]. A region that shows less than [then] (a finder's smaller cut, a badge) keeps the answer.
+     */
+    fun cutThenFree(then: IntArray, thenCutAbove: Boolean, thenAtOneSide: Boolean, now: IntArray, view: IntArray): Boolean =
+        now[0] <= then[0] + EDGE_PX && now[1] <= then[1] + EDGE_PX && now[2] >= then[2] - EDGE_PX && now[3] >= then[3] - EDGE_PX &&
+            ((thenCutAbove && !cutAbove(now, view)) || (thenAtOneSide && !atOneSide(now, view)))
+
+    /**
+     * One remembered [photo] fills most of [region], but the region shows more of it: above or below, or at the side where the photo
+     * was cut ([wasAtOneSide]). Then it is judged again. A neighbour glued on at the side is no reason ([explained]).
+     */
+    fun showsMore(photo: IntArray, wasAtOneSide: Boolean, region: IntArray, view: IntArray): Boolean =
+        (outgrewUpDown(photo, region) && !cutAbove(region, view)) ||
+            (wasAtOneSide && !atOneSide(region, view) && outgrewSideways(photo, region))
 
     private fun intersect(a: IntArray, b: IntArray) = intArrayOf(max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3]))
     private fun area(r: IntArray) = max(0, r[2] - r[0]).toLong() * max(0, r[3] - r[1])

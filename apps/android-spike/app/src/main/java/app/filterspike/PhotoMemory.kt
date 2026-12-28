@@ -27,6 +27,8 @@ class PhotoMemory(private val capacity: Int = 48) {
         val whole: Boolean,
         val strip: Boolean,
         val atOneSide: Boolean,
+        /** Cut by the top or the bottom of the screen when it was classified. */
+        val cutAbove: Boolean,
     )
 
     private val entries = ArrayDeque<Entry>()
@@ -36,7 +38,7 @@ class PhotoMemory(private val capacity: Int = 48) {
     class Hit(val page: Rect, val scores: Modesty.Scores, val baseArea: Long = 0L, val strip: Boolean = false, val whole: Boolean = false)
 
     /** A photo classified whole and on screen now: [box] = its visible part (bitmap coordinates), [page] = its remembered place. */
-    class Placed(val box: Rect, val page: Rect, val scores: Modesty.Scores, val moved: Boolean)
+    class Placed(val box: Rect, val page: Rect, val scores: Modesty.Scores, val moved: Boolean, val atOneSide: Boolean)
 
     /**
      * The photos classified whole whose pixels are on screen now, newest first: at their place on the page, a little above
@@ -64,7 +66,7 @@ class PhotoMemory(private val capacity: Int = 48) {
             }
             if (at == null) continue
             val box = Rect(at[0], at[1], at[2], at[3])
-            if (box.intersect(view)) out += Placed(box, e.rect, e.scores, moved)
+            if (box.intersect(view)) out += Placed(box, e.rect, e.scores, moved, e.atOneSide)
         }
         return out
     }
@@ -75,7 +77,8 @@ class PhotoMemory(private val capacity: Int = 48) {
      * The remembered photo that contains [region] (bitmap coordinates) of [bmp], whose page position is [content]
      * (same size, shifted by window offset and scroll), when its pixels still match; null otherwise. The whole part of
      * the photo inside [view] (page coordinates) must match, not only the region: a still strip of a video (its edge, the
-     * app's buttons) used to bring back the cover of an earlier frame over the whole video (23 Dec 2026).
+     * app's buttons) used to bring back the cover of an earlier frame over the whole video (23 Dec 2026). A photo that was cut
+     * by the screen when it was classified and now stands free is classified again ([PhotoPlace.cutThenFree]).
      */
     fun get(pkg: String, bmp: Bitmap, raw: IntArray, region: Rect, content: Rect, view: Rect): Hit? {
         val dx = region.left - content.left; val dy = region.top - content.top   // page -> bitmap
@@ -83,6 +86,7 @@ class PhotoMemory(private val capacity: Int = 48) {
         while (it.hasNext()) {
             val e = it.next()
             if (e.pkg != pkg || !inside(content, e.rect)) continue
+            if (PhotoPlace.cutThenFree(ints(e.rect), e.cutAbove, e.atOneSide, ints(content), ints(view))) continue
             if (!samePixels(e, bmp, raw, content, dx, dy)) continue
             val shown = Rect(e.rect)
             if (shown.intersect(view) && !samePixels(e, bmp, raw, shown, dx, dy)) continue
@@ -96,15 +100,15 @@ class PhotoMemory(private val capacity: Int = 48) {
     /**
      * A photo that was classified smaller and has grown a little (it keeps entering the screen): [region] contains a
      * remembered photo, shows the same pixels over it, and is at most [GROW_MAX] times its classified area. Its scores
-     * are reused while it keeps entering (user, 18 Dec 2026: do not classify the same photo again on every scroll step),
-     * unless it was classified as a cut slice and is now seen whole on screen ([PhotoPlace.mayReuseGrown]). Null otherwise.
+     * are reused while it keeps entering (user, 18 Dec 2026: do not classify the same photo again on every scroll step);
+     * once it stands free on the screen it is classified again ([PhotoPlace.mayReuseGrown]). Null otherwise.
      */
     fun getGrown(pkg: String, bmp: Bitmap, raw: IntArray, region: Rect, content: Rect, view: Rect): Hit? {
         val c = ints(content); val v = ints(view)
         val dx = region.left - content.left; val dy = region.top - content.top
         for (e in entries) {
             if (e.pkg != pkg || e.strip || !inside(e.rect, content)) continue   // a strip says nothing about its photo
-            if (!PhotoPlace.mayReuseGrown(c, v, e.whole, e.baseArea, GROW_MAX)) continue
+            if (!PhotoPlace.mayReuseGrown(ints(e.rect), c, v, e.baseArea, GROW_MAX)) continue
             if (!samePixels(e, bmp, raw, e.rect, dx, dy)) continue
             return Hit(e.rect, e.scores, e.baseArea)
         }
@@ -147,7 +151,7 @@ class PhotoMemory(private val capacity: Int = 48) {
         val r = ints(region)
         entries.addFirst(Entry(pkg, Rect(content), PhotoPlace.sample(raw, bmp.width, r), PhotoPlace.gridW(r), scores,
             if (baseArea > 0) baseArea else content.width().toLong() * content.height(),
-            x, whole = PhotoPlace.isWhole(c, v), strip = strip, atOneSide = PhotoPlace.atOneSide(c, v)))
+            x, whole = PhotoPlace.isWhole(c, v), strip = strip, atOneSide = PhotoPlace.atOneSide(c, v), cutAbove = PhotoPlace.cutAbove(c, v)))
         while (entries.size > capacity) entries.removeLast()
     }
 
@@ -169,7 +173,7 @@ class PhotoMemory(private val capacity: Int = 48) {
         PhotoPlace.diff(e.luma, e.gw, raw, bmp.width, bmp.height, ints(e.rect, dx, dy), ints(window, dx, dy)) != null
 
     companion object {
-        const val TOL = 48
+        const val TOL = PhotoPlace.TOL
         /** A grown crop reuses the scores while its area is at most this times the classified area. */
         const val GROW_MAX = 1.3
         /** A region this much wider than a whole photo inside it holds a neighbour too: it does not replace the photo. */

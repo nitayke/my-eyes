@@ -1363,7 +1363,11 @@ class FilterService : AccessibilityService() {
                         continue
                     }
                     // Whole photos known from before fill this region: the finder glued or cut them another way. They answer for it.
-                    val explain = PhotoPlace.explained(ints(r), placedBoxes)
+                    // One photo alone that was judged with less of it in sight does not: the whole of it is judged now.
+                    val explain = PhotoPlace.explained(ints(r), placedBoxes).let { e ->
+                        val one = e.singleOrNull()?.let { placed[it] }
+                        if (one != null && !one.moved && PhotoPlace.showsMore(ints(one.box), one.atOneSide, ints(r), ints(local))) emptyList() else e
+                    }
                     if (explain.isNotEmpty()) { explainedHits++; explain.forEach { usePlaced(it) }; continue }
                     val tGrow = System.nanoTime()
                     val grown = photoMemory.getGrown(currentPkg, bmp, raw, r, pageRect(r), pageRect(local))
