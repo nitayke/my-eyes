@@ -108,7 +108,8 @@ def main() -> None:
         ok(s.post(f"{API}/edits/{edit}:validate"))
         print(f"valid: versionCode {code} -> track '{a.track}'")
         if a.commit:
-            ok(s.post(f"{API}/edits/{edit}:commit"))
+            # Google's default cancels a review that is running (the open test) and sends everything again, at the back of the queue. An error instead: nothing is published.
+            ok(s.post(f"{API}/edits/{edit}:commit", params={"changesInReviewBehavior": "ERROR_IF_IN_REVIEW"}))
             committed = True
             print("COMMITTED: the release is rolling out to testers")
         else:

@@ -58,7 +58,7 @@ def main() -> None:
         ok(s.post(f"{API}/edits/{edit}:validate"))
         print("valid")
         if a.commit:
-            ok(s.post(f"{API}/edits/{edit}:commit"))
+            ok(s.post(f"{API}/edits/{edit}:commit", params={"changesInReviewBehavior": "ERROR_IF_IN_REVIEW"}))   # never cancel a running review
             committed = True
             print("COMMITTED")
         else:
