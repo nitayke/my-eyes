@@ -111,7 +111,7 @@ def choose(n):
 GUIDE = """# Task for Antigravity: label {n} pictures with subagents (you coordinate, you do not label)
 
 Folder: `{d}`. There are {k} parts, `batch_01.txt` to `batch_{k:02d}.txt`; each one gets its answers in `labels_<NAME>.jsonl`. The rules for the labelers are in `TASK.md` there.
-The pictures are public photos of adults in ordinary clothes. The question is only which skin is visible: many are close calls, so accuracy matters more than speed.
+The pictures are public photos of adults in ordinary clothes. The question is only which skin is visible: many are close calls, so accuracy matters more than speed. Do not use a "Lite" model.
 
 1. Work in the order of the numbers: the first parts are the most useful. It is fine to stop after any finished part.
 2. Skip a part whose labels file already has every id of its batch file exactly once.
@@ -128,8 +128,22 @@ Report: parts done, parts left, lines written, `unreadable`, `skip`, parts that 
 """
 
 
-def handoff():
-    d = os.path.abspath(f"{OUT}/r1")
+def second():
+    """A second look at every "exposed" answer of r1 (its "no" was good, its "yes" was not), with 49 of the "no" mixed in. The pictures that the main session judged itself (check.json) come first: part 01 tells how good the labeler is."""
+    rows, first = json.load(open(f"{OUT}/r1/rows.json", encoding="utf-8")), {r["path"] for r in json.load(open(f"{OUT}/check.json", encoding="utf-8"))}
+    yes = [r for r in rows if r["t_casual"] == 1 or r["t_reveal"] == 1]
+    no = [r for r in rows if not (r["t_casual"] == 1 or r["t_reveal"] == 1)]
+    rng = np.random.default_rng(29)
+    rest = [r for r in no if r["path"] not in first]
+    take = yes + [r for r in no if r["path"] in first] + [rest[i] for i in rng.choice(len(rest), 49 - sum(r["path"] in first for r in no), replace=False)]
+    take = [take[i] for i in rng.permutation(len(take))]
+    take.sort(key=lambda r: r["path"] not in first)
+    json.dump([dict(path=r["path"], group=r["group"]) for r in take], open(f"{OUT}/list2.json", "w", encoding="utf-8", newline="\n"))
+    print(len(take), "pictures,", len(first), "of them judged by the main session")
+
+
+def handoff(r="r1"):
+    d = os.path.abspath(f"{OUT}/{r}")
     k = len(glob.glob(f"{d}/batch_*.txt"))
     n = sum(1 for f in glob.glob(f"{d}/batch_*.txt") for _ in open(f, encoding="utf-8"))
     open(f"{d}/ANTIGRAVITY.md", "w", encoding="utf-8", newline="\n").write(GUIDE.format(n=n, d=d, k=k))
@@ -138,4 +152,4 @@ def handoff():
 
 if __name__ == "__main__":
     a = sys.argv
-    {"pool": lambda: pool(int(a[2]) if len(a) > 2 else 4000), "choose": lambda: choose(int(a[2]) if len(a) > 2 else 800), "handoff": handoff}[a[1]]()
+    {"pool": lambda: pool(int(a[2]) if len(a) > 2 else 4000), "choose": lambda: choose(int(a[2]) if len(a) > 2 else 800), "second": second, "handoff": lambda: handoff(*a[2:3])}[a[1]]()
