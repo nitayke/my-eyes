@@ -1,17 +1,34 @@
 {
  "name": "f36",
- "change": "new pictures: 126,824 of borderline clothing (ml/kaggle_women), a fifth of the views, answered by the teachers of guide v9; goes on from f34m, everything else is f34b's recipe; two runs with other seeds, their mean is judged",
+ "change": "new pictures: 126,824 of borderline clothing (ml/kaggle_women), a fifth of the views, answered by the teachers of guide v9, those at the border of levels 2 and 3 and men that f34m covers for nothing more often (more36.json); goes on from f34m, everything else is f34b's recipe; two runs with other seeds, their mean is judged",
  "where": "kaggle",
  "hours": 8,
  "runs": 2,
- "kernels": ["women-p0", "women-p1", "women-p2", "women-p3", "women-p4"],
- "datasets": ["teachers-v9", "f34-state"],
+ "kernels": [
+  "clean-base",
+  "clean-oi",
+  "women-p0",
+  "women-p1",
+  "women-p2",
+  "women-p3",
+  "women-p4",
+  "draw-p0",
+  "draw-p1",
+  "draw-p2",
+  "draw-p3"
+ ],
+ "datasets": [
+  "teachers-v9",
+  "f34-state",
+  "f36-lists"
+ ],
  "run": {
-  "packs": "base,oi6,oi7,oi8,oi9p0,oi9p1,app0,app1,app2,app3,soc0,emoji,draw0,women0,women1,women2,women3,women4",
-  "exam_rows": "socheld,drawheld,womenheld0,womenheld1,womenheld2,womenheld3,womenheld4",
+  "packs": "base,oi6,oi7,oi8,oi9p0,oi9p1,app0,app1,app2,app3,soc0,emoji,draw0,draw1,draw2,draw3,women0,women1,women2,women3,women4",
+  "exam_rows": "socheld,drawheld0,drawheld1,drawheld2,drawheld3,womenheld0,womenheld1,womenheld2,womenheld3,womenheld4",
   "shares": "/women/=0.2,/social/=0.17,/draw/=0.06,/phone_synth_emoji/=0.01",
   "drop": "drop.json,minors.json,drop32.json,drop34.json,drop36.json",
   "steps": 30000,
-  "pause": 500
+  "pause": 500,
+  "more": "more36.json"
  }
 }
