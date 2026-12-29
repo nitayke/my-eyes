@@ -4,12 +4,12 @@
 > הפרטים בסוגריים המרובעים, ולהדביק את הכתובת ב-Play Console ובקבוע `PRIVACY_POLICY_URL`
 > ב-`HomeActivity.kt`. השם "עיניי" בלי "(בטא)" מ-24 בדצמבר 2026 (spec 8.1). כשמשנים שם, מעדכנים גם כאן.
 
-**עדכון אחרון:** 28 בדצמבר 2026 · **מפתח:** נתאי קסנר · **יצירת קשר:** enay.app@gmail.com
+**עדכון אחרון:** 29 בדצמבר 2026 · **מפתח:** נתאי קסנר · **יצירת קשר:** enay.app@gmail.com
 
 ## בקצרה
 האפליקציה מכסה תמונות לא צנועות על המסך. כל הבדיקה נעשית על הטלפון עצמו. **שום צילום מסך,
 תמונה או טקסט מהמסך לא נשמר ולא יוצא מהטלפון.** הרשאת האינטרנט של האפליקציה משמשת לדבר אחד
-בלבד: אם לא כיבית את זה (דלוק כברירת מחדל, אפשר לכבות), פעם ביום נשלחים מספרים מצטברים על השימוש באפליקציה, בלי
+בלבד: רק אם הסכמת לכך, פעם ביום נשלחים נתונים מצטברים על השימוש באפליקציה, בלי
 שום מזהה (ראו "נתונים סטטיסטיים בהסכמה").
 
 ## השימוש בשירות הנגישות (AccessibilityService API)
@@ -26,10 +26,14 @@
 **מה נעשה עם זה:** מודל בינה מלאכותית שרץ על הטלפון בודק את אזורי התמונה ומכסה תמונות לפי
 רמת הסינון שבחרת. צילום המסך מוחזק בזיכרון רק לזמן הבדיקה (שבריר שנייה) ונמחק מיד אחריה.
 
+**מידע שנאסף דרך שירות הנגישות ונשלח, רק אם הסכמת:** אפליקציות מותקנות (Installed apps, עד 6 ביום מתוך רשימה
+קבועה), נתוני אבחון (Diagnostics), נתוני ביצועים (Other app performance data) ופעולות באפליקציה (App interactions).
+המטרה: מדידת כיסויים מיותרים, שיפור הדיוק ואיתור תקלות ואיטיות. הפירוט המלא בפרק "נתונים סטטיסטיים בהסכמה".
+
 **מה לא נעשה:**
 - אין שמירה של צילומי מסך או תמונות, לא בטלפון ולא בשום מקום אחר.
 - שום תמונה או טקסט שהשירות רואה לא נשלחים מהטלפון, ואין שיתוף עם צד שלישי. הדבר היחיד שיכול לצאת
-  מהטלפון הוא המספרים המצטברים שמתוארים בהמשך, ורק אם בחרת בזה.
+  מהטלפון הוא הנתונים המצטברים שמתוארים בהמשך, ורק אם בחרת בזה.
 - השירות לא קורא את מה שמקלידים ולא משנה הגדרות; הוא לא מבצע פעולות בשם המשתמש, מלבד שתי פעולות קבועות ורק לפי בחירת המשתמש: דילוג אוטומטי על סרטון קצר שכוסה (כבוי כברירת מחדל), וחזרה ממסך מוגן מצילום כשהמשתמש בוחר "חזרה".
 - באפליקציות של בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.
 
@@ -40,7 +44,7 @@
 
 ## נתונים סטטיסטיים בהסכמה
 כדי לדעת כמה כיסויים מיותרים יש אצל משתמשים אמיתיים, אפשר לבחור לשתף נתונים סטטיסטיים. הבחירה
-מופיעה בדף נפרד מיד אחרי מסך ההסבר (דלוקה כברירת מחדל, ואפשר לכבות אותה שם) ובמתג בהגדרות, שאפשר לכבות בכל רגע. בלי הסכמה לא נשלח
+מופיעה בדף נפרד מיד אחרי מסך ההסבר, עם כפתור להסכמה וכפתור לסירוב. השיתוף כבוי עד שמסכימים, ואפשר לכבות אותו בהגדרות בכל רגע. מי שהתקין גרסה קודמת, שבה השיתוף היה דלוק מראש, נשאל שוב. בלי הסכמה לא נשלח
 כלום והאפליקציה עובדת בדיוק אותו דבר.
 
 **מה נשלח, פעם ביום, על היום הקודם בלבד:**
@@ -94,12 +98,12 @@
 
 # Privacy Policy – Enay
 
-**Last updated:** 28 December 2026 · **Developer:** נתאי קסנר · **Contact:** enay.app@gmail.com
+**Last updated:** 29 December 2026 · **Developer:** נתאי קסנר · **Contact:** enay.app@gmail.com
 
 **Summary.** The app covers immodest images on the screen. All analysis happens on the device.
 **No screenshot, image or on-screen text is stored or leaves the device.** The app's internet
-permission is used for one thing only: unless the user turns it off (on by default), aggregated daily
-counts are sent once a day, with no identifier (see "Optional statistics").
+permission is used for one thing only: only if the user agrees, aggregated daily
+data is sent once a day, with no identifier (see "Optional statistics").
 
 **Accessibility Service API.** The app uses Android's AccessibilityService API, the only way to
 see what is on screen and cover images in real time in any app. An in-app disclosure is shown
@@ -110,6 +114,9 @@ first, and the service does nothing until the user accepts it.
 - *Used for:* an on-device AI model checks the image regions and covers images according to the
   filter level the user chose. A screenshot is held in memory only for the check and then
   discarded.
+- *Collected through the service and sent, only if the user agrees:* installed apps (up to 6 a day, from a fixed list),
+  diagnostics, other app performance data and app interactions. Purpose: measuring needless covers, improving accuracy and
+  finding faults and slowness. Full details are under "Optional statistics".
 - *Not done:* screenshots and images are never stored or transmitted; no image or text the service
   sees is sent or shared with third parties; the service does not read typed text or change settings, and does not perform
   actions for the user except two fixed actions, both only on the user's choice: optional auto-skip on covered short
@@ -118,8 +125,8 @@ first, and the service does nothing until the user accepts it.
 **Stored on the device:** the user's settings, their consents, and today's counters (covers,
 reveals, scan times, CPU time, screen-on time and scans while the phone was hot, per app as below).
 
-**Optional statistics.** Offered on a separate page right after the disclosure (on by default, can be turned off there) and as a switch in
-Settings that can be turned off at any time. Without consent nothing is sent and the app works the
+**Optional statistics.** Offered on a separate page right after the disclosure, with a button to agree and a button to decline. Sharing is
+off until the user agrees, and can be turned off in Settings at any time. Users of an earlier version, where it was on in advance, are asked again. Without consent nothing is sent and the app works the
 same. Once a day, about the previous day only, the app sends: the date (no time); app, model and
 Android versions and the phone's manufacturer and model; filter level, whether the service is enabled; days since install and active days in the last 7; the day's
 counts of scans, newly checked images, covers, covers left unchecked, "show image" taps, long

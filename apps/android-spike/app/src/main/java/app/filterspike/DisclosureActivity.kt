@@ -13,7 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import app.filterspike.ui.screens.DisclosureScreen
 import app.filterspike.ui.screens.GuideKind
-import app.filterspike.ui.screens.MetricsChoiceScreen
+import app.filterspike.ui.screens.MetricsConsentScreen
 import app.filterspike.ui.theme.NiTheme
 
 /**
@@ -32,20 +32,30 @@ class DisclosureActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val prefs = Prefs(this)
         val inSetup = !Stats.everActive(this)   // read once: agreeing starts a service that is already on
+        val metricsOnly = intent.getBooleanExtra(EXTRA_METRICS_ONLY, false)
+        if (metricsOnly) DailyMetrics.markAsked(this)
         setContent {
             NiTheme {
-                var metricsPage by rememberSaveable { mutableStateOf(false) }
-                if (metricsPage) MetricsChoiceScreen(inSetup) { metrics ->
-                    DailyMetrics.setConsent(this, metrics)
-                    next()
-                } else DisclosureScreen(
+                var metricsPage by rememberSaveable { mutableStateOf(metricsOnly) }
+                val answer = { agreed: Boolean ->
+                    DailyMetrics.setConsent(this, agreed)
+                    if (metricsOnly) finish() else next()
+                }
+                if (metricsPage) MetricsConsentScreen(
+                    inSetup = inSetup && !metricsOnly,
+                    onAgree = { answer(true) },
+                    onDecline = { answer(false) },
+                ) else DisclosureScreen(
                     inSetup = inSetup,
                     onAgree = {
                         prefs.consented = true
                         // The service may already be on (switched on in Settings first): start it now.
                         FilterService.instance?.onConsentChanged()
-                        // The statistics are a separate choice on their own page (spec 6.2.8, Google's disclosure rules).
-                        if (DailyMetrics.available) metricsPage = true else next()
+                        // The statistics have their own consent on their own page (spec 6.2.8, Google's disclosure rules).
+                        if (DailyMetrics.available) {
+                            DailyMetrics.markAsked(this)
+                            metricsPage = true
+                        } else next()
                     },
                     onDecline = {
                         finish()
@@ -67,8 +77,11 @@ class DisclosureActivity : AppCompatActivity() {
     }
 
     companion object {
-        fun open(a: Activity) {
-            a.startActivity(Intent(a, DisclosureActivity::class.java))
+        private const val EXTRA_METRICS_ONLY = "metricsOnly"
+
+        /** [metricsOnly]: just the statistics consent page, from the settings switch or for someone who was never asked on it. */
+        fun open(a: Activity, metricsOnly: Boolean = false) {
+            a.startActivity(Intent(a, DisclosureActivity::class.java).putExtra(EXTRA_METRICS_ONLY, metricsOnly))
             // A soft cross-fade instead of the system's slide.
             @Suppress("DEPRECATION")
             a.overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
