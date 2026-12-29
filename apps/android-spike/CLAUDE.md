@@ -198,6 +198,11 @@ Re-run `battery_20261218_1051/`: on 372/500, off 378/376 units/h, ~+2 %/h, withi
 per video minute about halved. The charge counter moves in ~1% steps (29.5 units), so a 15 min phase resolves ~4 %/h only.
 TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the script now answers it (`clear_gate`).
 GPU + `f30g` + `cellmap_ph5` scroll run (26 Dec 2026, spike build, `tools/build/battery_20261226_2018/`): on 11.6 %/h (251 / 379 mAh/h, 93->91% and 85->82%, max 39 C), off 9.2 %/h (252 / 252 mAh/h, 90->88% and 87->85%), extra **+2.3 %/h (+25%)** vs +4.3 %/h (+50%) on CPU in Dec 17; Facebook jank 3.23/5.00% on vs 1.89/1.95% off, YouTube jank 4.60% on vs 2.17% off; PSS 208–221 MB; 2 h screen-off idle with wireless adb: 82->79% (~1.6 %/h). Active phases completed cleanly; `accelerometer_rotation` was turned on by a feed app and reset to 0 after.
+That +2.3 is one step of the charge counter (levels: on -2 and -3, off -2 and -2 points), so it is weak: repeat with phases of about an hour.
+The phone's battery screen ("Filter Spike < 1%") is not our cost (29 Dec 2026, read-only `dumpsys batterystats --usage`, `battery_snapshot_20261229/`): HyperOS
+books CPU as 0 mAh for every app, has no GPU line, and charges the screen to the app in front. In 30.7 h on battery (10.1 h screen on) we got 1.26 "mAh" (WhatsApp 534), all
+for 32 s of our own screen, while we used 1:42 h of CPU (WhatsApp 3:08 h). CPU alone is about 180-196 mAh by the power profile, ~3.7% of a full battery and ~2.3% of what
+the phone drained then; GPU and the work we cause in system processes are not in it. Screen off: 37 s of our CPU in 20.6 h. Never publish the "< 1%".
 
 ## Hard-won facts (don't rediscover these)
 - **WhatsApp's tree says where the images are, not which are photos** (27 Dec 2026). `WhatsAppPhotos.kt`: images inside the list count only when the list is the screen (half of it, or there is a text field); a strip of thumbnails is not. Before, a photo opened next to
