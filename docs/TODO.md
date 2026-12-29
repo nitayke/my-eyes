@@ -119,6 +119,10 @@
   - `PhotoMemory.kt` / `FilterService.kt`: `getGrown()` ממחזרת גם ציון נקי עד פי 1.3 שטח, `visible()` לא בודקת `cutThenFree`, ובסריקת אימות (`second != null`) `scoreCache` לא נעקף (וציוני מבט בודד שנחתכו בתקציב זמן נשמרים קבוע).
   - `ScrollTracker`: איפוס מלא של `velocity` ו-`path` במעבר אפליקציה ובכיבוי מסך.
 
+## עבודה בלי המחשב
+
+- [ ] **בנייה והעלאה ל-Play מ-GitHub** (29 בדצמבר): הקוד מוכן, `docs/cloud-builds.md`. מחכה להחלטה שלך איפה יישמר מפתח החתימה, ואחריה להגדרה חד-פעמית כשהמחשב פנוי.
+
 ## הפרסום ב-Play
 
 הצ'קליסט המלא: [play/checklist.md](play/checklist.md).
