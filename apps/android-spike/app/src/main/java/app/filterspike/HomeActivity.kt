@@ -99,7 +99,11 @@ class HomeActivity : AppCompatActivity() {
                 refresh()
             },
             onSpikePanel = { startActivity(Intent(this, MainActivity::class.java)) },
-            onMetrics = { DailyMetrics.setConsent(this, it); refresh() },
+            // On only through the consent page, which says what is sent; off at once.
+            onMetrics = { on ->
+                if (on) DisclosureActivity.open(this, metricsOnly = true) else DailyMetrics.setConsent(this, false)
+                refresh()
+            },
             metricsLastSent = { DailyMetrics.lastSent(this) },
             metricsPreview = { DailyMetrics.previewToday(this) },
             loadApps = ::loadApps,
@@ -165,6 +169,9 @@ class HomeActivity : AppCompatActivity() {
         Stats.prefs(this).registerOnSharedPreferenceChangeListener(statsListener)
         FlavorHooks.onHomeResume(this)
         DailyMetrics.send(this)
+        // Someone from before the consent page (0.6.6 and older): asked once, while the filter runs.
+        if (DailyMetrics.available && !DailyMetrics.asked(this) && prefs.welcomeSeen && prefs.consented && FilterService.instance != null)
+            DisclosureActivity.open(this, metricsOnly = true)
     }
 
     override fun onPause() {

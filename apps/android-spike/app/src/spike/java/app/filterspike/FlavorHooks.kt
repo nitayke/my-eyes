@@ -41,6 +41,7 @@ object FlavorHooks {
         ReportUploader.enqueue(service)
         RoutineCollector.enqueue(service)
         CoverLog.prune(service)
+        ScanLog.prune(service)
     }
 
     fun onServiceStopped(service: FilterService) {
@@ -84,9 +85,18 @@ object FlavorHooks {
     fun onCovers(service: FilterService, scan: CoverScan, pixels: Any?, shown: List<IntArray>, waiting: List<IntArray>) {
         runCatching { CoverLog.onCovers(service, scan, pixels as? CoverLog.Pixels, shown, waiting) }
             .onFailure { Log.e("FilterSpike", "cover log", it) }
+        runCatching { ScanLog.onScan(service, scan, shown, waiting) }.onFailure { Log.e("FilterSpike", "scan log", it) }
     }
 
-    fun onCoversReleased() { FilterService.instance?.let { CoverLog.onReleased(it) } }
+    /** Main thread: the screen moved while the scan ran, so its covers were never shown. */
+    fun onScanDiscarded(service: FilterService, scan: CoverScan) {
+        runCatching { ScanLog.onScan(service, scan, null, emptyList()) }.onFailure { Log.e("FilterSpike", "scan log", it) }
+    }
+
+    /** Main thread: the waiting covers are shown without a second answer. */
+    fun onCoversReleased(why: String) {
+        FilterService.instance?.let { CoverLog.onReleased(it); ScanLog.onReleased(it, why) }
+    }
     fun onCoversCleared() { FilterService.instance?.let { CoverLog.onCleared(it) } }
 
     // ---- notification -------------------------------------------------------------------
@@ -185,6 +195,7 @@ object FlavorHooks {
                         ReportStore.deleteAll(activity)
                         RoutineCollector.deleteAll(activity)
                         CoverLog.deleteAll(activity)
+                        ScanLog.deleteAll(activity)
                         refreshCount(activity)
                     }
                     .setNegativeButton(R.string.report_cancel, null)

@@ -32,7 +32,10 @@ object DailyMetrics {
     private const val CUR = "cur"
     private const val PENDING = "pending"
     private const val ACTIVE = "activeDays"
-    private const val CONSENT = "consent"
+    /** Only the "agree" button of the consent page sets it. The old key "consent" came from a switch that was on in advance (until
+     *  0.6.6), so it is not read any more: those users are asked again ([asked]) and nothing is sent until they agree. */
+    private const val CONSENT = "consentAgreed"
+    private const val ASKED = "consentAsked"
     private const val CONSENT_DAY = "consentDay"
     private const val LAST_SENT_DAY = "lastSentDay"
     private const val LAST_PAYLOAD = "lastPayload"
@@ -62,6 +65,10 @@ object DailyMetrics {
     // ---- consent -------------------------------------------------------------------------------
 
     fun consented(c: Context): Boolean = available && prefs(c).getBoolean(CONSENT, false)
+
+    /** The consent page was shown once; without an "agree" there, sharing stays off and home does not ask again. */
+    fun asked(c: Context): Boolean = prefs(c).getBoolean(ASKED, false)
+    fun markAsked(c: Context) = prefs(c).edit().putBoolean(ASKED, true).apply()
 
     @Synchronized
     fun setConsent(c: Context, on: Boolean) {

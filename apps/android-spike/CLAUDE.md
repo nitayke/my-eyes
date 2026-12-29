@@ -198,6 +198,11 @@ Re-run `battery_20261218_1051/`: on 372/500, off 378/376 units/h, ~+2 %/h, withi
 per video minute about halved. The charge counter moves in ~1% steps (29.5 units), so a 15 min phase resolves ~4 %/h only.
 TikTok's FLAG_SECURE splash raised our SecureGate and blocked the swipes; the script now answers it (`clear_gate`).
 GPU + `f30g` + `cellmap_ph5` scroll run (26 Dec 2026, spike build, `tools/build/battery_20261226_2018/`): on 11.6 %/h (251 / 379 mAh/h, 93->91% and 85->82%, max 39 C), off 9.2 %/h (252 / 252 mAh/h, 90->88% and 87->85%), extra **+2.3 %/h (+25%)** vs +4.3 %/h (+50%) on CPU in Dec 17; Facebook jank 3.23/5.00% on vs 1.89/1.95% off, YouTube jank 4.60% on vs 2.17% off; PSS 208–221 MB; 2 h screen-off idle with wireless adb: 82->79% (~1.6 %/h). Active phases completed cleanly; `accelerometer_rotation` was turned on by a feed app and reset to 0 after.
+That +2.3 is one step of the charge counter (levels: on -2 and -3, off -2 and -2 points), so it is weak: repeat with phases of about an hour.
+The phone's battery screen ("Filter Spike < 1%") is not our cost (29 Dec 2026, read-only `dumpsys batterystats --usage`, `battery_snapshot_20261229/`): HyperOS
+books CPU as 0 mAh for every app, has no GPU line, and charges the screen to the app in front. In 30.7 h on battery (10.1 h screen on) we got 1.26 "mAh" (WhatsApp 534), all
+for 32 s of our own screen, while we used 1:42 h of CPU (WhatsApp 3:08 h). CPU alone is about 180-196 mAh by the power profile, ~3.7% of a full battery and ~2.3% of what
+the phone drained then; GPU and the work we cause in system processes are not in it. Screen off: 37 s of our CPU in 20.6 h. Never publish the "< 1%".
 
 ## Hard-won facts (don't rediscover these)
 - **WhatsApp's tree says where the images are, not which are photos** (27 Dec 2026). `WhatsAppPhotos.kt`: images inside the list count only when the list is the screen (half of it, or there is a text field); a strip of thumbnails is not. Before, a photo opened next to
@@ -315,6 +320,10 @@ GPU + `f30g` + `cellmap_ph5` scroll run (26 Dec 2026, spike build, `tools/build/
   `window`, `scrolled`, `left`) and two crops (raised / dropped). `flash` = yes when a scan of the same screen dropped it within 2 s, maybe when the screen moved in
   between; `blinks` = a motion took it down and the next scan raised it again. The life-cycle rules are in `CoverTracker.kt` (pure, `src/testSpike`). No network
   code reads that folder. Limits: 3 days, 500 records, 150 MB. View: `ml/cover_log_pull.py` -> `tools/build/cover_log/report.html`. Off: `exp.txt` `coverlog=0`.
+- **Scan log (user, 29 Dec 2026, spike only, on by default; not yet run on a phone): start here when something was NOT covered.** `ScanLog.kt` writes every scan to `filesDir/scanlog/*.jsonl`, regions left uncovered included: all six scores,
+  where they came from (`new`, `cache`, `memory`...), both answers of a second view, `why` (the rule that covered, or what stopped it: `no: level 3`, `no: small`, `no: woman`, `no: edge strip`, `no: low`; `ScanVerdict.kt`) and `fate`
+  (`shown`, `waits`, `discarded`). A `setup` line has app version, model name and file hash, level, sensitivity, thresholds. Numbers only: no pictures, screen text or titles (the app's package name is in it); no network code reads the folder.
+  Limits: 3 days, 30 MB. View: `ml/scan_log_pull.py`. Off: `exp.txt` `scanlog=0`. `reveal` alone never covers at level 2, `strong` does.
 - **Two causes of covers that come and go while scrolling (phone log, 24 Dec 2026 evening, beta8; fixed in code the same night, unit tests only, not yet on the phone).** (1) *Neighbours merged:* YouTube, a post of two photos side by side (745 + 335 px wide). `PhotoRegions` split them in some
   scans and returned one 1080 px region in others, with the same page position. Split, level 3 covers both (reveal .29-.38 and .94); merged, the score is .11-.15 and both covers drop. `PhotoMemory.put` also deletes the remembered photos inside
   the wider region. So the covers settled ~5 s after the photos came in, while each scan took 0.16-0.6 s. 6 of the 13 YouTube flashes among the last 60 cover-log records ended with a wider region. (2) *Sideways swipes:* `ScrollTracker` has no x and
@@ -395,6 +404,11 @@ GPU + `f30g` + `cellmap_ph5` scroll run (26 Dec 2026, spike build, `tools/build/
   User-Agent (the default one names the Android build). A new report field = schema 2 (supabase/README.md).
   Per-app: the day's top 6 of the `ReportApps` allowlist (~30 photo-heavy apps, by covers then scans), the rest as "other";
   the allowlist must match `schema.ts` and docs/metrics.md section 4 (`MetricsReportTest.allowlistMatchesServerAndDocs`).
+- **Statistics consent (0.6.7, 29 Dec 2026):** Google rejected 0.6.3 because the disclosure did not name every data type of the
+  Data safety form. `disclosure_data_list` names them and stands both in the disclosure and on `MetricsConsentScreen`; a new report
+  field or data type goes there too. Sharing is off until "agree" (`consentAgreed`; the old key `consent` came from a switch that was
+  on in advance and is ignored), also from the settings switch. Older users are asked once from the home screen.
+- **Release branches (user, 29 Dec 2026):** a Play submission is built from `release/<versionName>`, cut from `main`; only fixes go in, and they are merged back.
 - **Git tags (user, 27 Dec 2026):** every version bump gets a tag `v<versionName>`, and every bundle uploaded with `--commit`
   gets `play-<versionCode>` on the exact commit it was built from (assets included), so what is on Play can be read from git.
 - **Play uploads (17 Dec 2026):** `tools/play_upload.py` (Play Developer API, service account

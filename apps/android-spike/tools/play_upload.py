@@ -8,7 +8,8 @@ Every run works inside a Play "edit", which changes nothing until it is committe
   python tools/play_upload.py --check             # read-only: list tracks and their releases
   python tools/play_upload.py                     # dry run: upload the AAB, validate, discard
   python tools/play_upload.py --commit            # upload and roll out to the track (publishes!)
-Options: --track internal (default), --aab PATH, --notes "Hebrew release notes".
+Options: --track internal (default; "beta" is the open test, several with commas: beta,internal), --aab PATH, --notes "Hebrew release notes",
+--hold (with --commit: the changes wait in Publishing overview until someone sends them for review there; needed after a rejection).
 Needs google-auth + requests (installed in ml/.venv).
 """
 import argparse
@@ -84,6 +85,7 @@ def main() -> None:
     ap.add_argument("--track", default="internal")
     ap.add_argument("--aab", type=Path, default=AAB)
     ap.add_argument("--notes", default="", help="release notes (he-IL)")
+    ap.add_argument("--hold", action="store_true", help="with --commit: do not send for review, leave it in Publishing overview")
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")   # release names are Hebrew; the Windows console is not UTF-8
 
@@ -104,14 +106,17 @@ def main() -> None:
         release = {"versionCodes": [str(code)], "status": "completed"}
         if a.notes:
             release["releaseNotes"] = [{"language": "he-IL", "text": a.notes}]
-        ok(s.put(f"{API}/edits/{edit}/tracks/{a.track}", json={"track": a.track, "releases": [release]}))
-        ok(s.post(f"{API}/edits/{edit}:validate"))
-        print(f"valid: versionCode {code} -> track '{a.track}'")
+        for track in a.track.split(","):
+            ok(s.put(f"{API}/edits/{edit}/tracks/{track}", json={"track": track, "releases": [release]}))
+        if not a.hold:   # after a rejection validate always answers 400, and it takes no changesNotSentForReview
+            ok(s.post(f"{API}/edits/{edit}:validate"))
+            print(f"valid: versionCode {code} -> track '{a.track}'")
         if a.commit:
             # Google's default cancels a review that is running (the open test) and sends everything again, at the back of the queue. An error instead: nothing is published.
-            ok(s.post(f"{API}/edits/{edit}:commit", params={"changesInReviewBehavior": "ERROR_IF_IN_REVIEW"}))
+            ok(s.post(f"{API}/edits/{edit}:commit", params={
+                "changesInReviewBehavior": "ERROR_IF_IN_REVIEW", **({"changesNotSentForReview": "true"} if a.hold else {})}))
             committed = True
-            print("COMMITTED: the release is rolling out to testers")
+            print("COMMITTED: " + ("saved, waiting in Publishing overview" if a.hold else "the release is rolling out to testers"))
         else:
             print("dry run: nothing published (add --commit to publish)")
     finally:

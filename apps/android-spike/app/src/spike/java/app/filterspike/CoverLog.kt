@@ -137,7 +137,7 @@ object CoverLog {
 
     private fun publish() { openNow = tracker.open.map { Open(it.id, it.pkg, it.cls, it.page) } }
 
-    private fun thresholds(t: ModestyThresholds) = JSONObject().apply {
+    fun thresholds(t: ModestyThresholds) = JSONObject().apply {
         put("nude", t.nude.toDouble()); put("nude_no_woman", t.nudeNoWoman.toDouble())
         put("nude_l2", t.nudeL2.toDouble()); put("nude_no_woman_l2", t.nudeNoWomanL2.toDouble())
         put("strong", t.strong.toDouble()); put("strong_small", t.strongSmall.toDouble())

@@ -35,20 +35,24 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
 - The spec and user-facing docs are Hebrew. Code comments, the CLAUDE.md files and `ml/RESULTS.md` are English.
 
 ## Git
-- Small, quick changes (docs, one-line fixes, results) go directly on `main`.
+- Small, quick changes (docs, settings, one-line or pinpoint fixes, results) are committed and pushed directly to `main`.
+  Do not open a PR for every small thing.
+- A significant change (e.g. a change in how the app behaves) goes on its own branch with a pull request, and is merged
+  into `main` only when the user asks for it.
 - Longer work or experiments that touch shared code (e.g. `PhotoRegions.kt`, `FilterService.kt`, training code)
   run in their own git worktree on their own branch (developer's decision, 6 Dec 2026), so parallel sessions
   never build, test or commit each other's half-done edits: `git worktree add ../my-eyes-<topic> -b <topic>`,
   then link the gitignored heavy dirs instead of copying them (`ml/data`, `ml/out`, `apps/android-spike/tools/build`,
   `apps/android-spike/app/src/main/assets/*.tflite`; `mklink /J` on Windows) and use the main `ml/.venv`.
-  Merge into `main` when the work is tested; delete the worktree after. **Before deleting a worktree, remove every
+  Merge into `main` only when the user asks; delete the worktree after. **Before deleting a worktree, remove every
   junction in it first (`cmd /c rmdir <junction>`, which removes only the link), then `git worktree remove` WITHOUT
   `--force`.** `git worktree remove --force` follows junctions and deletes the real folder's contents: on 10 Dec 2026
   it emptied the main `apps/android-spike/tools/build` (phone dumps, label_set, app_bench). The phone, Kaggle and `ml/data` stay
   shared: the "one session at a time" rule below still applies.
 - In a shared checkout, commit only your own files (another session may have uncommitted edits there).
 - **Commit (user, 7 Dec 2026): commit at your own discretion, without asking** (finished, tested pieces of work,
-  doc updates; only your own files). **Push only when asked.**
+  doc updates; only your own files). **Push:** small changes go to `main` right after the commit; significant work is pushed
+  to its own branch and merged only when the user asks.
 
 ## Parallel sessions (the user talks in one session while another works)
 - **Never block the conversation on a wait.** Kaggle kernels, dataset processing, labeling, training,
