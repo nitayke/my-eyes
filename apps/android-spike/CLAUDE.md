@@ -115,17 +115,17 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   room for a wrong guess: outwards at once, inwards softly. **`CoverBoard`** keeps covers from scan to scan: the more exact measurement of each edge wins (one made in motion gets 30% of
   what it may be off as room until then), a cover that a scan takes back fades out in 140 ms, a photo that comes in at an edge is covered as it comes (up to 4:5), bars of the app are learned from photos that
   they cut, and the same picture at the same place although the content went on (a player above a list) no longer moves with the list.
-- **The frame of a screenshot** shows the content ~15 ms before the capture was asked for, not at its callback 50-100 ms later: anchors are `path.offset(frameTime())`,
+- **The frame of a screenshot** shows the content ~28 ms before the capture was asked for, not at its callback 50-100 ms later: anchors are `path.offset(frameTime())`,
   taken again when the covers are applied (events that came since make it more exact). At the callback they were 40 px off on average while scrolling.
-- **Sideways (29 Dec 2026, `SideScroll`, `CoverBoard.slide`; replay on the PC only, not yet on the phone):** a carousel used to leave its covers behind until the next scan. Now the covers inside the scroller go along
+- **Sideways (29 Dec 2026, `SideScroll`, `CoverBoard.slide`; replay on the PC, and on the Redmi):** a carousel used to leave its covers behind until the next scan. Now the covers inside the scroller go along
   with its `scrollDeltaX`, forecast like the vertical way. Its bounds are asked for once a gesture on the tree worker (`event.source`); one scroller is followed at a time, because a swipe between tabs scrolls the strip of
   names too. A cover over 85% as wide as the row stays until a scan (it hides the next page meanwhile). Replay, photo that shows: rows 164 -> 20 px (slow), 137 -> 19 (flick); one photo a page 56 -> 10.
-  Not with a display capture (`peekWhy` "carousel" there). Off: `exp.txt` `slide=0`. Log line `sideways: row [...] covers ride=`.
-- **Chrome (29 Dec 2026, phone logs):** the WebView's scrollY is in the same px as the FrameLayout's deltas (equal within 1 px at the end of a gesture; not when the page is zoomed) and its first event of a gesture comes
-  ~95 ms earlier. So `ScrollTracker.page` uses it as one more sample of the way (`Kind.POSITION`), once a whole gesture showed that both agree. A first event that tells only a position no longer drops the covers (`Kind.FIRST`).
-  Carousels there tell only `scrollX` (`sideways`). Chrome's events tell a place BEFORE the screen shows it (Redmi 13, against the frames of a recording: distances ~52 ms, positions ~28), so a
-  screenshot there is matched with a place told 50 ms earlier than elsewhere (`webFrameLag`). Without that every cover of a scan in motion hangs behind its photo. `exp.txt`: `webpos` (0 = distances only, 2 = positions only until the first
-  distance), `weblag` (positions this much older than distances, 20), `webframe` (50), `weblead` / `lead` (draw for a moment later, 0). Replay, covers off on average: 84 px, with `webframe` 53, with the positions too 47.
+  A row whose covers fill over 80% of it stays covered to its end until the next scan (`FULL_ROW`): on the phone riding covers had left what came in open. Not with a display capture (`peekWhy` "carousel" there). Off: `exp.txt` `slide=0`. Log line `sideways: row [...] covers ride=`.
+- **Two clocks to keep apart (29 Dec 2026, Redmi 13):** a screenshot shows a place that events told ~28 ms before it was asked for (`FRAME_LAG_MS`; 29 in Chrome, 43 in YouTube, 18 in Facebook), and what our overlay draws is seen
+  ~53 ms later, so covers are drawn for 25 ms ahead (`ScrollPath.lead`; replay: 10-40% less photo shows in every kind of gesture; on the phone the gain in Chrome drags was within the noise). Measure with the spike's log tag `Anchor`
+  (`off / v` = ms), without a recording: the time stamps of `screenrecord` frames were 50-90 ms off and gave the wrong sign. `exp.txt`: `frame`, `lead`.
+- **Chrome:** its first event after entering tells only a position; it no longer drops the covers (`Kind.FIRST`; 7 vanishes before, 0 of 15 entries after). Carousels there tell only `scrollX` (`sideways`). Tried and taken out: the WebView's
+  scrollY as extra samples between the FrameLayout's distances. Both count the same px, but in three rounds flicks were not better and looked worse.
 - **`ScrollReplayTest`** plays 126 recorded gestures and 84 made-up ones with the way of 26 Dec and today's, and fails if any kind of gesture shows more of a photo than before.
   In a feed: edges off their photos 31 -> 16 px (p95 137 -> 71), slips over 5 dp 17% -> 2.6% of the frames, photo that shows 121 -> 16 px. Change the constants only with it.
   Single runs are another matter: in 17 of 2,100 (every gesture at 10 timings) a strip over 24 px showed for longer than before, by 0.2 s at most (a finger rubbing to and fro, the pager).

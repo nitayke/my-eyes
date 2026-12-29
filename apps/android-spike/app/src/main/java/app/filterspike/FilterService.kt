@@ -126,18 +126,17 @@ class FilterService : AccessibilityService() {
     private var captureFailures = 0
 
     /** Vertical scroll offset from scroll events: covers ride along with it instead of a veil. */
+    /** ms from the frame callback of our overlay until the display shows it (53, `gfxinfo framestats`, Redmi 13), less [FRAME_LAG_MS]. `exp.txt` `lead`. */
+    private val drawLead = Exp.int("lead", 25).toDouble()
     private val scroll = ScrollTracker().apply {
         path.foretell = Exp.int("glide", 1) == 1
-        positions = Exp.int("webpos", 1)
-        webLagMs = Exp.int("weblag", 20).toLong()
-        webLead = Exp.int("weblead", 0).toDouble()
-        lead = Exp.int("lead", 0).toDouble()
+        path.lead = drawLead
     }
     /** Tree worker only. */
     private val listProbe = ListScrollProbe()
     private var lastScanStartAt = 0L
     /** A row that moves sideways takes its covers along ([slide]). `exp.txt` `slide=0`: they stand until the next scan, as before 29 Dec 2026. */
-    private val side = SideScroll().apply { path.foretell = Exp.int("glide", 1) == 1 }
+    private val side = SideScroll().apply { path.foretell = Exp.int("glide", 1) == 1; path.lead = drawLead }
     private val slideOn = Exp.int("slide", 1) == 1
     private val settleScroll = Runnable { scroll.settle() }
 
@@ -731,7 +730,6 @@ class FilterService : AccessibilityService() {
             ScrollTracker.Kind.LIST -> probeList(e)
             ScrollTracker.Kind.HORIZONTAL -> slide(e)   // the rescan below places new ones
             ScrollTracker.Kind.DUPLICATE -> return   // the same motion, already counted
-            ScrollTracker.Kind.POSITION -> return onContentMoved()   // the same motion, a moment later: the covers go on, the scans go by the other events
         }
         if (kind == ScrollTracker.Kind.HORIZONTAL) doubtCovers("carousel")
         else if (shortVideo) doubtCovers("short video")
@@ -1092,9 +1090,8 @@ class FilterService : AccessibilityService() {
      * The moment that the frame which just arrived shows (uptimeMillis). A screenshot is of what was on the screen when it was asked for, not when it arrived 50-100 ms later:
      * taking the offset at arrival put the covers of a scan 40 px off while scrolling (phone logs, 26 Dec 2026).
      */
-    private fun frameTime(): Double = (lastCaptureAt - FRAME_LAG_MS - if (scroll.inPage) webFrameLag else 0).toDouble()
-    /** Chrome's events are ahead of its picture (~50 ms on the Redmi 13), so a screenshot shows a place that they told that much earlier. `exp.txt` `webframe`. */
-    private val webFrameLag = Exp.int("webframe", 0)
+    private fun frameTime(): Double = (lastCaptureAt - frameLag).toDouble()
+    private val frameLag = Exp.int("frame", FRAME_LAG_MS)
 
     /** The content's scroll offset at [time], as far as the events until now tell. */
     private fun anchorAt(time: Double): Float = scroll.path.offset(time, SystemClock.uptimeMillis().toDouble())
@@ -2291,7 +2288,8 @@ class FilterService : AccessibilityService() {
         /** Android's minimum interval between accessibility screenshots (ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT). */
         const val CAPTURE_GAP_MS = 340L
         /** A screenshot shows the content as it was about this long before it was asked for: the frame that was on the screen then (phone logs, 26 Dec 2026). */
-        const val FRAME_LAG_MS = 15L
+        /** A scan in motion compared with one of the still screen (log tag `Anchor`, Redmi 13, 29 Dec 2026): 29 ms in Chrome, 43 in YouTube, 18 in Facebook. */
+        const val FRAME_LAG_MS = 28
         /** No touch/window/content event for this long = the screen settled: the settle scan runs. */
         const val SETTLE_QUIET_MS = 100L
         /** A burst that never goes quiet (a playing video sends content events) still gets its settle scan. */

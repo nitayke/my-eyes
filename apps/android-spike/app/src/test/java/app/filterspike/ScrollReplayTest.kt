@@ -77,21 +77,19 @@ class ScrollReplayTest {
         }
     }
 
-    /** Chrome tells each scroll twice, and late: where the page is, between two distances, keeps the covers nearer. */
+    /** Our overlay is seen ~25 ms after the moment it was drawn for (Redmi 13): drawing for that later moment must pay, for every kind of gesture. */
     @Test
-    fun thePositionOfAPageInChromeHelps() {
-        val motions = ScrollReplay.recordedGestures() + ScrollReplay.handMade(12)
-        fun run(positions: Int, lag: Long, lead: Int, frame: Int, draw: Double = 40.0): Score {
-            val s = Score()
+    fun coversAreDrawnForTheMomentTheyAreSeen() {
+        val groups = ScrollReplay.recordedGestures().groupBy { "phone, ${it.name}" } + ScrollReplay.handMade(12).groupBy { it.name }
+        for ((kind, motions) in groups) {
+            val now = Score(); val then = Score()
             for ((i, m) in motions.withIndex()) {
-                val (t, pages) = ScrollReplay.webEvents(tape(m, 90, 500L + i), 900L + i); val f = first(t)
-                s.add(play(t, ScrollReplay.Web(f, pages, positions, lag, lead, frame, draw), f))
+                val t = tape(m, 90, 700L + i); val f = first(t)
+                now.add(play(t, ScrollReplay.Late(After(f), 25.0), f)); then.add(play(t, ScrollReplay.Late(After(f, lead = 25.0), 25.0), f))
             }
-            println("== chrome, pos=$positions lag=$lag lead=$lead frame=$frame draw=$draw: ${s.line()}")
-            return s
+            println("== side lead, $kind\n  0  ${now.line()}\n  25 ${then.line()}")
+            assertTrue("$kind: shows ${now.wholeShows} -> ${then.wholeShows}", then.wholeShows <= now.wholeShows + 0.5)
+            assertTrue("$kind: distance ${now.mean} -> ${then.mean}", then.mean <= now.mean)
         }
-        val before = run(0, 20, 0, 0); val place = run(0, 20, 0, 50); val now = run(1, 20, 0, 50); run(1, 20, 40, 50)
-        assertTrue("the frame of a screenshot: ${before.wholeShows} -> ${place.wholeShows}", place.wholeShows < before.wholeShows && place.mean < before.mean)
-        assertTrue("the page's position: ${place.wholeShows} -> ${now.wholeShows}", now.wholeShows < place.wholeShows && now.mean < place.mean)
     }
 }
