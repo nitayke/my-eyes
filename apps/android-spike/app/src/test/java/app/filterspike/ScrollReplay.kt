@@ -311,7 +311,7 @@ internal object ScrollReplay {
     }
 
     /**
-     * A scroll of Chrome, as in the logs of 29 Dec 2026: the distances of [t], and the page's position every 95 to 160 ms, each telling what was on the screen 10 to 30 ms before.
+     * A scroll of Chrome, as in the logs of 29 Dec 2026: the distances of [t], and the page's position at once when it sets off and then every 95 to 160 ms, each telling what was on the screen 10 to 30 ms before.
      * A page event's move is where the page is.
      */
     fun webEvents(t: Tape, seed: Long): Pair<Tape, List<Event>> {
@@ -323,11 +323,12 @@ internal object ScrollReplay {
         val end = t.motion.at(t.motion.end); val last = t.events.lastOrNull()
         if (last != null && told != end) dist += Event(last.sent + 100, max(last.sent + 102, last.came + 1), end - told)
         val pages = ArrayList<Event>()
-        var at = 60 + r.nextDouble() * 60; var pos = 0
+        var at = 0.0; var pos = 0; var next = 0.0
         while (at < t.motion.end + 200) {
             val p = t.motion.at(at - late())
-            if (p != pos) pages += Event(at, at + 2 + r.nextDouble() * 6, p)
-            pos = p; at += 95 + r.nextDouble() * 65
+            // The last word is missing now and then: the distances tell the last few px alone.
+            if (p != pos && at >= next && !(at > t.motion.end && r.nextInt(3) > 0)) { pages += Event(at, at + 2 + r.nextDouble() * 6, p); pos = p; next = at + 95 + r.nextDouble() * 65 }
+            at += t.frameMs
         }
         return Tape(t.motion, t.frameMs, t.photos, dist, t.scans, t.frames, t.top, t.bottom) to pages
     }

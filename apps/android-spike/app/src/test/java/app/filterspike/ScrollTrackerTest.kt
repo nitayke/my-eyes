@@ -132,6 +132,36 @@ class ScrollTrackerTest {
         assertEquals(750f, t.y, 0.01f)
     }
 
+    /** Redmi 13, 29 Dec 2026: the second position came before the first distance, and was thrown away as too far. */
+    @Test
+    fun aPageThatSetsOffFastIsFollowed() {
+        val t = chrome()
+        assertEquals(ScrollTracker.Kind.POSITION, t.web(1102, 3000))
+        assertEquals(ScrollTracker.Kind.POSITION, t.web(1500, 3100))
+        assertEquals(1000f, t.y, 0.01f)
+        t.frame(402, 3102)
+        assertEquals(1002f, t.y, 0.01f)
+        assertEquals(ScrollTracker.Kind.POSITION, t.web(1900, 3200))
+    }
+
+    @Test
+    fun aGestureThatEndsWithASmallDistanceStillTellsWhereThePageIs() {
+        val t = ScrollTracker()
+        t.web(500, 1000); t.frame(300, 1100); t.web(1096, 1170); t.frame(296, 1215); t.web(1096, 1230); t.frame(4, 1330)
+        assertEquals(ScrollTracker.Kind.POSITION, t.web(1130, 3000))
+        assertEquals(630f, t.y, 5f)
+    }
+
+    @Test
+    fun aPageThatDisagreesWithTheDistancesIsNoLongerUsed() {
+        val t = chrome()
+        t.web(1102, 3000); t.web(1700, 3100)
+        t.frame(80, 3110)
+        assertEquals("the distances are right", 680f, t.y, 0.01f)
+        assertEquals(ScrollTracker.Kind.DUPLICATE, t.web(1900, 3200))
+        assertEquals(680f, t.y, 0.01f)
+    }
+
     @Test
     fun aPagePositionInOtherUnitsIsNotUsed() {
         val t = ScrollTracker()

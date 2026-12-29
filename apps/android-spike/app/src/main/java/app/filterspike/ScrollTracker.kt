@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * How far the app's content has scrolled vertically, from TYPE_VIEW_SCROLLED events alone (no tree
@@ -80,6 +81,10 @@ class ScrollTracker {
     private var pageAt = 0L
     private var pagePos = 0
     private var countedAt = 0L
+    /** Distance told after the page's last word: part of it the page knew already. */
+    private var sincePage = 0f
+    /** When the motion of now was first heard of. */
+    private var setOffAt = 0L
     /** Position and [counted] the last time both stood still, or at the page's first event. */
     private var restPos = 0
     private var restCounted = 0f
@@ -94,7 +99,7 @@ class ScrollTracker {
 
     fun onAppChanged() {
         if (!zero.isNaN()) { leftKey = pageKey; leftPos = zero + counted }
-        pageKey = null; zero = Float.NaN; pageAt = 0L; countedAt = 0L
+        pageKey = null; zero = Float.NaN; pageAt = 0L; countedAt = 0L; sincePage = 0f
         pageWindows.clear()
         lockKey = null
         lockHasDelta = false
@@ -148,10 +153,10 @@ class ScrollTracker {
         val isPage = !hasDelta && maxScrollY > 0 && scrollY >= 0 && className.endsWith("WebView")
         if (isPage) pageWindows += windowId
         val sent = if (windowId in pageWindows) sentAt - webLagMs else sentAt
-        if (sent - max(pageAt, countedAt) > ScrollPath.SURE_MS) atRest()
+        if (sent - max(pageAt, countedAt) > ScrollPath.SURE_MS) { atRest(); setOffAt = sent }
         if (isPage && pageKey == null && key == leftKey) {
             deltaWindows += windowId
-            pageKey = key; zero = leftPos - counted; restPos = leftPos.toInt(); restCounted = counted
+            pageKey = key; zero = leftPos - counted; pagePos = leftPos.toInt(); restPos = pagePos; restCounted = counted
         }
         if (isPage) leftKey = null
         if (isPage && windowId in deltaWindows) {
@@ -198,20 +203,22 @@ class ScrollTracker {
      */
     private fun page(key: String, pos: Int, now: Long, sent: Long): Boolean {
         if (key != pageKey) { pageKey = key; zero = Float.NaN; restPos = pos; restCounted = counted }
-        pagePos = pos; pageAt = sent
+        // The first word of a scroll is about its first frame. No finger throws a page faster than TOP_SPEED: another page, or one that grew above.
+        val far = FIRST_STEP_PX + TOP_SPEED * (sent - max(pageAt, setOffAt)).coerceAtLeast(0) + if (countedAt >= setOffAt) TOP_SPEED * FIRST_MS else 0f
+        val step = abs(pos - pagePos)
+        pagePos = pos; pageAt = sent; sincePage = 0f
         if (!usePositions || zero.isNaN()) return false
+        if (step > far) { zero = Float.NaN; return false }
         val offset = pos - zero
-        // Another page, a page that grew above, another unit: what it says cannot be the same motion.
-        if (abs(offset - path.offset(sent.toDouble(), now.toDouble())) > PAGE_OFF_PX + abs(velocity) * PAGE_OFF_S) { zero = Float.NaN; return false }
         if (sent <= countedAt || offset == y) return false
         path.moved(offset, offset - y, sent.toDouble())
         y = offset
         return true
     }
 
-    /** Nothing moved for a while. If the page spoke last, its position and the distances mean the same place now. */
+    /** Nothing moved for a while: the page's position and the distances mean the same place now, unless much of the way came after the page's last word. */
     private fun atRest() {
-        if (pageKey == null || pageAt < countedAt || countedAt == 0L) return
+        if (pageKey == null || countedAt == 0L || abs(sincePage) > TAIL_PX) return
         val went = counted - restCounted; val told = pagePos - restPos
         zero = if (abs(went) >= SAME_UNIT_PX) { if (abs(told - went) <= UNIT_OFF_PX + abs(went) * UNIT_OFF) pagePos - counted else Float.NaN }
             else if (zero.isNaN()) zero else pagePos - counted
@@ -225,6 +232,12 @@ class ScrollTracker {
         velocity = if (now - lastMoveAt > IDLE_MS) v else velocity * (1 - SMOOTH) + v * SMOOTH
         lastAt = now
         lastMoveAt = now
+        // The page's last word was about a moment between the last distance and this one, so about a place between them. If not, it does not count the same way.
+        if (!zero.isNaN() && pageAt in (countedAt + 1)..sentAt) {
+            val told = pagePos - zero
+            if (told < min(counted, counted + move) - BETWEEN_PX || told > max(counted, counted + move) + BETWEEN_PX) zero = Float.NaN
+        }
+        if (sentAt > pageAt) sincePage += move
         counted += move
         val late = !zero.isNaN() && sentAt <= pageAt && pageAt - sentAt < IDLE_MS     // the page has told of a later moment already
         countedAt = sentAt
@@ -242,9 +255,14 @@ class ScrollTracker {
 
     companion object {
         const val IDLE_MS = 150L
-        /** A position may be this far from where the distances say, px, and as much as the content goes in [PAGE_OFF_S]. */
-        private const val PAGE_OFF_PX = 40f
-        private const val PAGE_OFF_S = 0.08f
+        /** The first position of a scroll may be this far from the last one, px; the next ones as far as a page goes at [TOP_SPEED], px/ms. A distance that came before tells of [FIRST_MS]. */
+        private const val FIRST_STEP_PX = 100f
+        private const val TOP_SPEED = 12f
+        private const val FIRST_MS = 120
+        /** How far outside the two distances around it a position may be, px. */
+        private const val BETWEEN_PX = 60f
+        /** This much way after the page's last word still lets the two be compared, px. */
+        private const val TAIL_PX = 16f
         /** After a way of this length, px, position and distance must have gone equally far, give or take [UNIT_OFF_PX] and [UNIT_OFF] of it (the first event came when it had begun). */
         private const val SAME_UNIT_PX = 200f
         private const val UNIT_OFF_PX = 60f
