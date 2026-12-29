@@ -45,6 +45,8 @@ class Overlay(
     private val context: Context,
     /** Where the app's content is, between two scroll events too ([ScrollTracker.path]). */
     private val path: ScrollPath,
+    /** The same for a row that moves sideways ([CoverBoard.slide]). */
+    private val side: SideScroll,
     /** The app on screen now, for the opt-in metrics' per-app split ([ReportApps]; any other app is "other"). */
     private val pkgNow: () -> String = { "" },
     private val onTouchDown: () -> Unit,
@@ -59,12 +61,15 @@ class Overlay(
     private var anchorY = 0f
     /** How far off the boxes may be only because the content moved when they were measured ([ScrollPath.wobble]). */
     private var wobble = 0f
+    private var anchorX = 0f
+    private var wobbleX = 0f
     private var bars: ScreenBars.Seen? = null
     /** When the bounds of the list that scrolls were measured ([within]). */
     private var listAt = 0.0
     /** The covers as they are drawn: the same ones from scan to scan, at their place on this frame. */
     private val board = CoverBoard<CoverRect> { a, b -> a.print != null && b.print != null && RevealedPhotos.sameScene(a.print, b.print) }
     private val glide = CoverGlide(path)
+    private val sideGlide = CoverGlide(side.path)
     private var ticking = false
     private val tick = android.view.Choreographer.FrameCallback { ns -> ticking = false; step(ns / 1e6) }
     /** Covers that are not needed any more fade out. Not where a screenshot shows our own covers ([OwnCovers]): half a cover in it would be taken for a photo. */
@@ -157,6 +162,7 @@ class Overlay(
         @SuppressLint("ClickableViewAccessibility")
         touchView.setOnTouchListener { _, e ->
             val down = e.actionMasked == MotionEvent.ACTION_OUTSIDE || e.actionMasked == MotionEvent.ACTION_DOWN
+            if (down) side.path.held(e.eventTime.toDouble())
             if (down) path.held(e.eventTime.toDouble())   // a finger stops a running fling, and with it the covers
             if (touchEnabled && down) {
                 // A press on a reveal button reaches this window too (as ACTION_OUTSIDE), in either
@@ -225,6 +231,10 @@ class Overlay(
         this.anchorY = anchorY
         this.wobble = wobble
         this.bars = bars
+        val now = android.os.SystemClock.uptimeMillis().toDouble()
+        val at = minOf(frameAt, now)
+        anchorX = side.path.offset(at, now)
+        wobbleX = if (at < now) side.path.wobble(at, now) else 0f
         if (listAt < frameAt) board.within()      // the list may have another size by now; the next event tells
         followRevealed()
         applyRevealed()
@@ -234,16 +244,20 @@ class Overlay(
 
     /** A scan saw the very screen the covers were measured on, at rest: they need no room for a mistake any more. */
     fun confirm() {
-        if (wobble == 0f) return
-        wobble = 0f
+        if (wobble == 0f && wobbleX == 0f) return
+        wobble = 0f; wobbleX = 0f
         board.confirm()
         step(android.os.SystemClock.uptimeMillis().toDouble())
     }
 
-    /** The covers on screen now (revealed ones too), in the screen coordinates of a frame captured at scroll offset [anchorY]. */
-    fun coversAt(anchorY: Float): List<IntArray> {
-        return covers.map { val dy = shift(it, anchorY); intArrayOf(it.rect.left, it.rect.top + dy, it.rect.right, it.rect.bottom + dy) }
+    /** The covers on screen now (revealed ones too), in the screen coordinates of a frame captured at scroll offset [anchorY], at [frameAt] (uptimeMillis). */
+    fun coversAt(anchorY: Float, frameAt: Double): List<IntArray> {
+        val x = side.path.offset(frameAt, android.os.SystemClock.uptimeMillis().toDouble())
+        return covers.map { val dy = shift(it, anchorY); val dx = shiftX(it, x); intArrayOf(it.rect.left + dx, it.rect.top + dy, it.rect.right + dx, it.rect.bottom + dy) }
     }
+
+    /** The same sideways, when its row stands at [x]. */
+    private fun shiftX(c: CoverRect, x: Float): Int = board.pieces.firstOrNull { it.cover === c }?.let { -board.aside(it, x).roundToInt() } ?: 0
 
     /** How far cover [c] is from where it was measured, when the content's offset is [offset]. */
     private fun shift(c: CoverRect, offset: Float): Int = if (board.pieces.any { it.fixed && it.cover === c }) 0 else (anchorY - offset).toInt()
@@ -265,7 +279,7 @@ class Overlay(
         val soft = fades && Motion.enabled
         if (board.pieces.isEmpty()) glide.start(now)
         board.put(shown.map { CoverBoard.Ask(it, intArrayOf(it.rect.left, it.rect.top, it.rect.right, it.rect.bottom), it.openTop, it.openBottom, still = it.behind) },
-            anchorY, wobble, now, soft = soft, melt = soft && !blurred, bars = bars)
+            anchorY, wobble, now, soft = soft, melt = soft && !blurred, bars = bars, x = anchorX, wobbleX = wobbleX)
         // Placed at once, and again on the next frame if anything moves: a cover is never drawn at an old place.
         step(now)
     }
@@ -273,9 +287,10 @@ class Overlay(
     /** One frame of the covers' way. Asks for the next one only while something is on its way: nothing runs over a still screen. */
     private fun step(now: Double) {
         val gliding = glide.frame(now)
-        val busy = board.frame(now, glide)
+        val sliding = board.slides && sideGlide.frame(now)
+        val busy = board.frame(now, glide, if (board.slides) sideGlide else null)
         refresh()
-        if ((gliding || busy) && rectView.visibility == View.VISIBLE && !ticking) {
+        if ((gliding || sliding || busy) && rectView.visibility == View.VISIBLE && !ticking) {
             ticking = true
             android.view.Choreographer.getInstance().postFrameCallback(tick)
         }
@@ -293,6 +308,18 @@ class Overlay(
         if (!ticking && rectView.visibility == View.VISIBLE) step(android.os.SystemClock.uptimeMillis().toDouble())
         hideButtons()
         scheduleButtons()
+    }
+
+    /** Something else than before begins to move sideways, and [x] was the offset until then. Where it is on the screen comes with [slide]. */
+    fun sideStart(x: Float) { board.slide(null, x) }
+
+    /** The covers inside [r] (on the screen of [at], uptimeMillis) go sideways with it. False: there are none. */
+    fun slide(r: Rect, at: Long): Boolean {
+        val y = path.offset(at.toDouble(), android.os.SystemClock.uptimeMillis().toDouble())
+        if (!board.slide(CoverBoard.Row(r.left, r.top + y, r.right, r.bottom + y), side.before)) return false
+        sideGlide.start(android.os.SystemClock.uptimeMillis().toDouble())
+        onMoved()
+        return true
     }
 
     /** The list that scrolls reaches from [top] to [bottom] on the screen, measured at [at] (uptimeMillis): its covers end there, as its photos do. Holds until the next scan. */
@@ -335,7 +362,7 @@ class Overlay(
         // corner of what is on screen.
         val picks = covers.asSequence()
             .filter { it.revealable }
-            .map { c -> c to Rect(c.rect).apply { offset(0, shift(c, offset)); if (!intersect(screen)) setEmpty() } }
+            .map { c -> c to Rect(c.rect).apply { offset(shiftX(c, side.x), shift(c, offset)); if (!intersect(screen)) setEmpty() } }
             .filter { (_, r) -> !r.isEmpty && minOf(r.width(), r.height()) >= minSide }
             .sortedByDescending { (_, r) -> r.width().toLong() * r.height() }
             .take(MAX_BUTTONS).toList()
@@ -544,7 +571,7 @@ class Overlay(
                 h = h * 31 + System.identityHashCode(c); h = h * 31 + floor(c.left).toInt(); h = h * 31 + floor(c.top).toInt()
                 h = h * 31 + ceil(c.right).toInt(); h = h * 31 + ceil(c.bottom).toInt(); h = h * 31 + (c.alpha * 255).toInt()
                 h = h * 31 + c.from; h = h * 31 + c.until
-                h = h * 31 + System.identityHashCode(c.dress); h = h * 31 + c.dressTop.roundToInt(); h = h * 31 + (c.before * 255).toInt()
+                h = h * 31 + System.identityHashCode(c.dress); h = h * 31 + c.dressTop.roundToInt(); h = h * 31 + c.dressLeft.roundToInt(); h = h * 31 + (c.before * 255).toInt()
             }
             if (h != drawnAs) { drawnAs = h; invalidate() }
         }
@@ -575,19 +602,20 @@ class Overlay(
             for (p in pieces) {
                 val left = floor(p.left); val top = floor(p.top); val right = ceil(p.right); val bottom = ceil(p.bottom)
                 val from = maxOf(top, p.from.toFloat()); val until = minOf(bottom, p.until.toFloat())
-                if (from >= until) continue       // gone under a bar
+                if (from >= until || left >= right) continue       // gone under a bar, or out of its row
                 val look = p.dress.skin?.look
                 val r = look?.radius ?: 0f
                 // Where the photo goes on beyond the visible part there is no corner and no line, and none of a straight one at the sides of the screen: they lie outside of what is drawn.
                 val out = r + 2; val side = if (r == 0f) 2f else 0f
-                rf.set(if (left <= 1) left - side else left, if (p.cutTop) top - out else top, if (right >= sw - 1) right + side else right, if (p.cutBottom) bottom + out else bottom)
+                rf.set(if (p.cutLeft) left - out else if (left <= 1) left - side else left, if (p.cutTop) top - out else top, if (p.cutRight) right + out else if (right >= sw - 1) right + side else right, if (p.cutBottom) bottom + out else bottom)
                 canvas.save()
-                if (p.cutTop || p.cutBottom || from > top || until < bottom) canvas.clipRect(rf.left, from, rf.right, until)
-                surface(canvas, p.dress, blurred, p.dressTop, r, p.alpha)
+                if (p.cutTop || p.cutBottom || p.cutLeft || p.cutRight || from > top || until < bottom)
+                    canvas.clipRect(if (p.cutLeft) left else rf.left, from, if (p.cutRight) right else rf.right, until)
+                surface(canvas, p.dress, blurred, p.dressLeft, p.dressTop, r, p.alpha)
                 if (p.before > 0f) {
                     val f = p.former
-                    if (f != null) surface(canvas, f, blurred, p.formerTop, r, p.alpha * p.before)
-                    else if (!blurred) surface(canvas, p.dress, true, p.dressTop, r, p.alpha * p.before)
+                    if (f != null) surface(canvas, f, blurred, p.formerLeft, p.formerTop, r, p.alpha * p.before)
+                    else if (!blurred) surface(canvas, p.dress, true, p.dressLeft, p.dressTop, r, p.alpha * p.before)
                 }
                 if (look != null) {
                     line.color = look.line; line.alpha = (Color.alpha(look.line) * p.alpha).roundToInt()
@@ -604,11 +632,11 @@ class Overlay(
             }
         }
 
-        /** The surface of [c] over [rf]. Its texture lies still on the photo, whose upper edge is at [top]. */
-        private fun surface(canvas: Canvas, c: CoverRect, field: Boolean, top: Float, r: Float, alpha: Float) {
+        /** The surface of [c] over [rf]. Its texture lies still on the photo, whose corner is at [left], [top]. */
+        private fun surface(canvas: Canvas, c: CoverRect, field: Boolean, left: Float, top: Float, r: Float, alpha: Float) {
             val paint = c.skin?.paint(field, c.rect.width(), c.rect.height()) ?: flat.also { it.color = flatColor }
             paint.alpha = (alpha * 255).roundToInt()
-            val x = c.rect.left.toFloat(); val y = top.roundToInt().toFloat()
+            val x = left.roundToInt().toFloat(); val y = top.roundToInt().toFloat()
             canvas.translate(x, y); rf.offset(-x, -y)
             if (r > 0f) canvas.drawRoundRect(rf, r, r, paint) else canvas.drawRect(rf, paint)
             canvas.translate(-x, -y); rf.offset(x, y)

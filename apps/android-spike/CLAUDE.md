@@ -117,6 +117,10 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   they cut, and the same picture at the same place although the content went on (a player above a list) no longer moves with the list.
 - **The frame of a screenshot** shows the content ~15 ms before the capture was asked for, not at its callback 50-100 ms later: anchors are `path.offset(frameTime())`,
   taken again when the covers are applied (events that came since make it more exact). At the callback they were 40 px off on average while scrolling.
+- **Sideways (29 Dec 2026, `SideScroll`, `CoverBoard.slide`; replay on the PC only, not yet on the phone):** a carousel used to leave its covers behind until the next scan. Now the covers inside the scroller go along
+  with its `scrollDeltaX`, forecast like the vertical way. Its bounds are asked for once a gesture on the tree worker (`event.source`); one scroller is followed at a time, because a swipe between tabs scrolls the strip of
+  names too. A cover over 85% as wide as the row stays until a scan (it hides the next page meanwhile). Replay, photo that shows: rows 164 -> 20 px (slow), 137 -> 19 (flick); one photo a page 56 -> 10.
+  Not with a display capture (`peekWhy` "carousel" there). Off: `exp.txt` `slide=0`. Log line `sideways: row [...] covers ride=`.
 - **`ScrollReplayTest`** plays 126 recorded gestures and 84 made-up ones with the way of 26 Dec and today's, and fails if any kind of gesture shows more of a photo than before.
   In a feed: edges off their photos 31 -> 16 px (p95 137 -> 71), slips over 5 dp 17% -> 2.6% of the frames, photo that shows 121 -> 16 px. Change the constants only with it.
   Single runs are another matter: in 17 of 2,100 (every gesture at 10 timings) a strip over 24 px showed for longer than before, by 0.2 s at most (a finger rubbing to and fro, the pager).

@@ -57,4 +57,23 @@ class ScrollReplayTest {
         assertTrue("shows ${b.shows} -> ${a.shows}", a.shows < b.shows * 0.7)
         assertTrue("shows of whole photos ${b.wholeShows} -> ${a.wholeShows}", a.wholeShows <= b.wholeShows)
     }
+
+    /** A carousel or a shelf: the covers went nowhere until the next scan, and now go along. In a pager with one photo to a page nothing may get worse. */
+    @Test
+    fun coversGoSidewaysWithTheirRow() {
+        for (whole in booleanArrayOf(false, true)) for ((kind, motions) in (if (whole) ScrollReplay.pages(40) else ScrollReplay.handMade(12)).withIndex().groupBy { it.value.name }) {
+            val before = Score(); val after = Score()
+            for ((i, m) in motions) for (hz in intArrayOf(60, 90)) {
+                val t = ScrollReplay.sideTape(m, hz, 300L + i, whole); val f = first(t)
+                before.add(play(t, ScrollReplay.SideBefore(f), f)); after.add(play(t, ScrollReplay.SideAfter(f), f))
+            }
+            println("== sideways, ${if (whole) "one photo a page" else "several in a row"}, $kind: shows %.1f -> %.1f px, for nothing %.1f -> %.1f px".format(java.util.Locale.US,
+                before.shows, after.shows, before.over * 1000 / before.movingMs, after.over * 1000 / after.movingMs))
+            assertTrue("$kind, whole=$whole: shows ${before.shows} -> ${after.shows}", after.shows < before.shows * if (whole) 1.0 else 0.75)
+            if (!whole) {
+                println("  before ${before.line()}\n  after  ${after.line()}")
+                assertTrue("$kind: distance ${before.mean} -> ${after.mean}", after.mean < before.mean)
+            }
+        }
+    }
 }

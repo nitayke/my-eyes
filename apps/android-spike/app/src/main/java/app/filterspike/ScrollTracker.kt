@@ -11,8 +11,7 @@ import android.view.accessibility.AccessibilityEvent
  *
  * Sources, in order: the event's scroll delta (API 28+; RecyclerView and Compose lists report it),
  * else the difference of `scrollY` between two events of the same scroller. Horizontal scrolling
- * (carousels) does not move covers: we can't tell which of them sit inside the carousel without asking the
- * tree for the scroller's bounds. Its distance ([x]) only tells [PhotoMemory] where to look for a photo.
+ * (carousels) moves only the covers inside the scroller, by its own way ([SideScroll]). Its distance ([x]) only tells [PhotoMemory] where to look for a photo.
  */
 class ScrollTracker {
 
@@ -80,8 +79,10 @@ class ScrollTracker {
         isList = ListScrollProbe.applies(e),
         now = now,
         // When the app sent it; a clock of its own would only be noise.
-        sentAt = e.eventTime.takeIf { now - it in 0..MAX_LATE_MS } ?: now,
+        sentAt = sentAt(e, now),
     )
+
+    fun sentAt(e: AccessibilityEvent, now: Long = SystemClock.uptimeMillis()): Long = e.eventTime.takeIf { now - it in 0..MAX_LATE_MS } ?: now
 
     internal fun onScrollEvent(
         windowId: Int,

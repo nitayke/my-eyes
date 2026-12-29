@@ -146,6 +146,13 @@ internal object ScrollReplay {
         return out
     }
 
+    /** One photo a page: every swipe goes on by one page and settles there, now and then one back. */
+    fun pages(n: Int, seed: Long = 9): List<Motion> {
+        val r = Random(seed)
+        return List(n) { i -> Path().apply { repeat(5) { k -> drag(if (k == 3) -W.toDouble() else W.toDouble(), r.of(260.0, 520.0)); hold(if (i % 2 == 0) r.of(500.0, 1200.0) else r.of(60.0, 300.0)) } }
+            .motion(if (i % 2 == 0) "page by page" else "page by page, in a hurry") }
+    }
+
     // ---- the phone -------------------------------------------------------------------------
 
     /** What the service gets to know, and when. */
@@ -168,11 +175,23 @@ internal object ScrollReplay {
     }
 
     /** [bars]: the app has a bar of its own above and below the feed, and the service does not know what cuts the photos there. */
-    fun tape(m: Motion, hz: Int, seed: Long, bars: Boolean = false): Tape {
-        val top = AREA_TOP + if (bars) 200 else 0; val bottom = AREA_BOTTOM - if (bars) 150 else 0
+    fun tape(m: Motion, hz: Int, seed: Long, bars: Boolean = false): Tape = tape(m, hz, seed, bars, AREA_TOP + if (bars) 200 else 0, AREA_BOTTOM - if (bars) 150 else 0, ::feed)
+
+    /** A row that scrolls sideways: "top" and "bottom" are left and right here. [whole]: a pager, each photo as wide as the screen. */
+    fun sideTape(m: Motion, hz: Int, seed: Long, whole: Boolean) = tape(m, hz, seed, false, 0, W, { r -> row(r, whole) }, least = 128)
+
+    private fun row(r: Random, whole: Boolean): List<Photo> {
+        val out = ArrayList<Photo>()
+        val w = if (whole) W else 380 + r.nextInt(300); val gap = if (whole) 0 else 24 + r.nextInt(24)
+        var x = -20 * (w + gap) + if (whole) 0 else 40
+        while (x < 24000) { out += Photo(x, x + w); x += w + gap }
+        return out
+    }
+
+    private fun tape(m: Motion, hz: Int, seed: Long, bars: Boolean, top: Int, bottom: Int, page: (Random) -> List<Photo>, least: Int = 200): Tape {
         val r = Random(seed)
         val dt = 1000.0 / hz
-        val photos = feed(r)
+        val photos = page(r)
         val n = ((m.end + 900) / dt).toInt()
         val frames = IntArray(n) { m.at(it * dt) }
         val events = ArrayList<Event>()
@@ -197,7 +216,7 @@ internal object ScrollReplay {
             val seen = m.at(at - FRAME_LAG + (r.nextGaussian() * 8))
             val boxes = photos.mapIndexedNotNull { i, p ->
                 val t = max(p.top - seen, top); val b = min(p.bottom - seen, bottom)
-                if (b - t < 200) return@mapIndexedNotNull null
+                if (b - t < least) return@mapIndexedNotNull null
                 fun off() = if (r.nextInt(10) < 6) 0 else r.nextInt(9) - 4      // the finder's noise
                 Box(if (t == top) t else t + off(), if (b == bottom) b else b + off(), t == top && !bars, b == bottom && !bars, i, t > top && b < bottom)
             }
@@ -258,6 +277,37 @@ internal object ScrollReplay {
             // What a bar hides of a cover it hides of the photo too, so it counts as covered.
             return board.pieces.filter { !it.leaving }.map { Drawn(it.cover.photo, it.top, it.bottom) }
         }
+    }
+
+    /** Covers of a row as they were until 28 Dec 2026: they stood until the next scan. */
+    class SideBefore(first: List<Box>) : Way {
+        private var boxes = first
+        override fun scan(s: Scan) { boxes = s.boxes }
+        override fun frame(t: Double) = boxes.map { Drawn(it.photo, it.top.toFloat(), it.bottom.toFloat()) }
+    }
+
+    /** ... and as they go along now. The row's bounds are known [ASK] ms after the first event of a gesture. */
+    class SideAfter(first: List<Box>) : Way {
+        private val side = SideScroll()
+        private val still = CoverGlide(ScrollPath())
+        private val glide = CoverGlide(side.path)
+        val board = CoverBoard<Box>()
+        private var known = Double.NaN
+        init { put(first, 0f, 0f, 0.0, false); still.start(0.0) }
+        private fun put(b: List<Box>, x: Float, wobble: Float, now: Double, soft: Boolean) =
+            board.put(b.map { CoverBoard.Ask(it, intArrayOf(it.top, 500, it.bottom, 1100)) }, 0f, 0f, now, soft, x = x, wobbleX = wobble)
+        override fun event(e: Event) {
+            if (e.move != 0 && side.moved("row", e.move, e.sent) == SideScroll.Heard.NEW) { board.slide(null, side.before); known = e.came + ASK }
+        }
+        override fun touch(t: Double) { side.path.held(t) }
+        override fun scan(s: Scan) { val at = s.asked - FRAME_LAG; put(s.boxes, side.path.offset(at, s.done), side.path.wobble(at, s.done), s.done, true) }
+        override fun frame(t: Double): List<Drawn> {
+            if (t >= known) { known = Double.NaN; if (board.slide(CoverBoard.Row(0, 480f, W, 1120f), side.before)) glide.start(t) else side.nothingThere() }
+            if (board.slides) glide.frame(t)
+            board.frame(t, still, if (board.slides) glide else null)
+            return board.pieces.filter { !it.leaving && it.right > it.left }.map { Drawn(it.cover.photo, it.left, it.right) }
+        }
+        private companion object { const val ASK = 12.0 }
     }
 
     // ---- what the eye sees ------------------------------------------------------------------
@@ -357,8 +407,8 @@ internal object ScrollReplay {
     /** The covers of the still screen before the motion. */
     fun first(tape: Tape): List<Box> = tape.photos.mapIndexedNotNull { i, p ->
         val top = max(p.top, tape.top); val bottom = min(p.bottom, tape.bottom)
-        val cut = tape.top == AREA_TOP      // else the bars cut, and nobody knows
-        if (bottom - top < 200) null else Box(top, bottom, cut && top == tape.top, cut && bottom == tape.bottom, i, top > tape.top && bottom < tape.bottom)
+        val cut = tape.top <= AREA_TOP      // else the bars cut, and nobody knows
+        if (bottom - top < if (tape.top == 0) 128 else 200) null else Box(top, bottom, cut && top == tape.top, cut && bottom == tape.bottom, i, top > tape.top && bottom < tape.bottom)
     }
 
     fun recordedGestures(): List<Motion> = ScrollReplay::class.java.getResourceAsStream("/scroll_gestures.txt")!!.bufferedReader().readLines()

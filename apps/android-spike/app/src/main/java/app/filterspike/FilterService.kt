@@ -130,6 +130,9 @@ class FilterService : AccessibilityService() {
     /** Tree worker only. */
     private val listProbe = ListScrollProbe()
     private var lastScanStartAt = 0L
+    /** A row that moves sideways takes its covers along ([slide]). `exp.txt` `slide=0`: they stand until the next scan, as before 29 Dec 2026. */
+    private val side = SideScroll().apply { path.foretell = Exp.int("glide", 1) == 1 }
+    private val slideOn = Exp.int("slide", 1) == 1
     private val settleScroll = Runnable { scroll.settle() }
 
     /**
@@ -170,7 +173,7 @@ class FilterService : AccessibilityService() {
      * Borderline covers waiting for a second look ([CoverHold]); main thread. [covers] is the whole cover list of that scan,
      * the waiting ones included. Void once [gen] is no longer the current generation (the screen changed).
      */
-    private class Held(val gen: Int, val anchorY: Float, val wobble: Float, val covers: List<CoverRect>, val waiting: List<Rect>, val content: Rect, val fullScreenVideo: Boolean)
+    private class Held(val gen: Int, val frameAt: Double, val anchorY: Float, val wobble: Float, val covers: List<CoverRect>, val waiting: List<Rect>, val content: Rect, val fullScreenVideo: Boolean)
     private var held: Held? = null
 
     /**
@@ -328,7 +331,7 @@ class FilterService : AccessibilityService() {
         DailyMetrics.onFilterStarted(this)
         Metrics.init(this)
         Stats.markActive(this)
-        overlay = Overlay(this, scroll.path, pkgNow = { currentPkg }) { onTouch() }
+        overlay = Overlay(this, scroll.path, side, pkgNow = { currentPkg }) { onTouch() }
         secureGate = SecureGate(this)
         overlay.attach()
         loadModels()
@@ -550,6 +553,7 @@ class FilterService : AccessibilityService() {
         currentPkg = pkg
         currentWindowCls = ""
         scroll.onAppChanged()
+        side.reset()
         listProbe.reset()
         pendingList.set(null)
         secureShownKind = null
@@ -717,7 +721,7 @@ class FilterService : AccessibilityService() {
             ScrollTracker.Kind.UNKNOWN -> return onMotion("scroll", SCROLL_DEBOUNCE_MS)
             ScrollTracker.Kind.VERTICAL -> onContentMoved()
             ScrollTracker.Kind.LIST -> probeList(e)
-            ScrollTracker.Kind.HORIZONTAL -> {}   // covers stay; the rescan below places new ones
+            ScrollTracker.Kind.HORIZONTAL -> slide(e)   // the rescan below places new ones
             ScrollTracker.Kind.DUPLICATE -> return   // the same motion, already counted
         }
         if (kind == ScrollTracker.Kind.HORIZONTAL) doubtCovers("carousel")
@@ -735,6 +739,35 @@ class FilterService : AccessibilityService() {
             startScan()
         }
         scheduleScan(SCROLL_DEBOUNCE_MS, "scroll")   // and once more when it stops
+    }
+
+    /**
+     * A carousel or a shelf moved sideways: the covers inside it go along, the others stay. Where it is on the screen is asked once a gesture, off the main thread (IPC).
+     * Not with a display capture: what is under a cover there is not known, and [doubtCovers] looks again.
+     */
+    private fun slide(e: AccessibilityEvent) {
+        val dx = e.scrollDeltaX
+        if (!slideOn || usesDisplayCapture() || dx == 0 || dx == -1 && e.scrollDeltaY == -1) return
+        when (side.moved("${e.windowId}/${e.className}", dx, scroll.sentAt(e).toDouble())) {
+            SideScroll.Heard.OTHER -> return
+            SideScroll.Heard.SAME -> overlay.onMoved()
+            SideScroll.Heard.NEW -> {
+                overlay.sideStart(side.before)
+                val ev = AccessibilityEvent(e)
+                val gen = generation; val gesture = side.gesture
+                treeWorker.execute {
+                    val r = Rect()
+                    val at = SystemClock.uptimeMillis()
+                    val found = runCatching { ev.source?.getBoundsInScreen(r) != null }.getOrDefault(false) && !r.isEmpty
+                    main.post {
+                        if (generation != gen || side.gesture != gesture) return@post
+                        val rides = found && overlay.slide(r, at)
+                        logDebug { "sideways: row [${r.left},${r.top},${r.right},${r.bottom}] covers ride=$rides, asked in ${SystemClock.uptimeMillis() - at}ms" }
+                        if (!rides) side.nothingThere()
+                    }
+                }
+            }
+        }
     }
 
     private fun onContentMoved() {
@@ -1591,7 +1624,7 @@ class FilterService : AccessibilityService() {
                     val anchor = anchorAt(frameAt)
                     val wobble = scroll.path.wobble(frameAt, SystemClock.uptimeMillis().toDouble())
                     // Borderline covers new to the screen wait for a second look (CoverHold).
-                    val covered = overlay.coversAt(anchor)
+                    val covered = overlay.coversAt(anchor, frameAt)
                     val waiting = if (!CoverHold.mayHold(reason, second != null, overlay.veilShown)) emptyList()
                         else rects.filter { CoverHold.hold(ints(it.rect), it.clear, covered) }
                     val shown = if (waiting.isEmpty()) rects else rects.filter { c -> waiting.none { it === c } }
@@ -1609,11 +1642,11 @@ class FilterService : AccessibilityService() {
                         // Self-capture guard (spec 3.3.8): with no motion since the last scan the
                         // rects are still up, and a display capture sees them as plain matte
                         // boxes. Such a scan may add rects but never remove them.
-                        if (waiting.isNotEmpty()) held = Held(gen, anchor, wobble, overlay.currentRects + rects, waiting.map { it.rect }, content, fullScreenVideo)
+                        if (waiting.isNotEmpty()) held = Held(gen, frameAt, anchor, wobble, overlay.currentRects + rects, waiting.map { it.rect }, content, fullScreenVideo)
                         overlay.setRects(overlay.currentRects + shown)
                     } else {
                         if (parts == null) under = null     // another screen, or the menu closed
-                        if (waiting.isNotEmpty()) held = Held(gen, anchor, wobble, rects + kept + carried + around, waiting.map { it.rect }, content, fullScreenVideo)
+                        if (waiting.isNotEmpty()) held = Held(gen, frameAt, anchor, wobble, rects + kept + carried + around, waiting.map { it.rect }, content, fullScreenVideo)
                         overlay.setRects(shown + kept + carried + around, anchor, wobble, bars, frameAt)
                         coversWindow = windowId
                         if (replaced) doubtCovers("screen replaced")
@@ -1627,7 +1660,7 @@ class FilterService : AccessibilityService() {
                         Log.d(TAG, "second look: $confirmed of ${second.waiting.size} waiting covers confirmed")
                     }
                     if (coverScan != null) FlavorHooks.onCovers(this, coverScan, coverPixels,
-                        overlay.coversAt(anchor).filterIndexed { i, _ -> !overlay.currentRects[i].behind }, waiting.map { ints(it.rect) })
+                        overlay.coversAt(anchor, frameAt).filterIndexed { i, _ -> !overlay.currentRects[i].behind }, waiting.map { ints(it.rect) })
                     // Photos past the limits of one scan get the next one, so this screen does not count as done.
                     lastSig = if (unclassified.isEmpty()) sig?.at(anchor) else null
                     restGen = if (ScanPlan.scanRest(unclassified.size, scored = newRegions - unclassified.size, restScans)) gen else -1
@@ -1710,7 +1743,7 @@ class FilterService : AccessibilityService() {
         held = null
         if (h.gen != generation) return
         Log.d(TAG, "second look: ${h.waiting.size} waiting covers shown ($why)")
-        overlay.setRects(h.covers, h.anchorY, h.wobble)
+        overlay.setRects(h.covers, h.anchorY, h.wobble, frameAt = h.frameAt)
         FlavorHooks.onCoversReleased(why)
         maybeSkip(h.covers, h.content, h.fullScreenVideo)
     }
