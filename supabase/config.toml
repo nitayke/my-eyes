@@ -13,3 +13,7 @@ verify_jwt = false
 [functions.routine-upload]
 # Spike flavor only (user 17 Dec 2026): routine full-screen captures, checks X-Collector-Token.
 verify_jwt = false
+
+[functions.daily-read]
+# Daily cloud check (docs/daily-check.md): read-only, checks X-Read-Token against the DAILY_READ_TOKEN secret.
+verify_jwt = false
