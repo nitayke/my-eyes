@@ -17,14 +17,14 @@
   "draw-p0",
   "draw-p1",
   "draw-p2",
-  "draw-p3"
+  "draw-p3",
+  "f36-lists"
  ],
  "datasets": [
   "f27-inputs",
   "f32-inputs",
   "f34-state",
-  "teachers-v9",
-  "f36-lists"
+  "teachers-v9"
  ],
  "run": {
   "packs": "base,oi6,oi7,oi8,oi9p0,oi9p1,app0,app1,app2,app3,soc0,emoji,draw0,draw1,draw2,draw3,women0,women1,women2,women3,women4",
