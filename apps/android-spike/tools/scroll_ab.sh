@@ -2,6 +2,8 @@
 # One scroll-cost run on the phone: sets the spike's experiment knobs (Exp.kt: exp.txt, e.g. "prio=0 threads=2"),
 # restarts the service, scrolls an app's feed with 25 swipes and prints per-region model time, latency and jank.
 # Usage (from apps/android-spike): tools/scroll_ab.sh <label> "<exp knobs or empty>" [package] [adb serial]
+# Sideways (a carousel that is on the screen when the app opens): SIDE=<y of the row> swipes along it, two to the left and one back;
+# compare "" with "slide=0", and count `sideways: ... ride=true` in the log.
 # Output: tools/build/scroll_ab/<label>.log (logcat FilterSpike) + one summary line (also appended to summary.tsv).
 set -u
 export MSYS_NO_PATHCONV=1
@@ -19,7 +21,11 @@ if [ -n "$URL" ]; then "$A" "${S[@]}" shell "am force-stop $PKG; am start -a and
 else "$A" "${S[@]}" shell "am force-stop $PKG; monkey -p $PKG -c android.intent.category.LAUNCHER 1" >/dev/null 2>&1; fi; sleep 9
 "$A" "${S[@]}" shell "dumpsys gfxinfo $PKG reset" >/dev/null 2>&1
 "$A" "${S[@]}" logcat -c
-for i in $(seq 1 25); do "$A" "${S[@]}" shell "input swipe 540 1800 540 900 450"; sleep 2; done
+for i in $(seq 1 25); do
+  W="540 1800 540 900 450"
+  if [ -n "${SIDE:-}" ]; then W="900 $SIDE 250 $SIDE 450"; [ $((i % 3)) = 0 ] && W="250 $SIDE 900 $SIDE 450"; fi
+  "$A" "${S[@]}" shell "input swipe $W"; sleep 2
+done
 sleep 3
 "$A" "${S[@]}" logcat -d -s FilterSpike > "$OUT/$LABEL.log" 2>&1
 "$A" "${S[@]}" shell "dumpsys gfxinfo $PKG" | grep -E "Total frames rendered|Janky frames" | tr '\n' ' ' > "$OUT/$LABEL.jank"

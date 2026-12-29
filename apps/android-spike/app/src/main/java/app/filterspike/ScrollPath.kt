@@ -27,6 +27,8 @@ class ScrollPath {
 
     /** `exp.txt` `glide=0`: stand where the last event was, as before 27 Dec 2026. */
     var foretell = true
+    /** What is drawn now is seen this much later, ms, less what the app's events are ahead of its own picture: covers are drawn for that moment. */
+    var lead = 0.0
 
     private fun t(i: Int) = at[i % SIZE]
     private fun p(i: Int) = y[i % SIZE]
@@ -75,7 +77,7 @@ class ScrollPath {
     private fun ahead(time: Double): Float {
         if (!foretell) return 0f
         val last = n - 1
-        var s = min(time - t(last), CAP_MS)
+        var s = min(time - t(last), CAP_MS + lead)
         if (heldAt > t(last) - STEP_MS) s = min(s, heldAt - t(last))
         if (s <= 0) return 0f
         val v = speed(last)
@@ -83,6 +85,12 @@ class ScrollPath {
         val d = if (fresh(last)) v * FIRST else v * (KEEP - FADE * s) + (v - speed(base(last))) * TREND
         return (s * if (v >= 0) d.coerceIn(0.0, v * MOST) else d.coerceIn(v * MOST, 0.0)).toFloat()
     }
+
+    /** When the last event was sent. */
+    val lastAt get() = if (n == 0) 0.0 else t(n - 1)
+
+    /** The speed at [time], px/ms, as [offset] has it. */
+    fun speedAt(time: Double, now: Double): Float = (offset(time + 10, now) - offset(time - 10, now)) / 20
 
     /** How far off [offset] at [time] may be when the moment itself is only known to a few ms, as for the frame of a screenshot; 0 when the content stood still. */
     fun wobble(time: Double, now: Double): Float = abs(offset(time + MOMENT_MS, now) - offset(time - MOMENT_MS, now))

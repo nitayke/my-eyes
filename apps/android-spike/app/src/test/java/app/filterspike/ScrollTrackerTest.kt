@@ -14,7 +14,7 @@ class ScrollTrackerTest {
         val t = ScrollTracker()
         // Initial WebView event before any FrameLayout delta: establishes baseline scrollY.
         assertEquals(
-            ScrollTracker.Kind.UNKNOWN,
+            ScrollTracker.Kind.FIRST,
             t.onScrollEvent(windowId = 5, className = "android.webkit.WebView", dx = -1, dy = -1, scrollY = 1338, maxScrollY = 6788, maxScrollX = 0, now = 1000L),
         )
         // FrameLayout scrolls +133 px with real pixel deltas.
@@ -56,7 +56,7 @@ class ScrollTrackerTest {
     fun positionOnlyAppStillTracksVerticalScroll() {
         val t = ScrollTracker()
         assertEquals(
-            ScrollTracker.Kind.UNKNOWN,
+            ScrollTracker.Kind.FIRST,
             t.onScrollEvent(windowId = 9, className = "android.widget.ScrollView", dx = -1, dy = -1, scrollY = 100, maxScrollY = 3000, maxScrollX = 0, now = 1000L),
         )
         assertEquals(
@@ -107,5 +107,21 @@ class ScrollTrackerTest {
         assertEquals("a late event tells where the content was when it was sent", 400f, t.path.offset(1113.0, 1150.0), 0.5f)
         assertEquals("content goes on", 485f, t.path.offset(1163.0), 25f)
         assertEquals("and stands when nothing more comes", 400f, t.path.offset(1113.0 + ScrollPath.SURE_MS), 0f)
+    }
+
+    @Test
+    fun anEventThatTellsNothingIsStillUnknown() {
+        val t = ScrollTracker()
+        assertEquals(ScrollTracker.Kind.UNKNOWN, t.onScrollEvent(windowId = 9, className = "a.B", dx = -1, dy = -1, scrollY = -1, maxScrollY = -1, maxScrollX = -1, now = 1000L))
+    }
+
+    @Test
+    fun aCarouselInChromeTellsOnlyWhereItIs() {
+        val t = ScrollTracker()
+        fun at(x: Int) = t.sidewaysMove("5/android.view.View/12907", -1, -1, x, 12907)
+        assertEquals("nothing to compare with", 0, at(628))
+        assertEquals(210, at(838)); assertEquals(-38, at(800))
+        assertEquals("another one on the same page", 0, t.sidewaysMove("5/android.view.View/5000", -1, -1, 300, 5000))
+        assertEquals("a native row tells how far", 44, t.sidewaysMove("7/RecyclerView/0", 44, 0, 0, 0))
     }
 }
