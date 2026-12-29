@@ -34,6 +34,8 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         internal val shown = box.copyOf()
         /** How far off each edge of [box] may be, px: [put]'s wobble when it was measured. */
         internal val doubt = FloatArray(4)
+        /** [box] as a scan of the still screen had it, whole: the truth that [strayed] compares with. */
+        internal var rest: FloatArray? = null
         internal var openTop = false
         internal var openBottom = false
         /** The scroll offset [openTop] and [openBottom] were seen at. */
@@ -100,6 +102,8 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
     /** Where the app's own bars cut photos, y on the screen; -1 = not seen yet. */
     private var ceiling = -1
     private var floor = -1
+    /** How far below its photo's true place each box of the last [put] came out, px: only photos that a scan of the still screen had measured whole. It is the error of the anchor alone. */
+    val strayed = ArrayList<Float>()
     /** The same for the phone's bars, and for the list that scrolls. */
     private var barTop = NO_TOP
     private var barBottom = NO_BOTTOM
@@ -120,6 +124,7 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         for (p in list) settleAside(p, x)
         val free = list.toMutableList()
         val next = ArrayList<Piece<C>>()
+        strayed.clear()
         for (a in asks.sortedByDescending { area(it.rect) }) {
             val still = free.firstOrNull { stands(it, a, anchor) }
             if (still != null) { free.remove(still); stand(still, a, anchor); next += still; continue }
@@ -132,11 +137,13 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
                 if (a.rect[3] - a.rect[1] >= old.dressH * MORE) wear(old, a, box[1], old.dress, now, soft)
                 learnBars(old, a.rect, anchor, wobble, bars)
                 if (!near(old.seen, a.rect, SAME_PLACE_PX)) { old.seen = a.rect; old.seenAt = anchor }
+                old.rest?.let { r -> val d = box[1] - r[1]; if (abs(d - (box[3] - r[3])) <= NOISE_PX) strayed += d }
                 old.also { it.cover = a.cover; it.goneAt = Double.NaN; it.alpha = 1f; settle(it, box, wob) }
             }
             p.openTop = a.openTop || ceiling >= 0 && abs(a.rect[1] - ceiling) <= BAR_PX
             p.openBottom = a.openBottom || floor >= 0 && abs(a.rect[3] - floor) <= BAR_PX
             p.openAt = anchor
+            if (wob == 0f && !p.openTop && !p.openBottom) p.rest = box.copyOf()
             // Where something cuts the photo, the box says nothing about the photo.
             if (p.openTop) p.doubt[1] = UNKNOWN
             if (p.openBottom) p.doubt[3] = UNKNOWN

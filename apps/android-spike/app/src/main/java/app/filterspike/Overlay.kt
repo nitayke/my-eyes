@@ -233,6 +233,7 @@ class Overlay(
         this.bars = bars
         val now = android.os.SystemClock.uptimeMillis().toDouble()
         val at = minOf(frameAt, now)
+        this.frameAt = at
         anchorX = side.path.offset(at, now)
         wobbleX = if (at < now) side.path.wobble(at, now) else 0f
         if (listAt < frameAt) board.within()      // the list may have another size by now; the next event tells
@@ -241,6 +242,8 @@ class Overlay(
         // Still screen with buttons up (a content rescan): update them in place, no blink.
         if (buttonsShown) placeButtons() else scheduleButtons()
     }
+
+    private var frameAt = 0.0
 
     /** A scan saw the very screen the covers were measured on, at rest: they need no room for a mistake any more. */
     fun confirm() {
@@ -280,6 +283,9 @@ class Overlay(
         if (board.pieces.isEmpty()) glide.start(now)
         board.put(shown.map { CoverBoard.Ask(it, intArrayOf(it.rect.left, it.rect.top, it.rect.right, it.rect.bottom), it.openTop, it.openBottom, still = it.behind) },
             anchorY, wobble, now, soft = soft, melt = soft && !blurred, bars = bars, x = anchorX, wobbleX = wobbleX)
+        if (BuildConfig.DEBUG_TOOLS && board.strayed.isNotEmpty() && wobble > 0f)
+            android.util.Log.d("Anchor", "off=${board.strayed.joinToString(",") { it.roundToInt().toString() }} v=${"%.3f".format(java.util.Locale.US, path.speedAt(frameAt, now))} " +
+                "frame=${frameAt.toLong()} now=${now.toLong()} last=${path.lastAt.toLong()} lead=${path.lead.toInt()}")
         // Placed at once, and again on the next frame if anything moves: a cover is never drawn at an old place.
         step(now)
     }

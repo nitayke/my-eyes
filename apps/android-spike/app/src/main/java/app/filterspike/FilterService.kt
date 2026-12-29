@@ -1094,7 +1094,7 @@ class FilterService : AccessibilityService() {
      */
     private fun frameTime(): Double = (lastCaptureAt - FRAME_LAG_MS - if (scroll.inPage) webFrameLag else 0).toDouble()
     /** Chrome's events are ahead of its picture (~50 ms on the Redmi 13), so a screenshot shows a place that they told that much earlier. `exp.txt` `webframe`. */
-    private val webFrameLag = Exp.int("webframe", 50)
+    private val webFrameLag = Exp.int("webframe", 0)
 
     /** The content's scroll offset at [time], as far as the events until now tell. */
     private fun anchorAt(time: Double): Float = scroll.path.offset(time, SystemClock.uptimeMillis().toDouble())

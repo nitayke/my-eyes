@@ -86,6 +86,12 @@ class ScrollPath {
         return (s * if (v >= 0) d.coerceIn(0.0, v * MOST) else d.coerceIn(v * MOST, 0.0)).toFloat()
     }
 
+    /** When the last event was sent. */
+    val lastAt get() = if (n == 0) 0.0 else t(n - 1)
+
+    /** The speed at [time], px/ms, as [offset] has it. */
+    fun speedAt(time: Double, now: Double): Float = (offset(time + 10, now) - offset(time - 10, now)) / 20
+
     /** How far off [offset] at [time] may be when the moment itself is only known to a few ms, as for the frame of a screenshot; 0 when the content stood still. */
     fun wobble(time: Double, now: Double): Float = abs(offset(time + MOMENT_MS, now) - offset(time - MOMENT_MS, now))
 
