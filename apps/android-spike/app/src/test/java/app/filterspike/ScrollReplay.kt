@@ -443,8 +443,10 @@ internal object ScrollReplay {
                 if (blind) { s.bareBlind += shows * tape.frameMs / 1000; lastTop.remove(p); lastBottom.remove(p); continue }
                 s.bareWhole += shows * tape.frameMs / 1000
                 // Edges that the screen does not cut.
-                if (ph.top - y > tape.top) edge(s, p, c.top - (ph.top - y), lastTop) else lastTop.remove(p)
-                if (ph.bottom - y < tape.bottom) edge(s, p, c.bottom - (ph.bottom - y), lastBottom) else lastBottom.remove(p)
+                // Nor those of a cover that reaches to the row's end on purpose, because the whole row is covered.
+                val row = tape.top == 0
+                if (ph.top - y > tape.top && !(row && c.top <= tape.top)) edge(s, p, c.top - (ph.top - y), lastTop) else lastTop.remove(p)
+                if (ph.bottom - y < tape.bottom && !(row && c.bottom >= tape.bottom)) edge(s, p, c.bottom - (ph.bottom - y), lastBottom) else lastBottom.remove(p)
             }
             s.bare += bare * tape.frameMs / 1000; s.over += over * tape.frameMs / 1000
             if (bare > 24) s.bareMs += tape.frameMs
