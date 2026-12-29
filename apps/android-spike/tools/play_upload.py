@@ -108,8 +108,9 @@ def main() -> None:
             release["releaseNotes"] = [{"language": "he-IL", "text": a.notes}]
         for track in a.track.split(","):
             ok(s.put(f"{API}/edits/{edit}/tracks/{track}", json={"track": track, "releases": [release]}))
-        ok(s.post(f"{API}/edits/{edit}:validate"))
-        print(f"valid: versionCode {code} -> track '{a.track}'")
+        if not a.hold:   # after a rejection validate always answers 400, and it takes no changesNotSentForReview
+            ok(s.post(f"{API}/edits/{edit}:validate"))
+            print(f"valid: versionCode {code} -> track '{a.track}'")
         if a.commit:
             # Google's default cancels a review that is running (the open test) and sends everything again, at the back of the queue. An error instead: nothing is published.
             ok(s.post(f"{API}/edits/{edit}:commit", params={

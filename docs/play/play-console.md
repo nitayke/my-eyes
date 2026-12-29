@@ -180,7 +180,7 @@ did not name Diagnostics, Other app performance data and Installed apps. Since 0
 sharing is off until the user agrees. Consent can be withdrawn
 in the app.
 
-**Video link:** https://www.youtube.com/watch?v=KNn7O0fAB1c (unlisted, 24 Dec 2026, filmed on 0.6.0). **Outdated since 0.6.7:** film the new disclosure and consent pages and replace the link before submitting.
+**Video link:** https://www.youtube.com/watch?v=ujbXlwuiXEw (unlisted, 29 Dec 2026, filmed on 0.6.7 with the new disclosure and consent pages).
 
 > נבדק במסמכי Google (15 בדצמבר 2026): ההצהרה נדרשת לכל אפליקציה שמכוונת ל-API 31 ומעלה עם AccessibilityService, ולא לפי מסלול. "Permission requests are evaluated during the release process" (answer/9859455). אין במסמכים פטור מפורש לבדיקה פנימית ואין זמני ביקורת להצהרה. לכן מניחים שגם הבדיקה הפנימית מחכה לאישור ההצהרה.
 
