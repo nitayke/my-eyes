@@ -9,7 +9,7 @@
 ## The repository is public
 Logs and artifacts can be read by anyone. No APK/AAB is ever an artifact, and the spike build (it holds the collector token) is not built here.
 
-## Set up once
+## Set up once (done 29 Dec 2026; the two R2 key values were entered by the user and not tried yet)
 1. GitHub environment `play`: required reviewer = the user, deployment branches = `release/*` only. "Prevent self-review" stays off (one person).
    Free for public repositories; on a private repository with GitHub Free, environment secrets do not exist.
 2. Environment secrets: `UPLOAD_STORE_BASE64`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_PASSWORD`, `PLAY_KEY_JSON`, `METRICS_PROPERTIES` (the text of `metrics.properties`),
