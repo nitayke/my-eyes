@@ -14,6 +14,7 @@ One line per thing: what, result, where the numbers are (search `ml/RESULTS.md` 
 ## Teachers
 - YES: the mean of several teachers; each new one that differs helps a little (f24, f29, lp1 and lp2 that were never fine-tuned) ["ft15", "lp2"].
 - NO: a teacher trained in full from the public weights again (ft14, ft16). Going on from merged weights, or larger pictures (ft15), is better ["ft14-ft18"].
+- NO: a few hundred labels of close calls for a linear teacher (705 rows beside 66,000: 15.6 -> 15.4%, noise) ["Labels of 800 close calls"].
 - The teachers of guide v9 (ft19, ft20) know the definition but are no better as judges than the old ones ["f34"].
 - What the teachers get wrong the phone model cannot learn: a cause "teachers or definition" needs labels or a decision of the user, not a training of the phone model.
 

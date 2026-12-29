@@ -42,7 +42,7 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 ## Now (28 Dec 2026, evening): this comes before the older list below
 - **f35 (f34b's recipe, longer) was stopped at step 18,750 of 45,000 by a bug of `ml/improve/train.py`** (a broken ssh connection was read as the end of the job; fixed, tested) and is not started again: about $1.9 of the $7 are gone, no result. Its spec stays (40,000 steps).
 - **f36 instead: new pictures of borderline clothing.** Why: RESULTS.md, "Where f34m still covers modest women". `modesty-women-p0` to `-p4` (free CPU, ended 28 Dec 23:53) kept 126,824 pictures: 96,787 close calls, 1,505 held out (`womenheld`), 150 near-copies of the locked test (in `ml/out/f36/women/drop36.json`, the leak check is done). The teachers of v9 are on Kaggle now: `nitayke/modesty-teachers-v9` (half precision).
-  800 of them wait for labels by Antigravity (`ml/women_label.sh`, `ml/out/f36/label/r1`).
+  800 of them were labeled by Antigravity in two rounds: no measurable gain for a teacher (RESULTS.md, "Labels of 800 close calls"), so no more labeling; f36 uses the teachers' answers.
   Then: `ml/leak_sigs.py` against the locked test, a look by Haiku at `look.tar`, the teachers' answers on the machine before the training (as `ml/out/vast/draw.py`), a spec with `packs` + `women0..4`, `exam_rows` + `womenheld0..4`, `shares` with `/women/`. Money: only with a new OK of the user; free Kaggle hours from 2 January.
 
 ## Next steps, in order

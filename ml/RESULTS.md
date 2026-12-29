@@ -3364,3 +3364,16 @@ the 71 disputed answers and 5 agreed ones were then decided by the main session 
 - **Read the lower rows as the good end:** only pictures where the teachers disagree with the label were looked at again, and that can only help them. Of the 28 agreed level-3 pictures 1 was wrong too; about 16 such labels in the whole set would add some two points.
 - So the teachers' real error is nearer 5-8%, and the phone model is two to three times worse than they are: the training with new pictures (f36) has more to give than better teachers.
 - The locked test is still v12: a v13 with these 34 fixes is open, and `yt_beach_vlog_11_0.jpg` (maybe a minor) has to leave it.
+
+## Labels of 800 close calls do not improve a teacher (29 Dec 2026, `ml/probe_teacher.py --more`, `ml/women_pick.py`)
+Antigravity's second round (300 of the 800: its 251 "yes" and 49 "no"): controls 14 of 14 exposed found, 13 of 14 modest kept; against the main session's 48 blind answers all 10 exposed found, 2 of 24 modest called exposed. It took back 77 of the 247 "yes" of round one that it kept, and 7 of 49 "no".
+Linear teacher on SigLIP base, fitted again with the new rows (weight 3); modest women of the locked test covered at 88% of level 3 found, test labels corrected as in "The teachers' 12%" (706 modest, dev and test together):
+
+| labels added | covered | 95% interval of the change |
+|---|---|---|
+| none | 15.6% | |
+| only "no" | 16.6% | -2.8 to +2.5 |
+| all of round one | 16.3% | -2.3 to +3.0 |
+| the 705 rows where both rounds agree | 15.4% | -2.3 to +2.6 |
+
+**All noise.** 705 rows beside ~66,000 change nothing that can be measured here; only the linear teacher was tried, not a fine-tuned one. No more labels of this kind: f36 learns the new pictures from the teachers' answers.

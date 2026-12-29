@@ -58,6 +58,8 @@ def main():
             r["t_casual"] = None
     phone = json.load(open(f"{IN}/ft14_extra.json", encoding="utf-8"))["extra_rows"]
     hard = json.load(open("ml/out/auto/list_hard_all_v9.json" if guide == "v9" else "ml/out/auto/list_hard_all.json", encoding="utf-8"))  # v9 needs the zones
+    more = json.load(open(opt["more"], encoding="utf-8")) if opt.get("more") else []  # --more=ROWS.json: a new round of labels, weighted like the phone rows
+    phone = phone + more
     out = {norm(r["path"]) for r in json.load(open(f"{IN}/held.json", encoding="utf-8"))}
     test = [json.loads(v) for v in open(MANIFEST, encoding="utf-8")]
     want, look = {norm(r["path"]) for q in (rows, phone, hard, test) for r in q}, {os.path.basename(r["path"]): norm(r["path"]) for r in hard}
