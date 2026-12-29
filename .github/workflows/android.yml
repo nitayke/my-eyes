@@ -1,0 +1,92 @@
+# Tests on every change; signed Play bundle to the INTERNAL testing track from release/* branches.
+#
+# This repository is public: logs and artifacts are readable by anyone. Never print a secret and never upload an
+# APK/AAB as an artifact (the spike build holds the collector token).
+# The secrets live only in the GitHub environment `play`: a required reviewer (the user) approves every run, and only
+# release/* branches may use it. Workflows from forks get no secrets. Set up once, see docs/cloud-builds.md.
+name: android
+
+on:
+  push:
+    branches: [main, "release/**"]
+    paths: ["apps/android-spike/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["apps/android-spike/**", ".github/workflows/android.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/heads/release/') }}
+
+defaults:
+  run:
+    working-directory: apps/android-spike
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Unit tests and an unsigned Play bundle (no model files)
+        run: JAVA_HOME="$JAVA_HOME_17_X64" bash ./gradlew --console=plain testPlayDebugUnitTest bundlePlayRelease
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: play
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Model files from the private bucket, checked against models.sha256
+        env:
+          ENDPOINT: ${{ secrets.MODELS_ENDPOINT }}   # https://<account>.r2.cloudflarestorage.com/<bucket>
+          KEY: ${{ secrets.MODELS_KEY_ID }}
+          SECRET: ${{ secrets.MODELS_SECRET }}
+        run: |
+          test -s models.sha256
+          cat models.sha256
+          while read -r sum file; do
+            printf 'user = "%s:%s"\n' "$KEY" "$SECRET" | curl -fsS --retry 3 -K - --aws-sigv4 "aws:amz:auto:s3" \
+              -o "app/src/main/assets/$file" "$ENDPOINT/models/$sum/$file"
+          done < models.sha256
+          cd app/src/main/assets
+          sha256sum --strict -c ../../../../models.sha256
+          test -s modesty_320.tflite && test -s cellmap.tflite
+
+      - name: Signed bundle
+        env:
+          STORE_B64: ${{ secrets.UPLOAD_STORE_BASE64 }}
+          UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: upload
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+          METRICS: ${{ secrets.METRICS_PROPERTIES }}
+        run: |
+          umask 077
+          printf %s "$STORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          printf '%s\n' "$METRICS" > metrics.properties
+          export UPLOAD_STORE_FILE="$RUNNER_TEMP/upload.jks" JAVA_HOME="$JAVA_HOME_17_X64"
+          bash ./gradlew --console=plain bundlePlayRelease
+          "$JAVA_HOME/bin/jarsigner" -verify app/build/outputs/bundle/playRelease/app-play-release.aab | grep -q 'jar verified'
+
+      - name: Upload to the internal testing track
+        env:
+          PLAY_KEY_JSON: ${{ secrets.PLAY_KEY_JSON }}
+        run: |
+          umask 077
+          printf %s "$PLAY_KEY_JSON" > "$RUNNER_TEMP/play.json"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" -q install google-auth==2.40.3 requests==2.32.4
+          PLAY_KEY="$RUNNER_TEMP/play.json" "$RUNNER_TEMP/venv/bin/python" tools/play_upload.py --track internal --commit
+
+      - name: Remove the keys
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks" "$RUNNER_TEMP/play.json" metrics.properties
