@@ -310,6 +310,58 @@ internal object ScrollReplay {
         private companion object { const val ASK = 12.0 }
     }
 
+    /**
+     * A scroll of Chrome, as in the logs of 29 Dec 2026: the distances of [t], and the page's position every 95 to 160 ms, each telling what was on the screen 10 to 30 ms before.
+     * A page event's move is where the page is.
+     */
+    fun webEvents(t: Tape, seed: Long): Pair<Tape, List<Event>> {
+        val r = Random(seed)
+        fun late() = 10 + r.nextDouble() * 20
+        var told = 0
+        val dist = ArrayList<Event>()
+        for (e in t.events) { val at = t.motion.at(e.sent - late()); if (at != told) dist += Event(e.sent, e.came, at - told); told = at }
+        val end = t.motion.at(t.motion.end); val last = t.events.lastOrNull()
+        if (last != null && told != end) dist += Event(last.sent + 100, max(last.sent + 102, last.came + 1), end - told)
+        val pages = ArrayList<Event>()
+        var at = 60 + r.nextDouble() * 60; var pos = 0
+        while (at < t.motion.end + 200) {
+            val p = t.motion.at(at - late())
+            if (p != pos) pages += Event(at, at + 2 + r.nextDouble() * 6, p)
+            pos = p; at += 95 + r.nextDouble() * 65
+        }
+        return Tape(t.motion, t.frameMs, t.photos, dist, t.scans, t.frames, t.top, t.bottom) to pages
+    }
+
+    /** The covers of a page in Chrome. [positions]: the page's position is used too; [lag]: ms that its events are taken to be late. One scroll came before, so it is known where the page is. */
+    class Web(first: List<Box>, private val pages: List<Event>, positions: Boolean, lag: Long) : Way {
+        private val tracker = ScrollTracker().apply { usePositions = positions; webLagMs = lag }
+        private val glide = CoverGlide(tracker.path)
+        private val board = CoverBoard<Box>()
+        private var next = 0
+        init {
+            page(500, -8000.0, -8000.0); dist(600, -7900.0, -7900.0); page(1100, -7890.0, -7890.0)
+            board.put(first.map(::ask), tracker.y, 0f, 0.0 + T0, soft = false); glide.start(0.0 + T0)
+        }
+        private fun ask(b: Box) = CoverBoard.Ask(b, intArrayOf(0, b.top, W, b.bottom), b.openTop, b.openBottom)
+        // Times from 10 s on: the tracker takes whole ms, and 0 for "never".
+        private fun page(pos: Int, sent: Double, came: Double) = tracker.onScrollEvent(5, "android.webkit.WebView", -1, -1, pos, 90000, 0, now = came.toLong() + T0, sentAt = sent.toLong() + T0)
+        private fun dist(dy: Int, sent: Double, came: Double) = tracker.onScrollEvent(5, "android.widget.FrameLayout", 0, dy, 0, 0, 0, now = came.toLong() + T0, sentAt = sent.toLong() + T0)
+        private fun pagesUntil(t: Double) { while (next < pages.size && pages[next].came <= t) pages[next++].let { page(it.move + 1100, it.sent, it.came) } }
+        override fun event(e: Event) { pagesUntil(e.came); dist(e.move, e.sent, e.came) }
+        override fun touch(t: Double) { tracker.path.held(t + T0) }
+        override fun scan(s: Scan) {
+            pagesUntil(s.done)
+            val at = s.asked - FRAME_LAG + T0; val now = s.done + T0
+            board.put(s.boxes.map(::ask), tracker.path.offset(at, now), tracker.path.wobble(at, now), now, soft = true, melt = true)
+        }
+        override fun frame(t: Double): List<Drawn> {
+            pagesUntil(t)
+            glide.frame(t + T0); board.frame(t + T0, glide)
+            return board.pieces.filter { !it.leaving }.map { Drawn(it.cover.photo, it.top, it.bottom) }
+        }
+        private companion object { const val T0 = 10_000L }
+    }
+
     // ---- what the eye sees ------------------------------------------------------------------
 
     class Score {

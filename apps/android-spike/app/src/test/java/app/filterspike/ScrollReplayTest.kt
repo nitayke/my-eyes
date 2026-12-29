@@ -76,4 +76,22 @@ class ScrollReplayTest {
             }
         }
     }
+
+    /** Chrome tells each scroll twice, and late: where the page is, between two distances, keeps the covers nearer. */
+    @Test
+    fun thePositionOfAPageInChromeHelps() {
+        val motions = ScrollReplay.recordedGestures() + ScrollReplay.handMade(12)
+        fun run(positions: Boolean, lag: Long): Score {
+            val s = Score()
+            for ((i, m) in motions.withIndex()) {
+                val (t, pages) = ScrollReplay.webEvents(tape(m, 90, 500L + i), 900L + i); val f = first(t)
+                s.add(play(t, ScrollReplay.Web(f, pages, positions, lag), f))
+            }
+            println("== chrome, positions=$positions lag=$lag: ${s.line()}")
+            return s
+        }
+        val before = run(false, 0); val after = run(true, 0); val late = run(false, 20); val both = run(true, 20)
+        assertTrue("${before.mean} -> ${after.mean}", after.mean < before.mean)
+        assertTrue("${late.mean} -> ${both.mean}", both.mean < late.mean)
+    }
 }

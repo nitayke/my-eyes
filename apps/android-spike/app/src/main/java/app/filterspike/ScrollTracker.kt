@@ -2,6 +2,8 @@ package app.filterspike
 
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
+import kotlin.math.abs
+import kotlin.math.max
 
 /**
  * How far the app's content has scrolled vertically, from TYPE_VIEW_SCROLLED events alone (no tree
@@ -29,6 +31,8 @@ class ScrollTracker {
         FIRST,
         /** Another scroller of the same gesture already drives [y]: counting both doubles it. */
         DUPLICATE,
+        /** The same motion again, but it says where the page is at a moment between two of the other events ([page]): [path] knows more. */
+        POSITION,
         /**
          * An old AdapterView list (delta 0,0, item indices only): the caller measures the distance
          * with [ListScrollProbe] off the main thread and reports it through [addMove].
@@ -47,6 +51,8 @@ class ScrollTracker {
     /** Last scroll event of any kind (gesture boundary), and last measured movement (speed). */
     private var lastAt = 0L
     private var lastMoveAt = 0L
+    /** The same sideways, by window, class and length: Chrome tells only the position of a carousel, and all of them are "View". */
+    private val lastScrollX = HashMap<String, Int>()
     /** Last scrollY per scroller (window id + class), for apps that report position but no delta. */
     private val lastScrollY = HashMap<String, Int>()
     /**
@@ -66,11 +72,45 @@ class ScrollTracker {
      */
     private val deltaWindows = HashSet<Int>()
 
+    /** [y] by the distances alone: exact, and one step behind while [page] tells more. */
+    private var counted = 0f
+    /** The page of a browser that tells its position next to the distances: its scroller, and its position less [counted] ([zero]; NaN = not known, or not to be trusted). */
+    private var pageKey: String? = null
+    private var zero = Float.NaN
+    private var pageAt = 0L
+    private var pagePos = 0
+    private var countedAt = 0L
+    /** Position and [counted] the last time both stood still, or at the page's first event. */
+    private var restPos = 0
+    private var restCounted = 0f
+    /** The page of the browser that the user left, and where it stood: back there its first event can be measured at once. */
+    private var leftKey: String? = null
+    private var leftPos = 0f
+    /** Windows of such pages: what they tell is this much older than the event says, ms (`exp.txt` `weblag`). */
+    private val pageWindows = HashSet<Int>()
+    var webLagMs = 0L
+    /** `exp.txt` `webpos=0`: the positions are not used. */
+    var usePositions = true
+
     fun onAppChanged() {
+        if (!zero.isNaN()) { leftKey = pageKey; leftPos = zero + counted }
+        pageKey = null; zero = Float.NaN; pageAt = 0L; countedAt = 0L
+        pageWindows.clear()
         lockKey = null
         lockHasDelta = false
         deltaWindows.clear()
         lastScrollY.clear()
+        lastScrollX.clear()
+    }
+
+    /** How far the scroller of a [Kind.HORIZONTAL] event went, px; 0 = nowhere, or not known. */
+    fun sideways(e: AccessibilityEvent): Int = sidewaysMove("${e.windowId}/${e.className}/${e.maxScrollX}", e.scrollDeltaX, e.scrollDeltaY, e.scrollX, e.maxScrollX)
+
+    internal fun sidewaysMove(scroller: String, dx: Int, dy: Int, scrollX: Int, maxScrollX: Int): Int {
+        if (!(dx == -1 && dy == -1)) return dx
+        if (maxScrollX <= 0 || scrollX < 0) return 0
+        val prev = lastScrollX.put(scroller, scrollX) ?: return 0
+        return scrollX - prev
     }
 
     fun onScroll(e: AccessibilityEvent, now: Long = SystemClock.uptimeMillis()): Kind = onScrollEvent(
@@ -105,6 +145,19 @@ class ScrollTracker {
         val hasDelta = !(dx == -1 && dy == -1)
         val key = "$windowId/$className"
         if (now - lastAt > IDLE_MS) lockKey = null          // a new gesture
+        val isPage = !hasDelta && maxScrollY > 0 && scrollY >= 0 && className.endsWith("WebView")
+        if (isPage) pageWindows += windowId
+        val sent = if (windowId in pageWindows) sentAt - webLagMs else sentAt
+        if (sent - max(pageAt, countedAt) > ScrollPath.SURE_MS) atRest()
+        if (isPage && pageKey == null && key == leftKey) {
+            deltaWindows += windowId
+            pageKey = key; zero = leftPos - counted; restPos = leftPos.toInt(); restCounted = counted
+        }
+        if (isPage) leftKey = null
+        if (isPage && windowId in deltaWindows) {
+            lastScrollY[key] = scrollY
+            return if (page(key, scrollY, now, sent)) Kind.POSITION else Kind.DUPLICATE
+        }
         val lock = lockKey
         if (lock != null && lock != key && (lockHasDelta || !hasDelta)) {
             if (maxScrollY > 0 && scrollY >= 0) lastScrollY[key] = scrollY
@@ -123,6 +176,7 @@ class ScrollTracker {
             hasDelta && dy != 0 -> { deltaWindows += windowId; dy }
             hasDelta && dx != 0 -> { x += dx; return Kind.HORIZONTAL }
             maxScrollY > 0 && scrollY >= 0 -> {
+                if (isPage && pageKey == null) { pageKey = key; restPos = scrollY; restCounted = counted; pagePos = scrollY; pageAt = sent }
                 val prev = lastScrollY.put(key, scrollY)
                 if (prev == null) null else scrollY - prev
             }
@@ -134,8 +188,34 @@ class ScrollTracker {
         if (move == null) return if (maxScrollY > 0 && scrollY >= 0) Kind.FIRST else Kind.UNKNOWN
         lockKey = key
         lockHasDelta = hasDelta
-        addMove(move, now, sentAt)
+        addMove(move, now, sent)
         return Kind.VERTICAL
+    }
+
+    /**
+     * Chrome tells each scroll twice, at different moments: how far (a FrameLayout, about every 115 ms) and where the page is (its WebView, about every 160 ms). On the phone both agree to the pixel
+     * at the end of a gesture (29 Dec 2026), so the position is one more sample of the way. True when it was used.
+     */
+    private fun page(key: String, pos: Int, now: Long, sent: Long): Boolean {
+        if (key != pageKey) { pageKey = key; zero = Float.NaN; restPos = pos; restCounted = counted }
+        pagePos = pos; pageAt = sent
+        if (!usePositions || zero.isNaN()) return false
+        val offset = pos - zero
+        // Another page, a page that grew above, another unit: what it says cannot be the same motion.
+        if (abs(offset - path.offset(sent.toDouble(), now.toDouble())) > PAGE_OFF_PX + abs(velocity) * PAGE_OFF_S) { zero = Float.NaN; return false }
+        if (sent <= countedAt || offset == y) return false
+        path.moved(offset, offset - y, sent.toDouble())
+        y = offset
+        return true
+    }
+
+    /** Nothing moved for a while. If the page spoke last, its position and the distances mean the same place now. */
+    private fun atRest() {
+        if (pageKey == null || pageAt < countedAt || countedAt == 0L) return
+        val went = counted - restCounted; val told = pagePos - restPos
+        zero = if (abs(went) >= SAME_UNIT_PX) { if (abs(told - went) <= UNIT_OFF_PX + abs(went) * UNIT_OFF) pagePos - counted else Float.NaN }
+            else if (zero.isNaN()) zero else pagePos - counted
+        if (abs(went) >= SAME_UNIT_PX) { restPos = pagePos; restCounted = counted }
     }
 
     /** Content moved up by [move] px until [sentAt] (from an event, or measured by [ListScrollProbe]). */
@@ -145,8 +225,12 @@ class ScrollTracker {
         velocity = if (now - lastMoveAt > IDLE_MS) v else velocity * (1 - SMOOTH) + v * SMOOTH
         lastAt = now
         lastMoveAt = now
-        y += move
-        path.moved(y, move.toFloat(), sentAt.toDouble())
+        counted += move
+        val late = !zero.isNaN() && sentAt <= pageAt && pageAt - sentAt < IDLE_MS     // the page has told of a later moment already
+        countedAt = sentAt
+        if (late) return
+        path.moved(counted, counted - y, sentAt.toDouble())
+        y = counted
     }
 
     /** Clears [velocity] when no scroll event arrived for [IDLE_MS]; returns true if it changed. */
@@ -158,6 +242,13 @@ class ScrollTracker {
 
     companion object {
         const val IDLE_MS = 150L
+        /** A position may be this far from where the distances say, px, and as much as the content goes in [PAGE_OFF_S]. */
+        private const val PAGE_OFF_PX = 40f
+        private const val PAGE_OFF_S = 0.08f
+        /** After a way of this length, px, position and distance must have gone equally far, give or take [UNIT_OFF_PX] and [UNIT_OFF] of it (the first event came when it had begun). */
+        private const val SAME_UNIT_PX = 200f
+        private const val UNIT_OFF_PX = 60f
+        private const val UNIT_OFF = 0.05f
         /** An event older than this did not come from a busy moment: its time says nothing. */
         private const val MAX_LATE_MS = 500L
         private const val MIN_DT_MS = 8L

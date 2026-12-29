@@ -121,6 +121,9 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   with its `scrollDeltaX`, forecast like the vertical way. Its bounds are asked for once a gesture on the tree worker (`event.source`); one scroller is followed at a time, because a swipe between tabs scrolls the strip of
   names too. A cover over 85% as wide as the row stays until a scan (it hides the next page meanwhile). Replay, photo that shows: rows 164 -> 20 px (slow), 137 -> 19 (flick); one photo a page 56 -> 10.
   Not with a display capture (`peekWhy` "carousel" there). Off: `exp.txt` `slide=0`. Log line `sideways: row [...] covers ride=`.
+- **Chrome (29 Dec 2026, phone logs):** the WebView's scrollY is in the same px as the FrameLayout's deltas (equal within 1 px at the end of a gesture; not when the page is zoomed) and its first event of a gesture comes
+  ~95 ms earlier. So `ScrollTracker.page` uses it as one more sample of the way (`Kind.POSITION`), once a whole gesture showed that both agree. A first event that tells only a position no longer drops the covers (`Kind.FIRST`).
+  Carousels there tell only `scrollX` (`sideways`). `exp.txt`: `webpos=0` = distances only, `weblag=<ms>` = take Chrome's events as that much older. Replay: covers off by 38 -> 32 px on average.
 - **`ScrollReplayTest`** plays 126 recorded gestures and 84 made-up ones with the way of 26 Dec and today's, and fails if any kind of gesture shows more of a photo than before.
   In a feed: edges off their photos 31 -> 16 px (p95 137 -> 71), slips over 5 dp 17% -> 2.6% of the frames, photo that shows 121 -> 16 px. Change the constants only with it.
   Single runs are another matter: in 17 of 2,100 (every gesture at 10 timings) a strip over 24 px showed for longer than before, by 0.2 s at most (a finger rubbing to and fro, the pager).
@@ -360,7 +363,7 @@ GPU + `f30g` + `cellmap_ph5` scroll run (26 Dec 2026, spike build, `tools/build/
   the user's screen: keep them under `tools/build/` (gitignored). Replay rule changes on `scan.json` in Python
   before porting to Kotlin.
 - Scroll events (spec 3.3.10): Chrome reports each scroll twice (FrameLayout with pixel deltas + WebView
-  with scrollY in other units): lock onto one source per gesture. WhatsApp's chat is an old ListView
+  with scrollY): lock onto one source per gesture, or the way counts twice. WhatsApp's chat is an old ListView
   (delta 0,0, item indices only): `ListScrollProbe` measures item edges; the first child's top is clipped
   to the list's top, so use unclipped edges. Facebook's RecyclerView reports deltas. WhatsApp's doodle
   wallpaper is detected as photo regions (wasted inferences).

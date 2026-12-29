@@ -126,7 +126,11 @@ class FilterService : AccessibilityService() {
     private var captureFailures = 0
 
     /** Vertical scroll offset from scroll events: covers ride along with it instead of a veil. */
-    private val scroll = ScrollTracker().apply { path.foretell = Exp.int("glide", 1) == 1 }
+    private val scroll = ScrollTracker().apply {
+        path.foretell = Exp.int("glide", 1) == 1
+        usePositions = Exp.int("webpos", 1) == 1
+        webLagMs = Exp.int("weblag", 0).toLong()
+    }
     /** Tree worker only. */
     private val listProbe = ListScrollProbe()
     private var lastScanStartAt = 0L
@@ -716,7 +720,7 @@ class FilterService : AccessibilityService() {
         if (!canTrack()) return onMotion("scroll", SCROLL_DEBOUNCE_MS)
         val kind = scroll.onScroll(e)
         logDebug { "scroll $kind pkg=$currentPkg cls=${e.className} d=${e.scrollDeltaX},${e.scrollDeltaY} " +
-            "pos=${e.scrollY}/${e.maxScrollY} y=${scroll.y.toInt()} v=${scroll.velocity.toInt()}" }
+            "pos=${e.scrollY}/${e.maxScrollY} x=${e.scrollX}/${e.maxScrollX} sent=${e.eventTime} y=${scroll.y.toInt()} v=${scroll.velocity.toInt()}" }
         when (kind) {
             ScrollTracker.Kind.UNKNOWN -> return onMotion("scroll", SCROLL_DEBOUNCE_MS)
             // The covers stay where they are for this one event; the scan below measures them again. In a display capture that scan could not see what is under them.
@@ -725,6 +729,7 @@ class FilterService : AccessibilityService() {
             ScrollTracker.Kind.LIST -> probeList(e)
             ScrollTracker.Kind.HORIZONTAL -> slide(e)   // the rescan below places new ones
             ScrollTracker.Kind.DUPLICATE -> return   // the same motion, already counted
+            ScrollTracker.Kind.POSITION -> return onContentMoved()   // the same motion, a moment later: the covers go on, the scans go by the other events
         }
         if (kind == ScrollTracker.Kind.HORIZONTAL) doubtCovers("carousel")
         else if (shortVideo) doubtCovers("short video")
@@ -748,9 +753,9 @@ class FilterService : AccessibilityService() {
      * Not with a display capture: what is under a cover there is not known, and [doubtCovers] looks again.
      */
     private fun slide(e: AccessibilityEvent) {
-        val dx = e.scrollDeltaX
-        if (!slideOn || usesDisplayCapture() || dx == 0 || dx == -1 && e.scrollDeltaY == -1) return
-        when (side.moved("${e.windowId}/${e.className}", dx, scroll.sentAt(e).toDouble())) {
+        val dx = scroll.sideways(e)
+        if (!slideOn || usesDisplayCapture() || dx == 0) return
+        when (side.moved("${e.windowId}/${e.className}/${e.maxScrollX}", dx, scroll.sentAt(e).toDouble())) {
             SideScroll.Heard.OTHER -> return
             SideScroll.Heard.SAME -> overlay.onMoved()
             SideScroll.Heard.NEW -> {

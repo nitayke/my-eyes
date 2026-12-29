@@ -114,4 +114,56 @@ class ScrollTrackerTest {
         val t = ScrollTracker()
         assertEquals(ScrollTracker.Kind.UNKNOWN, t.onScrollEvent(windowId = 9, className = "a.B", dx = -1, dy = -1, scrollY = -1, maxScrollY = -1, maxScrollX = -1, now = 1000L))
     }
+
+    // ---- Chrome: the page's position next to the distances (phone logs of 29 Dec 2026)
+
+    private fun ScrollTracker.web(pos: Int, at: Long, max: Int = 90000) = onScrollEvent(windowId = 5, className = "android.webkit.WebView", dx = -1, dy = -1, scrollY = pos, maxScrollY = max, maxScrollX = 0, now = at)
+    private fun ScrollTracker.frame(dy: Int, at: Long) = onScrollEvent(windowId = 5, className = "android.widget.FrameLayout", dx = 0, dy = dy, scrollY = 0, maxScrollY = 0, maxScrollX = 0, now = at)
+    /** One whole gesture of 600 px, page from 500 to 1100: from the next one on it is known that both count the same px. */
+    private fun chrome() = ScrollTracker().apply { web(500, 1000); frame(300, 1100); web(900, 1170); frame(300, 1215); web(1100, 1250) }
+
+    @Test
+    fun thePageTellsOfTheNextScrollBeforeTheDistanceDoes() {
+        val t = chrome()
+        assertEquals(600f, t.y, 0.01f)
+        assertEquals(ScrollTracker.Kind.POSITION, t.web(1180, 3000))
+        assertEquals(680f, t.y, 0.01f)
+        assertEquals("the same way, not one more", ScrollTracker.Kind.VERTICAL, t.frame(150, 3095))
+        assertEquals(750f, t.y, 0.01f)
+    }
+
+    @Test
+    fun aPagePositionInOtherUnitsIsNotUsed() {
+        val t = ScrollTracker()
+        t.web(500, 1000); t.frame(300, 1100); t.web(600, 1170); t.frame(300, 1215); t.web(700, 1250)     // zoomed: 600 px on the screen, 200 on the page
+        assertEquals(ScrollTracker.Kind.DUPLICATE, t.web(730, 3000))
+        assertEquals(600f, t.y, 0.01f)
+    }
+
+    @Test
+    fun anotherPageInTheSameTabIsNotAScroll() {
+        val t = chrome()
+        assertEquals(ScrollTracker.Kind.DUPLICATE, t.web(0, 5000, max = 4000))
+        assertEquals(600f, t.y, 0.01f)
+    }
+
+    @Test
+    fun backInChromeTheFirstScrollIsMeasured() {
+        val t = chrome()
+        t.web(1100, 1500); t.onAppChanged()
+        assertEquals(ScrollTracker.Kind.POSITION, t.web(1150, 9000))
+        assertEquals(650f, t.y, 0.01f)
+        t.frame(120, 9095)
+        assertEquals(720f, t.y, 0.01f)
+    }
+
+    @Test
+    fun aCarouselInChromeTellsOnlyWhereItIs() {
+        val t = ScrollTracker()
+        fun at(x: Int) = t.sidewaysMove("5/android.view.View/12907", -1, -1, x, 12907)
+        assertEquals("nothing to compare with", 0, at(628))
+        assertEquals(210, at(838)); assertEquals(-38, at(800))
+        assertEquals("another one on the same page", 0, t.sidewaysMove("5/android.view.View/5000", -1, -1, 300, 5000))
+        assertEquals("a native row tells how far", 44, t.sidewaysMove("7/RecyclerView/0", 44, 0, 0, 0))
+    }
 }
