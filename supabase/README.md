@@ -82,3 +82,18 @@ curl.exe -i -X POST https://<project-ref>.supabase.co/functions/v1/metrics -H "C
    ```powershell
    ml\.venv\Scripts\python ml/collector_ingest.py --pull
    ```
+
+## קריאה לבדיקה היומית (`daily-read`)
+
+הפונקציה נותנת לבדיקה היומית בענן ([docs/daily-check.md](../docs/daily-check.md)) לקרוא בלבד: דיווחי טעויות מהימים האחרונים **בלי תמונות**, בלי מזהה התקנה ובלי שעה, מספר הצילומים השגרתיים, ושורות המדדים המצטברים. היא לא מוחקת ולא כותבת. רשימת השדות: `functions/daily-read/pick.ts`.
+
+דיווח שכבר נמשך למחשב נמחק מהשרת, ולכן לא יופיע כאן.
+
+פריסה (פעם אחת): ליצור בדשבורד סוד `DAILY_READ_TOKEN` (מחרוזת אקראית, לפחות 24 תווים), ואז:
+```powershell
+npx supabase db push
+npx supabase functions deploy daily-read --no-verify-jwt
+```
+שימו לב: `db push` מריץ גם מיגרציות קודמות שעוד לא נפרסו, ובהן `20261228000000_storage_retention.sql`, שמוחקת דיווחים וצילומים בני יותר מ-14 יום. אם עוד לא רוצים אותה, מריצים ב-SQL Editor רק את השורה של `20261229000000_daily_read.sql`.
+
+בסביבת הענן הסוד נשמר כ-Network secret לכתובת `<project-ref>.supabase.co`, בכותרת `X-Read-Token`.
