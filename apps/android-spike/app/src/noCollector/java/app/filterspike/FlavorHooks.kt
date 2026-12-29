@@ -31,7 +31,10 @@ object FlavorHooks {
     fun coverPixels(service: FilterService, bmp: Bitmap, windowOffset: Rect, scan: CoverScan): Any? = null
     @Suppress("UNUSED_PARAMETER")
     fun onCovers(service: FilterService, scan: CoverScan, pixels: Any?, shown: List<IntArray>, waiting: List<IntArray>) {}
-    fun onCoversReleased() {}
+    @Suppress("UNUSED_PARAMETER")
+    fun onScanDiscarded(service: FilterService, scan: CoverScan) {}
+    @Suppress("UNUSED_PARAMETER")
+    fun onCoversReleased(why: String) {}
     fun onCoversCleared() {}
 
     fun onHomeCreate(activity: Activity, column: ViewGroup) {}
