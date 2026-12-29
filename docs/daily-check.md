@@ -21,7 +21,7 @@ check here. Nothing in it is tied to one product: to move it to another agent (e
 5. `docs/TODO.md`: only the lines changed since yesterday, and dates that have arrived (e.g. the free Kaggle GPU quota).
 
 Not readable from the cloud yet (29 Dec 2026): error reports and routine captures (Supabase, no key, host blocked),
-usage metrics (same), rented VAST machines and balance (no key, host blocked), Play Console vitals (only what comes by mail).
+usage metrics (same), rented VAST machines and balance (host allowed, no key), Play Console vitals (only what comes by mail).
 When one of these opens up, add it here.
 
 ## Report
