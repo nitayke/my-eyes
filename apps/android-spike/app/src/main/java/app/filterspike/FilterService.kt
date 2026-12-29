@@ -719,6 +719,8 @@ class FilterService : AccessibilityService() {
             "pos=${e.scrollY}/${e.maxScrollY} y=${scroll.y.toInt()} v=${scroll.velocity.toInt()}" }
         when (kind) {
             ScrollTracker.Kind.UNKNOWN -> return onMotion("scroll", SCROLL_DEBOUNCE_MS)
+            // The covers stay where they are for this one event; the scan below measures them again. In a display capture that scan could not see what is under them.
+            ScrollTracker.Kind.FIRST -> if (usesDisplayCapture()) return onMotion("scroll", SCROLL_DEBOUNCE_MS)
             ScrollTracker.Kind.VERTICAL -> onContentMoved()
             ScrollTracker.Kind.LIST -> probeList(e)
             ScrollTracker.Kind.HORIZONTAL -> slide(e)   // the rescan below places new ones

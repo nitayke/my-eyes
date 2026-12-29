@@ -22,6 +22,11 @@ class ScrollTracker {
         HORIZONTAL,
         /** The event carries no usable distance: the old path (drop covers, rescan). */
         UNKNOWN,
+        /**
+         * The first position of a scroller that tells no distance: how far it came is not known, the next event tells. Chrome's page does so at the first scroll after every visit, next to the
+         * real distance of another view, and all the covers came down for it (29 Dec 2026).
+         */
+        FIRST,
         /** Another scroller of the same gesture already drives [y]: counting both doubles it. */
         DUPLICATE,
         /**
@@ -126,7 +131,7 @@ class ScrollTracker {
             else -> null
         }
         if (hasDelta && maxScrollY > 0 && scrollY >= 0) lastScrollY[key] = scrollY
-        if (move == null) return Kind.UNKNOWN
+        if (move == null) return if (maxScrollY > 0 && scrollY >= 0) Kind.FIRST else Kind.UNKNOWN
         lockKey = key
         lockHasDelta = hasDelta
         addMove(move, now, sentAt)
