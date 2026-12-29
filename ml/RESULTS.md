@@ -3384,3 +3384,17 @@ Balanced thresholds, both views as the mean of their logits, same rows as the th
 - **The misses are not swimwear.** By search: swimwear, lingerie, beach, pool 10 of 243 missed; gym, crop tops, leggings 3 of 133; weddings and bridal 10 of 20; the sets `feed` and `phone` 37 of 213; the rest 6 of 135. Strict misses 32 of 744. 35 of the 66 have `strong` < .03; whether their labels are right was not checked.
 - **Level-3 clothing covered at level 2: 147 of 520** (137 of 428 bare shoulders). By guide v9 these are too much for a level-2 user.
 - Against the teachers: 2.9% needless at 97% found on 113 exposed / 615 needless DEV regions; the v9 teachers had 2.1% on nearly the same rows (118 / 623, "f34"; its share found is not written there), so not a paired comparison. The v9 teachers' answers on the level-2 rows of the whole locked test were not measured.
+
+**What fewer covers at level 2 would cost without a training** (same rows and features; thresholds read off the rows they are judged on):
+
+| `t_strong` | found of 744 | needless of 3,278 | level-3 clothing covered, of 520 |
+|---|---|---|---|
+| .098 (now) | 678 | 29 | 147 |
+| .13 | 664 | 26 | 131 |
+| .20 | 650 | 23 | 107 |
+| .30 | 635 | 20 | 85 |
+
+- A higher bar frees mostly level-3 clothing and pays about two misses for three of them: not worth it as a default (the relaxed setting is .287 already).
+- A higher nudity bar for men alone (.30 where man >= .5 and woman < .3): 3 of the 14 men are freed, 3 more of 695 nude pictures are missed. No.
+- `strong` fitted from all 15 outputs (logistic, five folds by search): level-3 clothing covered at 91% found 143 -> 122 of 520 (-4.4 points, 95% interval -8.5 to 0.0), needless unchanged. Free, needs no change in the app, but at the edge of the noise: try it again on the next model's outputs, not alone.
+- The usual "needless" number leaves out level-3 clothing. Counted as a level-2 user sees it, 176 of 3,798 (4.6%) are covered for nothing, not 0.9%.
