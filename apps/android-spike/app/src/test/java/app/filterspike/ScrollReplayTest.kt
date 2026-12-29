@@ -81,17 +81,17 @@ class ScrollReplayTest {
     @Test
     fun thePositionOfAPageInChromeHelps() {
         val motions = ScrollReplay.recordedGestures() + ScrollReplay.handMade(12)
-        fun run(positions: Boolean, lag: Long): Score {
+        fun run(positions: Int, lag: Long, lead: Int, frame: Int, draw: Double = 40.0): Score {
             val s = Score()
             for ((i, m) in motions.withIndex()) {
                 val (t, pages) = ScrollReplay.webEvents(tape(m, 90, 500L + i), 900L + i); val f = first(t)
-                s.add(play(t, ScrollReplay.Web(f, pages, positions, lag), f))
+                s.add(play(t, ScrollReplay.Web(f, pages, positions, lag, lead, frame, draw), f))
             }
-            println("== chrome, positions=$positions lag=$lag: ${s.line()}")
+            println("== chrome, pos=$positions lag=$lag lead=$lead frame=$frame draw=$draw: ${s.line()}")
             return s
         }
-        val before = run(false, 0); val after = run(true, 0); val late = run(false, 20); val both = run(true, 20)
-        assertTrue("${before.mean} -> ${after.mean}", after.mean < before.mean)
-        assertTrue("${late.mean} -> ${both.mean}", both.mean < late.mean)
+        val before = run(0, 20, 0, 0); val place = run(0, 20, 0, 50); val now = run(1, 20, 0, 50); run(1, 20, 40, 50)
+        assertTrue("the frame of a screenshot: ${before.wholeShows} -> ${place.wholeShows}", place.wholeShows < before.wholeShows && place.mean < before.mean)
+        assertTrue("the page's position: ${place.wholeShows} -> ${now.wholeShows}", now.wholeShows < place.wholeShows && now.mean < place.mean)
     }
 }

@@ -123,7 +123,9 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   Not with a display capture (`peekWhy` "carousel" there). Off: `exp.txt` `slide=0`. Log line `sideways: row [...] covers ride=`.
 - **Chrome (29 Dec 2026, phone logs):** the WebView's scrollY is in the same px as the FrameLayout's deltas (equal within 1 px at the end of a gesture; not when the page is zoomed) and its first event of a gesture comes
   ~95 ms earlier. So `ScrollTracker.page` uses it as one more sample of the way (`Kind.POSITION`), once a whole gesture showed that both agree. A first event that tells only a position no longer drops the covers (`Kind.FIRST`).
-  Carousels there tell only `scrollX` (`sideways`). `exp.txt`: `webpos=0` = distances only, `weblag=<ms>` = take Chrome's events as that much older. Replay: covers off by 36 -> 29 px on average.
+  Carousels there tell only `scrollX` (`sideways`). Chrome's events tell a place BEFORE the screen shows it (Redmi 13, against the frames of a recording: distances ~52 ms, positions ~28), so a
+  screenshot there is matched with a place told 50 ms earlier than elsewhere (`webFrameLag`). Without that every cover of a scan in motion hangs behind its photo. `exp.txt`: `webpos` (0 = distances only, 2 = positions only until the first
+  distance), `weblag` (positions this much older than distances, 20), `webframe` (50), `weblead` / `lead` (draw for a moment later, 0). Replay, covers off on average: 84 px, with `webframe` 53, with the positions too 47.
 - **`ScrollReplayTest`** plays 126 recorded gestures and 84 made-up ones with the way of 26 Dec and today's, and fails if any kind of gesture shows more of a photo than before.
   In a feed: edges off their photos 31 -> 16 px (p95 137 -> 71), slips over 5 dp 17% -> 2.6% of the frames, photo that shows 121 -> 16 px. Change the constants only with it.
   Single runs are another matter: in 17 of 2,100 (every gesture at 10 timings) a strip over 24 px showed for longer than before, by 0.2 s at most (a finger rubbing to and fro, the pager).

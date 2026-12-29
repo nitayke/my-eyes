@@ -91,16 +91,22 @@ class ScrollTracker {
     /** The page of the browser that the user left, and where it stood: back there its first event can be measured at once. */
     private var leftKey: String? = null
     private var leftPos = 0f
-    /** Windows of such pages: what they tell is this much older than the event says, ms (`exp.txt` `weblag`). */
     private val pageWindows = HashSet<Int>()
-    var webLagMs = 0L
-    /** `exp.txt` `webpos=0`: the positions are not used. */
-    var usePositions = true
+    /** A page is scrolling: its events are ahead of the screen, unlike those of other apps. */
+    val inPage get() = pageWindows.isNotEmpty()
+    /** The page's word is this much older than a distance sent at the same moment, ms (`exp.txt` `weblag`; Redmi 13, 29 Dec 2026: 19-24). */
+    var webLagMs = 20L
+    /** [ScrollPath.lead] while [inPage] (`exp.txt` `weblead`), and elsewhere (`lead`). */
+    var webLead = 0.0
+    var lead = 0.0
+        set(v) { field = v; path.lead = v }
+    /** `exp.txt` `webpos`: 0 = the positions are not used, 1 = all of them, 2 = only until the first distance of a scroll. */
+    var positions = 1
 
     fun onAppChanged() {
         if (!zero.isNaN()) { leftKey = pageKey; leftPos = zero + counted }
         pageKey = null; zero = Float.NaN; pageAt = 0L; countedAt = 0L; sincePage = 0f
-        pageWindows.clear()
+        pageWindows.clear(); path.lead = lead
         lockKey = null
         lockHasDelta = false
         deltaWindows.clear()
@@ -151,8 +157,8 @@ class ScrollTracker {
         val key = "$windowId/$className"
         if (now - lastAt > IDLE_MS) lockKey = null          // a new gesture
         val isPage = !hasDelta && maxScrollY > 0 && scrollY >= 0 && className.endsWith("WebView")
-        if (isPage) pageWindows += windowId
-        val sent = if (windowId in pageWindows) sentAt - webLagMs else sentAt
+        if (isPage) { pageWindows += windowId; path.lead = webLead }
+        val sent = if (isPage) sentAt - webLagMs else sentAt
         if (sent - max(pageAt, countedAt) > ScrollPath.SURE_MS) { atRest(); setOffAt = sent }
         if (isPage && pageKey == null && key == leftKey) {
             deltaWindows += windowId
@@ -207,10 +213,10 @@ class ScrollTracker {
         val far = FIRST_STEP_PX + TOP_SPEED * (sent - max(pageAt, setOffAt)).coerceAtLeast(0) + if (countedAt >= setOffAt) TOP_SPEED * FIRST_MS else 0f
         val step = abs(pos - pagePos)
         pagePos = pos; pageAt = sent; sincePage = 0f
-        if (!usePositions || zero.isNaN()) return false
+        if (positions == 0 || zero.isNaN()) return false
         if (step > far) { zero = Float.NaN; return false }
         val offset = pos - zero
-        if (sent <= countedAt || offset == y) return false
+        if (sent <= countedAt || offset == y || positions == 2 && countedAt >= setOffAt) return false
         path.moved(offset, offset - y, sent.toDouble())
         y = offset
         return true

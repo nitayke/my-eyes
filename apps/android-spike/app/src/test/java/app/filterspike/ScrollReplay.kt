@@ -311,31 +311,32 @@ internal object ScrollReplay {
     }
 
     /**
-     * A scroll of Chrome, as in the logs of 29 Dec 2026: the distances of [t], and the page's position at once when it sets off and then every 95 to 160 ms, each telling what was on the screen 10 to 30 ms before.
+     * A scroll of Chrome, as in the logs of 29 Dec 2026: the distances of [t], and the page's position at once when it sets off and then every 95 to 160 ms, each telling a place
+     * that the screen shows only later (distances ~52 ms, positions ~28 ms).
      * A page event's move is where the page is.
      */
     fun webEvents(t: Tape, seed: Long): Pair<Tape, List<Event>> {
         val r = Random(seed)
-        fun late() = 10 + r.nextDouble() * 20
         var told = 0
         val dist = ArrayList<Event>()
-        for (e in t.events) { val at = t.motion.at(e.sent - late()); if (at != told) dist += Event(e.sent, e.came, at - told); told = at }
+        for (e in t.events) { val at = t.motion.at(e.sent + 52 + r.nextGaussian() * 12); if (at != told) dist += Event(e.sent, e.came + 30, at - told); told = at }
         val end = t.motion.at(t.motion.end); val last = t.events.lastOrNull()
-        if (last != null && told != end) dist += Event(last.sent + 100, max(last.sent + 102, last.came + 1), end - told)
+        if (last != null && told != end) dist += Event(last.sent + 100, max(last.sent + 132, last.came + 31), end - told)
         val pages = ArrayList<Event>()
         var at = 0.0; var pos = 0; var next = 0.0
         while (at < t.motion.end + 200) {
-            val p = t.motion.at(at - late())
+            val p = t.motion.at(at + 28 + r.nextGaussian() * 25)
             // The last word is missing now and then: the distances tell the last few px alone.
-            if (p != pos && at >= next && !(at > t.motion.end && r.nextInt(3) > 0)) { pages += Event(at, at + 2 + r.nextDouble() * 6, p); pos = p; next = at + 95 + r.nextDouble() * 65 }
+            if (p != pos && at >= next && !(at > t.motion.end && r.nextInt(3) > 0)) { pages += Event(at, at + 25 + r.nextDouble() * 20, p); pos = p; next = at + 95 + r.nextDouble() * 65 }
             at += t.frameMs
         }
         return Tape(t.motion, t.frameMs, t.photos, dist, t.scans, t.frames, t.top, t.bottom) to pages
     }
 
     /** The covers of a page in Chrome. [positions]: the page's position is used too; [lag]: ms that its events are taken to be late. One scroll came before, so it is known where the page is. */
-    class Web(first: List<Box>, private val pages: List<Event>, positions: Boolean, lag: Long) : Way {
-        private val tracker = ScrollTracker().apply { usePositions = positions; webLagMs = lag }
+    class Web(first: List<Box>, private val pages: List<Event>, positions: Int, lag: Long, lead: Int = 0, private val frameLag: Int = 0, private val drawMs: Double = 40.0) : Way {
+        private val tracker = ScrollTracker().apply { this.positions = positions; webLagMs = lag; webLead = lead.toDouble() }
+        private val shown = ArrayDeque<Pair<Double, List<Drawn>>>()
         private val glide = CoverGlide(tracker.path)
         private val board = CoverBoard<Box>()
         private var next = 0
@@ -352,13 +353,16 @@ internal object ScrollReplay {
         override fun touch(t: Double) { tracker.path.held(t + T0) }
         override fun scan(s: Scan) {
             pagesUntil(s.done)
-            val at = s.asked - FRAME_LAG + T0; val now = s.done + T0
+            val at = s.asked - FRAME_LAG - frameLag + T0; val now = s.done + T0
             board.put(s.boxes.map(::ask), tracker.path.offset(at, now), tracker.path.wobble(at, now), now, soft = true, melt = true)
         }
         override fun frame(t: Double): List<Drawn> {
             pagesUntil(t)
             glide.frame(t + T0); board.frame(t + T0, glide)
-            return board.pieces.filter { !it.leaving }.map { Drawn(it.cover.photo, it.top, it.bottom) }
+            // What is drawn now is on the screen [drawMs] later.
+            shown += t to board.pieces.filter { !it.leaving }.map { Drawn(it.cover.photo, it.top, it.bottom) }
+            while (shown.size > 1 && shown[1].first <= t - drawMs) shown.removeFirst()
+            return shown.first().second
         }
         private companion object { const val T0 = 10_000L }
     }

@@ -27,6 +27,8 @@ class ScrollPath {
 
     /** `exp.txt` `glide=0`: stand where the last event was, as before 27 Dec 2026. */
     var foretell = true
+    /** What is drawn now is seen this much later, ms, less what the app's events are ahead of its own picture: covers are drawn for that moment. */
+    var lead = 0.0
 
     private fun t(i: Int) = at[i % SIZE]
     private fun p(i: Int) = y[i % SIZE]
@@ -75,7 +77,7 @@ class ScrollPath {
     private fun ahead(time: Double): Float {
         if (!foretell) return 0f
         val last = n - 1
-        var s = min(time - t(last), CAP_MS)
+        var s = min(time - t(last), CAP_MS + lead)
         if (heldAt > t(last) - STEP_MS) s = min(s, heldAt - t(last))
         if (s <= 0) return 0f
         val v = speed(last)

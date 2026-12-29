@@ -128,8 +128,10 @@ class FilterService : AccessibilityService() {
     /** Vertical scroll offset from scroll events: covers ride along with it instead of a veil. */
     private val scroll = ScrollTracker().apply {
         path.foretell = Exp.int("glide", 1) == 1
-        usePositions = Exp.int("webpos", 1) == 1
-        webLagMs = Exp.int("weblag", 0).toLong()
+        positions = Exp.int("webpos", 1)
+        webLagMs = Exp.int("weblag", 20).toLong()
+        webLead = Exp.int("weblead", 0).toDouble()
+        lead = Exp.int("lead", 0).toDouble()
     }
     /** Tree worker only. */
     private val listProbe = ListScrollProbe()
@@ -1090,7 +1092,9 @@ class FilterService : AccessibilityService() {
      * The moment that the frame which just arrived shows (uptimeMillis). A screenshot is of what was on the screen when it was asked for, not when it arrived 50-100 ms later:
      * taking the offset at arrival put the covers of a scan 40 px off while scrolling (phone logs, 26 Dec 2026).
      */
-    private fun frameTime(): Double = (lastCaptureAt - FRAME_LAG_MS).toDouble()
+    private fun frameTime(): Double = (lastCaptureAt - FRAME_LAG_MS - if (scroll.inPage) webFrameLag else 0).toDouble()
+    /** Chrome's events are ahead of its picture (~50 ms on the Redmi 13), so a screenshot shows a place that they told that much earlier. `exp.txt` `webframe`. */
+    private val webFrameLag = Exp.int("webframe", 50)
 
     /** The content's scroll offset at [time], as far as the events until now tell. */
     private fun anchorAt(time: Double): Float = scroll.path.offset(time, SystemClock.uptimeMillis().toDouble())
