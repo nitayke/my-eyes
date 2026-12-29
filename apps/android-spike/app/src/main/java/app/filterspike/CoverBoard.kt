@@ -92,6 +92,10 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
     private var row: Row? = null
     /** A photo of this row was as wide as the row: they come in to the full width. */
     private var paged = false
+    /** Its photos are covered all along: what comes in is covered too until a scan tells, as it was when such covers stood still. The outermost covers reach to its ends. */
+    private var full = false
+    private var first: Piece<C>? = null
+    private var final: Piece<C>? = null
     /** A row is known whose covers go with it. */
     val slides get() = row != null
 
@@ -193,6 +197,10 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
             p.openLeft = p.rides && p.box[0] <= r!!.left + SIDE_EDGE_PX
             p.openRight = p.rides && p.box[2] >= r!!.right - SIDE_EDGE_PX
         }
+        val riding = list.filter { it.rides && !it.leaving }
+        full = r != null && riding.size > 1 && riding.sumOf { (min(it.box[2], r.right.toFloat()) - max(it.box[0], r.left.toFloat())).toDouble() } >= (r.right - r.left) * FULL_ROW
+        first = if (full) riding.minByOrNull { it.box[0] } else null
+        final = if (full) riding.maxByOrNull { it.box[2] } else null
     }
 
     private fun rowHas(b: FloatArray): Boolean {
@@ -308,6 +316,8 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
                 val room = max(0f, min(if (paged) UNKNOWN else if (rowPhoto > 0) rowPhoto else p.box[3] - p.box[1], (r.right - r.left).toFloat()) - w)
                 if (p.openRight && mid > 0) p.right += min(mid, room)
                 if (p.openLeft && mid < 0) p.left -= min(-mid, room)
+                if (p === final && mid > 0) p.right = max(p.right, r.right.toFloat())
+                if (p === first && mid < 0) p.left = min(p.left, r.left.toFloat())
                 p.cutLeft = p.left < r.left; p.cutRight = p.right > r.right
                 p.left = max(p.left, r.left.toFloat()); p.right = min(p.right, r.right.toFloat())
             }
@@ -359,6 +369,8 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
 
         /** A cover this wide, as a share of its row, does not go along with it. */
         private const val WHOLE_ROW = 0.85f
+        /** Covers over this share of a row's length: all its photos are covered, the rest is the gaps. */
+        private const val FULL_ROW = 0.8f
         /** ... and one of which less than this share of the height is in the row does not belong to it. */
         private const val IN_ROW = 0.8f
         /** A photo that ends this near to the row's end is cut there. */

@@ -66,6 +66,20 @@ class SideScrollTest {
         assertTrue(b.at("photo").cutLeft)
     }
 
+    /** Redmi 13, a row of covered photos in Chrome: covers that stood still hid what came in, covers that go along left it open until the next scan. */
+    @Test fun aRowThatIsCoveredAllAlongStaysCovered() {
+        val b = CoverBoard<String>(); val s = SideScroll()
+        b.put(listOf(ask("a", 0, 500, 340, 900), ask("b", 360, 500, 700, 900), ask("c", 720, 500, 1060, 900)), 0f, 0f, 0.0, soft = false)
+        s.moved("r", 300, 1000.0); b.slide(null, s.before); b.slide(CoverBoard.Row(0, 480f, 1080, 920f), s.before)
+        b.draw(s, 2000.0)
+        assertEquals(420f, b.at("c").left, 1f); assertEquals(1080f, b.at("c").right, 0f)
+        assertEquals(400f, b.at("b").right, 1f)
+        // A scan finds that the next one needs no cover: nothing is held any more.
+        b.put(listOf(ask("b", 60, 500, 400, 900), ask("c", 420, 500, 760, 900)), 0f, 0f, 2100.0, soft = true, x = s.x)
+        s.moved("r", 20, 2150.0); b.draw(s, 4000.0)
+        assertEquals(740f, b.at("c").right, 1f)
+    }
+
     /** A photo that the end of the row cut is covered as it comes in, as wide as its neighbour. */
     @Test fun aPhotoThatComesInIsCovered() {
         val b = CoverBoard<String>(); val s = SideScroll()
