@@ -3377,3 +3377,10 @@ Linear teacher on SigLIP base, fitted again with the new rows (weight 3); modest
 | the 705 rows where both rounds agree | 15.4% | -2.3 to +2.6 |
 
 **All noise.** 705 rows beside ~66,000 change nothing that can be measured here; only the linear teacher was tried, not a fine-tuned one. No more labels of this kind: f36 learns the new pictures from the teachers' answers.
+
+## Level 2 of f34m: where it still misses and covers too much (29 Dec 2026, locked v12, from the saved features, before f36)
+Balanced thresholds, both views as the mean of their logits, same rows as the thresholds were fitted on (the official five-fold numbers are in "f34"). No small-picture rule. No pictures were opened.
+- Found 678 of 744 level-2 phone regions; needless 29 of 3,278 (14 men, 9 modest women, 6 without a person).
+- **The misses are not swimwear.** By search: swimwear, lingerie, beach, pool 10 of 243 missed; gym, crop tops, leggings 3 of 133; weddings and bridal 10 of 20; the sets `feed` and `phone` 37 of 213; the rest 6 of 135. Strict misses 32 of 744. 35 of the 66 have `strong` < .03; whether their labels are right was not checked.
+- **Level-3 clothing covered at level 2: 147 of 520** (137 of 428 bare shoulders). By guide v9 these are too much for a level-2 user.
+- Against the teachers: 2.9% needless at 97% found on 113 exposed / 615 needless DEV regions; the v9 teachers had 2.1% on nearly the same rows (118 / 623, "f34"; its share found is not written there), so not a paired comparison. The v9 teachers' answers on the level-2 rows of the whole locked test were not measured.
