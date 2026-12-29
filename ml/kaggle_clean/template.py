@@ -1,4 +1,4 @@
-"""Free Kaggle CPU job: copies one source (packs of the long training, or .shard/.tar archives) without the pictures that may show a minor, proves that none is left, and only then sends the clean copy to the private R2 bucket (29 Dec 2026).
+"""Free Kaggle CPU job: copies some of our sources (packs of the long training, or .shard/.tar archives) without the pictures that may show a minor, proves that none is left, and only then sends the clean copy to the private R2 bucket (29 Dec 2026).
 Nobody opens a flagged picture: they are found by file name and by sha1 and never decoded. Other files (weights, scores, lists) are copied as they are, but archives of any other kind stop the job.
 
 A pack = <name>_<k>.bin + rows_<name>.json with "img": [file, offset, length] and "path". Without R2 (None) the clean copy stays in the job's private output.
@@ -13,9 +13,10 @@ import subprocess
 import sys
 import tarfile
 
-ROOT, OUT = os.environ.get("HP_ROOT", "/kaggle/input"), os.environ.get("HP_OUT", "/kaggle/working/clean")
-SOURCE, FLAGGED, SHA1, R2 = __WHERE__  # folder name of the source; file names; sha1 of files; (endpoint, bucket, prefix, id, secret, session token) or None. The token is short-lived and opens only this bucket
+ROOT = os.environ.get("HP_ROOT", "/kaggle/input")
+SOURCES, KEEP, FLAGGED, SHA1, R2 = __WHERE__  # folder names of the sources; keep the clean copies as the job's private output too (at most 20 GB); file names; sha1 of files; (endpoint, bucket, prefix, id, secret, session token) or None. The token is short-lived and opens only this bucket
 NAMES = {os.path.basename(v.replace("\\", "/")) for v in FLAGGED}
+OUT = os.environ.get("HP_OUT", "/kaggle/working/clean" if KEEP or not R2 else "/tmp/clean")
 SHA1, COUNT, FOUND = set(SHA1), collections.Counter(), set()
 PICTURES = (".look.tar", "look.tar")  # samples made to be looked at: not needed anywhere, never copied
 
@@ -86,12 +87,14 @@ def prove(d):
         sys.exit(f"{left} flagged pictures are still in the copy: nothing is sent")
 
 
-def main():
-    hits = [d for d in glob.glob(f"{ROOT}/**/{SOURCE}", recursive=True) if os.path.isdir(d)]
+def clean(source, s3):
+    COUNT.clear(), FOUND.clear()
+    hits = [d for d in glob.glob(f"{ROOT}/**/{source}", recursive=True) if os.path.isdir(d)]
     if len(hits) != 1:
-        sys.exit(f"{SOURCE}: {hits}")
+        sys.exit(f"{source}: {hits}")
+    out = f"{OUT}/{source}"
     for d, _, files in os.walk(hits[0]):
-        to = os.path.join(OUT, os.path.relpath(d, hits[0]))
+        to = os.path.normpath(os.path.join(out, os.path.relpath(d, hits[0])))
         os.makedirs(to, exist_ok=True)
         done = set()
         for f in files:
@@ -103,31 +106,40 @@ def main():
             if f.endswith((".shard", ".tar")):
                 archive(f"{d}/{f}", f"{to}/{f}")
             elif f.endswith((".bin", ".zip", ".gz", ".parquet", ".npy", ".7z")):
-                sys.exit(f"{f}: may hold pictures and no rows file names them")
+                sys.exit(f"{source}/{f}: may hold pictures and no rows file names them")
             elif f.lower().endswith((".jpg", ".jpeg", ".png", ".webp")) and bad(f, open(f"{d}/{f}", "rb").read()):
                 COUNT["dropped"] += 1
             else:
                 with open(f"{d}/{f}", "rb") as a, open(f"{to}/{f}", "wb") as b:
                     while v := a.read(1 << 24):
                         b.write(v)
-    print(SOURCE, dict(COUNT), "flagged names found here:", len(FOUND), flush=True)
-    prove(OUT)
-    print("proved: none is left", flush=True)
-    json.dump(dict(source=SOURCE, **COUNT, flagged_found=len(FOUND)), open(f"{OUT}/CLEAN.json", "w"))
-    if not R2:
+    n = dict(source=source, **COUNT, flagged_found=len(FOUND))
+    prove(out)
+    print(n, "- proved: none is left", flush=True)
+    json.dump(n, open(f"{out}/CLEAN.json", "w"))
+    if not s3:
         return
-    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "boto3"], check=True)
-    import boto3
-    end, bucket, prefix, key, secret, token = R2
-    s3 = boto3.client("s3", endpoint_url=end, aws_access_key_id=key, aws_secret_access_key=secret, aws_session_token=token, region_name="auto")
-    for f in sorted(glob.glob(f"{OUT}/**/*", recursive=True)):
+    bucket, prefix, size = R2[1], R2[2], 0
+    for f in sorted(glob.glob(f"{out}/**/*", recursive=True)):
         if os.path.isfile(f):
-            name = f"{prefix}/{os.path.relpath(f, OUT)}"
+            name = f"{prefix}/{source}/{os.path.relpath(f, out)}"
             s3.upload_file(f, bucket, name)
             if s3.head_object(Bucket=bucket, Key=name)["ContentLength"] != os.path.getsize(f):
                 sys.exit(f"{name}: the size in R2 is wrong")
-            os.remove(f)
-    print("sent", flush=True)
+            size += os.path.getsize(f)
+            if not KEEP:
+                os.remove(f)
+    print(f"{source}: sent {size / 1e9:.2f} GB", flush=True)
+
+
+def main():
+    s3 = None
+    if R2:
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "boto3"], check=True)
+        import boto3
+        s3 = boto3.client("s3", endpoint_url=R2[0], aws_access_key_id=R2[3], aws_secret_access_key=R2[4], aws_session_token=R2[5], region_name="auto")
+    for v in SOURCES:
+        clean(v, s3)
 
 
 if __name__ == "__main__":

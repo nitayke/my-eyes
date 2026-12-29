@@ -42,6 +42,8 @@ def one(name):
 
 
 def teacher(n):
+    if n.endswith(".pt"):  # merged before (dataset modesty-teachers-v9)
+        return one(n)
     if "+" in n or n.startswith("lp"):
         sys.path.insert(0, app)
         import merge_teachers as mt
