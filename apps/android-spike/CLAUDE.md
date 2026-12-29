@@ -181,6 +181,13 @@ content events no longer raise the veil; SMART mode not re-tested); battery (unm
 the debounce (phone, 14 Dec 2026): `ScanRecord.latencyMs` runs from the motion, so touch scans show latency minus
 capture/convert/infer of ~250 ms (220 ms debounce); scans while scrolling start at once (residual ~18 ms).
 Collector: "covered for nothing" on a real cover and the whole flow on a real phone are untested (10 Dec 2026).
+- **Where slow covers come from (30 Dec 2026, scan log of a day on the Redmi, 0.6.7-spike, 697 covers that came up while scrolling, many from repeated test pages):** covered at the first
+  look: ~0.7 s after the photo's first 100 px (0.3 wait for the screenshot, 0.4 capture to cover). Of 500 with a known entry time 230 took over 1 s: 128 were judged "no" while cut at the bottom
+  (about half in sight), 35 had no region yet, 25 first looks, 25 judged "no" in another cut, 17 waited for the second look. The cover's look costs only ~0.03 s.
+- **Faster scans while scrolling do not pay (30 Dec 2026, a trial build; its code was not merged):** the next screenshot at once instead of at the next scroll event: 343 instead of ~440 ms
+  between scans, 22-24% more scans a minute, app CPU 88 -> 94% of a core in Chrome, 85 -> 97% in YouTube. On 30 photos seen both ways (same Chrome page, 3 runs each) the cover came 49 ms
+  earlier in the median, and no earlier on average (+18 ms, standard error 45). Battery was not measured.
+- **`monkey` turns auto-rotate on when it ends:** open apps with `am start`.
 
 ## Battery test
 `tools/battery_ab.sh start|status|pull|stop` (15 Dec 2026, not yet run on the phone): needs wireless adb (USB charges).
