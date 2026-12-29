@@ -14,7 +14,7 @@ datasets = ["f27-inputs", "f32-inputs", "f34-state", "teachers-v9", "f36-lists"]
 run = dict(name=f"f36{part}", gpu=1, seed=dict(b=1).get(part, 0), teachers="teacher_ft19x6_lp1v9_raw.pt=40:40,teacher_ft20.pt=30:30,teacher_lp2v9.pt=30:30", patch_from="0", init="f34m_raw.pt", nude_mix=.15, bs=512, fresh_bs=256, buffer=16000, warm=300, saves=6,
            log_every=250, compile=2, resume=1, two=1, trust=0, same_view=1, same_jitter=1, dropout=0.0, phone_share=.07, app_share=.08, phone_min=150, strata="0.25,0.2,0.15", out_weight="1,1.2,1.2,0.3,1.5,2", soft_pos="1,1,1,1,2,2", zone_weight=.3, patch=5.0,
            feat_end=.3, held_public=6000, held_from="oi_fetch3,oi_fetch4,oi_fetch5")
-run.update(spec, steps=steps)
+run.update(spec, steps=steps, pause=500)
 if part == "check":
     run.update(gpu=0, two=2, steps=16, pause=0, bs=32, fresh_bs=16, buffer=128, warm=4, saves=1, log_every=2, exam_cut=200, held_public=600, settle=2)
 if part == "try":

@@ -1,12 +1,14 @@
 {
  "name": "f36",
  "change": "new pictures: 126,824 of borderline clothing (ml/kaggle_women), a fifth of the views, answered by the teachers of guide v9, those at the border of levels 2 and 3 and men that f34m covers for nothing more often (more36.json); goes on from f34m, everything else is f34b's recipe; two runs with other seeds, their mean is judged",
- "where": "kaggle",
- "hours": 8,
+ "where": "vast",
+ "hours": 10,
  "runs": 2,
  "kernels": [
   "clean-base",
   "clean-oi",
+  "long-pack-oi7",
+  "social",
   "women-p0",
   "women-p1",
   "women-p2",
@@ -18,8 +20,10 @@
   "draw-p3"
  ],
  "datasets": [
-  "teachers-v9",
+  "f27-inputs",
+  "f32-inputs",
   "f34-state",
+  "teachers-v9",
   "f36-lists"
  ],
  "run": {
@@ -28,7 +32,9 @@
   "shares": "/women/=0.2,/social/=0.17,/draw/=0.06,/phone_synth_emoji/=0.01",
   "drop": "drop.json,minors.json,drop32.json,drop34.json,drop36.json",
   "steps": 30000,
-  "pause": 500,
-  "more": "more36.json"
- }
+  "pause": 0,
+  "more": "more36.json",
+  "teachers": "teacher_ft19x6_lp1v9_raw.pt=40:40,teacher_ft20.pt=30:30,teacher_lp2v9.pt=30:30"
+ },
+ "alone": true
 }
