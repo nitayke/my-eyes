@@ -37,7 +37,7 @@
 > התמונה הבעייתית מכוסה.
 >
 > ✓ הכול על הטלפון: מודל בינה מלאכותית שרץ על המכשיר עצמו. בלי VPN, בלי תעודת הצפנה ובלי שרת שהגלישה עוברת דרכו.
-> ✓ פרטיות מלאה: שום צילום מסך, תמונה או טקסט מהמסך לא נשמרים ולא יוצאים מהטלפון. לצורך שיפור הדיוק נשלחים פעם ביום נתוני שימוש אנונימיים ומצטברים בלבד בלי שום מזהה (אפשר לכבות בכל רגע ולראות בהגדרות בדיוק מה נשלח).
+> ✓ פרטיות מלאה: שום צילום מסך, תמונה או טקסט מהמסך לא נשמרים ולא יוצאים מהטלפון. רק אם תסכימו, נשלחים פעם ביום נתונים מצטברים בלי שום מזהה, כדי לשפר את הדיוק (אפשר להתחרט בכל רגע ולראות בהגדרות בדיוק מה נשלח).
 > ✓ שלוש רמות סינון, מעירום בלבד ועד סינון מורחב, ובורר רגישות.
 > ✓ בלי כיסויים בבנקים: באפליקציות בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.
 > ✓ בשליטה שלכם: אפשר לכבות את הסינון בכל רגע בהגדרות הנגישות, ולהסיר את האפליקציה כרגיל.
@@ -45,8 +45,11 @@
 > **שימוש בשירות הנגישות (AccessibilityService API):**
 > כדי לראות מה מוצג על המסך ולכסות תמונות בזמן אמת, האפליקציה משתמשת ב-API של שירותי הנגישות
 > של אנדרואיד. השירות מצלם את האפליקציה הפתוחה כשהמסך משתנה, וקורא את רשימת החלונות ואת מבנה
-> החלון (איפה יש תמונות). הצילום נבדק על הטלפון ונמחק מיד. שום תמונה או טקסט
-> מהמסך לא נשמרים, לא נשלחים ולא משותפים.
+> החלון (איפה יש תמונות). הצילום נבדק על הטלפון ונמחק מיד. שום צילום מסך, תמונה או טקסט
+> מהמסך לא נשמרים ולא נשלחים.
+> רק אם תסכימו, נאספים דרך השירות ונשלחים אלינו פעם ביום: אפליקציות מותקנות (עד 6, מתוך רשימה קבועה של אפליקציות
+> נפוצות, המובילות במספר הכיסויים), נתוני אבחון, נתוני ביצועים, ופעולות באפליקציה כמו מספר הכיסויים והלחיצות. המטרה: למדוד
+> כיסויים מיותרים, לשפר את הדיוק ולמצוא תקלות.
 > לפני ההפעלה מוצג באפליקציה הסבר מלא, והשירות לא פועל בלי אישור שלכם.
 >
 > המודל ממשיך להשתפר דרך עדכוני האפליקציה. לפעמים יהיה כיסוי מיותר, ולפעמים תמונה תתפספס.
@@ -72,8 +75,8 @@
 > (Enay). Then open any app with photos, e.g. a public Wikipedia article about swimwear in
 > Chrome, and scroll: photos that match the chosen level are covered with a matte box. Level 2 is
 > the default. The service can be turned off at any time in Settings > Accessibility.
-> Optional statistics: a separate page after the disclosure has a switch (on by default, can be turned off) for aggregated daily counts.
-> In the app, Settings > "נתונים סטטיסטיים" (Statistics) has the same switch and "מה נשלח בפעם האחרונה"
+> Optional statistics: a separate consent page after the disclosure. Nothing is shared unless the user taps "אני מסכים/ה לשתף" (I agree
+> to share); "לא, תודה" (No, thanks) continues without it. In the app, Settings > "נתונים סטטיסטיים" (Statistics) has a switch and "מה נשלח בפעם האחרונה"
 > (What was sent last time), which shows the exact report.
 
 ### 3.3 Ads
@@ -114,8 +117,8 @@ No.
 - **"Is this data collected, shared, or both?"** Collected בלבד. Supabase הוא ספק שירות שמעבד בשמנו, וזה לא
   נחשב Shared לפי הגדרות Play.
 - **"Is this data processed ephemerally?"** No (נשמר עד 12 חודשים).
-- **"Is collection required or optional?"** Optional: דלוק כברירת מחדל (המשתמש, 17 בדצמבר 2026), אפשר לכבות בדף נפרד שמופיע אחרי מסך הגילוי, ובמתג בהגדרות.
-- 🆕 **סכמה 2 (17 בדצמבר 2026) לא דורשת שינוי בטופס:** שלושת השדות החדשים נכנסים ל-Other app performance data, שכבר מסומן, ו-Optional עדיין נכון (המשתמש יכול לכבות). עדכון דרך ה-API (`applications.dataSafety`) מחליף את כל ההצהרה בקובץ CSV, ולכן הבסיס הוא ה-CSV שיוצא מהמסוף ב-17 בדצמבר: [data_safety.csv](data_safety.csv). לחשבון השירות ניתנה באותו יום ההרשאה Manage policy declarations. שינוי: עורכים את ה-CSV ומריצים `apps/android-spike/tools/play_data_safety.py --commit`.
+- **"Is collection required or optional?"** Optional: כבוי עד שהמשתמש לוחץ "אני מסכים/ה לשתף" בדף ההסכמה שאחרי מסך הגילוי (המשתמש, 29 בדצמבר 2026), ואפשר לכבות במתג בהגדרות.
+- 🆕 **סכמה 2 (17 בדצמבר 2026) לא דורשת שינוי בטופס:** שלושת השדות החדשים נכנסים ל-Other app performance data, שכבר מסומן, ו-Optional עדיין נכון. עדכון דרך ה-API (`applications.dataSafety`) מחליף את כל ההצהרה בקובץ CSV, ולכן הבסיס הוא ה-CSV שיוצא מהמסוף ב-17 בדצמבר: [data_safety.csv](data_safety.csv). לחשבון השירות ניתנה באותו יום ההרשאה Manage policy declarations. שינוי: עורכים את ה-CSV ומריצים `apps/android-spike/tools/play_data_safety.py --commit`.
 - **לפני כל שינוי** ברשימת השדות: לעדכן את הטבלה הזו, את מדיניות הפרטיות ואת `docs/metrics.md` **לפני** העדכון.
 - הרשאת `INTERNET` היא ההרשאה היחידה במניפסט הממוזג של `playRelease` (נבדק 15 בדצמבר 2026); 🆕 מהגרסה שתכלול את שינויי 26 בדצמבר נוספת `POST_NOTIFICATIONS`, להתראה אחת כשהסינון נעצר. היא לא משנה את טופס ה-Data safety.
 
@@ -139,7 +142,7 @@ No (אין שימוש). אם Play שואל על `AD_ID`: האפליקציה לא
 > level the user chose. The window list and the foreground package name are used only to capture
 > the right window and to show no overlay at all in banking, payment, health and government apps.
 > Screenshots are processed in memory and discarded immediately. Screenshots and screen content are never stored,
-> transmitted or shared. Unless the user turns it off (a separate switch, on by default), aggregated daily counts are
+> transmitted or shared. Only if the user agrees (a separate consent page), aggregated daily data is
 > sent once a day: numbers of covers, taps that reveal or re-cover an image, scan times, CPU seconds used by the app, screen-on minutes while filtering,
 > scans made while the phone was thermally throttled, app and Android version,
 > phone model, filter level and days since install. Covers, reveals and re-covers are counted separately for up to six
@@ -172,10 +175,12 @@ No (אין שימוש). אם Play שואל על `AD_ID`: האפליקציה לא
 
 **Prominent disclosure:** in-app, shown before the user is sent to accessibility settings; the
 service stays idle until the user taps "I agree" (`DisclosureActivity`). It stands alone: Google does not allow it to be combined
-with other data disclosures, so the statistics choice is a page of its own after it (24 Dec 2026). Consent can be withdrawn
+with other data disclosures, so the consent to send the statistics is a page of its own after it (24 Dec 2026). **Rejected on 29 Dec 2026 (0.6.3):** the disclosure
+did not name Diagnostics, Other app performance data and Installed apps. Since 0.6.7 it names all four declared types and their purpose, and
+sharing is off until the user agrees. Consent can be withdrawn
 in the app.
 
-**Video link:** https://www.youtube.com/watch?v=KNn7O0fAB1c (unlisted, 24 Dec 2026, filmed on 0.6.0)
+**Video link:** https://www.youtube.com/watch?v=KNn7O0fAB1c (unlisted, 24 Dec 2026, filmed on 0.6.0). **Outdated since 0.6.7:** film the new disclosure and consent pages and replace the link before submitting.
 
 > נבדק במסמכי Google (15 בדצמבר 2026): ההצהרה נדרשת לכל אפליקציה שמכוונת ל-API 31 ומעלה עם AccessibilityService, ולא לפי מסלול. "Permission requests are evaluated during the release process" (answer/9859455). אין במסמכים פטור מפורש לבדיקה פנימית ואין זמני ביקורת להצהרה. לכן מניחים שגם הבדיקה הפנימית מחכה לאישור ההצהרה.
 
@@ -185,7 +190,7 @@ in the app.
 1. פתיחת האפליקציה ממגירת האפליקציות (התקנה חדשה). מסך הפתיחה, ולחיצה על "בואו נתחיל".
 2. נפתח מסך הגילוי. **גוללים לאט על כולו**, בלי לקפוץ.
 2א. **קודם "לא עכשיו":** מגיעים למסך הבית, "הסינון כבוי", ומראים שהשירות נשאר כבוי ושאין כיסויים. Google דורשת שהסרטון יראה גם את הזרימה בלי הסכמה (answer/10964491, 15 בדצמבר 2026). אחר כך "הפעלת הסינון", שפותח שוב את מסך הגילוי.
-3. "אני מסכים/ה". נפתח דף נפרד על הנתונים הסטטיסטיים: פותחים את "פירוט המספרים שנשלחים", ואז "המשך" והמדריך. אנדרואיד פותח את הגדרות הנגישות. הפעלת השירות ואישור.
+3. "אני מסכים/ה". נפתח דף ההסכמה לשיתוף נתונים: גוללים לאט על כולו, ואז "אני מסכים/ה לשתף" והמדריך. אחר כך, בסוף הסרטון, מראים שאפשר לכבות את השיתוף בהגדרות. אנדרואיד פותח את הגדרות הנגישות. הפעלת השירות ואישור.
 4. חזרה לאפליקציה: "הסינון פעיל". מראים את רמות הסינון.
 5. כרום → הערך Beach volleyball בוויקיפדיה האנגלית: התמונה הראשית מכוסה, הטקסט סביבה ניטרלי. גוללים מעט הלוך ושוב. לא לרדת
    עד הסמל האולימפי: הוא כוסה בטעות בזמן גלילה (24 בדצמבר 2026).

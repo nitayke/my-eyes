@@ -399,6 +399,11 @@ GPU + `f30g` + `cellmap_ph5` scroll run (26 Dec 2026, spike build, `tools/build/
   User-Agent (the default one names the Android build). A new report field = schema 2 (supabase/README.md).
   Per-app: the day's top 6 of the `ReportApps` allowlist (~30 photo-heavy apps, by covers then scans), the rest as "other";
   the allowlist must match `schema.ts` and docs/metrics.md section 4 (`MetricsReportTest.allowlistMatchesServerAndDocs`).
+- **Statistics consent (0.6.7, 29 Dec 2026):** Google rejected 0.6.3 because the disclosure did not name every data type of the
+  Data safety form. `disclosure_data_list` names them and stands both in the disclosure and on `MetricsConsentScreen`; a new report
+  field or data type goes there too. Sharing is off until "agree" (`consentAgreed`; the old key `consent` came from a switch that was
+  on in advance and is ignored), also from the settings switch. Older users are asked once from the home screen.
+- **Release branches (user, 29 Dec 2026):** a Play submission is built from `release/<versionName>`, cut from `main`; only fixes go in, and they are merged back.
 - **Git tags (user, 27 Dec 2026):** every version bump gets a tag `v<versionName>`, and every bundle uploaded with `--commit`
   gets `play-<versionCode>` on the exact commit it was built from (assets included), so what is on Play can be read from git.
 - **Play uploads (17 Dec 2026):** `tools/play_upload.py` (Play Developer API, service account
