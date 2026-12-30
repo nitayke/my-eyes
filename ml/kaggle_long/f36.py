@@ -16,7 +16,7 @@ run = dict(name=f"f36{part}", gpu=1, seed=dict(b=1).get(part, 0), teachers="teac
            feat_end=.3, held_public=6000, held_from="oi_fetch3,oi_fetch4,oi_fetch5")
 run.update(spec, steps=steps, pause=500)
 if part == "check":
-    run.update(gpu=0, two=2, steps=16, pause=0, bs=32, fresh_bs=16, buffer=128, warm=4, saves=1, log_every=2, exam_cut=200, held_public=600, settle=2)
+    run.update(gpu=0, two=2, steps=16, pause=0, bs=32, fresh_bs=16, buffer=128, warm=4, saves=1, log_every=2, exam_cut=16, held_public=60, settle=2)  # with exam_cut=200 (~2,800 pictures through three teachers on a CPU) it was not over after 45 minutes
 if part == "try":
     run.update(steps=600, saves=1, log_every=50, exam_cut=300, held_public=600)
 d = f"long-f36{part}"
