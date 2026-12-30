@@ -1,4 +1,4 @@
-"""Guide v10 labels (belly / thigh / chest amount) for the close calls of level 2/3, by Gemini through Antigravity (user, 30 Dec 2026).
+"""Guide v10 labels (belly / thigh / chest amount) for the close calls of level 2/3, first meant for Antigravity, done by Haiku agents (user, 30 Dec 2026; RESULTS.md).
 
     python -I ml/gemini_v10.py build    # from the repo root; writes ml/out/gemini_v10/{TASK.md, batch_*.txt, img/}
     python -I ml/gemini_v10.py check    # format, hidden controls, repeats, rates per part -> gemini_v10_key/merged.jsonl

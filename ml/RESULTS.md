@@ -3377,3 +3377,12 @@ Linear teacher on SigLIP base, fitted again with the new rows (weight 3); modest
 | the 705 rows where both rounds agree | 15.4% | -2.3 to +2.6 |
 
 **All noise.** 705 rows beside ~66,000 change nothing that can be measured here; only the linear teacher was tried, not a fine-tuned one. No more labels of this kind: f36 learns the new pictures from the teachers' answers.
+
+## 758 close calls labeled under guide v10 by Haiku (30 Dec 2026, `ml/gemini_v10.py`)
+Instead of Antigravity (user, 30 Dec). 14 Haiku 5.5 agents, ~57 pictures each, one picture per call, amounts asked (belly strip/half/most, thigh part/to_hip, chest low/clear), the level derived. 797 lines with 19 hidden controls and 20 repeats.
+- **Controls:** the level right in 19 of 19; one bikini belly called "half" instead of "most". **Repeats:** 14 answered twice, same level 14 of 14; same belly 12, thigh 11, chest 11.
+- **First part, blind against the main session:** 38 of 42 clear pictures the same level. The instructions were sharpened after it (bra tops, sheer over briefs, cut limbs are no reason to skip).
+- **Then the main session looked at every answered picture** on contact sheets with Haiku's answer shown (not blind) and changed 33: 19 of 153 level 2 pictures were missed (12%), 10 were called level 2 wrongly. Misses: pregnant or dancer bellies, bra tops, very short garments, two clefts.
+- **The user's marks in the batch:** 30 of 36 clear ones the same level; four of the six others are ordinary shorts or a mini skirt he had marked "cover" and guide v10 leaves at level 3.
+- **Result:** 637 usable rows, 153 level 2: 85 clear chest, 33 thigh to the hip, 20 most of the belly, 27 swimwear or bra top (they overlap). 82 skipped (age not certain), 39 without a usable woman. File: `labels_v10.jsonl` in the project folder `level-border/` and in `ml/out/gemini_v10_key/`.
+- Few positives for belly and thigh: a teacher answer fitted on these alone will be weak; swimwear rows can add clear positives.
