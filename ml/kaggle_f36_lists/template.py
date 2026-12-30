@@ -20,10 +20,10 @@ def files(name, n):
 
 
 # 1. The drawings against the locked test: both hashes, without the colours of ml/test_leak.py (this drops a little more, never less)
-t = np.load(io.BytesIO(have["test.npz"]))
+t = dict(np.load(io.BytesIO(have["test.npz"])))  # dict(): an open .npz unpacks an array anew at every look
 drop, n = set(json.loads(have["drop36.json"])), 0
 for f in files("draw_sigs.npz", 4):
-    s = np.load(f)
+    s = dict(np.load(f))
     paths, near = s["paths"], 0
     for i in range(len(paths)):
         c = np.flatnonzero(POP[t["d64"] ^ s["h64"][i]].sum(1) <= 8)
@@ -37,7 +37,7 @@ for f in files("draw_sigs.npz", 4):
 W, C, R, M, N, G = range(6)
 own = {}
 for f in files("women_scores.npz", 5):
-    s = np.load(f)
+    s = dict(np.load(f))
     own.update(zip(map(base, s["paths"]), s["own"]))
 names, src, T = [], [], []
 for f in files("rows.npz", 5):
