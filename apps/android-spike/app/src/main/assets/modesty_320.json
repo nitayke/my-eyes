@@ -1,16 +1,16 @@
 {
- "model": "f34m",
- "ckpt": "ml/out/f34/f34m.pt",
- "eval_part": "locked_test_v12, all rows",
+ "model": "f37n",
+ "ckpt": "ml/out/improve/f37m/f37n.pt",
+ "eval_part": "locked_test_v13, all rows",
  "thresholds": {
   "t_nude": 0.1612,
   "t_nude_no_woman": 0.2315,
   "t_nude_l2": 0.1824,
   "t_nude_no_woman_l2": 0.1824,
-  "t_strong": 0.17,
+  "t_strong": 0.43,
   "t_strong_small": 0.6,
   "t_reveal": 0.18,
-  "t_casual": 0.56,
+  "t_casual": 0.497,
   "look_inset": 0.12,
   "look_margin": 1.5,
   "t_woman": 2.0,
@@ -26,21 +26,21 @@
    "t_nude_no_woman": 0.0724,
    "t_nude_l2": 0.0356,
    "t_nude_no_woman_l2": 0.1418,
-   "t_strong": 0.02,
+   "t_strong": 0.2,
    "t_strong_small": 0.02,
-   "t_reveal": 0.0576,
-   "t_casual": 0.183
+   "t_reveal": 0.054,
+   "t_casual": 0.343
   },
   "relaxed": {
    "t_nude": 0.3209,
    "t_nude_no_woman": 0.3209,
    "t_nude_l2": 0.2891,
    "t_nude_no_woman_l2": 0.2891,
-   "t_strong": 0.287,
+   "t_strong": 0.53,
    "t_strong_small": 0.6,
-   "t_reveal": 0.36,
-   "t_casual": 0.56
+   "t_reveal": 0.44,
+   "t_casual": 0.497
   }
  },
- "note": "mean of f34a and f34b (28 Dec 2026): teachers under guide v9, drawings, 30,000 steps from f32; strict strong .0088 -> .02 by hand (app screens, RESULTS.md); balanced strong .098 -> .17 for guide v10 (30 Dec 2026, locked v13)"
+ "note": "mean of f34m and f37 (30 Dec 2026: 30,000 steps with `strong` by guide v10), last layer fitted for level 3 (labels) and level 2 (ml/refit_strong.py); bars: as much found as f34m on locked v13; nudity bars unchanged"
 }

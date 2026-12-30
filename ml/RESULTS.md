@@ -3513,3 +3513,6 @@ Level-3 clothing covered at level 2 / needless, locked v13, when the same share 
 - Level 1 with the bars unchanged: nude 682 -> 681 of 695, needless 149 -> 154 of 5,045 (a draw). Level 3 at the same recall: needless 100 -> 98 balanced, 262 -> 240 strict, 60 -> 69 relaxed.
 - The bars, and the choice of the mean, were made on the rows they are judged on: a little too kind.
 - Its features are new, so the small-child output has to be fitted again on it.
+- **The user's own screens and reports (`real_use.py`, judged by v9 teachers), level-2 covers f34m -> f37n:** 396 regions: strict 54 -> 51, balanced 39 -> 39, relaxed 38 -> 37; 78 reports: 20 -> 15, 6 -> 6, 3 -> 5. A draw.
+- **20,000 random regions of app screens (packs of the training, so both models saw most of them; one view), level-2 covers:** strict 131 -> 120, balanced 78 -> 79, relaxed 63 -> 61. A draw: no new covers of drawings and icons.
+- So the gain is on women in level-3 clothing, which these two sets hardly have.
