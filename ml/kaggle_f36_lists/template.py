@@ -56,16 +56,20 @@ print(len(names), "women pictures to train on; shapes", T.shape, S.shape, "on th
 two, three = lambda v: np.maximum(v[:, G], v[:, N]), lambda v: np.maximum(v[:, C], v[:, R])  # noqa: E731
 wrong = (two(T) > .5) & (two(S) < .15) & ~out0  # three of four of these are the teachers' mistakes (ml/improve/LESSONS.md): out
 live = ~out0 & ~wrong
-needless = (two(S) > .098) & (two(T) < .15) & live  # f34m covers it at level 2 (the app's bar), the teachers do not. With .25 instead there were too few: 714 of men, modest women and nobody
+ZONES = __ZONES__  # names of the outputs after the six main ones
+zone = lambda n: T[:, 6 + ZONES.index(n)]  # noqa: E731
+lone = (zone("z_belly") > .5) & (np.stack([zone(n) for n in ("z_swim", "z_breast", "z_thigh_up", "z_shoulder", "z_chest")]).max(0) < .5) & (T[:, W] > .5) & (T[:, N] < .5)  # train_long.lone_belly: level 2 is open there
+needless = ~lone & (two(S) > .098) & (two(T) < .15) & live  # f34m covers it at level 2 (the app's bar), the teachers do not. With .25 instead there were too few: 714 of men, modest women and nobody
 woman = T[:, W] > .5
 border = needless & woman & (three(T) > .3)  # clothing of level 3 only
-border |= live & woman & (T[:, G] > .3) & (T[:, G] < .7)  # and the pictures at the line between the two levels, on both sides
+border |= live & ~lone & woman & (T[:, G] > .3) & (T[:, G] < .7)  # and the pictures at the line between the two levels, on both sides
 other = needless & ~border  # men, modest women, nobody
 third = live & ~border & ~other & woman & (np.abs(three(T) - three(S)) > .3)  # level 3: the two disagree
 rest = live & ~border & ~other & ~third
 more, w = json.loads(have["more34.json"]), np.ones(len(names))
 w[border], w[other], w[third] = 6.0, 8.0, 3.0  # level 2 first (user, 29 Dec 2026)
 tot = w[live].sum()
+print("a bare belly alone:", int((lone & live).sum()), "pictures, f34m covers", int((lone & live & (two(S) > .098)).sum()), "of them at level 2; any bare belly", int(((zone("z_belly") > .5) & live).sum()), "; their share of the women views", f"{w[lone & live].sum() / tot:.1%}")
 print("only the teachers call it exposed: out", int(wrong.sum()))
 for k, m in dict(border=border, other=other, third=third, rest=rest).items():
     print(f"{k}: {int(m.sum())} pictures, x{w[m][0] if m.any() else 0:.1f}, {w[m].sum() / tot:.1%} of the women views,", dict(collections.Counter(src[m].tolist()).most_common(6)))

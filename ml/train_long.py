@@ -238,6 +238,14 @@ def per_view(z, y, hard, pw, T, c, sw):
     return torch.where(hard > 0.5, bce(z, y, reduction="none") * (1 + (pw - 1) * y), soft)
 
 
+def lone_belly(p):
+    """Views on which the teachers see a woman's bare belly and no other bare region. Guide v9 calls all of them level 3; the user (30 Dec 2026) wants only a narrow strip there and a fully bare
+    belly at level 2. The teachers do not say how much is bare, so with --belly-open 1 their level-2 answer is no target on these views: the phone model keeps what it knows."""
+    z = {n: p[:, ts.TARGETS.index(n)] for n in ts.TARGETS if n.startswith("z_")}
+    other = torch.stack([z[n] for n in ("z_swim", "z_breast", "z_thigh_up", "z_shoulder", "z_chest")]).amax(0)
+    return (z["z_belly"] > 0.5) & (other < 0.5) & (p[:, WOMAN] > 0.5) & (p[:, NUDE] < 0.5)
+
+
 def settle(m, views, n):
     """Batch-norm statistics of the averaged weights, measured with n batches of training views. While the learning rate is high, those of the running weights do not fit
     them: f30a's first checkpoint looked three times worse than its start and was better than it (24 Dec 2026)."""
@@ -495,6 +503,7 @@ def main(a):
         del st
     paused = False
     counted = lambda: max([int(v["step"]) for v in opt.state.values() if "step" in v] or [0])  # noqa: E731  steps that the optimizer really took
+    n_lone = torch.zeros((), device=dev)
     naming, taken, seen_at, began = 25 if scaler.is_enabled() else 0, counted(), step, step
 
     def hand_over(v):
@@ -580,6 +589,10 @@ def main(a):
             if alone:
                 h, f_map, alone = h.detach(), None if f_map is None else f_map.detach(), alone - 1
             each = per_view(z.float(), p_k, h_k, pw, a.distill_temp, mid, sw) * out_w
+            if a.belly_open:
+                lone = lone_belly(p_k)
+                each[:, STRONG] = each[:, STRONG] * ~lone
+                n_lone = n_lone + lone.float().mean()
             l_out = each.sum() / (out_w.sum() * len(k))
             l_feat = feat(h, buf.seen[k].float())
             hint = a.feat * l_feat
@@ -599,6 +612,8 @@ def main(a):
             with torch.no_grad():
                 torch._foreach_lerp_(e_p, n_p, 1 - min(a.ema, (step + 1) / (step + 10)))
                 floor = per_view(torch.logit(p_k.clamp(1e-5, 1 - 1e-5)), p_k, h_k, pw, a.distill_temp, mid, sw) * out_w
+                if a.belly_open:
+                    floor[:, STRONG] = floor[:, STRONG] * ~lone
                 gap = ((each.detach() - floor) * (h_k < 0.5))[:, :6].mean(1)  # what a perfect copy of the teachers would not lose
                 new_k = (buf.used[k] == 0).float()  # the first use of a view: later uses flatter while the learning rate is high (f30a)
                 buf.note(k, gap)
@@ -623,6 +638,8 @@ def main(a):
                 line = dict(step=step, views=step * a.bs, fresh=fresh, loss=round(l1, 4), gap=round(l2, 4), gap_new=round(float(run[4] / run[5].clamp(min=1)), 4), feat=round(l3, 4), lr=round(base[1] * f, 6), ms=round(1000 * (time.time() - t_mark) / n, 1),
                             wait=round(1000 * wait / n, 1), teach=round(t_teach), minutes=round((time.time() - t0) / 60, 1))
                 now = counted()
+                if a.belly_open:
+                    line["lone_belly"] = round(float(n_lone) / max(1, step - began), 4)  # share of the views, since the start
                 line["skipped"], taken, seen_at = step - seen_at - (now - taken), now, step
                 if line["skipped"] > 0.5 * n and step - began > 60:  # the first dozen may be: the scale starts high
                     raise SystemExit(f"{line['skipped']} of the last {n:.0f} steps were skipped: the gradients are not finite, nothing is learned. {json.dumps(line)}")
@@ -725,6 +742,7 @@ def parser():
     ap.add_argument("--phone-min", type=int, default=0, help="real phone regions with a shorter long side (in our half-size files) are not used")
     ap.add_argument("--strata", default="", help="shares of a batch: views the teachers cover, unsure ones; e.g. 0.35,0.2; a third one = women about whom level 3 has something to say")
     ap.add_argument("--out-weight", default="", help="weight of the loss of the six main outputs; the app decides by strong, nude and woman")
+    ap.add_argument("--belly-open", type=int, default=0, help="1: views with a bare belly alone teach nothing about level 2 (lone_belly)")
     ap.add_argument("--soft-pos", default="", help="weight of the soft loss where the teachers say yes, for the six main outputs")
     ap.add_argument("--patch", type=float, default=0.0, help="weight of the teachers' patch tokens (7 x 7), learned by the student's last map")
     ap.add_argument("--patch-from", default="0", help="places of the teachers whose tokens are averaged (same starting weights, input 224)")

@@ -1,6 +1,8 @@
 """Writes the free Kaggle job `modesty-f36-lists` into ml/kaggle_f36_lists/job (never into git: it holds the lists).    python ml/kaggle_f36_lists/make.py NAME=FILE ...
 Needs drop.json, minors.json, drop34.json, drop36.json, more34.json and test.npz (d64 and d256 of the locked test pictures)."""
 import base64, io, json, os, sys, zipfile
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from levels import ZONES  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 b = io.BytesIO()
 with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
@@ -8,7 +10,7 @@ with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
         n, f = v.split("=", 1)
         z.write(f, n)
     assert set(z.namelist()) == {"drop.json", "minors.json", "drop34.json", "drop36.json", "more34.json", "test.npz"}, z.namelist()
-s = open(f"{HERE}/template.py", encoding="utf-8").read().replace("__FILES__", repr(base64.b85encode(b.getvalue()).decode()))
+s = open(f"{HERE}/template.py", encoding="utf-8").read().replace("__ZONES__", repr(list(ZONES))).replace("__FILES__", repr(base64.b85encode(b.getvalue()).decode()))
 compile(s, "run.py", "exec")
 os.makedirs(f"{HERE}/job", exist_ok=True)
 open(f"{HERE}/job/run.py", "w", encoding="utf-8", newline="\n").write(s)

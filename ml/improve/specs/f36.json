@@ -1,6 +1,6 @@
 {
  "name": "f36",
- "change": "new pictures: 126,824 of borderline clothing (ml/kaggle_women), a fifth of the views, answered by the teachers of guide v9, those at the border of levels 2 and 3 and men that f34m covers for nothing more often (more36.json); goes on from f34m, everything else is f34b's recipe; two runs with other seeds, their mean is judged",
+ "change": "new pictures: 126,824 of borderline clothing (ml/kaggle_women), a fifth of the views, answered by the teachers of guide v9, those at the border of levels 2 and 3 and men that f34m covers for nothing more often (more36.json); goes on from f34m, everything else is f34b's recipe; two runs with other seeds, their mean is judged; views with a bare belly alone teach nothing about level 2 (the user, 30 Dec: a narrow strip is level 3, a fully bare belly level 2, and the teachers cannot tell them apart)",
  "where": "vast",
  "hours": 10,
  "runs": 2,
@@ -34,7 +34,8 @@
   "steps": 30000,
   "pause": 0,
   "more": "more36.json",
-  "teachers": "teacher_ft19x6_lp1v9_raw.pt=40:40,teacher_ft20.pt=30:30,teacher_lp2v9.pt=30:30"
+  "teachers": "teacher_ft19x6_lp1v9_raw.pt=40:40,teacher_ft20.pt=30:30,teacher_lp2v9.pt=30:30",
+  "belly_open": 1
  },
  "alone": true
 }
