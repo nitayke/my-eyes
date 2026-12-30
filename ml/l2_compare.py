@@ -1,9 +1,11 @@
 """Level 2 of two phone models on the locked phone regions, as a user of level 2 sees it: also the clothing of level 3 only (bare shoulders, one bare region) that level 2 covers for nothing (the number of
 judge_student.sh leaves it out). Paired: the same rows, a bootstrap over them. Needs the features that ml/judge_student.sh wrote (locked.npz and locked_inner12.npz: the two views of the app). No pictures are read.
+TEST=v12 for the old labels (guide v9); the default is v13 (guide v10). Rows are matched by path, so features of an older version serve too.
 
     ml/.venv/Scripts/python ml/l2_compare.py A=WEIGHTS.pt@SIDE.json@FEATS_DIR B=...      # B is measured against A
 """
 import json
+import os
 import sys
 
 import numpy as np
@@ -11,7 +13,7 @@ import torch
 
 sig, lg = lambda v: 1 / (1 + np.exp(-v)), lambda p: np.log(p / (1 - p))
 W, C, V, M, N, G = range(6)
-R = [json.loads(v) for v in open("ml/locked_test_v12.jsonl", encoding="utf-8")]
+R = [json.loads(v) for v in open(f"ml/locked_test_{os.environ.get('TEST', 'v13')}.jsonl", encoding="utf-8")]
 cat, sets = np.array([r["cat"] for r in R]), np.array([r["set"] for r in R])
 S = np.isin(sets, ["phone", "phone4", "feed", "domain_gap"]) & np.array([not r.get("slice") for r in R])
 P, L3 = S & (cat == "l2_strong"), S & np.isin(cat, ["shoulders", "level3_only"])
@@ -25,7 +27,9 @@ def model(v):
     d = {k: q.float().numpy() for k, q in torch.load(pt, map_location="cpu").items() if k.startswith("head.")}
     out = []
     for f in ("locked.npz", "locked_inner12.npz"):
-        h = np.load(f"{feats}/{f}")["h"].astype("f4") @ d["head.0.weight"].T + d["head.0.bias"]
+        q = np.load(f"{feats}/{f}")
+        at_row = {str(p).replace("\\", "/"): i for i, p in enumerate(q["paths"] if "paths" in q else np.load(f"{feats}/locked.npz")["paths"])}
+        h = q["h"][[at_row[r["path"].replace("\\", "/")] for r in R]].astype("f4") @ d["head.0.weight"].T + d["head.0.bias"]
         h = h * np.clip(h + 3, 0, 6) / 6
         out.append(sig((h @ d["head.3.weight"].T + d["head.3.bias"]).astype("f8")))
     assert len(out[0]) == len(R), (name, len(out[0]), len(R))
