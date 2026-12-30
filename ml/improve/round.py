@@ -144,7 +144,8 @@ def zones(k):
 
 
 def version(r):
-    return r.get("app_version", "").split("-")[0]
+    v = r.get("app_version", "")
+    return v if "-dev." in v else v.split("-")[0]  # 0.6.8-dev.421eb4a is not 0.6.8: it may hold another model
 
 
 def teachers_say(k):
