@@ -56,17 +56,15 @@ print(len(names), "women pictures to train on; shapes", T.shape, S.shape, "on th
 two, three = lambda v: np.maximum(v[:, G], v[:, N]), lambda v: np.maximum(v[:, C], v[:, R])  # noqa: E731
 wrong = (two(T) > .5) & (two(S) < .15) & ~out0  # three of four of these are the teachers' mistakes (ml/improve/LESSONS.md): out
 live = ~out0 & ~wrong
-needless = (two(S) > .25) & (two(T) < .15) & live  # f34m covers it at level 2, the teachers do not
+needless = (two(S) > .098) & (two(T) < .15) & live  # f34m covers it at level 2 (the app's bar), the teachers do not. With .25 instead there were too few: 714 of men, modest women and nobody
 woman = T[:, W] > .5
 border = needless & woman & (three(T) > .3)  # clothing of level 3 only
 border |= live & woman & (T[:, G] > .3) & (T[:, G] < .7)  # and the pictures at the line between the two levels, on both sides
 other = needless & ~border  # men, modest women, nobody
 third = live & ~border & ~other & woman & (np.abs(three(T) - three(S)) > .3)  # level 3: the two disagree
 rest = live & ~border & ~other & ~third
-more, w, WANT = json.loads(have["more34.json"]), np.ones(len(names)), dict(border=.55, other=.20, third=.25 * .8, rest=.05)
-r = max(rest.sum(), 1)
-for k, m in dict(border=border, other=other, third=third).items():
-    w[m] = min(6.0, max(1.0, WANT[k] / WANT["rest"] * r / max(m.sum(), 1)))  # never more than six times as often: each picture is seen in ~8 views anyway
+more, w = json.loads(have["more34.json"]), np.ones(len(names))
+w[border], w[other], w[third] = 6.0, 8.0, 3.0  # level 2 first (user, 29 Dec 2026)
 tot = w[live].sum()
 print("only the teachers call it exposed: out", int(wrong.sum()))
 for k, m in dict(border=border, other=other, third=third, rest=rest).items():
