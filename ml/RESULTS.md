@@ -3455,3 +3455,18 @@ Two new answers, "most of the belly bare" and "thigh to the hip", fitted as a la
 - The two misses have `strong` .02 and .12 with man .97 and .66: the first is far from any bar; the second is over the bar of `strong` (.098) and was still not covered, so look at the app side (small picture rule, or not judged on the same cut).
 - A higher nudity bar where no woman is seen does not pay: .30 instead of .18 frees 4 of 29 needless and misses 3 more of 695 nude pictures (locked v12).
 - So the next run also needs men, drawings and pictures without a person where f34m suspects nudity.
+
+## Locked test v13 (guide v10) and f34m on it: the bar of level 2 can go up (30 Dec 2026)
+v13 = v12 with levels 2 and 3 looked at again under guide v10 (`ml/locked_test.py`, one look, by Claude). Level 2 went from 744 to 515 phone regions (133 rows down to level 3, 153 set aside as too unclear or PC-only), level-3 clothing from 520 to 616.
+f34m, balanced, both views, `t_strong` moved and everything else as in the app; change against .098 with its 95% interval (bootstrap by search):
+
+| `t_strong` | found of 515 | level-3 clothing covered, of 616 | needless of 3,278 |
+|---|---|---|---|
+| .098 (app 0.6.7) | 501 | 228 | 29 |
+| **.17** | 499 (-1.1 to 0.0 points) | 190 (-8.2 to -4.1) | 23 (-0.4 to -0.1) |
+| .20 | 496 (-1.9 to -0.3) | 183 (-9.5 to -5.2) | 23 |
+| .287 (relaxed) | 487 (-4.6 to -1.3) | 166 (-12.8 to -7.9) | 20 |
+
+- **.17 for the balanced setting:** a sixth fewer level-3 clothing and a fifth fewer needless covers for 2 of 515 level-2 pictures; nude pictures 688 instead of 689 of 695. Picked on the same rows it is judged on, so a little too kind. Of today's four reports of women it would free none for certain (`strong` .175, .37, .43, .52).
+- The old bar was set by v9 labels that called two half-bare zones level 2; those rows had the low scores.
+- It is a small gain: 190 of 616 are still covered. The training is for them.

@@ -7,7 +7,7 @@
   "t_nude_no_woman": 0.2315,
   "t_nude_l2": 0.1824,
   "t_nude_no_woman_l2": 0.1824,
-  "t_strong": 0.098,
+  "t_strong": 0.17,
   "t_strong_small": 0.6,
   "t_reveal": 0.18,
   "t_casual": 0.56,
@@ -42,5 +42,5 @@
    "t_casual": 0.56
   }
  },
- "note": "mean of f34a and f34b (28 Dec 2026): teachers under guide v9, drawings, 30,000 steps from f32; strict strong .0088 -> .02 by hand (app screens, RESULTS.md)"
+ "note": "mean of f34a and f34b (28 Dec 2026): teachers under guide v9, drawings, 30,000 steps from f32; strict strong .0088 -> .02 by hand (app screens, RESULTS.md); balanced strong .098 -> .17 for guide v10 (30 Dec 2026, locked v13)"
 }

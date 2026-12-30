@@ -49,8 +49,8 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 - **Next: guide v10 as the target of `strong`, not more pictures** (user, 30 Dec: level 2 by how much of ONE zone is bare, zones never add up, bare shoulders never count; labeling guide 4.1). It replaces the v9 zones' rule of RESULTS.md, "Why level-3 clothing is covered"; what stays from there is that the teachers' `strong` is not to be copied. Steps:
   1. Labels: done, 637 usable (`level-border/labels_v10.jsonl`) + 420 more women pictures (`level-border/amounts_women_420.json`), both in the project folder.
   2. Two new answers of the teachers, "most of the belly" and "thigh to the hip": done, they tell them apart (RESULTS.md, "Guide v10: the teachers can tell"). The new `strong` = the highest of swimwear, breast skin and these two. Beside it more weight for men, drawings and nobody where f34m suspects nudity: half of the false covers of 30 Dec.
-  3. Locked test v13 under v10: relabel its level-2 and level-3 rows by amounts, the private rows on the PC only; plus the fixes already listed. v12 stays as it is. f34m is judged on v13 again first: numbers of v12 and v13 are not comparable.
-  4. A short run on free Kaggle hours (from 2 Jan), on from f34m, judged by `ml/l2_compare.py` on v13. A small-child output only if the thread of the small children asks for it (it tries first without a training).
+  3. Locked test v13 under v10: done for the public rows (30 Dec); the PC-only level-2 rows are set aside until somebody looks at them on the PC. f34m on it: RESULTS.md, "Locked test v13"; its balanced `t_strong` goes .098 -> .17 (in a PR, not merged).
+  4. First a free check that the phone model's own features can carry the new target; then one short run on what is left on VAST ($2.39, user 30 Dec, no top-up) or on free Kaggle hours (from 2 Jan), on from f34m, judged by `ml/l2_compare.py` on v13. A small-child output only if the thread of the small children asks for it (it tries first without a training).
 
 ## Next steps, in order
 Notes and plans of 24-27 Dec, word for word: [docs/archive/ml-runs-2026-12-24-to-27.md](../docs/archive/ml-runs-2026-12-24-to-27.md).
