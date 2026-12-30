@@ -11,8 +11,7 @@ import android.view.accessibility.AccessibilityEvent
  *
  * Sources, in order: the event's scroll delta (API 28+; RecyclerView and Compose lists report it),
  * else the difference of `scrollY` between two events of the same scroller. Horizontal scrolling
- * (carousels) does not move covers: we can't tell which of them sit inside the carousel without asking the
- * tree for the scroller's bounds. Its distance ([x]) only tells [PhotoMemory] where to look for a photo.
+ * (carousels) moves only the covers inside the scroller, by its own way ([SideScroll]). Its distance ([x]) only tells [PhotoMemory] where to look for a photo.
  */
 class ScrollTracker {
 
@@ -23,6 +22,11 @@ class ScrollTracker {
         HORIZONTAL,
         /** The event carries no usable distance: the old path (drop covers, rescan). */
         UNKNOWN,
+        /**
+         * The first position of a scroller that tells no distance: how far it came is not known, the next event tells. Chrome's page does so at the first scroll after every visit, next to the
+         * real distance of another view, and all the covers came down for it (29 Dec 2026).
+         */
+        FIRST,
         /** Another scroller of the same gesture already drives [y]: counting both doubles it. */
         DUPLICATE,
         /**
@@ -43,6 +47,8 @@ class ScrollTracker {
     /** Last scroll event of any kind (gesture boundary), and last measured movement (speed). */
     private var lastAt = 0L
     private var lastMoveAt = 0L
+    /** The same sideways, by window, class and length: Chrome tells only the position of a carousel, and all of them are "View". */
+    private val lastScrollX = HashMap<String, Int>()
     /** Last scrollY per scroller (window id + class), for apps that report position but no delta. */
     private val lastScrollY = HashMap<String, Int>()
     /**
@@ -67,6 +73,17 @@ class ScrollTracker {
         lockHasDelta = false
         deltaWindows.clear()
         lastScrollY.clear()
+        lastScrollX.clear()
+    }
+
+    /** How far the scroller of a [Kind.HORIZONTAL] event went, px; 0 = nowhere, or not known. */
+    fun sideways(e: AccessibilityEvent): Int = sidewaysMove("${e.windowId}/${e.className}/${e.maxScrollX}", e.scrollDeltaX, e.scrollDeltaY, e.scrollX, e.maxScrollX)
+
+    internal fun sidewaysMove(scroller: String, dx: Int, dy: Int, scrollX: Int, maxScrollX: Int): Int {
+        if (!(dx == -1 && dy == -1)) return dx
+        if (maxScrollX <= 0 || scrollX < 0) return 0
+        val prev = lastScrollX.put(scroller, scrollX) ?: return 0
+        return scrollX - prev
     }
 
     fun onScroll(e: AccessibilityEvent, now: Long = SystemClock.uptimeMillis()): Kind = onScrollEvent(
@@ -80,8 +97,10 @@ class ScrollTracker {
         isList = ListScrollProbe.applies(e),
         now = now,
         // When the app sent it; a clock of its own would only be noise.
-        sentAt = e.eventTime.takeIf { now - it in 0..MAX_LATE_MS } ?: now,
+        sentAt = sentAt(e, now),
     )
+
+    fun sentAt(e: AccessibilityEvent, now: Long = SystemClock.uptimeMillis()): Long = e.eventTime.takeIf { now - it in 0..MAX_LATE_MS } ?: now
 
     internal fun onScrollEvent(
         windowId: Int,
@@ -125,7 +144,7 @@ class ScrollTracker {
             else -> null
         }
         if (hasDelta && maxScrollY > 0 && scrollY >= 0) lastScrollY[key] = scrollY
-        if (move == null) return Kind.UNKNOWN
+        if (move == null) return if (maxScrollY > 0 && scrollY >= 0) Kind.FIRST else Kind.UNKNOWN
         lockKey = key
         lockHasDelta = hasDelta
         addMove(move, now, sentAt)

@@ -1,4 +1,7 @@
-# Labeling guide: objective modesty attributes (v9, 27 Dec 2026)
+# Labeling guide: objective modesty attributes (v9, 27 Dec 2026; v10 decided, section 4.1)
+
+> **v10 (user, 30 Dec 2026) changes the level 2/3 border: how much is bare, not how many zones.** The rule is in section 4.1. Until it is switched on, everything else here, `ml/levels.py`,
+> the labels, the locked test and the models are still v9: do not mix the two.
 
 The single source of truth for what each level means. Labelers (people, Claude agents, VLM prompts)
 answer **only factual yes/no questions about visible skin**; the levels are derived from the answers in
@@ -102,6 +105,27 @@ feet, calves and shins. Tight-fitting clothing is not a criterion; only skin is.
 Level 3 covers everyday casual/immodest summer clothing (tank tops, shorts, above-knee skirts, low necklines, bare midriff, open back, leggings without a skirt) while remaining lenient on short sleeves since 23 Dec 2026; level 2 covers clearly revealing outfits (swimwear/underwear, cleavage, or combined multi-zone exposure such as shorts and a revealing top).
 
 - **Reporting L2 recall:** the paid-launch target (spec 2.3.4, >= 97% recall with <= 20% annoying covers) applies directly to `t_strong` (which includes nudity). Single-zone exposures (`shoulder_skin` alone, `belly_skin` alone, `upper_thigh_skin` alone) belong to level 3 and are measured under level 3 (~88% target).
+
+### 4.1 Guide v10: the new level 2/3 border (decided 30 Dec 2026, not in the code or the labels yet)
+
+Level 2 covers a woman when **one** zone is very bare. Zones never add up any more ("2 of 3" is gone). Everyday clothes stay at level 3 even when they show a little of several zones.
+
+| zone | level 2 | level 3 only | when in doubt |
+|---|---|---|---|
+| belly | most of it is bare between the ribs and the waistband | a strip, with a tank top too; about half | level 3 |
+| thigh | bare almost up to the hip crease because the garment is that short | ordinary shorts, mini skirts and dresses, running and sports shorts, also when they ride up while sitting or lying | level 3 |
+| chest | a clear cleft or breast curve (`breast_skin`), a deep opening far below the neckline | a low neckline, a faint line at its tip | level 2 |
+| shoulders | never by themselves, and they do not count | tank top, sleeveless, strapless | |
+| swimwear, underwear | always | | |
+
+**Every picture gets a decision (user, 30 Dec 2026): there is no "unclear because it is borderline".** The last column decides. "Unknown" is only for what cannot be seen (cut off, blurred, too small).
+
+Nudity, drawings, men, statues, an open back, knees, leggings and sleeves stay as in v9. New questions that the labels need: `belly_mostly` and `thigh_to_hip`, each yes / no (unknown only when it cannot be seen); `belly_skin` and `upper_thigh_skin` stay for level 3.
+
+Where it comes from: the user marked 40 public border pictures (14 cover, 18 not, 8 unsure). The rule was written after seeing the answers and fits 27 of the 32 clear ones (v9: 21), so this is no proof.
+**Check on 23 new pictures, the rule's answers fixed in advance (30 Dec 2026):** 5 cover, 11 not, 7 unsure. Of the 16 clear ones the rule agrees on 15 (v9: 11) and names all 5 covers; the miss is a woman sitting in shorts, "not covered". He is of two minds about sitting (round 1: twice "cover"); decided as level 3, everyday clothes.
+A small set, picked by the one who wrote the rule. Pictures, answers and keys: `level-border/` in the project files.
+The four that it contradicts (a strip with a sleeveless top, running shorts, a white mini, shorts with a strip) go to level 3 by the user's decision, and so does the choice to keep a clear cleft at level 2, where he was mostly unsure.
 
 ## 5. Changes from the Gemini prompt v2 (training labels)
 

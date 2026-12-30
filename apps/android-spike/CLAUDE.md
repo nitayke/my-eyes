@@ -115,8 +115,17 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   room for a wrong guess: outwards at once, inwards softly. **`CoverBoard`** keeps covers from scan to scan: the more exact measurement of each edge wins (one made in motion gets 30% of
   what it may be off as room until then), a cover that a scan takes back fades out in 140 ms, a photo that comes in at an edge is covered as it comes (up to 4:5), bars of the app are learned from photos that
   they cut, and the same picture at the same place although the content went on (a player above a list) no longer moves with the list.
-- **The frame of a screenshot** shows the content ~15 ms before the capture was asked for, not at its callback 50-100 ms later: anchors are `path.offset(frameTime())`,
+- **The frame of a screenshot** shows the content ~28 ms before the capture was asked for, not at its callback 50-100 ms later: anchors are `path.offset(frameTime())`,
   taken again when the covers are applied (events that came since make it more exact). At the callback they were 40 px off on average while scrolling.
+- **Sideways (29 Dec 2026, `SideScroll`, `CoverBoard.slide`; replay on the PC, and on the Redmi):** a carousel used to leave its covers behind until the next scan. Now the covers inside the scroller go along
+  with its `scrollDeltaX`, forecast like the vertical way. Its bounds are asked for once a gesture on the tree worker (`event.source`); one scroller is followed at a time, because a swipe between tabs scrolls the strip of
+  names too. A cover over 85% as wide as the row stays until a scan (it hides the next page meanwhile). Replay, photo that shows: rows 164 -> 20 px (slow), 137 -> 19 (flick); one photo a page 56 -> 10.
+  A row whose covers fill over 80% of it stays covered to its end until the next scan (`FULL_ROW`): on the phone riding covers had left what came in open. Redmi, a Chrome row: 24 px open while moving, 70 with `slide=0`. Not with a display capture (`peekWhy` "carousel" there). Off: `exp.txt` `slide=0`. Log line `sideways: row [...] covers ride=`.
+- **Two clocks to keep apart (29 Dec 2026, Redmi 13):** a screenshot shows a place that events told ~28 ms before it was asked for (`FRAME_LAG_MS`; 29 in Chrome, 43 in YouTube, 18 in Facebook), and what our overlay draws is seen
+  ~53 ms later, so covers are drawn for 25 ms ahead (`ScrollPath.lead`; replay: 10-40% less photo shows in every kind of gesture; Redmi, recorded, behind by old -> new: YouTube drags 20 -> 13 px, flicks 48 -> 26; Facebook 29 -> 23, 48 -> 8; Chrome 51 -> 47, 57 -> 37, but there up to ~45 px too far for a moment after a stop). Measure with the spike's log tag `Anchor`
+  (`off / v` = ms), without a recording: the time stamps of `screenrecord` frames were 50-90 ms off and gave the wrong sign. `exp.txt`: `frame`, `lead`.
+- **Chrome:** its first event after entering tells only a position; it no longer drops the covers (`Kind.FIRST`; 7 vanishes before, 0 of 15 entries after). Carousels there tell only `scrollX` (`sideways`). Tried and taken out: the WebView's
+  scrollY as extra samples between the FrameLayout's distances. Both count the same px, but in three rounds flicks were not better and looked worse.
 - **`ScrollReplayTest`** plays 126 recorded gestures and 84 made-up ones with the way of 26 Dec and today's, and fails if any kind of gesture shows more of a photo than before.
   In a feed: edges off their photos 31 -> 16 px (p95 137 -> 71), slips over 5 dp 17% -> 2.6% of the frames, photo that shows 121 -> 16 px. Change the constants only with it.
   Single runs are another matter: in 17 of 2,100 (every gesture at 10 timings) a strip over 24 px showed for longer than before, by 0.2 s at most (a finger rubbing to and fro, the pager).
@@ -172,6 +181,13 @@ content events no longer raise the veil; SMART mode not re-tested); battery (unm
 the debounce (phone, 14 Dec 2026): `ScanRecord.latencyMs` runs from the motion, so touch scans show latency minus
 capture/convert/infer of ~250 ms (220 ms debounce); scans while scrolling start at once (residual ~18 ms).
 Collector: "covered for nothing" on a real cover and the whole flow on a real phone are untested (10 Dec 2026).
+- **Where slow covers come from (30 Dec 2026, scan log of a day on the Redmi, 0.6.7-spike, 697 covers that came up while scrolling, many from repeated test pages):** covered at the first
+  look: ~0.7 s after the photo's first 100 px (0.3 wait for the screenshot, 0.4 capture to cover). Of 500 with a known entry time 230 took over 1 s: 128 were judged "no" while cut at the bottom
+  (about half in sight), 35 had no region yet, 25 first looks, 25 judged "no" in another cut, 17 waited for the second look. The cover's look costs only ~0.03 s.
+- **Faster scans while scrolling do not pay (30 Dec 2026, a trial build; its code was not merged):** the next screenshot at once instead of at the next scroll event: 343 instead of ~440 ms
+  between scans, 22-24% more scans a minute, app CPU 88 -> 94% of a core in Chrome, 85 -> 97% in YouTube. On 30 photos seen both ways (same Chrome page, 3 runs each) the cover came 49 ms
+  earlier in the median, and no earlier on average (+18 ms, standard error 45). Battery was not measured.
+- **`monkey` turns auto-rotate on when it ends:** open apps with `am start`.
 
 ## Battery test
 `tools/battery_ab.sh start|status|pull|stop` (15 Dec 2026, not yet run on the phone): needs wireless adb (USB charges).
@@ -361,7 +377,7 @@ the phone drained then; GPU and the work we cause in system processes are not in
   the user's screen: keep them under `tools/build/` (gitignored). Replay rule changes on `scan.json` in Python
   before porting to Kotlin.
 - Scroll events (spec 3.3.10): Chrome reports each scroll twice (FrameLayout with pixel deltas + WebView
-  with scrollY in other units): lock onto one source per gesture. WhatsApp's chat is an old ListView
+  with scrollY): lock onto one source per gesture, or the way counts twice. WhatsApp's chat is an old ListView
   (delta 0,0, item indices only): `ListScrollProbe` measures item edges; the first child's top is clipped
   to the list's top, so use unclipped edges. Facebook's RecyclerView reports deltas. WhatsApp's doodle
   wallpaper is detected as photo regions (wasted inferences).

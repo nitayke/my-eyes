@@ -76,6 +76,7 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   "good enough" because of them, keep improving it.
 - Modesty levels 0-3 (0 off, 1 nudity, 2 revealing: swimwear/underwear incl. thongs, clear breast/cleavage skin, or **2+ combined secondary regions** from `{belly, upper thigh, bare shoulders or neckline below collarbones}`, 3 also any single secondary region alone — belly alone, shorts/upper thigh alone, tank top/bare shoulders alone, neckline below collarbones alone — plus open back, knee, leggings without a skirt; guide v9: 27 Dec 2026). Statues, mannequins and unworn clothes never count as a person. Sleeves are never covered, however short, if the shoulder top is (user, 23 Dec 2026). **No level 4 (every woman) and no "block men" toggle (user, 23 Dec 2026):** men count only for nudity, shirtless men are
   never covered (removed from the app UI since beta7, spec 3.2.3). Definitions: `docs/labeling-guide.md` (v9), `ml/levels.py`.
+  **Decided 30 Dec 2026 (user), guide v10, not in code or labels yet:** level 2 by how much is bare (most of the belly, thigh to the hip, clear cleavage, swimwear/underwear), zones never add up (guide 4.1).
 - **Current state, training runs and the ordered next steps: `ml/RUNS.md`** (read it before planning work).
   Measured results: `ml/RESULTS.md`. App open items: `apps/android-spike/CLAUDE.md`.
 
