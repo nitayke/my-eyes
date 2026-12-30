@@ -3377,3 +3377,17 @@ Linear teacher on SigLIP base, fitted again with the new rows (weight 3); modest
 | the 705 rows where both rounds agree | 15.4% | -2.3 to +2.6 |
 
 **All noise.** 705 rows beside ~66,000 change nothing that can be measured here; only the linear teacher was tried, not a fine-tuned one. No more labels of this kind: f36 learns the new pictures from the teachers' answers.
+
+## A "small child" output on f34m's own features: babies' faces are there, but faces alone do not carry over (30 Dec 2026, `ml/small_child`)
+Users complain that babies and small children are covered. Every picture that may show a minor is out of the training, so the model never learned that children are not to be covered (its `woman` is >= .9 on 57% of FairFace faces aged 0-2). Likely the cause; no reported picture was opened.
+A small head on the frozen features of f34m, learned from 10,500 FairFace faces (faces only, CC BY 4.0), each filling the region and pasted small. Tested on 3,490 other faces and on whole pictures of grown, dressed women; score >= .9:
+
+| learned from | 0-2 found, full / small | 3-9 | 10-19 called small child | 20+ | whole pictures of women called small child |
+|---|---|---|---|---|---|
+| faces only | 76 / 61% | 32 / 22% | 5 / 3% | 1.1 / 0.7% | **24.9% of 225** |
+| faces and 224 of the women as "not a child" | 79 / 62% | 36 / 23% | 6 / 4% | 0.9 / 0.4% | 1.3% of 225 |
+
+- **Not usable as it is.** The second row may only have learned "a face alone or a whole picture", since all its children are faces. Whether it finds a child in a whole picture is not known.
+- The features do hold the age of babies, so an extra output (almost no added time) is worth fitting again once whole pictures of fully clothed children may be used. Ages 3-9 are weak on frozen features and probably need the full training.
+- Children in diapers cannot be measured: such pictures are never collected. The check there is the users' complaints, by scores only.
+- A separate face-and-age model before each cover was built as a trial and dropped (user: it would delay the cover).
