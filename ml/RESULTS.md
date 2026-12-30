@@ -3391,3 +3391,20 @@ A small head on the frozen features of f34m, learned from 10,500 FairFace faces 
 - The features do hold the age of babies, so an extra output (almost no added time) is worth fitting again once whole pictures of fully clothed children may be used. Ages 3-9 are weak on frozen features and probably need the full training.
 - Children in diapers cannot be measured: such pictures are never collected. The check there is the users' complaints, by scores only.
 - A separate face-and-age model before each cover was built as a trial and dropped (user: it would delay the cover).
+
+## The small-child output, learned from dressed children: 16th output of f34m (30 Dec 2026, `ml/small_child/run.sh`)
+Pictures of Open Images by human labels alone (`select_oi.py`; list in the project files, `small-child/sel.json`): 2,974 of a baby, toddler or child with a verified full garment and no grown person, 6,767 of grown people (2,267 with swimwear, underwear or bare skin labels), 1,300 of a child beside
+a grown person (= "no"). Read into memory only, features kept, nobody saw them; 718 pictures of children for which f34m had the slightest doubt about the clothes were dropped, 271 could not be read. **No picture of a child who is not fully dressed is used anywhere.** Plus the FairFace faces above. Every picture also cut, and with all below the head painted over.
+- **A plain head only learns "dressed".** It found 64% of the dressed children (at .7), but 1% once their features were moved by the difference between covered and uncovered grown people. With those directions taken out of the features first: 64% and 64-65%, at no cost on adults.
+- Shipped head (64 hidden, five folds by picture):
+
+| score | dressed children found | features shifted | head only | grown people the app covers at level 2, let go | child beside an adult |
+|---|---|---|---|---|---|
+| .7 | 59% | 60% | 57% | 0 of 785 | 7.0% |
+| **.8 (app)** | 49% | 51% | 45% | **0 of 785** (95%: under 0.5%) | 3.6% |
+| .9 | 35% | 37% | 30% | 0 of 785 | 1.5% |
+
+- On faces alone (head with 256 hidden, `>= .8`): about 11% of the ages 10-19 pass, so some older children and teenagers will not be covered. That is why the app does not use .7 (19%).
+- **What is not known:** how many children in diapers it finds. That is never measured with pictures; the shift is a stand-in. Users' complaints, by scores (`child` is in the scan log), are the real check.
+- The file: outputs 1-15 as before (largest change 1e-6 on 125 pictures), 3,528 -> 3,784 KB, 9.5 ms before and after (PC, one thread). Not yet timed on the phone. sha256 `666bc3acb33c`.
+- Another main model has other features: run `run.sh` again. It gives .8 only as a start: read the table it prints.

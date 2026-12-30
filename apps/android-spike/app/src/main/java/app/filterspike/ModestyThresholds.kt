@@ -48,6 +48,8 @@ data class ModestyThresholds(
     val lookInset: Float = 0f,
     /** Close = the decision would change if the scores moved by this much (log-odds). */
     val lookMargin: Float = 1.5f,
+    /** From this P(small child) up a picture is not covered ([isSmallChild]). Off (above any score) for models without that output. */
+    val smallChild: Float = 2f,
 ) {
     /** The nudity part of the rule: enough nudity for this level, and (older models) a person in the picture. */
     fun nudeHit(level: Int, s: Modesty.Scores): Boolean {
@@ -56,6 +58,9 @@ data class ModestyThresholds(
         return s.nude >= t && maxOf(s.woman, s.manPartial) >= nudePerson
     }
 
+    /** A small child is never covered, except for sure nudity (user, 30 Dec 2026). */
+    fun isSmallChild(s: Modesty.Scores): Boolean = s.child >= smallChild && s.nude < nudeSure
+
     /**
      * What the filter covers at a level (1 nudity, 2 revealing, 3 extended), or null. Men count only for nudity
      * (user, 23 Dec 2026). The first rule that fires is also what the user is told; the recall-first nudity threshold
@@ -63,6 +68,7 @@ data class ModestyThresholds(
      * [small] = the region is at most SMALL_STRONG_DP long.
      */
     fun coverKind(level: Int, s: Modesty.Scores, small: Boolean): Pair<CoverKind, Float>? {
+        if (isSmallChild(s)) return null
         val nudeHit = nudeHit(level, s)
         return when {
             level >= 2 && nudeHit && s.nude < NUDE_CAPTION_MIN && (s.strong >= strong || s.reveal >= reveal) ->
@@ -135,7 +141,7 @@ data class ModestyThresholds(
                     nudeSure = base.nudeSure, nudePerson = base.nudePerson, womanSeen = base.womanSeen,
                     nudeNoWoman = minOf(s.nudeNoWoman, base.nudeNoWoman), nudeL2 = minOf(s.nudeL2, base.nudeL2),
                     nudeNoWomanL2 = minOf(s.nudeNoWomanL2, base.nudeNoWomanL2), strongSmall = minOf(s.strongSmall, base.strongSmall),
-                    lookInset = base.lookInset, lookMargin = base.lookMargin,
+                    lookInset = base.lookInset, lookMargin = base.lookMargin, smallChild = base.smallChild,
                 )
             }
             val relaxed = preset("relaxed").let { r ->
@@ -146,7 +152,7 @@ data class ModestyThresholds(
                     nudeSure = base.nudeSure, nudePerson = base.nudePerson, womanSeen = base.womanSeen,
                     nudeNoWoman = maxOf(r.nudeNoWoman, base.nudeNoWoman), nudeL2 = maxOf(r.nudeL2, base.nudeL2),
                     nudeNoWomanL2 = maxOf(r.nudeNoWomanL2, base.nudeNoWomanL2), strongSmall = maxOf(r.strongSmall, base.strongSmall),
-                    lookInset = base.lookInset, lookMargin = base.lookMargin,
+                    lookInset = base.lookInset, lookMargin = base.lookMargin, smallChild = base.smallChild,
                 )
             }
             Log.i("FilterSpike", "thresholds: balanced $base, strict $strict, relaxed $relaxed")
@@ -167,6 +173,7 @@ data class ModestyThresholds(
                 nudeL2 = f("t_nude_l2", nude), nudeNoWomanL2 = f("t_nude_no_woman_l2", nude),
                 strongSmall = f("t_strong_small", strong),
                 lookInset = f("look_inset", d.lookInset), lookMargin = f("look_margin", d.lookMargin),
+                smallChild = f("t_small_child", d.smallChild),
             )
         }
     }

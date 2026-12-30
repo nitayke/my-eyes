@@ -1,7 +1,7 @@
-"""Features of the main model (frozen) on FairFace faces, for an extra "small child" output. Run in a folder with cuts/ from prep.py and ml/out/f34/f34m.pt; writes feat_*.npz."""
-import sys,numpy as np,torch,timm,cv2
+"""Features of the main model (frozen) on FairFace faces, for an extra "small child" output. Run in a folder with cuts/ from prep.py; MODEL = the .pt file; writes feat_*.npz."""
+import os,numpy as np,torch,timm,cv2
 torch.set_num_threads(4); rng=np.random.RandomState(0)
-sd=torch.load('ml/out/f34/f34m.pt',map_location='cpu',weights_only=True)
+sd=torch.load(os.environ['MODEL'],map_location='cpu',weights_only=True)
 bb=timm.create_model('mobilenetv4_conv_small',pretrained=False,num_classes=0,global_pool=''); bb.load_state_dict({k[9:]:v for k,v in sd.items() if k.startswith('backbone.')}); bb.eval()
 def pic(im,mode):
     im=im[34:126,34:126]

@@ -113,4 +113,22 @@ class CoverRuleTest {
             }
         }
     }
+
+    /** User, 30 Dec 2026: small children are never covered, sure nudity is. */
+    @Test fun smallChildrenAreNotCovered() {
+        val withChild = th.copy(smallChild = 0.8f)
+        val s = scores(woman = 0.9f, casual = 0.9f, reveal = 0.9f, nude = 0.6f, strong = 0.9f)
+        for (level in 1..3) {
+            fun kind(child: Float, nude: Float = 0.6f, t: ModestyThresholds = withChild) = t.coverKind(level, s.copy(child = child, nude = nude), false)?.first
+            assertNull(kind(0.85f))
+            assertEquals(CoverKind.NUDE, kind(0.75f))
+            assertEquals(CoverKind.NUDE, kind(0.99f, nude = 0.95f))
+            assertEquals(CoverKind.NUDE, kind(0.99f, t = th))   // a sidecar without the threshold: as before
+        }
+    }
+
+    @Test fun twoViewsMeetInTheMiddleAboutTheChildToo() {
+        assertEquals(0.5f, scores().copy(child = 0.9f).mean(scores().copy(child = 0.1f)).child, 0.001f)
+        assertEquals(0f, scores().mean(scores()).child, 0f)
+    }
 }
