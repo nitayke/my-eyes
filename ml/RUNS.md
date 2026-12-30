@@ -47,8 +47,8 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
 
 - **f36 is done: a draw with f34m, not for the app** (30 Dec, $2.91, machine destroyed; RESULTS.md, "f36"). The approval for money is used up.
 - **Next: guide v10 as the target of `strong`, not more pictures** (user, 30 Dec: level 2 by how much of ONE zone is bare, zones never add up, bare shoulders never count; labeling guide 4.1). It replaces the v9 zones' rule of RESULTS.md, "Why level-3 clothing is covered"; what stays from there is that the teachers' `strong` is not to be copied. Steps:
-  1. Labels: 758 public pictures with belly / thigh / chest amounts (`ml/gemini_v10.py`, done by the thread that wrote v10; usable when it says so). `ml/out/f36` has 1,509 more pictures with a bare belly alone if they are too few.
-  2. Two new answers of the teachers, "most of the belly" and "thigh to the hip", fitted on those labels (part of them held out); the new `strong` = the highest of swimwear, breast skin and these two. Go on only if they tell a strip from a bare belly on the held-out part.
+  1. Labels: done, 637 usable (`level-border/labels_v10.jsonl`) + 420 more women pictures (`level-border/amounts_women_420.json`), both in the project folder.
+  2. Two new answers of the teachers, "most of the belly" and "thigh to the hip": done, they tell them apart (RESULTS.md, "Guide v10: the teachers can tell"). The new `strong` = the highest of swimwear, breast skin and these two. Beside it more weight for men, drawings and nobody where f34m suspects nudity: half of the false covers of 30 Dec.
   3. Locked test v13 under v10: relabel its level-2 and level-3 rows by amounts, the private rows on the PC only; plus the fixes already listed. v12 stays as it is. f34m is judged on v13 again first: numbers of v12 and v13 are not comparable.
   4. A short run on free Kaggle hours (from 2 Jan), on from f34m, judged by `ml/l2_compare.py` on v13. A small-child output only if the thread of the small children asks for it (it tries first without a training).
 

@@ -3437,3 +3437,21 @@ Instead of Antigravity (user, 30 Dec). 14 Haiku 5.5 agents, ~57 pictures each, o
 - **The user's marks in the batch:** 30 of 36 clear ones the same level; four of the six others are ordinary shorts or a mini skirt he had marked "cover" and guide v10 leaves at level 3.
 - **Result:** 637 usable rows, 153 level 2: 85 clear chest, 33 thigh to the hip, 20 most of the belly, 27 swimwear or bra top (they overlap). 82 skipped (age not certain), 39 without a usable woman. File: `labels_v10.jsonl` in the project folder `level-border/` and in `ml/out/gemini_v10_key/`.
 - Few positives for belly and thigh: a teacher answer fitted on these alone will be weak; swimwear rows can add clear positives.
+
+## Guide v10: the teachers can tell a strip from a bare belly, once asked (30 Dec 2026)
+Two new answers, "most of the belly bare" and "thigh to the hip", fitted as a last layer on the frozen features of the three v9 teachers. Labels: 509 of the 637 usable pictures of the batch above (the others, mostly limb crops, are not in R2) + 420 women pictures of the f36 packs labeled by Claude on contact sheets (one look, picked where f34m is sure of belly or thigh). Five folds by source, three seeds.
+
+| level-3 pictures covered when 90% of the very bare ones are found | teachers' v9 zone | teachers' `strong` | new answer |
+|---|---|---|---|
+| belly (49 very bare, 518 a strip or a wrong zone answer) | 28% | 66% | **8-13%** |
+| thigh (77 to the hip, 638 ordinary shorts, skirts, slits) | 34% | 45% | **23-30%** |
+
+- "Half" bellies (level 3 by v10) are still covered in 48-59% (zone answer: 83%). The range is over five strengths of the fit, not chosen on other data.
+- On the Haiku pictures alone (14 bellies, 27 thighs) the belly answer is no better than the zone (20-29% against 25%) and the thigh a little (33-37% against 40%): most of the gain is seen on the fashion pictures. A better answer needs more labels like those of phones and feeds.
+- Good enough to be the target of `strong` in the next run; the heads are in `f36/teacher_heads_v10.npz` in the project folder. Whether the student gains is not known.
+
+## Ten reports of 30 Dec (app 0.6.6 / 0.6.7, f34m; numbers only, no pictures opened)
+- 8 false covers at level 2, 2 misses. **Four of the eight come from the suspicion of nudity, not from clothes** (`nude` .28-.82 against the bar .18, `strong` under .03 in three; a man twice, a drawing, nothing): guide v10 does not touch these. The four others are women with `strong` .18-.52 (three marked modest): the case v10 is for, not checked on the pictures.
+- The two misses have `strong` .02 and .12 with man .97 and .66: the first is far from any bar; the second is over the bar of `strong` (.098) and was still not covered, so look at the app side (small picture rule, or not judged on the same cut).
+- A higher nudity bar where no woman is seen does not pay: .30 instead of .18 frees 4 of 29 needless and misses 3 more of 695 nude pictures (locked v12).
+- So the next run also needs men, drawings and pictures without a person where f34m suspects nudity.
