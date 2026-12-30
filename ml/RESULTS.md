@@ -3398,3 +3398,33 @@ Balanced thresholds, both views as the mean of their logits, same rows as the th
 - A higher nudity bar for men alone (.30 where man >= .5 and woman < .3): 3 of the 14 men are freed, 3 more of 695 nude pictures are missed. No.
 - `strong` fitted from all 15 outputs (logistic, five folds by search): level-3 clothing covered at 91% found 143 -> 122 of 520 (-4.4 points, 95% interval -8.5 to 0.0), needless unchanged. Free, needs no change in the app, but at the edge of the noise: try it again on the next model's outputs, not alone.
 - The usual "needless" number leaves out level-3 clothing. Counted as a level-2 user sees it, 176 of 3,798 (4.6%) are covered for nothing, not 0.9%.
+
+## f36: 126,824 new pictures of borderline clothing, level 2 first: a draw with f34m (30 Dec 2026, locked v12)
+Two runs of 30,000 steps from f34m on one rented RTX 4090 ($2.91, 6.3 h, no step skipped, each seed's distance on new views .110 -> .073), the mean of their weights = f36 (`ml/out/improve/f36` on the PC). A fifth of the views were new women pictures, of these 43% at the border of levels 2 and 3 (drawn six times as often).
+
+| f34m -> f36, change with its 95% interval | found | needless |
+|---|---|---|
+| balanced, level 1 | 98.1 -> 98.1 (-0.6 to +0.6) | 2.8 -> 2.7 (-0.3 to +0.2) |
+| balanced, level 2 | 91.9 -> 92.1 (-1.2 to +1.5) | 0.8 -> 0.8 (-0.3 to +0.2) |
+| balanced, level 3 | 88.2 -> 88.2 (-2.0 to +2.0) | 3.7 -> 3.8 (-0.4 to +0.6) |
+| strict, level 1 / 2 / 3 | +0.0 / +0.5 / -0.2, all noise | +0.0 / +0.2 / -0.1, all noise |
+
+- **As a level-2 user sees it (`ml/l2_compare.py`, level-3 clothing counted), balanced:** covered for nothing 176 -> 159 of 3,798 (29 -> 25 needless, 147 -> 134 of 520 with level-3 clothing), found 678 -> 674 of 744. At equal found (91%) the change of the sum is -0.3 points (-1.1 to +0.6). Noise.
+- Real use and reports: the user's screens 1 needless at level 2 as before; reports still covered at level 2 balanced 9 -> 7 of 78, strict 20 -> 22.
+- Not in the app. More pictures of the same kind with the same teachers is not the lever.
+
+## Why level-3 clothing is covered at level 2: the teachers' `strong` output does it too (30 Dec 2026)
+The three teachers of f34m (.4/.3/.3) on the public rows of locked v12: 699 of level 2, 424 with level-3 clothing, 733 modest women, men and nude negatives. The 644 private rows and the rows without a person are not in it, so do not compare with the 520 / 3,278 above.
+- Of the 131 level-3 rows that f34m covers (its bar .098), the teachers are sure of level 2 (`strong` >= .5) in 96 and doubt (.15-.5) in 26. Only in 9 they say no. f34m copies them.
+- **The teachers are wrong there, mostly not the test.** One blind look by Claude (one vote, controls mixed in) at the 121 level-3 rows with teachers' `strong` >= .5: 93 are not level 2, 7 are, 21 unclear. Controls: 18 of 20 agreed level-2 rows were called level 2, none of 20 agreed level-3 rows (3 unclear). Typical: a bare belly alone, one bare thigh, a tank top, an open back, a swimsuit held in the hands.
+- **The same teachers' zone outputs know better.** Level 2 put together from their zones by guide v9 = the highest of swimwear, breast skin, and the second highest of {belly, upper thigh, shoulder or neckline}; nudity as before:
+
+| level-3 clothing covered at equal found, of 424 | 88% | 91% | 95% |
+|---|---|---|---|
+| teachers, `strong` (what f34m and f36 learned) | 68 | 98 | 145 |
+| teachers, from the zones | 47 | 68 | 117 |
+| f34m, `strong` (what the app uses) | 88 | 118 | 194 |
+| f34m, from the zones | 71 | 99 | 168 |
+
+- Teachers, zones against `strong` at 91%: -6.7 points (95% interval -11.2 to -2.1), needless unchanged (-0.6 to +0.9). The rule comes from the guide and was not tuned, but it was one of three ways looked at on the test set itself.
+- f34m on the whole locked v12 (both views): zones against `strong` at 91%: level-3 clothing 144 -> 128 of 520 (-7.6 to +1.3 points, noise), but needless 29 -> 41 of 3,278 (+0.03 to +0.8 points, worse). **So no swap in the app.** The idea is a training with the teachers' zones as the target of `strong`; that the student gains from it is not shown yet.

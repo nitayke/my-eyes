@@ -41,8 +41,11 @@ One line per thing: what, result, where the numbers are (search `ml/RESULTS.md` 
 - One Haiku vote "nothing bare" is wrong in a third of the close calls; its "bare" is right.
 - `ts.load_teacher` answers in logits: sigmoid before any threshold (28 Dec: a first count was wrong because of it).
 - Level 3 is where most is left: modestly dressed women, short sleeves taken for bare shoulders.
+- f36: 126,824 more pictures with the same teachers changed nothing. Before a training ask whether the teachers themselves are right on the cases to be fixed: at level 2 they were not (`strong` >= .5 on 96 of the 131 level-3 pictures f34m covers) ["Why level-3 clothing is covered"].
+- Level 2 as a user sees it counts level-3 clothing too: `ml/l2_compare.py`.
 
 ## Machines
+- f36: two runs of 30,000 steps on one RTX 4090 = 6.3 h, $2.91.
 - VAST: North America only, 2.8 h for 30,000 steps on one RTX 4090, everything goes through `ml/improve/train.py` (time cap, destroys the machine). f34 cost $7.8 with all mistakes.
 - A looking command's error text is not an answer: on 28 Dec ssh's "Connection ..." was read as the job's end and a healthy machine was destroyed after 18,750 steps ($1.4). `soft()` returns only what the machine itself said; two empty lists before "the machine is gone".
 - Kaggle: 30 GPU hours a week, new ones Saturday 08:00. A source whose job failed is left out silently: push with `ml/kaggle_push.py`.
