@@ -3488,3 +3488,28 @@ Locked v13, app rule, both views, bars set to find as many level-2 pictures as f
 - **On the user's own screens and reports (`ml/real_use.py --app`, judged by teachers of guide v9) it is a draw:** level-2 covers of 396 regions, f34m with PR 7's bars -> f34n: strict 54 -> 50, balanced 39 -> 41, relaxed 38 -> 38; of 78 reports 20 -> 17, 6 -> 7, 3 -> 5. Too few to prefer either; not proposed for the app before f37 is judged.
 - Not checked: `t_strong_small` (.6), which was left as it is although the scores moved.
 - TFLite made in the cloud with the PC's versions (onnx2tf 1.28.8, tensorflow 2.19.1): at most .0036 from torch. Two files in the project folder, `f34v10/modesty_320.tflite` (15 outputs) and `f34v10/with-child/modesty_320.tflite` (with the small-child output of PR 6, whose features are the same, so it needs no new fit).
+
+## f37n: a training with `strong` by guide v10 beats the model in the app (30 Dec 2026, not in the app yet)
+f37 = f36's pictures and recipe, one run of 30,000 steps on from f34m, `strong` = the highest of the teachers' swimwear, breast skin, "most of the belly", "thigh to the hip" (`--strong-heads`). VAST, $1.64. f37m = the mean of the weights of f34m and f37. **f37n** = f37m with its last layer fitted for level 3 on our labels (`refit_head.py`, GUIDE=v9) and for `strong` (`refit_strong.py`).
+Level-3 clothing covered at level 2 / needless, locked v13, when the same share of the 515 level-2 pictures is found:
+
+| found | f34m (app) | f34n (no training) | f37 raw | f37m refitted (f37n) |
+|---|---|---|---|---|
+| 88% | 89 / 14 | 45 / 14 | 42 / 17 | **44 / 15** |
+| 91% | 132 / 16 | 74 / 16 | 56 / 20 | **53 / 16** |
+| 95% | 167 / 20 | 115 / 19 | 97 / 24 | **102 / 22** |
+| 97% | 206 / 25 | 164 / 24 | 129 / 30 | **129 / 23** |
+
+- f37n against f34m: level-3 clothing -14.3 to -7.0 points at 95% found (certain at 88-95%, not at 97%: -20 to +1). Against f34n it is better at every point but inside the noise.
+- The run alone (f37) has more needless covers; the mean with f34m takes them away again. The mean without a refit gains nothing.
+- App rule with bars that find as much as the app does now (`t_strong` strict .20, balanced .43, relaxed .53):
+
+| setting | found of 515 | level-3 clothing of 616 | needless of 3,278 | nude of 695 |
+|---|---|---|---|---|
+| strict | 508 -> 508 | 371 -> **269** | 96 -> 74 | 693 -> 693 |
+| balanced | 499 -> 500 | 190 -> **134** | 23 -> 24 | 688 -> 690 |
+| relaxed | 487 -> 490 | 161 -> **99** | 15 -> 18 | 684 -> 686 |
+
+- Level 1 with the bars unchanged: nude 682 -> 681 of 695, needless 149 -> 154 of 5,045 (a draw). Level 3 at the same recall: needless 100 -> 98 balanced, 262 -> 240 strict, 60 -> 69 relaxed.
+- The bars, and the choice of the mean, were made on the rows they are judged on: a little too kind.
+- Its features are new, so the small-child output has to be fitted again on it.
