@@ -3378,6 +3378,15 @@ Linear teacher on SigLIP base, fitted again with the new rows (weight 3); modest
 
 **All noise.** 705 rows beside ~66,000 change nothing that can be measured here; only the linear teacher was tried, not a fine-tuned one. No more labels of this kind: f36 learns the new pictures from the teachers' answers.
 
+## 758 close calls labeled under guide v10 by Haiku (30 Dec 2026, `ml/gemini_v10.py`)
+Instead of Antigravity (user, 30 Dec). 14 Haiku 5.5 agents, ~57 pictures each, one picture per call, amounts asked (belly strip/half/most, thigh part/to_hip, chest low/clear), the level derived. 797 lines with 19 hidden controls and 20 repeats.
+- **Controls:** the level right in 19 of 19; one bikini belly called "half" instead of "most". **Repeats:** 14 answered twice, same level 14 of 14; same belly 12, thigh 11, chest 11.
+- **First part, blind against the main session:** 38 of 42 clear pictures the same level. The instructions were sharpened after it (bra tops, sheer over briefs, cut limbs are no reason to skip).
+- **Then the main session looked at every answered picture** on contact sheets with Haiku's answer shown (not blind) and changed 33: 19 of 153 level 2 pictures were missed (12%), 10 were called level 2 wrongly. Misses: pregnant or dancer bellies, bra tops, very short garments, two clefts.
+- **The user's marks in the batch:** 30 of 36 clear ones the same level; four of the six others are ordinary shorts or a mini skirt he had marked "cover" and guide v10 leaves at level 3.
+- **Result:** 637 usable rows, 153 level 2: 85 clear chest, 33 thigh to the hip, 20 most of the belly, 27 swimwear or bra top (they overlap). 82 skipped (age not certain), 39 without a usable woman. File: `labels_v10.jsonl` in the project folder `level-border/` and in `ml/out/gemini_v10_key/`.
+- Few positives for belly and thigh: a teacher answer fitted on these alone will be weak; swimwear rows can add clear positives.
+
 ## A "small child" output on f34m's own features: babies' faces are there, but faces alone do not carry over (30 Dec 2026, `ml/small_child`)
 Users complain that babies and small children are covered. Every picture that may show a minor is out of the training, so the model never learned that children are not to be covered (its `woman` is >= .9 on 57% of FairFace faces aged 0-2). Likely the cause; no reported picture was opened.
 A small head on the frozen features of f34m, learned from 10,500 FairFace faces (faces only, CC BY 4.0), each filling the region and pasted small. Tested on 3,490 other faces and on whole pictures of grown, dressed women; score >= .9:
@@ -3400,11 +3409,13 @@ a grown person (= "no"). Read into memory only, features kept, nobody saw them; 
 
 | score | dressed children found | features shifted | head only | grown people the app covers at level 2, let go | child beside an adult |
 |---|---|---|---|---|---|
-| .7 | 59% | 60% | 57% | 0 of 785 | 7.0% |
-| **.8 (app)** | 49% | 51% | 45% | **0 of 785** (95%: under 0.5%) | 3.6% |
-| .9 | 35% | 37% | 30% | 0 of 785 | 1.5% |
+| .7 | 59% | 60% | 57% | 0 of 785 | 6.8% |
+| **.8 (app)** | 49% | 51% | 47% | **0 of 785** (95%: under 0.5%) | 3.6% |
+| .9 | 35% | 37% | 30% | 0 of 785 | 1.7% |
 
-- On faces alone (head with 256 hidden, `>= .8`): about 11% of the ages 10-19 pass, so some older children and teenagers will not be covered. That is why the app does not use .7 (19%).
+- **The locked test v12 (never trained on): no right cover is lost** at .7, .8 or .9, 0 of 679 nude and 0 of 903 of level 2.
+- The first fit, without the phone and hard training pictures as "not a child", let 4 of these 903 go, and 27 grown people in massage pictures of the phone set (lying down, eyes closed). With them (26,267, features only): 9 of 26,267 pass at .8, out of fold, and the children found stay the same.
+- On faces alone at .8 (filling the region / small): ages 0-2 79 / 68%, 3-9 37 / 30%, 10-19 7 / 6%, 20+ 1.0 / 1.3%. So babies are found best, and a few teenagers will not be covered; that is why the app does not use .7 (14 / 15% of 10-19).
 - **What is not known:** how many children in diapers it finds. That is never measured with pictures; the shift is a stand-in. Users' complaints, by scores (`child` is in the scan log), are the real check.
-- The file: outputs 1-15 as before (largest change 1e-6 on 125 pictures), 3,528 -> 3,784 KB, 9.5 ms before and after (PC, one thread). Not yet timed on the phone. sha256 `666bc3acb33c`.
+- The file: outputs 1-15 as before (largest change 1e-6 on 125 pictures), 3,528 -> 3,784 KB, 9.5 ms before and after (PC, one thread). Not yet timed on the phone. sha256 `f7cc7e798775`.
 - Another main model has other features: run `run.sh` again. It gives .8 only as a start: read the table it prints.

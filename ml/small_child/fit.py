@@ -1,6 +1,7 @@
 """The small-child output on the main model's features.   python fit.py cv (how good, five folds by picture) | go (the layers for export.py -> out/child.pt)
 The children are all dressed, so a plain head learns "dressed" and lets go of nobody who shows skin: its score fell from 64% to 1% when the features were moved by what separates covered from uncovered
 grown people. basis() takes those directions out of the features first ("shifted" in the printout is that check; numbers only, no picture)."""
+import glob
 import sys
 import numpy as np,torch
 from torch import nn
@@ -20,22 +21,24 @@ def fit(X,Y,W,hid=256,ep=14):
         with torch.no_grad(): return torch.sigmoid(net(T(a)))[:,0].numpy()
     s.net,s.mu,s.sg=net,mu,sg; return s
 ad=kd!='child'
+NG=np.concatenate([np.load(a)['h'] for a in sorted(glob.glob('neg_*.npz'))]).astype('f4'); NF=np.arange(len(NG))//50%5  # features of the phone and hard training pictures: the child gate passed them, so none is of a child
+NX=lambda a:(NG[a]-mu)/sg
 cov=(p[:,4]>=.1612)|((p[:,0]>=.4)&(p[:,5]>=.098)); mu,sg=f.mean(0),f.std(0)+1e-3; Z=(f-mu)/sg; q=np.clip(p,1e-5,1-1e-5); L=np.log(q/(1-q)); FX=(ffx-mu)/sg
 def basis(tr,rounds=3):
     A=Z[tr&ad]; T=np.c_[L[tr&ad][:,[1,2,4,5]],cov[tr&ad]*4.]; T=T-T.mean(0); B=np.zeros((1920,0))
     for _ in range(rounds):
         R=A-(A@B)@B.T; R=R-R.mean(0); W=np.linalg.solve(R.T@R+300*np.eye(1920),R.T@T); C=np.c_[W,(R[cov[tr&ad]].mean(0)-R[~cov[tr&ad]].mean(0))]; C=C-B@(B.T@C); B=np.c_[B,np.linalg.qr(C)[0]]
     return B.astype('f4')
-def make(tr):
+def make(tr,neg):
     B=basis(tr); P=lambda a:(a-(a@B)@B.T).astype('f4')
-    return fit(np.concatenate([P(Z[tr]),P(FX)]),np.concatenate([y[tr],ffy]),np.concatenate([np.ones(tr.sum()),np.full(len(FX),.4)]),hid=64),B,P
+    return fit(np.concatenate([P(Z[tr]),P(FX),P(NX(neg))]),np.concatenate([y[tr],ffy,np.zeros(neg.sum(),'f4')]),np.concatenate([np.ones(tr.sum()),np.full(len(FX),.4),np.full(neg.sum(),.4)]),hid=64),B,P
 if sys.argv[1]=='cv':
-    s=np.zeros(len(y)); r=np.zeros(len(y)); shift=np.zeros(len(y)); w=v==0; c=(kd=='child')&w
+    s=np.zeros(len(y)); r=np.zeros(len(y)); shift=np.zeros(len(y)); n5=np.zeros(len(NG)); w=v==0; c=(kd=='child')&w
     for k in range(5):
-        tr=fold!=k; g,B,P=make(tr); te=~tr; s[te]=g(P(Z[te])); shift[te]=g(P(Z[te]+Z[tr&ad&cov&w].mean(0)-Z[tr&ad&~cov&w].mean(0)))
-    for t in(.6,.7,.8,.9): print(t,f'children {100*(s[c]>=t).mean():.0f}% shifted {100*(shift[c]>=t).mean():.0f}% head only {100*(s[(kd=="child")&(v==2)]>=t).mean():.0f}% | covered adults {(s[w&ad&cov]>=t).sum()} of {(w&ad&cov).sum()}, all views {(s[ad&cov]>=t).sum()} of {(ad&cov).sum()} | child beside adult {100*(s[w&(kd=="both")]>=t).mean():.1f}%')
+        tr=fold!=k; g,B,P=make(tr,NF!=k); te=~tr; n5[NF==k]=g(P(NX(NF==k))); s[te]=g(P(Z[te])); shift[te]=g(P(Z[te]+Z[tr&ad&cov&w].mean(0)-Z[tr&ad&~cov&w].mean(0)))
+    for t in(.6,.7,.8,.9): print(t,f'children {100*(s[c]>=t).mean():.0f}% shifted {100*(shift[c]>=t).mean():.0f}% head only {100*(s[(kd=="child")&(v==2)]>=t).mean():.0f}% | covered adults {(s[w&ad&cov]>=t).sum()} of {(w&ad&cov).sum()}, all views {(s[ad&cov]>=t).sum()} of {(ad&cov).sum()} | child beside adult {100*(s[w&(kd=="both")]>=t).mean():.1f}% | phone and hard pictures {(n5>=t).sum()} of {len(NG)}')
 else:
-    g,B,_=make(np.ones(len(y),bool)); h=g.net.eval()
+    g,B,_=make(np.ones(len(y),bool),np.ones(len(NG),bool)); h=g.net.eval()
     D=np.diag(1/g.sg)@(np.eye(1920)-B@B.T); full=D.T  # ((z P) - mu')/sg'
     W=h[1].weight.detach().numpy(); b=h[1].bias.detach().numpy()
     M=W@np.diag(1/g.sg)@(np.eye(1920)-B@B.T)@np.diag(1/sg); bias=b-W@(g.mu/g.sg)-M@mu
