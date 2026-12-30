@@ -3485,5 +3485,6 @@ Locked v13, app rule, both views, bars set to find as many level-2 pictures as f
 - What level 3 covers does not change (level-2 and level-3 rows found, needless, nudity): `reveal` covers them there.
 - 976, 2,400 and 6,000 pictures give nearly the same, and so does a fit on all 1,920 features (worse on the test): the features are the limit now, so more needs a training (`train_long.py --strong-heads`).
 - The same fit with the teachers' old `strong` as the target gains nothing: it is the new border, not more data.
-- Not checked: the user's own screens and reports (`ml/real_use.py`, PC only), and `t_strong_small` (.6), which was left as it is although the scores moved.
+- **On the user's own screens and reports (`ml/real_use.py --app`, judged by teachers of guide v9) it is a draw:** level-2 covers of 396 regions, f34m with PR 7's bars -> f34n: strict 54 -> 50, balanced 39 -> 41, relaxed 38 -> 38; of 78 reports 20 -> 17, 6 -> 7, 3 -> 5. Too few to prefer either; not proposed for the app before f37 is judged.
+- Not checked: `t_strong_small` (.6), which was left as it is although the scores moved.
 - TFLite made in the cloud with the PC's versions (onnx2tf 1.28.8, tensorflow 2.19.1): at most .0036 from torch. Two files in the project folder, `f34v10/modesty_320.tflite` (15 outputs) and `f34v10/with-child/modesty_320.tflite` (with the small-child output of PR 6, whose features are the same, so it needs no new fit).
