@@ -425,6 +425,9 @@ the phone drained then; GPU and the work we cause in system processes are not in
   field or data type goes there too. Sharing is off until "agree" (`consentAgreed`; the old key `consent` came from a switch that was
   on in advance and is ignored), also from the settings switch. Older users are asked once from the home screen.
 - **Release branches (user, 29 Dec 2026):** a Play submission is built from `release/<versionName>`, cut from `main`; only fixes go in, and they are merged back.
+- **A build that is not from `main` never carries a stable version (user, 30 Dec 2026).** `app/build.gradle.kts` asks git: a commit outside `main` and `release/*`, or edited
+  tracked files, gives the spike `0.6.8-dev.<commit>[.dirty]-spike` (the next version, not out yet); `main` gives `0.6.7-spike`. `git fetch` first, or a merged commit still counts as dev.
+  versionCode does not change, so a stable build installs over a dev one. A build from a patched copy: `-PdevBuild=<commit>`. When bumping: `stableVersion` + `versionCode`.
 - **Git tags (user, 27 Dec 2026):** every version bump gets a tag `v<versionName>`, and every bundle uploaded with `--commit`
   gets `play-<versionCode>` on the exact commit it was built from (assets included), so what is on Play can be read from git.
 - **Play uploads (17 Dec 2026):** `tools/play_upload.py` (Play Developer API, service account
