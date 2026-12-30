@@ -55,6 +55,9 @@ def spec(f):
     unknown = {k for k in s.get("run", {}) if "--" + k.replace("_", "-") not in open("ml/train_long.py", encoding="utf-8").read()} - {"packs", "teachers", "shape"}
     if unknown:
         sys.exit(f"ml/train_long.py has no option {unknown}")
+    if s.get("alone"):  # the spec names every source itself (clean packs, merged teachers): nothing of BASE's old packs, no files from this PC but its own
+        s = {"before": [], **s}
+        return {**dict(where="vast", hours=6, runs=1, kernels=[], datasets=[], files={}), **s, "run": {**BASE, **s.get("run", {})}}
     s = {**dict(where="vast", hours=6, before=["ml/out/vast/draw.py"], runs=1, kernels=[], datasets=[]), **s}
     return {**s, "run": {**BASE, **s.get("run", {})}, "files": {**FILES, **s.get("files", {})}}
 
@@ -274,6 +277,8 @@ def senders(s, m):
     """Free Kaggle CPU jobs bring the packs (ml/vast/send_template.py): this PC's line is slow, and no Kaggle token goes to the machine."""
     base = json.load(open("ml/kaggle_long/long-f33mix0/kernel-metadata.json"))
     base.pop("machine_shape", None)
+    if s.get("alone"):
+        base.update(dataset_sources=[], kernel_sources=[])
     skip, dirs = [".log", "/state.pt", "ft_scores", "look.tar", "__results__", "soc_scores", "/ema_"], []  # the old teachers go too: ml/out/vast/draw.py needs them (28 Dec 2026: left out, the job died after 45 minutes)
     for k in range(SENDERS):
         d = f"{OUT}/{s['name']}/send{k}"
