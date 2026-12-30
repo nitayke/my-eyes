@@ -3470,3 +3470,19 @@ f34m, balanced, both views, `t_strong` moved and everything else as in the app; 
 - **.17 for the balanced setting:** a sixth fewer level-3 clothing and a fifth fewer needless covers for 2 of 515 level-2 pictures; nude pictures 688 instead of 689 of 695. Picked on the same rows it is judged on, so a little too kind. Of today's four reports of women it would free none for certain (`strong` .175, .37, .43, .52).
 - The old bar was set by v9 labels that called two half-bare zones level 2; those rows had the low scores.
 - It is a small gain: 190 of 616 are still covered. The training is for them.
+
+## f34n: the last layer alone learns the border of guide v10 (30 Dec 2026, free, not in the app yet)
+Only the row of `strong` in f34m's last layer is fitted again (`ml/refit_strong.py`); features and the other 14 outputs are the same numbers. Target: the highest of the teachers' swimwear, breast skin, "most of the belly" and "thigh to the hip", on 6,000 women pictures of the f36 packs, held down by 14,106 rows on which f34m says a clear no.
+Locked v13, app rule, both views, bars set to find as many level-2 pictures as f34m does with the bars of PR 7:
+
+| setting (`t_strong`) | found of 515 | level-3 clothing covered, of 616 | needless of 3,278 | nude of 695 |
+|---|---|---|---|---|
+| strict: f34m .02, f34n .11 | 508, 508 | 371 -> 339 | 96 -> 83 | 693, 693 |
+| balanced: f34m .17, f34n .30 | 499, 499 | 190 -> **162** | 23, 23 | 688, 689 |
+| relaxed: f34m .287, f34n .44 | 487, 487 | 161 -> **102** | 15 -> 14 | 684, 684 |
+
+- With the bar set inside every bootstrap draw: at 95% found level-3 clothing -13.0 to -3.9 points, at 97% -15.4 to +3.4 (not certain there). The three bars are picked on the rows they are judged on.
+- What level 3 covers does not change (level-2 and level-3 rows found, needless, nudity): `reveal` covers them there.
+- 976, 2,400 and 6,000 pictures give nearly the same, and so does a fit on all 1,920 features (worse on the test): the features are the limit now, so more needs a training (`train_long.py --strong-heads`).
+- The same fit with the teachers' old `strong` as the target gains nothing: it is the new border, not more data.
+- Not checked: the user's own screens and reports (`ml/real_use.py`, PC only), and `t_strong_small` (.6), which was left as it is although the scores moved.
