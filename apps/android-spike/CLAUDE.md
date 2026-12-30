@@ -406,7 +406,10 @@ the phone drained then; GPU and the work we cause in system processes are not in
 - **From the code review of 25 Dec 2026, not yet checked on a phone:** an exception in a scan ends that scan only (`onWorker`), and a GPU error
   while the model runs moves it to the CPU until the process ends (`Modesty.GpuError`; a native driver crash still kills the process).
   `TYPE_WINDOWS_CHANGED` names no package: it tells that the shade hid the app window (covers go) or that the app is back (`onWindowsChanged`).
-  Known gap: a cover on a photo that goes on behind the keyboard hides the keys. Clipping it would uncover the photo when the keyboard closes.
+- **Covers and the keyboard (`Keyboard.kt`, 31 Dec 2026; unit tests only, not yet on the phone):** our overlay lies above the keyboard, so a cover of a photo that goes on behind it hid the keys. Now
+  nothing is drawn over the keyboard and no eye lies on it; the covers themselves stay whole, so they are back when it closes, without a scan. Its place is the bounds of the input method's window, read at
+  `TYPE_WINDOWS_CHANGED` and at every scan. Taller than 3/4 of an upright screen (a popup that takes all touches) is not believed: the last place stays. Log line `keyboard: [...] windows=[...]`.
+  To check on the phone: how long after it begins to open the keys are free, and whether the photo shows for a moment when it closes (the event may come only when the animation ends).
 - Accessibility-tree walks are IPC (over 1 s in Chrome): never on the scan path (`treeWorker`, 40ms budget).
 - **litert-gpu-api 1.0.1 has no targetSdk in its manifest**, so the merger adds `READ_PHONE_STATE` and storage
   permissions; the main manifest strips them. Check `merged_manifest/playRelease` after any dependency

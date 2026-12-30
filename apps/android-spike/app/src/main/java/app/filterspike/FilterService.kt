@@ -591,6 +591,10 @@ class FilterService : AccessibilityService() {
 
     /** The shade opened over the covers or closed again, the phone was unlocked: often no event of the app itself tells. */
     private fun onWindowsChanged() {
+        val hadKeyboard = overlay.keyboard.isNotEmpty()
+        noteKeyboard(windows)
+        // It opened or closed: the app may have moved its content without a scroll.
+        if (hadKeyboard != overlay.keyboard.isNotEmpty() && !excluded && overlay.isAttached) scheduleScan(WINDOW_DEBOUNCE_MS, "content")
         if (excluded || !overlay.isAttached || !appHidden && overlay.currentRects.isEmpty()) return
         val appSeen = windowToScan(windows) != null
         if (appSeen == !appHidden) return
@@ -856,6 +860,15 @@ class FilterService : AccessibilityService() {
         scheduleScan(captureWait(), settleReason)
     }
 
+    /** The covers leave the keyboard free ([Keyboard]). */
+    private fun noteKeyboard(all: List<AccessibilityWindowInfo>) {
+        val at = all.filter { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }.map { w -> ints(Rect().also { w.getBoundsInScreen(it) }) }
+        val now = Keyboard.area(at, ints(displayBounds()), overlay.keyboard)
+        if (Keyboard.same(now, overlay.keyboard)) return
+        logDebug { "keyboard: ${now.map { it.toList() }} windows=${at.map { it.toList() }}" }
+        overlay.keyboard = now
+    }
+
     /** The soft keyboard is on screen: it is its own window in [getWindows] (needs the interactive-windows flag). */
     private fun keyboardShown(): Boolean = runCatching {
         windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
@@ -977,6 +990,7 @@ class FilterService : AccessibilityService() {
         lastScanStartAt = scanStart
 
         val all = windows
+        noteKeyboard(all)
         val window = windowToScan(all)
         // First-enable HyperOS bug: `windows` is completely empty (not even SystemUI).
         // Re-apply flags, and keep scanning via rootInActiveWindow / event windowId or
