@@ -19,10 +19,13 @@ check here. Nothing in it is tied to one product: to move it to another agent (e
 4. Kaggle: `GET https://www.kaggle.com/api/v1/kernels/list?group=profile&pageSize=5&sortBy=dateRun` with a dummy
    `Authorization` header (the proxy adds the real one), then the status of kernels that ran since yesterday. On 429 skip it.
 5. `docs/TODO.md`: only the lines changed since yesterday, and dates that have arrived (e.g. the free Kaggle GPU quota).
+6. Error reports and usage metrics (Supabase, read only, no images; the proxy adds the token):
+   `curl -s "https://kzblfwytjhpesimeknlb.supabase.co/functions/v1/daily-read?days=2"` (days 1 to 7). Save it to a file and read only counts:
+   `reports` by `app_version` / `kind` / `category` / `pkg`, `routine_captures`, and `metrics` rows (latency, covers, reconnects).
+   Reports already pulled to the PC are deleted from the server, so few or none does not mean that nothing was reported.
 
-Not readable from the cloud yet (29 Dec 2026): error reports and routine captures (Supabase, no key, host blocked),
-usage metrics (same), rented VAST machines and balance (host allowed, no key), Play Console vitals (only what comes by mail).
-When one of these opens up, add it here.
+Not readable from the cloud yet: rented VAST machines and balance (host allowed, no key on 29 Dec 2026), Play Console vitals (only what
+comes by mail). When one of these opens up, add it here.
 
 ## Report
 - Nothing new that needs the user: answer `אין חדש` in one line, send no message and no notification.
