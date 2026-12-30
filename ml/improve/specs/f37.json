@@ -39,6 +39,7 @@
  },
  "alone": true,
  "files": {
-  "new/teacher_heads_v10.npz": "ml/out/improve/f37/teacher_heads_v10.npz"
- }
+  "new/teacher_heads_v10.npz": "ml/teacher_heads_v10.npz"
+ },
+ "judge": false
 }
