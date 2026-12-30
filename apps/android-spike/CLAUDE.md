@@ -99,7 +99,7 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
 
 ## Covers behind a menu, a dialog or a sheet (27 Dec 2026, `Behind.kt`; unit tests only, not yet on the phone)
 - From API 34 only the active window is photographed. A ⋮ menu, dialog or bottom sheet with a window of its own took the covers of the screen behind it away (window event -> `clearRects`), and the photos stayed in
-  sight around it until it closed. Now `FilterService.under` keeps them (window id + covers as drawn), and every scan of the new window leaves the parts that its picture does not hide (alpha 0 there), up to four strips a cover.
+  sight around it until it closed. Now `FilterService.under` keeps them (window id + covers as drawn), and every scan of the new window leaves the parts that its picture does not hide (alpha < `Behind.SOLID` = 216 there, so dimmed dialog/bottom-sheet scrims at alpha ~0x80-0xB0 do not count as opaque), up to four strips a cover.
   They stand still while the sheet scrolls (`CoverBoard.Ask.still`), have no eye, and count neither for auto-skip nor in the cover log. Back in the first window they return at once, before its scan.
 - **What tells a sheet from a new screen:** a window as large as the screen whose upper edge is empty. A new screen with a hole for a video that has not started has its status bar painted, so it takes the covers away as before;
   a large window that is not drawn yet shows none until its next picture. Never over the home screen (its window is empty where the wallpaper shows).
@@ -161,7 +161,7 @@ Logs: `adb logcat -s FilterSpike`. adb is not on PATH: `C:/Users/user/AppData/Lo
 - Installing an update can leave our accessibility service disabled. The first enable after an install often left
   `windows` empty (no app window, nothing scanned until toggled again). Re-setting `serviceInfo` (6 Dec 2026) did NOT
   fix it: still 3 of 3 installs on 6 Dec (open bug). A fallback (window id from `rootInActiveWindow` / the current app's
-  events, else display capture for 30 s) is in `FilterService.startScan` but not yet verified on the phone. Until it is,
+  events, else display capture via `EmptyWindowFallback.kt` — retrying after 3 s instead of 30 s, keeping `displayTrackOn`, clearing on fresh window IDs, and refusing full-screen fallback when `rootInActiveWindow` is `null`, `com.android.systemui`, launcher, keyguard, or an excluded banking/HMO/gov app) is in `FilterService.startScan`, unit-tested on JVM, not yet verified on the phone. Until it is,
   phone test scripts must toggle the service off and on after installing. The collector falls back to
   `rootInActiveWindow`'s package when no app event came yet (seen on the emulator after a reinstall, 10 Dec 2026).
 - Toggling the service off/on via `settings put` in quick succession can leave the process with NO overlay windows while
@@ -228,14 +228,14 @@ the phone drained then; GPU and the work we cause in system processes are not in
   whole screen" in the spike panel) returns them pure black with no error, so the spike's display mode tests the old-API
   path on the Redmi. WhatsApp protects a contact's photo in `QuickContactActivity` (avatar popup) and `ViewProfilePhoto`,
   but not a group's photo in the same screens. While the popup turns into the viewer one capture of the chat list
-  behind it succeeded: a single good capture must not end a protected screen (two in a row, or another screen class).
+  behind it succeeded: a single good capture must not end a protected screen (two in a row, or another screen class; pure state machine in `SecureScreenState.kt`, incl. 1.5 s splash grace and 3 s back-loop guard).
   "Don't ask again" is kept per question, never per window class (28 Dec 2026; phone: profile photos pass, `media` not tried): WhatsApp has two keys, `profile` and
   `media`, and a dialog's class does not replace the screen's (`screenClass`). A window event may name any class, so the same question used to come back.
   Chrome incognito: same `ChromeTabbedActivity`, capture refused. `uiautomator dump` fails on our Compose home ("could not
   get idle state") and then `cat` prints the PREVIOUS dump: check its output line before reading the file.
 - **Tap to reveal (14 Dec 2026, `Overlay.RevealButton`):** covers stay one non-touchable window; each reveal button is its
   own small touchable `TYPE_ACCESSIBILITY_OVERLAY` window, shown only when the screen is still (moving many small windows
-  per scroll frame would cost a WindowManager IPC each). A press on our button also reaches the 1x1 outside-touch window,
+  per scroll frame would cost a WindowManager IPC each; across consecutive swipes within 1.4 s, `BUTTON_CONTINUOUS_DELAY_MS` = 900 ms keeps them `GONE` between swipes, and `exp.txt` `eyes=0` turns them off for jank A/B). A press on our button also reaches the 1x1 outside-touch window,
   so `onTouchDown` is delayed 40 ms and dropped if a button was pressed (else untracked devices clear the covers on the
   very tap that reveals). Revealed photos are matched across scans by IoU >= 0.5 in content coordinates
   (`cover rect + anchorY`). To test the hold tier without nudity, build once with `t_nude_sure` 0 in the sidecar.
@@ -372,7 +372,7 @@ the phone drained then; GPU and the work we cause in system processes are not in
   `tools/test_photo_regions.py` (and `--bench`) test it directly. Do not write a Python copy again.
 - Texture alone misses smooth skin close-ups (no region at all): PhotoRegions "soft colour cells" fix it. Soft cells
   must not count for XY-cut pieces, or a smooth photo shreds into dozens of regions. Flat illustrations remain a gap.
-- Debug model inputs: `adb shell touch /storage/emulated/0/Android/data/app.filterspike/files/dump_next`,
+- Debug model inputs (`spike` only, `src/spike/.../FlavorHooks.kt`; absent from `play`): `adb shell touch /storage/emulated/0/Android/data/app.filterspike/files/dump_next`,
   scroll once, pull `files/dump/`. FP/FN review: `tools/sample_feed.sh` + `tools/annotate_dump.py`. Dumps are
   the user's screen: keep them under `tools/build/` (gitignored). Replay rule changes on `scan.json` in Python
   before porting to Kotlin.

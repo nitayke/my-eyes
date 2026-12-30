@@ -66,8 +66,8 @@ object Behind {
         ).filter { it[2] - it[0] >= THIN && it[3] - it[1] >= THIN }
     }
 
-    /** The shadow around a menu is fainter than this. */
-    private const val SOLID = 128
+    /** Opaque sheet/menu/dialog content (>= 85% alpha); fainter menu shadows and dimmed backdrop scrims (~30-70%) let underlying photos show through and keep their covers. */
+    private const val SOLID = 216
     /** Every so many pixels one is looked at. */
     private const val STEP = 8
     private const val THIN = 24

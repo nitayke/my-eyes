@@ -95,10 +95,18 @@ object HomeStatus {
         else -> FilterStatus.Starting
     }
 
-    /** [autostart] = null: a phone without that switch. */
-    fun backgroundStep(batteryFree: Boolean, autostart: Boolean?): BackgroundStep = when {
+    /**
+     * [autostart] = null: a phone without that switch, OR a Xiaomi phone whose hidden AppOps check returned null
+     * (in that case [xiaomi] keeps the Autostart guide visible until [autostartConfirmed]).
+     */
+    fun backgroundStep(
+        batteryFree: Boolean,
+        autostart: Boolean?,
+        xiaomi: Boolean = false,
+        autostartConfirmed: Boolean = false,
+    ): BackgroundStep = when {
         !batteryFree -> BackgroundStep.Battery
-        autostart == false -> BackgroundStep.Autostart
+        autostart == false || (xiaomi && autostart == null && !autostartConfirmed) -> BackgroundStep.Autostart
         else -> BackgroundStep.None
     }
 

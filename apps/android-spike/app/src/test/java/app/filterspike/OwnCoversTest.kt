@@ -75,4 +75,31 @@ class OwnCoversTest {
         assertNull(ContentChange.masked(10, 10, area, emptyList()))
         assertEquals(31, ContentChange.changedCount(prev, ContentChange.ignoring(prev, cur, null)))
     }
+
+    @Test fun unionMasksMatchesByIdentityInsteadOfIndex() {
+        // Before capture: covers A (top) and B (middle). At arrival: A scrolled off, B stayed, and C (bottom) appeared.
+        // Index-based pairing would union (A with B) and (B with C), blinding the entire screen!
+        val before = listOf("A" to r(0, 100, 1080, 400), "B" to r(0, 900, 1080, 1200))
+        val now = listOf("B" to r(0, 860, 1080, 1160), "C" to r(0, 1800, 1080, 2100))
+        val masks = OwnCovers.unionMasks(before, now, margin = 10) { a, b -> a == b }
+        assertEquals(3, masks.size)
+        // B unioned with its own previous position only:
+        assertArrayEquals(r(-10, 850, 1090, 1210), masks[0])
+        // C grown alone:
+        assertArrayEquals(r(-10, 1790, 1090, 2110), masks[1])
+        // A (present at capture request) grown alone:
+        assertArrayEquals(r(-10, 90, 1090, 410), masks[2])
+        // Middle gap y=450..800 and y=1250..1750 stay completely unmasked!
+        assertEquals(0f, OwnCovers.share(r(0, 450, 1080, 800), masks), 0.001f)
+        assertEquals(0f, OwnCovers.share(r(0, 1250, 1080, 1750), masks), 0.001f)
+    }
+
+    @Test fun mergeAddOnlyDeduplicatesOverlappingCoversInUntrackedDisplayMode() {
+        val c1 = "old1" to r(0, 400, 1080, 1000)
+        val c2 = "old2" to r(0, 1200, 1080, 1800)
+        val dup1 = "new1" to r(4, 406, 1076, 996)   // same photo as c1
+        val c3 = "new3" to r(0, 1900, 1080, 2300)    // genuinely new photo
+        val merged = OwnCovers.mergeAddOnly(listOf(c1, c2), listOf(dup1, c3)) { it.second }
+        assertEquals(listOf("old2", "new1", "new3"), merged.map { it.first })
+    }
 }

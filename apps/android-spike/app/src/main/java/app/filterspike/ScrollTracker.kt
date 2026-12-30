@@ -69,11 +69,20 @@ class ScrollTracker {
     private val deltaWindows = HashSet<Int>()
 
     fun onAppChanged() {
-        lockKey = null
-        lockHasDelta = false
+        resetMotion()
         deltaWindows.clear()
         lastScrollY.clear()
         lastScrollX.clear()
+    }
+
+    /** Immediate stop on app switch, screen off or configuration change: clears fling velocity and path forecast. */
+    fun resetMotion() {
+        lockKey = null
+        lockHasDelta = false
+        velocity = 0f
+        lastAt = 0L
+        lastMoveAt = 0L
+        path.reset(y)
     }
 
     /** How far the scroller of a [Kind.HORIZONTAL] event went, px; 0 = nowhere, or not known. */

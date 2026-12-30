@@ -22,6 +22,8 @@ class ScrollPath {
     private val y = FloatArray(SIZE)
     /** Samples so far; sample i lives at i % SIZE. */
     private var n = 0
+    /** Standing offset before any samples after a reset. */
+    private var base = 0f
     /** When the finger came down on moving content. That stops a fling at once; what follows is a new motion, or none. */
     private var heldAt = Double.NEGATIVE_INFINITY
 
@@ -47,12 +49,19 @@ class ScrollPath {
     /** The finger came down on the screen at [time]. */
     fun held(time: Double) { if (moving(time)) heldAt = time }
 
+    /** Drops all remembered motion history (app switch / screen off) while keeping the cumulative [offset] origin. */
+    fun reset(offset: Float = 0f) {
+        base = offset
+        n = 0
+        heldAt = Double.NEGATIVE_INFINITY
+    }
+
     /** Nothing is known to have stopped yet: covers need a frame loop. */
     fun moving(now: Double): Boolean = n > 0 && now - t(n - 1) < SURE_MS
 
     /** The content's offset at [time], as far as the events that came until [now] tell. */
     fun offset(time: Double, now: Double = time): Float {
-        if (n == 0) return 0f
+        if (n == 0) return base
         val last = n - 1
         if (time >= t(last)) return p(last) + if (now - t(last) >= SURE_MS) 0f else ahead(time)
         var i = last

@@ -118,14 +118,21 @@ class PhotoMemory(private val capacity: Int = 48) {
     /**
      * Remembered photos that overlap [view] (the visible content, page coordinates; [dx], [dy]: page -> bitmap) and
      * still show the same pixels there, except [skip]. The finder may cut, merge or miss a photo from one scan to the
-     * next; its remembered box keeps the cover on the photo itself while it scrolls (user, 7 Dec 2026).
+     * next; its remembered box keeps the cover on the photo itself while it scrolls (user, 7 Dec 2026). A photo that was
+     * classified while cut by the screen edge and now stands free inside [view] is skipped ([PhotoPlace.cutThenFree]),
+     * unless its verdict was to cover it ([isCovered]): a cover is never forgotten because the finder missed the photo.
      */
-    fun visible(pkg: String, bmp: Bitmap, raw: IntArray, view: Rect, dx: Int, dy: Int, skip: Set<Rect>): List<Hit> {
+    fun visible(
+        pkg: String, bmp: Bitmap, raw: IntArray, view: Rect, dx: Int, dy: Int, skip: Set<Rect>,
+        isCovered: (Modesty.Scores) -> Boolean,
+    ): List<Hit> {
         val out = ArrayList<Hit>()
+        val v = ints(view)
         for (e in entries) {
             if (e.pkg != pkg || e.rect in skip) continue
             val w = Rect(e.rect)
             if (!w.intersect(view)) continue
+            if ((e.cutAbove || e.atOneSide) && !isCovered(e.scores) && PhotoPlace.cutThenFree(ints(e.rect), e.cutAbove, e.atOneSide, ints(w), v)) continue
             if (samePixels(e, bmp, raw, w, dx, dy)) out += Hit(e.rect, e.scores, strip = e.strip, whole = e.whole)
         }
         return out

@@ -52,6 +52,10 @@ class HomeStatusTest {
         assertEquals("one more switch is left", BackgroundStep.Autostart, HomeStatus.backgroundStep(batteryFree = true, autostart = false))
         assertEquals(BackgroundStep.None, HomeStatus.backgroundStep(batteryFree = true, autostart = true))
         assertEquals("not a Xiaomi phone", BackgroundStep.None, HomeStatus.backgroundStep(batteryFree = true, autostart = null))
+        assertEquals("Xiaomi with hidden AppOps returning null still shows Autostart guide once",
+            BackgroundStep.Autostart, HomeStatus.backgroundStep(batteryFree = true, autostart = null, xiaomi = true, autostartConfirmed = false))
+        assertEquals("Xiaomi after opening Autostart settings completes step",
+            BackgroundStep.None, HomeStatus.backgroundStep(batteryFree = true, autostart = null, xiaomi = true, autostartConfirmed = true))
     }
 
     private val zone = ZoneId.of("Asia/Jerusalem")

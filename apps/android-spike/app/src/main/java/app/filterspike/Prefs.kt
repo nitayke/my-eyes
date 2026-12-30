@@ -78,6 +78,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("batteryStepLater", false)
         set(v) = sp.edit().putBoolean("batteryStepLater", v).apply()
 
+    /** Fallback when Xiaomi's hidden Autostart AppOps check returns null: marked once the user opens the Autostart list from the guide. */
+    var autostartConfirmed: Boolean
+        get() = sp.getBoolean("autostartConfirmed", false)
+        set(v) = sp.edit().putBoolean("autostartConfirmed", v).apply()
+
     /**
      * When the accessibility guide last sent the user to Settings (epoch ms, 0 = not pending). The service,
      * once switched on, brings the home screen back if this is recent (HyperOS needs 3 "back" presses).
