@@ -3467,6 +3467,8 @@ a grown person (= "no"). Read into memory only, features kept, nobody saw them; 
 - **The locked test v12 (never trained on): no right cover is lost** at .7, .8 or .9, 0 of 679 nude and 0 of 903 of level 2.
 - The first fit, without the phone and hard training pictures as "not a child", let 4 of these 903 go, and 27 grown people in massage pictures of the phone set (lying down, eyes closed). With them (26,267, features only): 9 of 26,267 pass at .8, out of fold, and the children found stay the same.
 - On faces alone at .8 (filling the region / small): ages 0-2 79 / 68%, 3-9 37 / 30%, 10-19 7 / 6%, 20+ 1.0 / 1.3%. So babies are found best, and a few teenagers will not be covered; that is why the app does not use .7 (14 / 15% of 10-19).
+- **In the app on the Redmi 13 (30 Dec 2026, spike, level 2, balanced; `infer_ms` of scans with photos, median / p90): no slowdown.** YouTube 310 scans
+  45 / 117 ms (before: 740 scans, 53.5 / 144), Facebook 298 scans 58 / 146 (before: 4,775 scans, 63 / 145). About two minutes of scrolling per app, so the small gain may be chance.
 - **What is not known:** how many children in diapers it finds. That is never measured with pictures; the shift is a stand-in. Users' complaints, by scores (`child` is in the scan log), are the real check.
 - The file: outputs 1-15 as before (largest change 1e-6 on 125 pictures), 3,528 -> 3,784 KB, 9.5 ms before and after (PC, one thread). Not yet timed on the phone. sha256 `f7cc7e798775`.
 - Another main model has other features: run `run.sh` again. It gives .8 only as a start: read the table it prints.
