@@ -45,6 +45,10 @@ change that downloads a run's results. **Full cards, plans and day-by-day notes 
   800 of them were labeled by Antigravity in two rounds: no measurable gain for a teacher (RESULTS.md, "Labels of 800 close calls"), so no more labeling; f36 uses the teachers' answers.
   Then: `ml/leak_sigs.py` against the locked test, a look by Haiku at `look.tar`, the teachers' answers on the machine before the training (as `ml/out/vast/draw.py`), a spec with `packs` + `women0..4`, `exam_rows` + `womenheld0..4`, `shares` with `/women/`. Money: only with a new OK of the user; free Kaggle hours from 2 January.
 
+- **f36 runs on VAST since 30 Dec 05:50 UTC** (approved up to $5, $0.40/h, ends by itself by 15:50 UTC; two runs of 30,000 steps one after the other, seeds 0 and 1, their mean is judged). Level 2 needless covers first (user, 29 Dec). Sources: the clean packs only (`"alone"` in `ml/improve/specs/f36.json`), drawings built again
+  (`ml/kaggle_draw`), lists from `ml/kaggle_f36_lists`: of the women views 43% are the border of levels 2 and 3 (17,382 pictures, x6), 7% men / modest women / nobody that f34m covers and the teachers do not (2,073, x8), 10% level 3 (8,377, x3). Judge by RESULTS.md, "level 2 of f34m": needless at level 2 WITH level-3 clothing (176 of 3,798) at equal found.
+  After it: the user's rule for a bare belly alone (a narrow strip no, a fully bare belly yes at level 2) is to be discussed; 1,509 of the new pictures show one, f34m covers 875 of them, the teachers cannot tell the two apart. A way to leave level 2 open there is in commit 92828c3 (reverted).
+
 ## Next steps, in order
 Notes and plans of 24-27 Dec, word for word: [docs/archive/ml-runs-2026-12-24-to-27.md](../docs/archive/ml-runs-2026-12-24-to-27.md).
 
