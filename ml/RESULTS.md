@@ -3378,6 +3378,57 @@ Linear teacher on SigLIP base, fitted again with the new rows (weight 3); modest
 
 **All noise.** 705 rows beside ~66,000 change nothing that can be measured here; only the linear teacher was tried, not a fine-tuned one. No more labels of this kind: f36 learns the new pictures from the teachers' answers.
 
+## Level 2 of f34m: where it still misses and covers too much (29 Dec 2026, locked v12, from the saved features, before f36)
+Balanced thresholds, both views as the mean of their logits, same rows as the thresholds were fitted on (the official five-fold numbers are in "f34"). No small-picture rule. No pictures were opened.
+- Found 678 of 744 level-2 phone regions; needless 29 of 3,278 (14 men, 9 modest women, 6 without a person).
+- **The misses are not swimwear.** By search: swimwear, lingerie, beach, pool 10 of 243 missed; gym, crop tops, leggings 3 of 133; weddings and bridal 10 of 20; the sets `feed` and `phone` 37 of 213; the rest 6 of 135. Strict misses 32 of 744. 35 of the 66 have `strong` < .03; whether their labels are right was not checked.
+- **Level-3 clothing covered at level 2: 147 of 520** (137 of 428 bare shoulders). By guide v9 these are too much for a level-2 user.
+- Against the teachers: 2.9% needless at 97% found on 113 exposed / 615 needless DEV regions; the v9 teachers had 2.1% on nearly the same rows (118 / 623, "f34"; its share found is not written there), so not a paired comparison. The v9 teachers' answers on the level-2 rows of the whole locked test were not measured.
+
+**What fewer covers at level 2 would cost without a training** (same rows and features; thresholds read off the rows they are judged on):
+
+| `t_strong` | found of 744 | needless of 3,278 | level-3 clothing covered, of 520 |
+|---|---|---|---|
+| .098 (now) | 678 | 29 | 147 |
+| .13 | 664 | 26 | 131 |
+| .20 | 650 | 23 | 107 |
+| .30 | 635 | 20 | 85 |
+
+- A higher bar frees mostly level-3 clothing and pays about two misses for three of them: not worth it as a default (the relaxed setting is .287 already).
+- A higher nudity bar for men alone (.30 where man >= .5 and woman < .3): 3 of the 14 men are freed, 3 more of 695 nude pictures are missed. No.
+- `strong` fitted from all 15 outputs (logistic, five folds by search): level-3 clothing covered at 91% found 143 -> 122 of 520 (-4.4 points, 95% interval -8.5 to 0.0), needless unchanged. Free, needs no change in the app, but at the edge of the noise: try it again on the next model's outputs, not alone.
+- The usual "needless" number leaves out level-3 clothing. Counted as a level-2 user sees it, 176 of 3,798 (4.6%) are covered for nothing, not 0.9%.
+
+## f36: 126,824 new pictures of borderline clothing, level 2 first: a draw with f34m (30 Dec 2026, locked v12)
+Two runs of 30,000 steps from f34m on one rented RTX 4090 ($2.91, 6.3 h, no step skipped, each seed's distance on new views .110 -> .073), the mean of their weights = f36 (`ml/out/improve/f36` on the PC). A fifth of the views were new women pictures, of these 43% at the border of levels 2 and 3 (drawn six times as often).
+
+| f34m -> f36, change with its 95% interval | found | needless |
+|---|---|---|
+| balanced, level 1 | 98.1 -> 98.1 (-0.6 to +0.6) | 2.8 -> 2.7 (-0.3 to +0.2) |
+| balanced, level 2 | 91.9 -> 92.1 (-1.2 to +1.5) | 0.8 -> 0.8 (-0.3 to +0.2) |
+| balanced, level 3 | 88.2 -> 88.2 (-2.0 to +2.0) | 3.7 -> 3.8 (-0.4 to +0.6) |
+| strict, level 1 / 2 / 3 | +0.0 / +0.5 / -0.2, all noise | +0.0 / +0.2 / -0.1, all noise |
+
+- **As a level-2 user sees it (`ml/l2_compare.py`, level-3 clothing counted), balanced:** covered for nothing 176 -> 159 of 3,798 (29 -> 25 needless, 147 -> 134 of 520 with level-3 clothing), found 678 -> 674 of 744. At equal found (91%) the change of the sum is -0.3 points (-1.1 to +0.6). Noise.
+- Real use and reports: the user's screens 1 needless at level 2 as before; reports still covered at level 2 balanced 9 -> 7 of 78, strict 20 -> 22.
+- Not in the app. More pictures of the same kind with the same teachers is not the lever.
+
+## Why level-3 clothing is covered at level 2: the teachers' `strong` output does it too (30 Dec 2026)
+The three teachers of f34m (.4/.3/.3) on the public rows of locked v12: 699 of level 2, 424 with level-3 clothing, 733 modest women, men and nude negatives. The 644 private rows and the rows without a person are not in it, so do not compare with the 520 / 3,278 above.
+- Of the 131 level-3 rows that f34m covers (its bar .098), the teachers are sure of level 2 (`strong` >= .5) in 96 and doubt (.15-.5) in 26. Only in 9 they say no. f34m copies them.
+- **The teachers are wrong there, mostly not the test.** One blind look by Claude (one vote, controls mixed in) at the 121 level-3 rows with teachers' `strong` >= .5: 93 are not level 2, 7 are, 21 unclear. Controls: 18 of 20 agreed level-2 rows were called level 2, none of 20 agreed level-3 rows (3 unclear). Typical: a bare belly alone, one bare thigh, a tank top, an open back, a swimsuit held in the hands.
+- **The same teachers' zone outputs know better.** Level 2 put together from their zones by guide v9 = the highest of swimwear, breast skin, and the second highest of {belly, upper thigh, shoulder or neckline}; nudity as before:
+
+| level-3 clothing covered at equal found, of 424 | 88% | 91% | 95% |
+|---|---|---|---|
+| teachers, `strong` (what f34m and f36 learned) | 68 | 98 | 145 |
+| teachers, from the zones | 47 | 68 | 117 |
+| f34m, `strong` (what the app uses) | 88 | 118 | 194 |
+| f34m, from the zones | 71 | 99 | 168 |
+
+- Teachers, zones against `strong` at 91%: -6.7 points (95% interval -11.2 to -2.1), needless unchanged (-0.6 to +0.9). The rule comes from the guide and was not tuned, but it was one of three ways looked at on the test set itself.
+- f34m on the whole locked v12 (both views): zones against `strong` at 91%: level-3 clothing 144 -> 128 of 520 (-7.6 to +1.3 points, noise), but needless 29 -> 41 of 3,278 (+0.03 to +0.8 points, worse). **So no swap in the app.** The idea is a training with the teachers' zones as the target of `strong`; that the student gains from it is not shown yet.
+
 ## 758 close calls labeled under guide v10 by Haiku (30 Dec 2026, `ml/gemini_v10.py`)
 Instead of Antigravity (user, 30 Dec). 14 Haiku 5.5 agents, ~57 pictures each, one picture per call, amounts asked (belly strip/half/most, thigh part/to_hip, chest low/clear), the level derived. 797 lines with 19 hidden controls and 20 repeats.
 - **Controls:** the level right in 19 of 19; one bikini belly called "half" instead of "most". **Repeats:** 14 answered twice, same level 14 of 14; same belly 12, thigh 11, chest 11.
@@ -3419,3 +3470,36 @@ a grown person (= "no"). Read into memory only, features kept, nobody saw them; 
 - **What is not known:** how many children in diapers it finds. That is never measured with pictures; the shift is a stand-in. Users' complaints, by scores (`child` is in the scan log), are the real check.
 - The file: outputs 1-15 as before (largest change 1e-6 on 125 pictures), 3,528 -> 3,784 KB, 9.5 ms before and after (PC, one thread). Not yet timed on the phone. sha256 `f7cc7e798775`.
 - Another main model has other features: run `run.sh` again. It gives .8 only as a start: read the table it prints.
+
+## Guide v10: the teachers can tell a strip from a bare belly, once asked (30 Dec 2026)
+Two new answers, "most of the belly bare" and "thigh to the hip", fitted as a last layer on the frozen features of the three v9 teachers. Labels: 509 of the 637 usable pictures of the batch above (the others, mostly limb crops, are not in R2) + 420 women pictures of the f36 packs labeled by Claude on contact sheets (one look, picked where f34m is sure of belly or thigh). Five folds by source, three seeds.
+
+| level-3 pictures covered when 90% of the very bare ones are found | teachers' v9 zone | teachers' `strong` | new answer |
+|---|---|---|---|
+| belly (49 very bare, 518 a strip or a wrong zone answer) | 28% | 66% | **8-13%** |
+| thigh (77 to the hip, 638 ordinary shorts, skirts, slits) | 34% | 45% | **23-30%** |
+
+- "Half" bellies (level 3 by v10) are still covered in 48-59% (zone answer: 83%). The range is over five strengths of the fit, not chosen on other data.
+- On the Haiku pictures alone (14 bellies, 27 thighs) the belly answer is no better than the zone (20-29% against 25%) and the thigh a little (33-37% against 40%): most of the gain is seen on the fashion pictures. A better answer needs more labels like those of phones and feeds.
+- Good enough to be the target of `strong` in the next run; the heads are in `f36/teacher_heads_v10.npz` in the project folder. Whether the student gains is not known.
+
+## Ten reports of 30 Dec (app 0.6.6 / 0.6.7, f34m; numbers only, no pictures opened)
+- 8 false covers at level 2, 2 misses. **Four of the eight come from the suspicion of nudity, not from clothes** (`nude` .28-.82 against the bar .18, `strong` under .03 in three; a man twice, a drawing, nothing): guide v10 does not touch these. The four others are women with `strong` .18-.52 (three marked modest): the case v10 is for, not checked on the pictures.
+- The two misses have `strong` .02 and .12 with man .97 and .66: the first is far from any bar; the second is over the bar of `strong` (.098) and was still not covered, so look at the app side (small picture rule, or not judged on the same cut).
+- A higher nudity bar where no woman is seen does not pay: .30 instead of .18 frees 4 of 29 needless and misses 3 more of 695 nude pictures (locked v12).
+- So the next run also needs men, drawings and pictures without a person where f34m suspects nudity.
+
+## Locked test v13 (guide v10) and f34m on it: the bar of level 2 can go up (30 Dec 2026)
+v13 = v12 with levels 2 and 3 looked at again under guide v10 (`ml/locked_test.py`, one look, by Claude). Level 2 went from 744 to 515 phone regions (133 rows down to level 3, 153 set aside as too unclear or PC-only), level-3 clothing from 520 to 616.
+f34m, balanced, both views, `t_strong` moved and everything else as in the app; change against .098 with its 95% interval (bootstrap by search):
+
+| `t_strong` | found of 515 | level-3 clothing covered, of 616 | needless of 3,278 |
+|---|---|---|---|
+| .098 (app 0.6.7) | 501 | 228 | 29 |
+| **.17** | 499 (-1.1 to 0.0 points) | 190 (-8.2 to -4.1) | 23 (-0.4 to -0.1) |
+| .20 | 496 (-1.9 to -0.3) | 183 (-9.5 to -5.2) | 23 |
+| .287 (relaxed) | 487 (-4.6 to -1.3) | 166 (-12.8 to -7.9) | 20 |
+
+- **.17 for the balanced setting:** a sixth fewer level-3 clothing and a fifth fewer needless covers for 2 of 515 level-2 pictures; nude pictures 688 instead of 689 of 695. Picked on the same rows it is judged on, so a little too kind. Of today's four reports of women it would free none for certain (`strong` .175, .37, .43, .52).
+- The old bar was set by v9 labels that called two half-bare zones level 2; those rows had the low scores.
+- It is a small gain: 190 of 616 are still covered. The training is for them.
