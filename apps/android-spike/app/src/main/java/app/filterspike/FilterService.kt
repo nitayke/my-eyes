@@ -1832,7 +1832,7 @@ class FilterService : AccessibilityService() {
                 }
                 afterScan(reason, changed = true)
             }
-            if (askFaces.isNotEmpty()) checkFaces(askFaces, th.smallChild)
+            if (askFaces.isNotEmpty()) checkFaces(askFaces, ModestyThresholds.FACE_CHILD)
         }
     }
 
