@@ -13,7 +13,7 @@
 ## The repository is public
 Logs and artifacts can be read by anyone. No APK/AAB is ever an artifact, and the spike build (it holds the collector token) is not built here.
 
-## Set up once (done 29 Dec 2026; the two R2 key values were entered by the user and not tried yet)
+## Set up once (done 29 Dec 2026)
 1. GitHub environment `play`: required reviewer = the user, deployment branches = `release/*` only. "Prevent self-review" stays off (one person).
    Free for public repositories; on a private repository with GitHub Free, environment secrets do not exist.
 2. Environment secrets: `UPLOAD_STORE_BASE64`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_PASSWORD`, `PLAY_KEY_JSON`, `METRICS_PROPERTIES` (the text of `metrics.properties`),
@@ -23,4 +23,6 @@ Logs and artifacts can be read by anyone. No APK/AAB is ever an artifact, and th
    A new model = upload, new lines here, and the matching `.json` sidecars in the same commit.
 
 ## Checked on 29 Dec 2026 (cloud container, not on a GitHub runner)
-Unsigned and throwaway-key signed `bundlePlayRelease` pass on Linux without the PC; 209 unit tests pass. The model download works with a temporary read-only R2 key. 31 Dec: main with all four model files builds the same way, 242 tests pass. Not tried yet: the real signing key, the upload to Play.
+Unsigned and throwaway-key signed `bundlePlayRelease` pass on Linux without the PC; 209 unit tests pass. The model download works with a temporary read-only R2 key. 31 Dec: main with all four model files builds the same way, 242 tests pass. 
+**31 Dec 2026, the first real run:** `release/0.6.8` (versionCode 20) was signed with the real key and published to the internal track from a GitHub runner, without the PC:
+4 minutes of checks, the user's approval, 4 minutes of build and upload. versionCode 19 was given to a rehearsal that never ran.
