@@ -411,7 +411,10 @@ the phone drained then; GPU and the work we cause in system processes are not in
   `TYPE_WINDOWS_CHANGED` and at every scan. Taller than 3/4 of an upright screen (a popup that takes all touches) is not believed: the last place stays. Log line `keyboard: [...] windows=[...]`.
   Redmi 13, Chrome, 18 openings and 18 closings (31 Dec 2026, recorded): a cover on the keys for 21-32 ms in the median (57 worst); in the end nothing on them, 18 of 18. The system's bounds end above the keyboard's
   own bar (2328 of 2460), so a cover stayed there for up to 1.15 s: a docked keyboard now counts down to the edge of the screen (unit test, not yet on the phone).
-  Open: Chrome sends a window event when the keyboard opens and closes, so `onMotion("window")` drops every cover until the next scan: photos in sight for ~390-710 ms on opening (1016 worst), ~370-640 on closing.
+  Chrome sends a window event when the keyboard opens and closes, and `onMotion("window")` dropped every cover until the next scan: photos in sight for ~390-710 ms on opening (1016 worst), ~370-640 on closing.
+  Now (`KeyboardHold.kt`, unit tests, not yet on the phone) the covers of the same window wait 150 ms, and stay until a scan (at most 900 ms) when a keyboard shows; one that shows later brings them back. At an opening
+  the event comes 9-381 ms (median 95) before the first `keyboard:` line. Cost: up to 150 ms of an old cover on a new page of the same window, longer when the page changes as the keyboard closes (a search).
+  Off: `exp.txt` `keyhold=0`. Log lines `window event: id=... covers in ...` and `keyboard: N covers are back`.
   With the keyboard open only the part of a photo that is left in sight may be judged, and its cover may go. Not checked: YouTube, Facebook, WhatsApp, other keyboards.
 - Accessibility-tree walks are IPC (over 1 s in Chrome): never on the scan path (`treeWorker`, 40ms budget).
 - **litert-gpu-api 1.0.1 has no targetSdk in its manifest**, so the merger adds `READ_PHONE_STATE` and storage

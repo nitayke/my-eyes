@@ -188,6 +188,16 @@ class FilterService : AccessibilityService() {
     private class Under(val window: Int, val covers: List<CoverRect>)
     private var under: Under? = null
     private val behindOn = Exp.int("behind", 1) == 1
+    /** Window events of a keyboard that opens or closes leave the covers in place. `exp.txt` `keyhold=0`: they go, as before 31 Dec 2026. */
+    private val keyHold = KeyboardHold()
+    private val keyHoldOn = Exp.int("keyhold", 1) == 1
+    /** The generation that [keyHold] is about. */
+    private var keyHoldGen = -1
+    /** What the last change of the windows said; a scan or a window event may have seen the keyboard before it. */
+    private var keyboardWasUp = false
+    /** The covers that went before the keyboard showed, where they were drawn, and the content's offset then. */
+    private var clearedForKeyboard: Pair<List<CoverRect>, Float>? = null
+    private val lateClear = Runnable { onLateClear() }
     /** The window that the covers on screen were found in. */
     private var coversWindow = NO_WINDOW_ID
 
@@ -536,7 +546,9 @@ class FilterService : AccessibilityService() {
                 // 2026): WhatsApp protects a contact's photo but not a group's in the same screens, so
                 // every group/unprotected avatar flashed black for a moment (user). Cover only after
                 // this scan's capture is actually refused (user, 16 Dec 2026: never cover blindly).
-                onMotion("window", WINDOW_DEBOUNCE_MS)
+                logDebug { "window event: id=${e.windowId} covers in $coversWindow cls=${e.className} changes=${e.contentChangeTypes}" }
+                if (!excluded) noteKeyboard(windows)
+                onMotion("window", WINDOW_DEBOUNCE_MS, sameWindow = e.windowId != NO_WINDOW_ID && e.windowId == coversWindow)
             }
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> onScrolled(e)
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> onContentChanged()
@@ -591,10 +603,11 @@ class FilterService : AccessibilityService() {
 
     /** The shade opened over the covers or closed again, the phone was unlocked: often no event of the app itself tells. */
     private fun onWindowsChanged() {
-        val hadKeyboard = overlay.keyboard.isNotEmpty()
         noteKeyboard(windows)
+        val toggled = keyboardWasUp != overlay.keyboard.isNotEmpty()
+        keyboardWasUp = overlay.keyboard.isNotEmpty()
         // It opened or closed: the app may have moved its content without a scroll.
-        if (hadKeyboard != overlay.keyboard.isNotEmpty() && !excluded && overlay.isAttached) scheduleScan(WINDOW_DEBOUNCE_MS, "content")
+        if (toggled && !excluded && overlay.isAttached) scheduleScan(WINDOW_DEBOUNCE_MS, "content")
         if (excluded || !overlay.isAttached || !appHidden && overlay.currentRects.isEmpty()) return
         val appSeen = windowToScan(windows) != null
         if (appSeen == !appHidden) return
@@ -638,7 +651,8 @@ class FilterService : AccessibilityService() {
         overlay.blurred = prefs.blurCovers
     }
 
-    private fun onMotion(kind: String, debounceMs: Long) {
+    /** [sameWindow]: the window of the covers told of a change; it may be only the keyboard ([KeyboardHold]). */
+    private fun onMotion(kind: String, debounceMs: Long, sameWindow: Boolean = false) {
         if (excluded || !overlay.isAttached) return
         syncPrefs()
         noteMotion(kind)
@@ -651,10 +665,58 @@ class FilterService : AccessibilityService() {
             noteUnder()
         }
         // System trigger: rects never follow moving content, they just go.
-        overlay.clearRects()
-        if (kind == "window") coverAround()
+        if (!staysForKeyboard(kind, sameWindow)) {
+            overlay.clearRects()
+            if (kind == "window") coverAround()
+        }
         if (shouldVeil()) overlay.showVeil()
         if (kind == "scroll") scheduleScan(debounceMs, kind) else scanNowAndSettle(kind)
+    }
+
+    /** The covers of a window that only opened or closed the keyboard stay until the next scan. Not with a display capture: a scan can't see what is under them there. */
+    private fun staysForKeyboard(kind: String, sameWindow: Boolean): Boolean {
+        val now = SystemClock.uptimeMillis()
+        main.removeCallbacks(lateClear)
+        val same = keyHoldOn && kind == "window" && sameWindow && !usesDisplayCapture()
+        // Covers that went already may come back only for the same page.
+        if (!same || !keyHold.waiting && overlay.currentRects.isNotEmpty()) { keyHold.done(); clearedForKeyboard = null }
+        keyHoldGen = generation
+        if (!keyHold.window(now, same, overlay.keyboard.isNotEmpty())) return false
+        main.postDelayed(lateClear, keyHold.wait(now))
+        return true
+    }
+
+    private fun onLateClear() {
+        if (keyHoldGen != generation) return keyHold.done()
+        val now = SystemClock.uptimeMillis()
+        if (keyHold.late(now) != KeyboardHold.Act.CLEAR) return
+        clearedForKeyboard = overlay.drawn().map { (c, r) -> c.copy(rect = r) } to anchorAt(now.toDouble())
+        overlay.clearRects()
+        coverAround()
+    }
+
+    /** The keyboard moved: covers that wait stay, and those that just went come back. */
+    private fun holdForKeyboard() {
+        val now = SystemClock.uptimeMillis()
+        if (keyHoldGen != generation) return
+        val act = keyHold.keyboard(now)
+        if (act == KeyboardHold.Act.RESTORE) clearedForKeyboard?.let { (covers, anchor) ->
+            if (overlay.currentRects.isEmpty() && covers.isNotEmpty()) {
+                Log.d(TAG, "keyboard: ${covers.size} covers are back")
+                overlay.setRects(covers, anchor)
+            }
+        }
+        clearedForKeyboard = null
+        if (!keyHold.waiting) return
+        main.removeCallbacks(lateClear)
+        main.postDelayed(lateClear, keyHold.wait(now))
+    }
+
+    /** A scan placed the covers anew. */
+    private fun endKeyboardHold() {
+        main.removeCallbacks(lateClear)
+        keyHold.done()
+        clearedForKeyboard = null
     }
 
     /**
@@ -867,6 +929,7 @@ class FilterService : AccessibilityService() {
         if (Keyboard.same(now, overlay.keyboard)) return
         logDebug { "keyboard: ${now.map { it.toList() }} windows=${at.map { it.toList() }}" }
         overlay.keyboard = now
+        holdForKeyboard()
     }
 
     /** The soft keyboard is on screen: it is its own window in [getWindows] (needs the interactive-windows flag). */
@@ -908,7 +971,7 @@ class FilterService : AccessibilityService() {
     private val stuckWatchdog = Runnable { if (scanStuck()) overlay.hideVeil() }
 
     private fun cancelScans() {
-        for (r in arrayOf(scanRunnable, settleRunnable, watchRunnable, missedContent, stuckWatchdog)) main.removeCallbacks(r)
+        for (r in arrayOf(scanRunnable, settleRunnable, watchRunnable, missedContent, stuckWatchdog, lateClear)) main.removeCallbacks(r)
     }
 
     /** No motion by the user behind this scan: the app's content changed, or the service looked by itself. */
@@ -1642,6 +1705,7 @@ class FilterService : AccessibilityService() {
                     DailyMetrics.onDiscarded(this)
                     if (coverScan != null) FlavorHooks.onScanDiscarded(this, coverScan)
                 } else {
+                    endKeyboardHold()
                     // The scroll events that came since the capture tell more exactly where the content was in its frame.
                     val anchor = anchorAt(frameAt)
                     val wobble = scroll.path.wobble(frameAt, SystemClock.uptimeMillis().toDouble())
