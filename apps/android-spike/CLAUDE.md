@@ -406,7 +406,24 @@ the phone drained then; GPU and the work we cause in system processes are not in
 - **From the code review of 25 Dec 2026, not yet checked on a phone:** an exception in a scan ends that scan only (`onWorker`), and a GPU error
   while the model runs moves it to the CPU until the process ends (`Modesty.GpuError`; a native driver crash still kills the process).
   `TYPE_WINDOWS_CHANGED` names no package: it tells that the shade hid the app window (covers go) or that the app is back (`onWindowsChanged`).
-  Known gap: a cover on a photo that goes on behind the keyboard hides the keys. Clipping it would uncover the photo when the keyboard closes.
+- **Covers and the keyboard (`Keyboard.kt`, 31 Dec 2026):** our overlay lies above the keyboard, so a cover of a photo that goes on behind it hid the keys. Now
+  nothing is drawn over the keyboard and no eye lies on it; the covers themselves stay whole, so they are back when it closes, without a scan. Its place is the bounds of the input method's window, read at
+  `TYPE_WINDOWS_CHANGED` and at every scan. Taller than 3/4 of an upright screen (a popup that takes all touches) is not believed: the last place stays. Log line `keyboard: [...] windows=[...]`.
+  Redmi 13, Chrome, 18 openings and 18 closings (31 Dec 2026, recorded): a cover on the keys for 21-32 ms in the median (57 worst); in the end nothing on them, 18 of 18. The system's bounds end above the keyboard's
+  own bar (2328 of 2460), so a cover stayed there for up to 1.15 s: a docked keyboard now counts down to the edge of the screen (unit test, not yet on the phone).
+  Chrome sends a window event when the keyboard opens and closes, and `onMotion("window")` dropped every cover until the next scan: photos in sight for ~390-710 ms on opening (1016 worst), ~370-640 on closing.
+  `KeyboardHold.kt`: the covers of the same window wait (150 ms; 350 when the event says that a pane appeared or went, `contentChangeTypes` 16 / 32, as Chrome does for every keyboard, and YouTube for panes of its
+  own too), and stay until a scan (at most 1500 ms) when a keyboard shows; one that shows later brings them back. Off: `exp.txt` `keyhold=0`. Log lines `window event: id=... covers in ...`, `keyboard: N covers are back`.
+  Second check (build 8ebb5b8, waits 150 / 900; 18 openings and closings): strip under the keys clean from the start; photos above the keyboard in sight 184 / 221 ms and 140 / 260 (median / worst, pages A / B; before
+  713 / 1016, 391 / 498); but covers on the keys 102 / 461 and 182 / 437 (before 32 / 57, 21 / 49), because the system tells the keyboard's place late and in steps (first `keyboard:` line 95-301 ms after the event).
+  So since then an opening keyboard counts at once where it stood last time (`Keyboard.Opening`), from the event on.
+  Third check (0de309a with the small-children trial, 10 openings): nothing on the keys in 8 of 10, ~50 ms worst; photos above the keyboard covered until the scan, 10 of 10. The first opening after the service
+  starts has no remembered place: ~0.3 s. Price: the part of a photo where the keyboard will stand shows for ~0.2 s before it is there. (24af324, one commit before, hung the main thread: never build it.)
+  Known: Chrome's own autofill bar above the keys stays covered until the scan (0.6-0.9 s); on closing, the part of a photo that was behind the keyboard shows for ~0.5 s; a page left by a link while the keyboard is up
+  keeps old covers for 0.45-1.1 s.
+  With the keyboard open only the part of a photo that is left in sight may be judged, and its cover may go. Not checked: YouTube, Facebook, WhatsApp, other keyboards.
+- **Open bug, wrong current app (31 Dec 2026, Redmi 13):** after Chrome was opened from WhatsApp, a late window event of WhatsApp set `currentPkg` back to it, for 4.5 s and once for a whole test, until Chrome sent a scroll
+  event. Per-app rules (auto-skip, never-filtered apps) then follow the wrong app.
 - Accessibility-tree walks are IPC (over 1 s in Chrome): never on the scan path (`treeWorker`, 40ms budget).
 - **litert-gpu-api 1.0.1 has no targetSdk in its manifest**, so the merger adds `READ_PHONE_STATE` and storage
   permissions; the main manifest strips them. Check `merged_manifest/playRelease` after any dependency

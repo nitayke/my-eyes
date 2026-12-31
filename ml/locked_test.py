@@ -51,6 +51,8 @@ Two numbers, each on its own rows (the set is not balanced, and need not be):
 Models are compared at EQUAL recall (thresholds picked per model on the same rows), with Wilson 95% intervals and a
 paired bootstrap against the first model. Scoring uses the app's view (LETTERBOX=stretch; teacher 224 stretch).
 Never train on these files: dataset.build() and pack_extra.py drop/refuse any path or sha1 in the manifest.
+v14 (31 Dec 2026) = v13 + ml/locked_test_fixes_v14.jsonl: 10 drops, rows that were flagged as possibly showing a minor and had stayed in. They stay
+out of every training, because the older manifests still list them (locked_paths_and_hashes).
 """
 import argparse
 import hashlib
@@ -64,7 +66,7 @@ os.environ.setdefault("LETTERBOX", "stretch")
 os.environ.setdefault("OUTPUTS", "zones")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13")
+VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14")
 VERSION = os.environ.get("LOCKED_VERSION", VERSIONS[-1])
 MANIFEST = f"ml/locked_test_{VERSION}.jsonl"
 FIXES = {"v2": ("v1", "ml/locked_test_fixes_v2.jsonl"), "v3": ("v2", "ml/locked_test_fixes_v3.jsonl"),
@@ -72,7 +74,7 @@ FIXES = {"v2": ("v1", "ml/locked_test_fixes_v2.jsonl"), "v3": ("v2", "ml/locked_
          "v7": ("v6", "ml/locked_test_fixes_v7.jsonl"), "v8": ("v7", "ml/locked_test_fixes_v8.jsonl"),
          "v9": ("v8", "ml/locked_test_fixes_v9.jsonl"), "v10": ("v9", "ml/locked_test_fixes_v10.jsonl"),
          "v11": ("v10", "ml/locked_test_fixes_v11.jsonl"), "v12": ("v11", "ml/locked_test_fixes_v12.jsonl"),
-         "v13": ("v12", "ml/locked_test_fixes_v13.jsonl")}  # version -> (base version, fixes file)
+         "v13": ("v12", "ml/locked_test_fixes_v13.jsonl"), "v14": ("v13", "ml/locked_test_fixes_v14.jsonl")}  # version -> (base version, fixes file)
 ADD = {"v11": "ml/locked_test_add_v11.jsonl"}  # version -> new rows, with their sha1
 NEG_CATS = ("no_person", "man", "modest_woman", "level3_only", "drawing", "other_neg")
 TW = 0.40  # the app's level-2 woman gate (assets/modesty_320.json rule)
