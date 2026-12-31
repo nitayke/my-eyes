@@ -135,6 +135,7 @@ class FilterService : AccessibilityService() {
     /** Tree worker only. */
     private val listProbe = ListScrollProbe()
     private var lastScanStartAt = 0L
+    private val coverTimer = CoverTimer()
     /** A row that moves sideways takes its covers along ([slide]). `exp.txt` `slide=0`: they stand until the next scan, as before 29 Dec 2026. */
     private val side = SideScroll().apply { path.foretell = Exp.int("glide", 1) == 1; path.lead = drawLead }
     private val slideOn = Exp.int("slide", 1) == 1
@@ -1210,6 +1211,7 @@ class FilterService : AccessibilityService() {
                     Metrics.unchanged++
                     if (reason == "content") contentGapMs = ScanPlan.longerGap(contentGapMs)
                     if (second != null && held === second) releaseHeld("same screen")   // the first look was of the settled screen
+                    coverTimer.latency(motionAt, SystemClock.uptimeMillis(), quiet(reason), newCover = false, waits = false)
                     overlay.confirm()
                     Log.d(TAG, "scan: screen unchanged ($reason), ${SystemClock.uptimeMillis() - t0}ms")
                     afterScan(reason, changed = false)
@@ -1703,7 +1705,9 @@ class FilterService : AccessibilityService() {
                         rects = rects.size, mediaDense = dense,
                         regions = regions.size, tiles = tiles.size, newRegions = newRegions,
                     ))
-                    DailyMetrics.onScan(this, currentPkg, shownAt - motionAt, t2 - t1, newRegions)
+                    val newCover = shown.any { c -> covered.none { CoverHold.samePhoto(ints(c.rect), it) } }
+                    val timed = coverTimer.latency(motionAt, shownAt, quiet(reason), newCover, waits = waiting.isNotEmpty())
+                    DailyMetrics.onScan(this, currentPkg, timed, t2 - t1, newRegions)
                     DailyMetrics.send(this)
                 }
                 afterScan(reason, changed = true)

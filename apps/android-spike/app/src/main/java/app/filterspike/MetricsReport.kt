@@ -68,6 +68,25 @@ object ReportApps {
 }
 
 /**
+ * Which scans count in the latency histogram: the first cover that appears after a motion of the user. Other scans (content
+ * that changes on its own, watching a video, another look at the same screen) may run long after that motion, so the time
+ * since it says nothing about how slow the filter was.
+ */
+class CoverTimer {
+    private var doneMotionAt = 0L
+
+    /**
+     * The latency to record for a finished scan, or null. [quiet]: no motion led to this scan. [newCover]: it put up a cover
+     * that was not there. [waits]: a cover waits for a second look, which then carries the time of this motion.
+     */
+    fun latency(motionAt: Long, shownAt: Long, quiet: Boolean, newCover: Boolean, waits: Boolean): Long? {
+        if (quiet || motionAt == 0L || motionAt == doneMotionAt || (!newCover && waits)) return null
+        doneMotionAt = motionAt
+        return if (newCover) shownAt - motionAt else null
+    }
+}
+
+/**
  * Scan and inference times of one day as a fixed histogram, so the day's p50/p90 survive a process restart
  * without keeping every value: 10 ms buckets below 1 s, 50 ms buckets up to 5 s, then one overflow bucket.
  */
