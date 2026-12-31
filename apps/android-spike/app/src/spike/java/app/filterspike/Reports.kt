@@ -122,6 +122,7 @@ object ReportStore {
                     put("woman", s.woman.toDouble()); put("casual", s.casual.toDouble())
                     put("reveal", s.reveal.toDouble()); put("man", s.manPartial.toDouble())
                     put("nude", s.nude.toDouble()); put("strong", s.strong.toDouble())
+                    put("child", s.child.toDouble())
                 })
             }
             put("nude_gate", frame.nudeGate.toDouble())
