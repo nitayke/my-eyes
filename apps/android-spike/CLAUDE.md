@@ -406,10 +406,13 @@ the phone drained then; GPU and the work we cause in system processes are not in
 - **From the code review of 25 Dec 2026, not yet checked on a phone:** an exception in a scan ends that scan only (`onWorker`), and a GPU error
   while the model runs moves it to the CPU until the process ends (`Modesty.GpuError`; a native driver crash still kills the process).
   `TYPE_WINDOWS_CHANGED` names no package: it tells that the shade hid the app window (covers go) or that the app is back (`onWindowsChanged`).
-- **Covers and the keyboard (`Keyboard.kt`, 31 Dec 2026; unit tests only, not yet on the phone):** our overlay lies above the keyboard, so a cover of a photo that goes on behind it hid the keys. Now
+- **Covers and the keyboard (`Keyboard.kt`, 31 Dec 2026):** our overlay lies above the keyboard, so a cover of a photo that goes on behind it hid the keys. Now
   nothing is drawn over the keyboard and no eye lies on it; the covers themselves stay whole, so they are back when it closes, without a scan. Its place is the bounds of the input method's window, read at
   `TYPE_WINDOWS_CHANGED` and at every scan. Taller than 3/4 of an upright screen (a popup that takes all touches) is not believed: the last place stays. Log line `keyboard: [...] windows=[...]`.
-  To check on the phone: how long after it begins to open the keys are free, and whether the photo shows for a moment when it closes (the event may come only when the animation ends).
+  Redmi 13, Chrome, 18 openings and 18 closings (31 Dec 2026, recorded): a cover on the keys for 21-32 ms in the median (57 worst); in the end nothing on them, 18 of 18. The system's bounds end above the keyboard's
+  own bar (2328 of 2460), so a cover stayed there for up to 1.15 s: a docked keyboard now counts down to the edge of the screen (unit test, not yet on the phone).
+  Open: Chrome sends a window event when the keyboard opens and closes, so `onMotion("window")` drops every cover until the next scan: photos in sight for ~390-710 ms on opening (1016 worst), ~370-640 on closing.
+  With the keyboard open only the part of a photo that is left in sight may be judged, and its cover may go. Not checked: YouTube, Facebook, WhatsApp, other keyboards.
 - Accessibility-tree walks are IPC (over 1 s in Chrome): never on the scan path (`treeWorker`, 40ms budget).
 - **litert-gpu-api 1.0.1 has no targetSdk in its manifest**, so the merger adds `READ_PHONE_STATE` and storage
   permissions; the main manifest strips them. Check `merged_manifest/playRelease` after any dependency

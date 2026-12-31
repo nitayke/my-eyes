@@ -26,6 +26,14 @@ class KeyboardTest {
         assertEquals("sideways it may fill the screen", 1, Keyboard.area(listOf(wide), wide, emptyList()).size)
     }
 
+    @Test fun theBarUnderTheKeysBelongsToTheKeyboard() {
+        assertArrayEquals("Redmi 13", intArrayOf(0, 1627, 1080, 2460), Keyboard.area(listOf(intArrayOf(0, 1627, 1080, 2328)), screen, emptyList()).single())
+        val floating = intArrayOf(200, 1500, 900, 2300)
+        assertArrayEquals(floating, Keyboard.area(listOf(floating), screen, emptyList()).single())
+        val high = intArrayOf(0, 1200, 1080, 1900)
+        assertArrayEquals("moved up", high, Keyboard.area(listOf(high), screen, emptyList()).single())
+    }
+
     @Test fun theEyeStaysAboveTheKeyboard() {
         assertArrayEquals(intArrayOf(0, 1000, 1080, 1600), Keyboard.visible(intArrayOf(0, 1000, 1080, 2200), listOf(keys)))
         assertNull(Keyboard.visible(intArrayOf(0, 1700, 1080, 2200), listOf(keys)))
