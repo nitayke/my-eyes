@@ -3512,4 +3512,8 @@ Read from the phone's scan log, numbers only, no picture opened: child score **.
 - **A lower bar cannot fix it:** the first five are at zero. The .57 one would pass at .5, but there 35% of the faces of ages 10-19 and 11% of 20-29 pass too. The check with shifted features did not foretell this.
 - **The age from the face alone** (BlazeFace finds it, f37n reads the cut; the body is not in it), Open Images, every face in the picture must be a small child, bar .8 / .7: dressed children 33 / 43%
   (face found in 85%); grown people covered at level 2 and let go: 4 / 8 of 338 in the revealing group. FairFace: 0-2 78 / 86%, 3-9 37 / 52%, 10-19 7 / 14%, 20+ 1 / 2%. A layer learned from faces only is not better.
-- Children in diapers stay unmeasured: such pictures are never collected or opened. Not in the app; the user decides.
+- **As a trial in the app (31 Dec 2026, face2, not in a PR):** the photo is covered first, then the faces are looked for (also turned by 90 degrees); if every face is a small child's (.8, nudity under .9) the next scan takes the cover off.
+  Right covers taken off on locked v13 (PC, all rows): **4 of 1,236 at level 2, 1 of 680 nude**; Open Images: 2 of 333 grown people, 33% of dressed children found.
+- On the Redmi 13 finding faces takes 130 ms (median, p90 326) on a thread of its own. On the scan worker it held the next scan up by 177-336 ms; now 2-38 ms. infer_ms median / p90, two minutes each: Facebook 75.5 / 155
+  (f37n without it 63 / 172), YouTube 58.5 / 143 (45 / 114): perhaps slower, other feed. In 18 checks while scrolling no child came up (highest .29), so a cover coming off was not seen yet.
+- Children in diapers stay unmeasured: such pictures are never collected or opened. The user's reports will tell.
