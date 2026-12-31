@@ -4,7 +4,11 @@
 
 - **`check`** (main, pull requests, `release/*`): unit tests and an unsigned Play bundle. No secrets, no model files.
 - **`publish`** (`release/*` only): waits for the user's approval in GitHub, then builds the signed bundle with the model files and puts it on the
-  internal testing track. Other tracks and anything in review stay a separate, explicit step. Bump `versionCode` first; tag `play-<versionCode>` afterwards.
+  internal testing track, with the text of `docs/play/release-notes.txt` (at most 500 characters). Other tracks and anything in review stay a separate, explicit step. Bump `versionCode` first; tag `play-<versionCode>` afterwards.
+
+- **`release/dry-*`:** the same job with the real keys and the same approval, but the Play edit is thrown away: nothing is published.
+- **While Google reviews an earlier version the commit fails** (`ERROR_IF_IN_REVIEW`, HTTP 400) and nothing is published. That is on purpose:
+  the API's default would cancel the running review. Use a dry run, and publish when the review is over.
 
 ## The repository is public
 Logs and artifacts can be read by anyone. No APK/AAB is ever an artifact, and the spike build (it holds the collector token) is not built here.
@@ -19,4 +23,4 @@ Logs and artifacts can be read by anyone. No APK/AAB is ever an artifact, and th
    A new model = upload, new lines here, and the matching `.json` sidecars in the same commit.
 
 ## Checked on 29 Dec 2026 (cloud container, not on a GitHub runner)
-Unsigned and throwaway-key signed `bundlePlayRelease` pass on Linux without the PC; 209 unit tests pass. The model download works with a temporary read-only R2 key. Not tried: the real signing key, the upload to Play.
+Unsigned and throwaway-key signed `bundlePlayRelease` pass on Linux without the PC; 209 unit tests pass. The model download works with a temporary read-only R2 key. 31 Dec: main with all four model files builds the same way, 242 tests pass. Not tried yet: the real signing key, the upload to Play.

@@ -271,8 +271,16 @@ def needless(z, p):
 class Teachers:
     """Average of the logits and all the pooled features; half precision on a GPU."""
 
-    def __init__(self, paths, weights, dev, fast, patch=(), nude_mix=0.0):
+    def __init__(self, paths, weights, dev, fast, patch=(), nude_mix=0.0, strong_heads=""):
         self.mix = nude_mix
+        self.ask = None
+        if strong_heads:  # guide v10: `strong` = the highest of swimwear, breast skin, and two answers that the teachers never had: most of the belly, thigh to the hip
+            q = np.load(strong_heads)
+            names = [re.sub(r"^teacher_|\.pt$", "", os.path.basename(p)) for p in paths]
+            if sorted(names) != sorted(str(v) for v in q["teachers"]):
+                raise SystemExit(f"{strong_heads} belongs to the teachers {q['teachers'].tolist()}, not to {names}")
+            t = lambda v: torch.tensor(np.asarray(v), dtype=torch.float32, device=dev)  # noqa: E731
+            self.ask = float(q["scale"]), [(t(q[k + "_cal"]), [(t(q[f"{k}_{n}_w"]), t(q[f"{k}_{n}_b"])) for n in names]) for k in ("belly", "thigh")]
         w = [[float(v) for v in t.split(":")] for t in weights.split(",")] if weights else [[1.0, 1.0]] * len(paths)
         w = torch.tensor([[b if t in ("t_casual", "t_reveal") else a for t in ts.TARGETS] for a, b in w])
         self.w, self.dtype = (w / w.sum(0)).to(dev), torch.float16 if dev.type == "cuda" else torch.float32
@@ -298,6 +306,10 @@ class Teachers:
         if self.mix:  # nudity also asks whether anything is exposed at all: fewer needless covers at the same recall (ml/mix_head.py)
             r = ts.TARGETS.index("t_reveal")
             z[:, NUDE] = (z[:, NUDE] + self.mix * z[:, r]) / (1 + self.mix)
+        if self.ask:
+            unit = [torch.nn.functional.normalize(v.float(), dim=1) * self.ask[0] for v in e]
+            v = [cal[0] * sum(u @ w + b for u, (w, b) in zip(unit, heads)) / len(heads) + cal[1] for cal, heads in self.ask[1]]
+            z[:, ts.TARGETS.index("t_strong")] = torch.stack([z[:, ts.TARGETS.index("z_swim")], z[:, ts.TARGETS.index("z_breast")], *v]).amax(0).clamp(-7.6, 7.6)
         return torch.sigmoid(z), torch.cat([v.float() for v in e], 1), tok
 
 
@@ -370,7 +382,7 @@ def main(a):
     paths = a.teacher.split(",")
     tdev = torch.device("cuda:1") if gpu and torch.cuda.device_count() > 1 and a.two else dev
     patch = [int(v) for v in a.patch_from.split(",")] if a.patch > 0 else ()
-    teachers = Teachers(paths, a.teacher_w, tdev, a.compile, patch, a.nude_mix)
+    teachers = Teachers(paths, a.teacher_w, tdev, a.compile, patch, a.nude_mix, a.strong_heads)
     for d in [data] + [d for d, _ in sets.values()]:
         d.view = teachers.view
     torch.manual_seed(7 + a.seed)
@@ -432,7 +444,7 @@ def main(a):
                     xs.append(torch.stack([ts.to_u8(ts.letterbox(im)) for im in ims]))
                     ps.append(teachers(torch.stack([ts.to_u8(im.resize((teachers.view,) * 2, Image.BICUBIC)) for im in ims]).to(tdev), True)[0].cpu())
         return torch.cat(xs), torch.cat(ps)
-    kept = os.path.join(a.tmp, f"exam_{abs(hash((a.rows, a.teacher, a.teacher_w, a.held, a.held_public, a.held_from, a.phone_min, ts.LETTERBOX, ts.SHAPE, a.exam_on_train, a.exam_cut, a.exam_sets, a.nude_mix))):x}.pt") if a.tmp else ""  # PYTHONHASHSEED=0
+    kept = os.path.join(a.tmp, f"exam_{abs(hash((a.rows, a.teacher, a.teacher_w, a.held, a.held_public, a.held_from, a.phone_min, ts.LETTERBOX, ts.SHAPE, a.exam_on_train, a.exam_cut, a.exam_sets, a.nude_mix, a.strong_heads))):x}.pt") if a.tmp else ""  # PYTHONHASHSEED=0
     if kept and os.path.exists(kept):
         exam = torch.load(kept)
     else:
@@ -721,6 +733,7 @@ def parser():
     ap.add_argument("--black", type=float, default=0.05, help="moves the normalized colours of every view by up to this much, so that no exact value of black is learned")
     ap.add_argument("--same-jitter", type=int, default=0)
     ap.add_argument("--dropout", type=float, default=0.2)
+    ap.add_argument("--strong-heads", default="", help="npz with the last layers for 'most of the belly' and 'thigh to the hip' on the teachers' features: `strong` by guide v10")
     ap.add_argument("--same-view", type=int, default=0, help="1: the teachers see the student's picture with all its damage (blur, JPEG, small size), not the clean one")
     ap.add_argument("--phone-min", type=int, default=0, help="real phone regions with a shorter long side (in our half-size files) are not used")
     ap.add_argument("--strata", default="", help="shares of a batch: views the teachers cover, unsure ones; e.g. 0.35,0.2; a third one = women about whom level 3 has something to say")

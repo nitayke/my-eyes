@@ -516,7 +516,7 @@ if __name__ == "__main__":
                 rent(S, float(sys.argv[sys.argv.index("--ok-dollars") + 1]))
             else:
                 on_kaggle(S)
-        if c != "check":
+        if c == "judge" or c != "check" and S.get("judge", True):  # "judge": false in the spec: the chain fits the last layer on labels of guide v9, wrong for a run of v10
             judge(S)
     else:
         sys.exit(__doc__)
