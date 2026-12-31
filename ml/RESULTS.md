@@ -3516,4 +3516,8 @@ Read from the phone's scan log, numbers only, no picture opened: child score **.
   Right covers taken off on locked v13 (PC, all rows): **4 of 1,236 at level 2, 1 of 680 nude**; Open Images: 2 of 333 grown people, 33% of dressed children found.
 - On the Redmi 13 finding faces takes 130 ms (median, p90 326) on a thread of its own. On the scan worker it held the next scan up by 177-336 ms; now 2-38 ms. infer_ms median / p90, two minutes each: Facebook 75.5 / 155
   (f37n without it 63 / 172), YouTube 58.5 / 143 (45 / 114): perhaps slower, other feed. In 18 checks while scrolling no child came up (highest .29), so a cover coming off was not seen yet.
-- Children in diapers stay unmeasured: such pictures are never collected or opened. The user's reports will tell.
+- **First real use (31 Dec 2026, scan log only, no picture opened):** in an image search in Chrome the check took the cover off 8 photos. Still covered: about 7 with a nudity score of .91-.99 (sure nudity, never asked about faces), 6 without a face or
+  with one too small, 2 with a child score of .69 / .79. Which four were reported is not in the log.
+- **The user raised the sure nudity limit to .99 when the faces say it** (`FACE_NUDE_SURE`; the whole-photo child output keeps .9). Right covers taken off on locked v13 at child .8: limit .9 **4** of 1,236, .97 4, .99 **4**, no limit 9 (6 of them nude).
+  The price: some undressed babies are uncovered too, the model cannot tell them from babies in diapers. Allowing smaller faces (14 px, any share of the photo) would cost 7 instead of 4 at .99: not taken.
+- Children in diapers stay out of every set: such pictures are never collected or opened.
