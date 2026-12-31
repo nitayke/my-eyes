@@ -44,7 +44,7 @@ FP/FN error reports + optional routine full-screen capture toggle (full resoluti
 upload code ever enters Play; INTERNET is only for opt-in aggregated metrics, spec 6.2.8, `DailyMetrics.kt`). Release
 signing reads `keystore.properties` (gitignored); without it, sideload builds are signed with the debug key
 (`zipalign -P 16 4` + `apksigner`, build-tools 36.0.0). UI text lives only in `res/values/strings.xml`.
-The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tflite.py`.
+The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tflite.py`. All model files and their hashes: `models.sha256`; copies in the R2 bucket `my-eyes-app`. **A build needs all four** (`faces_192.tflite` and `small_child_112.tflite` since 31 Dec 2026); without the last two the app runs, but the face check is off (log: `E FilterSpike`).
 
 ## UI (Compose since 11 Dec 2026, branch `compose-ui`)
 - Home, Welcome and Disclosure are Jetpack Compose (`ui/screens/`), built from `ui/components/NiComponents.kt` and

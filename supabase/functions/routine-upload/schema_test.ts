@@ -19,7 +19,7 @@ function sampleMeta(overrides: Record<string, unknown> = {}): Record<string, unk
       {
         box: [10, 20, 200, 220],
         covered: false,
-        scores: { woman: 0.05, casual: 0.02, reveal: 0.01, man: 0.0, nude: 0.01, strong: 0.0 },
+        scores: { woman: 0.05, casual: 0.02, reveal: 0.01, man: 0.0, nude: 0.01, strong: 0.0, child: 0.03 },
       },
     ],
     app_version: "0.5.0-beta2-spike",

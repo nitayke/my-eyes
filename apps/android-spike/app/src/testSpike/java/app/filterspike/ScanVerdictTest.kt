@@ -30,6 +30,9 @@ class ScanVerdictTest {
         assertEquals("no: low", why(3, casual = 0.1f))
     }
 
+    @Test fun namesASmallChild() =
+        assertEquals("no: small child", ScanVerdict.of(th.copy(smallChild = 0.8f), 2, Modesty.Scores(0.9f, 0f, 0.9f, 0f, 0.3f, 0.8f, child = 0.9f), small = false, strip = false))
+
     @Test fun fateOnScreen() {
         assertEquals("discarded", ScanVerdict.fate(applied = false, waits = false, shown = false))
         assertEquals("waits", ScanVerdict.fate(applied = true, waits = true, shown = false))

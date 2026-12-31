@@ -254,6 +254,14 @@ class Overlay(
 
     private var frameAt = 0.0
 
+    /** Takes off the covers that are not in [left], a part of [currentRects]; the others stay exactly where they are. */
+    fun keepOnly(left: List<CoverRect>) {
+        if (left.size == covers.size) return
+        covers = left
+        applyRevealed()
+        if (buttonsShown) placeButtons() else scheduleButtons()
+    }
+
     /** A scan saw the very screen the covers were measured on, at rest: they need no room for a mistake any more. */
     fun confirm() {
         if (wobble == 0f && wobbleX == 0f) return

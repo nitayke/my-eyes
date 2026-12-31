@@ -76,6 +76,15 @@ class FilterService : AccessibilityService() {
     @Volatile private var modesty: Modesty? = null
     /** Photo-cell map model for PhotoRegions (Prefs.regionFinder); null = colour rules only. Worker thread only. */
     private var cellMap: CellMap? = null
+    /** Finds faces in covered photos ([checkFaces]); made and used on [faceWorker], which no scan waits for. */
+    @Volatile private var smallChild: SmallChild? = null
+    private val faceWorker = Executors.newSingleThreadExecutor { r ->
+        Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "faces").apply { isDaemon = true }
+    }
+    /** Main thread: the covers it took back where our captures show them. */
+    private val freed = Freed()
+    /** Scores whose photos are at [faceWorker], by identity. Worker thread only. */
+    private val asking: MutableSet<Modesty.Scores> = java.util.Collections.newSetFromMap(java.util.IdentityHashMap())
     /** The last scan's cell mask and finder, for the debug dump. */
     private var lastCellMask: BooleanArray? = null
     private var lastFinder = ""
@@ -394,6 +403,13 @@ class FilterService : AccessibilityService() {
                 cellMap = runCatching { CellMap(this) }
                     .onFailure { Log.e(TAG, "cellmap model (colour rules stay)", it) }
                     .getOrNull()
+                asking.clear()
+                runCatching { faceWorker.execute {
+                    smallChild?.close()
+                    smallChild = runCatching { SmallChild(this) }
+                        .onFailure { Log.e(TAG, "face finder (small children by the whole photo only)", it) }
+                        .getOrNull()
+                } }
                 warmUpRegions()
                 modesty?.let { m -> runCatching { m.batchSelfCheck() }
                     .onSuccess { d -> if (d != null) Log.i(TAG, "modesty batch vs single: max score diff %.4f".format(java.util.Locale.US, d)) }
@@ -483,6 +499,7 @@ class FilterService : AccessibilityService() {
         worker.execute {
             modesty?.close(); modesty = null
             cellMap?.close(); cellMap = null
+            runCatching { faceWorker.execute { smallChild?.close(); smallChild = null } }
             scoreCache.clear()
             PhotoRegions.clearCache()
         }
@@ -510,6 +527,8 @@ class FilterService : AccessibilityService() {
             PhotoRegions.clearCache()
         }
         worker.shutdown()
+        faceWorker.execute { smallChild?.close(); smallChild = null }
+        faceWorker.shutdown()
         treeWorker.shutdown()
         captureWorker.shutdown()
         super.onDestroy()
@@ -1640,7 +1659,7 @@ class FilterService : AccessibilityService() {
                     "modesty w%.2f c%.2f r%.2f m%.2f n%.2f s%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong),
                     why = getString(whyRes), score = score, sure = s.nude >= th.nudeSure,
                     clear = nudeByReveal || th.isClear(level, s, small = maxOf(r.width(), r.height()) <= smallLim),
-                    print = photoPrinter.print(bmp, r),
+                    print = photoPrinter.print(bmp, r), judged = s,
                     openTop = r.top <= local.top + Overlay.dp(this, OPEN_EDGE_DP), openBottom = r.bottom >= local.bottom - Overlay.dp(this, OPEN_EDGE_DP))
             }
             if (modScores.isNotEmpty()) logDebug { "modesty: " + modScores.joinToString { (r, s) ->
@@ -1700,6 +1719,11 @@ class FilterService : AccessibilityService() {
                 off.left - max(0, bmp.width - off.width()) / 2, off.top - max(0, bmp.height - off.height()) / 2), ints(display))
             val around = parts.orEmpty().flatMapIndexed { i, p -> strips(behind[i], p) }
             if (behind.isNotEmpty()) Log.d(TAG, "behind this window: " + if (parts == null) "nothing is seen" else "${around.size} parts of ${behind.size} covers stay")
+            // Covered photos nobody asked about yet: their faces are looked at once the covers are on the screen.
+            val askFaces = if (smallChild == null || mod == null || fullScreenVideo) emptyList()
+                else modScores.filter { (r, s) -> s.face < 0 && s !in asking && s.nude < ModestyThresholds.FACE_NUDE_SURE && !r.isEmpty && covers(s, r) != null }
+                    .distinctBy { System.identityHashCode(it.second) }.take(max(0, MAX_FACE_CHECKS - asking.size))
+                    .mapNotNull { (r, s) -> runCatching { s to Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height()) }.getOrNull() }
             bmp.recycle()
             if (dumping && dumpDir != null) runCatching {
                 // Coordinates are in screen pixels; the PC annotator halves them for screen.jpg.
@@ -1721,6 +1745,9 @@ class FilterService : AccessibilityService() {
             val workerEnd = SystemClock.uptimeMillis()
             main.post {
                 scanInFlight = false
+                // The face check answered while this scan ran: its covers were made for the old scores.
+                val rects = freed.without(rects) { it.judged }
+                val carried = freed.without(carried) { it.judged }
                 if (gen != generation) {
                     Log.d(TAG, "scan discarded: motion during scan")
                     Metrics.discarded++
@@ -1810,6 +1837,37 @@ class FilterService : AccessibilityService() {
                 }
                 afterScan(reason, changed = true)
             }
+            if (askFaces.isNotEmpty()) checkFaces(askFaces, ModestyThresholds.FACE_CHILD)
+        }
+    }
+
+    /**
+     * Photos that were just covered: when every face in one is a small child's, its scores say so from now on, and a new scan takes the cover off
+     * (user, 31 Dec 2026). The covers are on the screen before this starts. Finding faces took 300 ms on the scan worker and the next scan waited for it
+     * (Redmi 13), so it has a thread of its own; the age is read there too.
+     */
+    private fun checkFaces(photos: List<Pair<Modesty.Scores, Bitmap>>, limit: Float) {
+        for ((s, photo) in photos) {
+            asking += s
+            runCatching { faceWorker.execute {
+                val sc = smallChild
+                val p = runCatching { sc?.score(photo) }.onFailure { Log.e(TAG, "face check", it) }.getOrNull() ?: 0f
+                photo.recycle()
+                Log.d(TAG, "face check: faces=${sc?.lastFaces ?: 0} child=%.2f find=%.1f age=%.1f ms".format(java.util.Locale.US, p, sc?.lastMs ?: 0.0, sc?.lastAgeMs ?: 0.0))
+                runCatching { worker.execute { onFaces(s, p, limit) } }
+            } }.onFailure { photo.recycle() }
+        }
+    }
+
+    /** Worker thread. */
+    private fun onFaces(s: Modesty.Scores, p: Float, limit: Float) {
+        asking -= s
+        val now = s.copy(face = p)
+        scoreCache.replace(s, now); photoMemory.replace(s, now)
+        if (p >= limit) main.post {
+            if (usesDisplayCapture()) { freed.add(s); overlay.keepOnly(freed.without(overlay.currentRects) { it.judged }) }
+            lastSig = null
+            scheduleScan(captureWait(), "content")
         }
     }
 
@@ -1853,7 +1911,7 @@ class FilterService : AccessibilityService() {
         held = null
         if (h.gen != generation) return
         Log.d(TAG, "second look: ${h.waiting.size} waiting covers shown ($why)")
-        overlay.setRects(h.covers, h.anchorY, h.wobble, frameAt = h.frameAt)
+        overlay.setRects(freed.without(h.covers) { it.judged }, h.anchorY, h.wobble, frameAt = h.frameAt)
         FlavorHooks.onCoversReleased(why)
         maybeSkip(h.covers, h.content, h.fullScreenVideo)
     }
@@ -2413,6 +2471,8 @@ class FilterService : AccessibilityService() {
         /** Regions at most this size on both sides (dp) are avatars / icons: not classified, not covered. 92 dp = 253 px on the Redmi 13. */
         const val AVATAR_MAX_DP = 92
         const val MAX_CLASSIFY = 12
+        /** Covered photos whose faces are being looked at, at most ([checkFaces]). */
+        private const val MAX_FACE_CHECKS = 3
         /** Regions whose long side is at most this (dp) use [ModestyThresholds.strongSmall] for level 2's strong rule. 110 dp = 302 px on the Redmi 13. */
         const val SMALL_STRONG_DP = 110
         /** Stop classifying after this long; the remaining regions wait for the next scan ([ScanPlan.scanRest]). */

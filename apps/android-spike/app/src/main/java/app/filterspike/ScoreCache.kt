@@ -74,6 +74,11 @@ class ScoreCache(private val capacity: Int = 64) {
         while (entries.size > capacity) entries.removeLast()
     }
 
+    /** [now] stands for [old] from here on: the face check answered after the photo was covered. */
+    fun replace(old: Modesty.Scores, now: Modesty.Scores) {
+        for (i in entries.indices) entries[i].let { if (it.scores === old) entries[i] = Entry(it.w, it.h, it.thumb, now) }
+    }
+
     fun clear() { entries.clear(); hits = 0; misses = 0 }
 
     private fun same(a: ByteArray, b: ByteArray): Boolean {

@@ -19,4 +19,6 @@ data class CoverRect(
     val print: RevealedPhotos.Print? = null,
     /** A photo of the screen that a menu or a dialog opened over: it stands still, whatever scrolls in the new window ([Behind]). */
     val behind: Boolean = false,
+    /** The very scores it was covered for ([Freed]). */
+    val judged: Modesty.Scores? = null,
 )
