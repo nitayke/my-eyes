@@ -194,6 +194,17 @@ class MetricsReportTest {
         java.io.File("build/metrics_report_empty.json").writeText(MetricsReport.toJson(envelope(), DayCounts(20442)))
     }
 
+    @Test fun latencyOnlyForTheFirstCoverAfterAMotion() {
+        val t = CoverTimer()
+        assertEquals(700L, t.latency(1000, 1700, quiet = false, newCover = true, waits = false))
+        assertNull(t.latency(1000, 9000, quiet = false, newCover = true, waits = false))   // a later look, same motion
+        assertNull(t.latency(20000, 29000, quiet = true, newCover = true, waits = false))  // content changed on its own
+        assertNull(t.latency(30000, 30400, quiet = false, newCover = false, waits = false))
+        assertNull(t.latency(30000, 39000, quiet = false, newCover = true, waits = false))  // the first look covered nothing
+        assertNull(t.latency(40000, 40400, quiet = false, newCover = false, waits = true))
+        assertEquals(900L, t.latency(40000, 40900, quiet = false, newCover = true, waits = false))  // after the second look
+    }
+
     @Test fun activeDaysInLastSeven() {
         assertEquals(3, MetricsReport.activeDays7(listOf(100L, 99L, 94L, 93L, 101L), 100L))
     }
