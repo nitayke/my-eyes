@@ -3520,4 +3520,17 @@ Read from the phone's scan log, numbers only, no picture opened: child score **.
   with one too small, 2 with a child score of .69 / .79. Which four were reported is not in the log.
 - **The user raised the sure nudity limit to .99 when the faces say it** (`FACE_NUDE_SURE`; the whole-photo child output keeps .9). Right covers taken off on locked v13 at child .8: limit .9 **4** of 1,236, .97 4, .99 **4**, no limit 9 (6 of them nude).
   The price: some undressed babies are uncovered too, the model cannot tell them from babies in diapers. Allowing smaller faces (14 px, any share of the photo) would cost 7 instead of 4 at .99: not taken.
+- **Second real use (face3):** three reports, nudity .35 / .92 / .90, all under .99: the face check failed on them, not the nudity rule.
+
+### An age model of its own for the faces, asked after the cover (31 Dec 2026, `age_train.py`, trial face4)
+MobileNetV4 conv small, 112 px, FairFace only (86,744 faces, CC BY 4.0), 6 epochs on the CPU (35 min), FP16 5.0 MB. It runs on the face thread after the cover is up, so no cover waits for it. The main model's 16th output read faces from frozen features and was weak on 3-9.
+| at the same share of grown faces let through (.2% / 1%) | 0-2 | 3-9 | 10-19 |
+|---|---|---|---|
+| 16th output on the face | 60 / 78% | 17 / 37% | 1 / 7% |
+| age model | 98 / 99% | 70 / 90% | 10 / 28% |
+- **Bar .85:** 0-2 97% (24 px faces 92%), 3-9 60%, 10-19 5.6%, 20+ .10%. The locked test helped to choose it (.8 took off 5, .9 none), so its number is a little kind.
+- **Smaller and fainter faces count now** (18 px instead of 28, 5% of the photo's side instead of 10%, finder score .35 when none is over .5): readable faces on dressed children of Open Images 64 -> 91%.
+- Open Images, exact rule at .85: dressed children 47% of 310 (was 33% with the old rule); grown people covered at level 2 and let go 0 of 114. A child beside a grown person 8% of 294 (the grown face was not found).
+- **Right covers taken off on locked v13: 2 of 1,236 (1 nude); the old rule 4.**
+- Stays covered: no face to be seen, a face from behind, older children the model is not sure about, nudity from .99.
 - Children in diapers stay out of every set: such pictures are never collected or opened.
