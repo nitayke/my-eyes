@@ -81,6 +81,8 @@ class FilterService : AccessibilityService() {
     private val faceWorker = Executors.newSingleThreadExecutor { r ->
         Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "faces").apply { isDaemon = true }
     }
+    /** Main thread: the covers it took back where our captures show them. */
+    private val freed = Freed()
     /** Scores whose photos are at [faceWorker], by identity. Worker thread only. */
     private val asking: MutableSet<Modesty.Scores> = java.util.Collections.newSetFromMap(java.util.IdentityHashMap())
     /** The last scan's cell mask and finder, for the debug dump. */
@@ -1657,7 +1659,7 @@ class FilterService : AccessibilityService() {
                     "modesty w%.2f c%.2f r%.2f m%.2f n%.2f s%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong),
                     why = getString(whyRes), score = score, sure = s.nude >= th.nudeSure,
                     clear = nudeByReveal || th.isClear(level, s, small = maxOf(r.width(), r.height()) <= smallLim),
-                    print = photoPrinter.print(bmp, r),
+                    print = photoPrinter.print(bmp, r), judged = s,
                     openTop = r.top <= local.top + Overlay.dp(this, OPEN_EDGE_DP), openBottom = r.bottom >= local.bottom - Overlay.dp(this, OPEN_EDGE_DP))
             }
             if (modScores.isNotEmpty()) logDebug { "modesty: " + modScores.joinToString { (r, s) ->
@@ -1743,6 +1745,9 @@ class FilterService : AccessibilityService() {
             val workerEnd = SystemClock.uptimeMillis()
             main.post {
                 scanInFlight = false
+                // The face check answered while this scan ran: its covers were made for the old scores.
+                val rects = freed.without(rects) { it.judged }
+                val carried = freed.without(carried) { it.judged }
                 if (gen != generation) {
                     Log.d(TAG, "scan discarded: motion during scan")
                     Metrics.discarded++
@@ -1859,7 +1864,11 @@ class FilterService : AccessibilityService() {
         asking -= s
         val now = s.copy(face = p)
         scoreCache.replace(s, now); photoMemory.replace(s, now)
-        if (p >= limit) main.post { lastSig = null; scheduleScan(captureWait(), "content") }
+        if (p >= limit) main.post {
+            if (usesDisplayCapture()) { freed.add(s); overlay.keepOnly(freed.without(overlay.currentRects) { it.judged }) }
+            lastSig = null
+            scheduleScan(captureWait(), "content")
+        }
     }
 
     /**
@@ -1902,7 +1911,7 @@ class FilterService : AccessibilityService() {
         held = null
         if (h.gen != generation) return
         Log.d(TAG, "second look: ${h.waiting.size} waiting covers shown ($why)")
-        overlay.setRects(h.covers, h.anchorY, h.wobble, frameAt = h.frameAt)
+        overlay.setRects(freed.without(h.covers) { it.judged }, h.anchorY, h.wobble, frameAt = h.frameAt)
         FlavorHooks.onCoversReleased(why)
         maybeSkip(h.covers, h.content, h.fullScreenVideo)
     }

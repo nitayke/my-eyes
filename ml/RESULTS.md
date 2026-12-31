@@ -3532,5 +3532,8 @@ MobileNetV4 conv small, 112 px, FairFace only (86,744 faces, CC BY 4.0), 6 epoch
 - **Smaller and fainter faces count now** (18 px instead of 28, 5% of the photo's side instead of 10%, finder score .35 when none is over .5): readable faces on dressed children of Open Images 64 -> 91%.
 - Open Images, exact rule at .85: dressed children 47% of 310 (was 33% with the old rule); grown people covered at level 2 and let go 0 of 114. A child beside a grown person 8% of 294 (the grown face was not found).
 - **Right covers taken off on locked v13: 2 of 1,236 (1 nude); the old rule 4.**
+- With the main model of the app (f34m, 16 outputs) the same: 2 of 1,237 (1 nude).
+- On the Redmi 13 (face4): 15 checks in 12 s of quick scrolling through covered pictures, find 73 ms median (p90 164), age 43 ms median when it runs. Facebook without covers: no check at all; infer_ms 57 / 188 over 132 scans.
+- **Android 11-13 (display capture):** the capture shows our cover, so a new scan never judges the photo again. There the answer takes the cover off directly (`Freed`, `Overlay.keepOnly`); unit tests only, on no phone yet.
 - Stays covered: no face to be seen, a face from behind, older children the model is not sure about, nudity from .99.
 - Children in diapers stay out of every set: such pictures are never collected or opened.
