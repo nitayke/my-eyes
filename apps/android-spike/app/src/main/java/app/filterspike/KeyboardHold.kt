@@ -13,18 +13,20 @@ class KeyboardHold {
     private var since = -1L
     private var keyboard = false
     private var cleared = false
+    private var quiet = QUIET_MS
 
-    /** A window event. [same]: from the window that the covers were found in. [up]: a keyboard is there. True: the covers stay for now, and [late] is due after [wait]. */
-    fun window(now: Long, same: Boolean, up: Boolean): Boolean {
+    /** A window event. [same]: from the window that the covers were found in. [up]: a keyboard is there. [pane]: it says that a part of the window appeared or went, as with a keyboard. True: the covers stay for now, and [late] is due after [wait]. */
+    fun window(now: Long, same: Boolean, up: Boolean, pane: Boolean = false): Boolean {
         if (!same) { done(); return false }
-        if (since < 0) { since = now; cleared = false; keyboard = false }   // a row of events does not make it longer
+        if (since < 0) { since = now; cleared = false; keyboard = false; quiet = QUIET_MS }   // a row of events does not make it longer
         if (up) keyboard = true
+        if (pane) quiet = Keyboard.EXPECT_MS
         if (now - since >= MAX_MS) { done(); return false }
         return !cleared
     }
 
     /** ms from [now] until the covers have to go unless a scan came. */
-    fun wait(now: Long): Long = maxOf(0L, since + (if (keyboard) MAX_MS else QUIET_MS) - now)
+    fun wait(now: Long): Long = maxOf(0L, since + (if (keyboard) MAX_MS else quiet) - now)
 
     /** The keyboard opened, moved or closed. */
     fun keyboard(now: Long): Act {
@@ -50,7 +52,7 @@ class KeyboardHold {
     companion object {
         /** So long the covers may stand over what may be another page of the same window. */
         const val QUIET_MS = 150L
-        /** Room for one refused screenshot and a scan; the covers never stay longer without one. */
-        const val MAX_MS = 900L
+        /** Room for a scan that was thrown away and a slow one after it (Redmi 13: 900 was too short twice in 18); the covers never stay longer without one. */
+        const val MAX_MS = 1500L
     }
 }

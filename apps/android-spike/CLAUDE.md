@@ -412,10 +412,16 @@ the phone drained then; GPU and the work we cause in system processes are not in
   Redmi 13, Chrome, 18 openings and 18 closings (31 Dec 2026, recorded): a cover on the keys for 21-32 ms in the median (57 worst); in the end nothing on them, 18 of 18. The system's bounds end above the keyboard's
   own bar (2328 of 2460), so a cover stayed there for up to 1.15 s: a docked keyboard now counts down to the edge of the screen (unit test, not yet on the phone).
   Chrome sends a window event when the keyboard opens and closes, and `onMotion("window")` dropped every cover until the next scan: photos in sight for ~390-710 ms on opening (1016 worst), ~370-640 on closing.
-  Now (`KeyboardHold.kt`, unit tests, not yet on the phone) the covers of the same window wait 150 ms, and stay until a scan (at most 900 ms) when a keyboard shows; one that shows later brings them back. At an opening
-  the event comes 9-381 ms (median 95) before the first `keyboard:` line. Cost: up to 150 ms of an old cover on a new page of the same window, longer when the page changes as the keyboard closes (a search).
-  Off: `exp.txt` `keyhold=0`. Log lines `window event: id=... covers in ...` and `keyboard: N covers are back`.
+  `KeyboardHold.kt`: the covers of the same window wait (150 ms; 350 when the event says that a pane appeared or went, `contentChangeTypes` 16 / 32, as Chrome does for every keyboard, and YouTube for panes of its
+  own too), and stay until a scan (at most 1500 ms) when a keyboard shows; one that shows later brings them back. Off: `exp.txt` `keyhold=0`. Log lines `window event: id=... covers in ...`, `keyboard: N covers are back`.
+  Second check (build 8ebb5b8, waits 150 / 900; 18 openings and closings): strip under the keys clean from the start; photos above the keyboard in sight 184 / 221 ms and 140 / 260 (median / worst, pages A / B; before
+  713 / 1016, 391 / 498); but covers on the keys 102 / 461 and 182 / 437 (before 32 / 57, 21 / 49), because the system tells the keyboard's place late and in steps (first `keyboard:` line 95-301 ms after the event).
+  So since then an opening keyboard counts at once where it stood last time (`Keyboard.Opening`), from the event on: not yet on the phone.
+  Known: Chrome's own autofill bar above the keys stays covered until the scan (~0.6 s); on closing, the part of a photo that was behind the keyboard shows for ~0.5 s; a page left by a link while the keyboard is up
+  keeps old covers for 0.45-1.1 s.
   With the keyboard open only the part of a photo that is left in sight may be judged, and its cover may go. Not checked: YouTube, Facebook, WhatsApp, other keyboards.
+- **Open bug, wrong current app (31 Dec 2026, Redmi 13):** after Chrome was opened from WhatsApp, a late window event of WhatsApp set `currentPkg` back to it, for 4.5 s and once for a whole test, until Chrome sent a scroll
+  event. Per-app rules (auto-skip, never-filtered apps) then follow the wrong app.
 - Accessibility-tree walks are IPC (over 1 s in Chrome): never on the scan path (`treeWorker`, 40ms budget).
 - **litert-gpu-api 1.0.1 has no targetSdk in its manifest**, so the merger adds `READ_PHONE_STATE` and storage
   permissions; the main manifest strips them. Check `merged_manifest/playRelease` after any dependency
