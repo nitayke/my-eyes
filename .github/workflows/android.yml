@@ -78,7 +78,7 @@ jobs:
           bash ./gradlew --console=plain bundlePlayRelease
           "$JAVA_HOME/bin/jarsigner" -verify app/build/outputs/bundle/playRelease/app-play-release.aab | grep -q 'jar verified'
 
-      - name: Upload to the internal testing track (release/dry-*: check only)
+      - name: Upload to the internal testing track (release/dry-* only checks)
         env:
           PLAY_KEY_JSON: ${{ secrets.PLAY_KEY_JSON }}
         run: |
