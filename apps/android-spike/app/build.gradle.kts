@@ -39,7 +39,7 @@ fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "
 // Only code that is in main (or in a release branch) gets a plain version (user, 30 Dec 2026). Every other spike build is a pre-release of the
 // next version and names its commit: 0.6.8-dev.421eb4a-spike, with ".dirty" when tracked files were edited. -PdevBuild=<commit> sets the
 // name by hand, for a build from a patched copy. `play` keeps the plain version: Play builds come from release branches only.
-val stableVersion = "0.6.7"
+val stableVersion = "0.6.8"
 fun git(vararg args: String): String? = runCatching {
     providers.exec { commandLine("git", *args); workingDir = rootDir; isIgnoreExitValue = true }.run {
         if (result.get().exitValue == 0) standardOutput.asText.get().trim() else null
@@ -66,7 +66,7 @@ android {
         minSdk = 30          // takeScreenshot() requires API 30 (Android 11)
         targetSdk = 36       // Play: new apps and updates must target API 36 from 31 Aug 2026
         // Every upload to Play needs a higher versionCode. Bump both by hand per release (the name is `stableVersion` above).
-        versionCode = 18
+        versionCode = 20
         versionName = stableVersion
         externalNativeBuild { cmake { abiFilters("arm64-v8a", "armeabi-v7a") } }
     }
