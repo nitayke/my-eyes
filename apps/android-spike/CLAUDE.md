@@ -416,8 +416,10 @@ the phone drained then; GPU and the work we cause in system processes are not in
   own too), and stay until a scan (at most 1500 ms) when a keyboard shows; one that shows later brings them back. Off: `exp.txt` `keyhold=0`. Log lines `window event: id=... covers in ...`, `keyboard: N covers are back`.
   Second check (build 8ebb5b8, waits 150 / 900; 18 openings and closings): strip under the keys clean from the start; photos above the keyboard in sight 184 / 221 ms and 140 / 260 (median / worst, pages A / B; before
   713 / 1016, 391 / 498); but covers on the keys 102 / 461 and 182 / 437 (before 32 / 57, 21 / 49), because the system tells the keyboard's place late and in steps (first `keyboard:` line 95-301 ms after the event).
-  So since then an opening keyboard counts at once where it stood last time (`Keyboard.Opening`), from the event on: not yet on the phone.
-  Known: Chrome's own autofill bar above the keys stays covered until the scan (~0.6 s); on closing, the part of a photo that was behind the keyboard shows for ~0.5 s; a page left by a link while the keyboard is up
+  So since then an opening keyboard counts at once where it stood last time (`Keyboard.Opening`), from the event on.
+  Third check (0de309a with the small-children trial, 10 openings): nothing on the keys in 8 of 10, ~50 ms worst; photos above the keyboard covered until the scan, 10 of 10. The first opening after the service
+  starts has no remembered place: ~0.3 s. Price: the part of a photo where the keyboard will stand shows for ~0.2 s before it is there. (24af324, one commit before, hung the main thread: never build it.)
+  Known: Chrome's own autofill bar above the keys stays covered until the scan (0.6-0.9 s); on closing, the part of a photo that was behind the keyboard shows for ~0.5 s; a page left by a link while the keyboard is up
   keeps old covers for 0.45-1.1 s.
   With the keyboard open only the part of a photo that is left in sight may be judged, and its cover may go. Not checked: YouTube, Facebook, WhatsApp, other keyboards.
 - **Open bug, wrong current app (31 Dec 2026, Redmi 13):** after Chrome was opened from WhatsApp, a late window event of WhatsApp set `currentPkg` back to it, for 4.5 s and once for a whole test, until Chrome sent a scroll
