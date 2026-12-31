@@ -3,9 +3,7 @@ package app.filterspike
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.ui.res.stringResource
 import app.filterspike.ui.screens.GuideKind
@@ -25,10 +23,7 @@ class GuideActivity : AppCompatActivity() {
     private var openedSettings = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-        )
+        Ui.edgeToEdge(this)
         super.onCreate(savedInstanceState)
         openedSettings = savedInstanceState?.getBoolean(STATE_OPENED, false) ?: false
         kind = runCatching { GuideKind.valueOf(intent.getStringExtra(EXTRA_KIND) ?: "") }

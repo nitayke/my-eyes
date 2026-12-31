@@ -3,9 +3,7 @@ package app.filterspike
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,10 +23,7 @@ import app.filterspike.ui.theme.NiTheme
 class DisclosureActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-        )
+        Ui.edgeToEdge(this)
         super.onCreate(savedInstanceState)
         val prefs = Prefs(this)
         val inSetup = !Stats.everActive(this)   // read once: agreeing starts a service that is already on

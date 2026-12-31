@@ -22,6 +22,10 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
+        <!-- No grey strip behind the three navigation buttons, and draw beside a camera hole (Ui.edgeToEdge). -->
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
         <item name="materialCardViewStyle">@style/Card</item>
         <item name="materialSwitchStyle">@style/Switch</item>
     </style>

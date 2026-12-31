@@ -11,9 +11,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.widget.LinearLayout
 import android.widget.Toast
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,10 +57,7 @@ class HomeActivity : AppCompatActivity() {
     private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-        )
+        Ui.edgeToEdge(this)
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         introPending = savedInstanceState == null

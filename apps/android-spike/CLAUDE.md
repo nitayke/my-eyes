@@ -94,8 +94,12 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   `cmd package compile -m speed-profile` (what Play's baseline profile gives) ~0.8 s. Judge startup only on release.
 - Layout direction comes from `ui_language` (`NiTheme`), like `Ui.applyLanguageDirection` for Views.
 - Compose added `app.enay.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core's own signature permission,
-  not a user permission) to the merged manifest; no other permission changed. Debug APK 49 -> 63 MB, Play AAB ~20 MB
-  (R8 still off).
+  not a user permission) to the merged manifest; no other permission changed. Debug APK 49 -> 63 MB, Play AAB ~20 MB.
+- **R8 is on in release builds (31 Dec 2026, not yet on a phone):** Play wants 25% of shrinking, optimization and obfuscation from Feb 2027 (for apps
+  with over 10 MB of DEX). Before: 23.8 MB of DEX, obfuscation 1%. After: 3.1 MB, 94% of the classes renamed. Every JNI export of our native
+  libraries still finds its class and method. `-PminifyRelease=false` builds without it. Rules: `app/proguard-rules.pro`.
+- **No androidx `enableEdgeToEdge()`:** it sets the bar colours in code and SHORT_EDGES, which Play reports as deprecated in Android 15. Use
+  `Ui.edgeToEdge` and the theme.
 
 ## Covers behind a menu, a dialog or a sheet (27 Dec 2026, `Behind.kt`; unit tests only, not yet on the phone)
 - From API 34 only the active window is photographed. A ⋮ menu, dialog or bottom sheet with a window of its own took the covers of the screen behind it away (window event -> `clearRects`), and the photos stayed in

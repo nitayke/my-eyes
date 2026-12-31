@@ -14,11 +14,20 @@ import android.provider.Settings
 import android.text.TextUtils
 import android.view.View
 import android.view.WindowInsets
+import androidx.core.view.WindowCompat
 import java.util.Locale
 
 /** Small helpers shared by the plain-View screens. */
 object Ui {
     private const val ACTION_ACCESSIBILITY_DETAILS = "android.settings.ACCESSIBILITY_DETAILS_SETTINGS"
+
+    /**
+     * Draws behind the system bars before Android 15, which always does it (targetSdk 35+). The see-through bars and the light icons come from
+     * the theme. Not androidx `enableEdgeToEdge()`: it sets the bar colours in code and SHORT_EDGES, which Play reports as deprecated.
+     */
+    fun edgeToEdge(a: Activity) {
+        if (Build.VERSION.SDK_INT < 35) WindowCompat.setDecorFitsSystemWindows(a.window, false)
+    }
 
     /** targetSdk 35+ is always edge-to-edge: keep content clear of the system bars. */
     fun padForSystemBars(v: View) {
