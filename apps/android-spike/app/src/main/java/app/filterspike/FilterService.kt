@@ -76,6 +76,7 @@ class FilterService : AccessibilityService() {
     @Volatile private var modesty: Modesty? = null
     /** Photo-cell map model for PhotoRegions (Prefs.regionFinder); null = colour rules only. Worker thread only. */
     private var cellMap: CellMap? = null
+    private var smallChild: SmallChild? = null
     /** The last scan's cell mask and finder, for the debug dump. */
     private var lastCellMask: BooleanArray? = null
     private var lastFinder = ""
@@ -394,6 +395,10 @@ class FilterService : AccessibilityService() {
                 cellMap = runCatching { CellMap(this) }
                     .onFailure { Log.e(TAG, "cellmap model (colour rules stay)", it) }
                     .getOrNull()
+                smallChild?.close()
+                smallChild = runCatching { SmallChild(this) }
+                    .onFailure { Log.e(TAG, "face finder (small children by the whole photo only)", it) }
+                    .getOrNull()
                 warmUpRegions()
                 modesty?.let { m -> runCatching { m.batchSelfCheck() }
                     .onSuccess { d -> if (d != null) Log.i(TAG, "modesty batch vs single: max score diff %.4f".format(java.util.Locale.US, d)) }
@@ -483,6 +488,7 @@ class FilterService : AccessibilityService() {
         worker.execute {
             modesty?.close(); modesty = null
             cellMap?.close(); cellMap = null
+            smallChild?.close(); smallChild = null
             scoreCache.clear()
             PhotoRegions.clearCache()
         }
@@ -507,6 +513,7 @@ class FilterService : AccessibilityService() {
         worker.execute {
             modesty?.close(); modesty = null
             cellMap?.close(); cellMap = null
+            smallChild?.close(); smallChild = null
             PhotoRegions.clearCache()
         }
         worker.shutdown()
@@ -1700,6 +1707,11 @@ class FilterService : AccessibilityService() {
                 off.left - max(0, bmp.width - off.width()) / 2, off.top - max(0, bmp.height - off.height()) / 2), ints(display))
             val around = parts.orEmpty().flatMapIndexed { i, p -> strips(behind[i], p) }
             if (behind.isNotEmpty()) Log.d(TAG, "behind this window: " + if (parts == null) "nothing is seen" else "${around.size} parts of ${behind.size} covers stay")
+            // Covered photos nobody asked about yet: their faces are looked at once the covers are on the screen.
+            val askFaces = if (smallChild == null || mod == null || fullScreenVideo) emptyList()
+                else modScores.filter { (r, s) -> s.face < 0 && s.nude < th.nudeSure && !r.isEmpty && covers(s, r) != null }
+                    .distinctBy { System.identityHashCode(it.second) }.take(MAX_FACE_CHECKS)
+                    .mapNotNull { (r, s) -> runCatching { s to Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height()) }.getOrNull() }
             bmp.recycle()
             if (dumping && dumpDir != null) runCatching {
                 // Coordinates are in screen pixels; the PC annotator halves them for screen.jpg.
@@ -1810,7 +1822,26 @@ class FilterService : AccessibilityService() {
                 }
                 afterScan(reason, changed = true)
             }
+            if (askFaces.isNotEmpty() && mod != null) checkFaces(askFaces, mod, th.smallChild)
         }
+    }
+
+    /**
+     * Photos that were just covered: when every face in one is a small child's, its scores say so from now on, and a new scan takes the cover off
+     * (user, 31 Dec 2026). The covers are on the screen before this starts, so it never delays one; the next scan waits for it. Worker thread.
+     */
+    private fun checkFaces(photos: List<Pair<Modesty.Scores, Bitmap>>, mod: Modesty, limit: Float) {
+        var free = 0
+        for ((s, photo) in photos) {
+            val sc = smallChild
+            val p = if (sc == null) 0f else runCatching { sc.score(photo, mod, limit) }.onFailure { Log.e(TAG, "face check", it) }.getOrDefault(0f)
+            Log.d(TAG, "face check: faces=${sc?.lastFaces} child=%.2f %.1f ms".format(java.util.Locale.US, p, sc?.lastMs ?: 0.0))
+            photo.recycle()
+            val now = s.copy(face = p)
+            scoreCache.replace(s, now); photoMemory.replace(s, now)
+            if (p >= limit) free++
+        }
+        if (free > 0) main.post { lastSig = null; scheduleScan(captureWait(), "content") }
     }
 
     /**
@@ -2413,6 +2444,8 @@ class FilterService : AccessibilityService() {
         /** Regions at most this size on both sides (dp) are avatars / icons: not classified, not covered. 92 dp = 253 px on the Redmi 13. */
         const val AVATAR_MAX_DP = 92
         const val MAX_CLASSIFY = 12
+        /** Covered photos whose faces are looked at after one scan ([checkFaces]). */
+        private const val MAX_FACE_CHECKS = 3
         /** Regions whose long side is at most this (dp) use [ModestyThresholds.strongSmall] for level 2's strong rule. 110 dp = 302 px on the Redmi 13. */
         const val SMALL_STRONG_DP = 110
         /** Stop classifying after this long; the remaining regions wait for the next scan ([ScanPlan.scanRest]). */

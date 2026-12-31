@@ -31,7 +31,9 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
     data class Scores(val woman: Float, val casual: Float, val reveal: Float, val manPartial: Float, val nude: Float,
                       val strong: Float = 0f,
                       /** P(the picture is of a small child and no grown person), the 16th output (ml/small_child); 0 = a model without it. */
-                      val child: Float = 0f) {
+                      val child: Float = 0f,
+                      /** The same for the face that looks oldest, asked after the photo was covered ([SmallChild]); negative = not asked. */
+                      val face: Float = -1f) {
         /** The middle of two answers about the same photo, in log-odds (as ml/second_look.py). */
         fun mean(o: Scores) = Scores(mid(woman, o.woman), mid(casual, o.casual), mid(reveal, o.reveal), mid(manPartial, o.manPartial),
             mid(nude, o.nude), mid(strong, o.strong), if (child == 0f && o.child == 0f) 0f else mid(child, o.child))

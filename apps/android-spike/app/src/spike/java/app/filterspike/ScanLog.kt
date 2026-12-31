@@ -141,6 +141,7 @@ object ScanLog {
     private fun scores(v: Modesty.Scores) = JSONObject().apply {
         fun p(k: String, x: Float) = put(k, (x * 10_000).roundToInt() / 10_000.0)
         p("woman", v.woman); p("casual", v.casual); p("reveal", v.reveal); p("man", v.manPartial); p("nude", v.nude); p("strong", v.strong); p("child", v.child)
+        if (v.face >= 0f) p("face", v.face)
     }
 
     fun prune(c: Context) = writer.execute { pruneNow(c) }

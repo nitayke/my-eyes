@@ -16,7 +16,7 @@ object ScanVerdict {
             else -> "casual"
         }
         return when {
-            th.coverKind(level, s.copy(child = 0f), small) != null -> "no: small child"
+            th.coverKind(level, s.copy(child = 0f, face = -1f), small) != null -> "no: small child"
             small && th.coverKind(level, s, false) != null -> "no: small"
             th.coverKind(level, s.copy(woman = 1f), small) != null -> "no: woman"
             level < 2 && th.coverKind(2, s, small) != null -> "no: level 2"

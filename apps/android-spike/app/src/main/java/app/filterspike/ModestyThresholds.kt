@@ -59,7 +59,7 @@ data class ModestyThresholds(
     }
 
     /** A small child is never covered, except for sure nudity (user, 30 Dec 2026). */
-    fun isSmallChild(s: Modesty.Scores): Boolean = s.child >= smallChild && s.nude < nudeSure
+    fun isSmallChild(s: Modesty.Scores): Boolean = maxOf(s.child, s.face) >= smallChild && s.nude < nudeSure
 
     /**
      * What the filter covers at a level (1 nudity, 2 revealing, 3 extended), or null. Men count only for nudity

@@ -271,7 +271,7 @@
     <string name="withdraw_confirm">לעצור את הסינון</string>
     <string name="withdraw_keep">להשאיר פעיל</string>
     <string name="home_licenses_title">רישיונות קוד פתוח</string>
-    <string name="home_licenses_note">LiteRT (Google AI Edge), kotlinx.coroutines, Jetpack Compose ו-AndroidX, Material Components for Android ו-Material Icons, ברישיון Apache 2.0. הגופנים IBM Plex Sans Hebrew ו-Inter, ברישיון SIL Open Font License 1.1.</string>
+    <string name="home_licenses_note">LiteRT (Google AI Edge), kotlinx.coroutines, Jetpack Compose ו-AndroidX, Material Components for Android, ‏Material Icons ומזהה הפנים של MediaPipe, ברישיון Apache 2.0. הגופנים IBM Plex Sans Hebrew ו-Inter, ברישיון SIL Open Font License 1.1.</string>
     <string name="home_spike_panel">פאנל ניסויים (spike)</string>
     <string name="home_version">גרסה %1$s</string>
     <string name="ok">סגירה</string>

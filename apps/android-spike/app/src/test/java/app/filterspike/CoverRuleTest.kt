@@ -1,6 +1,7 @@
 package app.filterspike
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -130,5 +131,16 @@ class CoverRuleTest {
     @Test fun twoViewsMeetInTheMiddleAboutTheChildToo() {
         assertEquals(0.5f, scores().copy(child = 0.9f).mean(scores().copy(child = 0.1f)).child, 0.001f)
         assertEquals(0f, scores().mean(scores()).child, 0f)
+    }
+
+    /** The faces of a covered photo, asked afterwards: a small child's face frees it, a doubtful one or none does not; sure nudity stays covered. */
+    @Test fun aSmallChildsFaceTakesTheCoverOff() {
+        val t = ModestyThresholds().copy(smallChild = 0.8f)
+        val s = Modesty.Scores(0.9f, 0.9f, 0.9f, 0f, 0.5f, 0.9f, child = 0f)
+        assertNotNull(t.coverKind(2, s, false))
+        assertNull(t.coverKind(2, s.copy(face = 0.85f), false))
+        assertNotNull(t.coverKind(2, s.copy(face = 0.7f), false))
+        assertNotNull(t.coverKind(2, s.copy(face = 0f), false))
+        assertNotNull(t.coverKind(2, s.copy(face = 0.95f, nude = 0.93f), false))
     }
 }
