@@ -36,7 +36,7 @@ class GuideActivity : AppCompatActivity() {
         val prefs = Prefs(this)
         val background = kind == GuideKind.Battery || kind == GuideKind.Autostart
         val inSetup = if (background) !prefs.batteryStepLater else !Stats.everActive(this)
-        val autostartLeft = Ui.autostartAllowed(this) == false
+        val autostartLeft = HomeStatus.backgroundStep(batteryFree = true, autostart = Ui.autostartAllowed(this), xiaomi = Ui.isXiaomi, autostartConfirmed = prefs.autostartConfirmed) == BackgroundStep.Autostart
         setContent {
             NiTheme {
                 GuideScreen(
@@ -44,6 +44,7 @@ class GuideActivity : AppCompatActivity() {
                     serviceLabel = stringResource(R.string.service_label),
                     inSetup = inSetup,
                     xiaomi = Ui.isXiaomi,
+                    samsung = Ui.isSamsung,
                     autostartLeft = autostartLeft,
                     onOpen = {
                         openedSettings = true
@@ -53,7 +54,10 @@ class GuideActivity : AppCompatActivity() {
                                 Ui.openAccessibilitySettings(this)
                             }
                             GuideKind.Battery -> Ui.openBatterySettings(this)
-                            GuideKind.Autostart -> Ui.openAutostartSettings(this)
+                            GuideKind.Autostart -> {
+                                if (Ui.autostartAllowed(this) == null) prefs.autostartConfirmed = true
+                                Ui.openAutostartSettings(this)
+                            }
                         }
                     },
                     onNotNow = {
@@ -81,7 +85,7 @@ class GuideActivity : AppCompatActivity() {
         GuideKind.Accessibility -> Ui.isServiceEnabled(this)
         GuideKind.Restart -> FilterService.instance != null
         GuideKind.Battery -> Ui.isIgnoringBatteryOptimizations(this)
-        GuideKind.Autostart -> Ui.autostartAllowed(this) != false
+        GuideKind.Autostart -> Ui.autostartAllowed(this)?.let { it } ?: Prefs(this).autostartConfirmed
     }
 
     companion object {

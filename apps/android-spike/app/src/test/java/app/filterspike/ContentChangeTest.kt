@@ -75,4 +75,18 @@ class ContentChangeTest {
         assertEquals(null, mask)
         assertEquals(w * 4, ContentChange.changedCount(prev, ContentChange.ignoring(prev, cur, mask)))
     }
+
+    @Test fun changedShareExcludesMaskedCoversFromDenominator() {
+        // Rows 0..35 (75% of the 48-row screen!) are covered by our own masks; the uncovered bottom 25% (rows 36..47)
+        // changes completely (e.g. user switched tabs or loaded a new page in DISPLAY_ONLY mode).
+        val prev = grid()
+        val bigCover = intArrayOf(0, 100, 1080, 1828)   // covers 36 of 48 sample rows (75%)
+        val mask = ContentChange.masked(w, h, area, listOf(bigCover))!!
+        val rawCur = changedRows(36..47)
+        val ignored = ContentChange.ignoring(prev, rawCur, mask)
+        // Without passing `masked`, 12/48 = 0.25 (< SCREEN_REPLACED 0.40) failed to detect page replacement;
+        // with `masked`, 100% of unmasked samples changed -> share == 1.0f.
+        val share = ContentChange.changedShare(prev, ignored, w, h, area, emptyList(), masked = mask)
+        assertEquals(1.0f, share, 0.01f)
+    }
 }

@@ -21,12 +21,14 @@ import argparse
 import itertools
 import json
 import os
+import re
 import sys
 
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from calibrate_paid import ANNOY, load  # noqa: E402
+from dataset import group_key  # noqa: E402
 from locked_test import MANIFEST  # noqa: E402
 from second_look import INSET, MARGIN, cache, lg, moved, sg, views  # noqa: E402
 
@@ -53,6 +55,32 @@ def load_apps(ckpt):
     hot = (x[:, N] > 3e-4) | ((x[:, W] >= WG) & ((x[:, G] > .005) | (x[:, R] > .02) | (x[:, C] > .02)))
     kind = np.array(kind)[hot]
     return x[hot], {k: np.array([APP_WEIGHT[v][k - 1] for v in kind]) for k in (1, 2, 3)}
+
+
+def fold_group(r):
+    """Canonical query / screen / web-page / photo-series key so crops of one source never split across CV folds."""
+    if r.get("query"):
+        return f"{r.get('set', '')}:{r['query']}"
+    p = r["path"].replace("\\", "/")
+    if "/label_set" in p:
+        return "phone:" + re.sub(r"_\d+$", "", os.path.splitext(os.path.basename(p))[0])
+    return group_key(p, r.get("src"))
+
+
+def grouped_folds(rows, k=5, seed=5):
+    """Assigns every row to one of `k` folds by `fold_group(r)`, keeping fold sizes balanced."""
+    groups = [fold_group(r) for r in rows]
+    counts = {}
+    for g in groups:
+        counts[g] = counts.get(g, 0) + 1
+    order = list(np.random.default_rng(seed).permutation(sorted(counts)))
+    totals = [0] * k
+    assign = {}
+    for g in order:
+        f = int(np.argmin(totals))
+        assign[g] = f
+        totals[f] += counts[g]
+    return np.array([assign[g] for g in groups])
 
 
 def on_apps(level, t):
@@ -220,7 +248,7 @@ def main():
         print(f"{name}: {out[name]}" + (f" | looked at twice, of the phone's regions: {[round(100 * float(c[phone].mean())) for c in views(cover, x, near, small, out[name])[1].values()]}% at levels 1, 2, 3" if a.look else ""))
         table(name, full(out[name], x, near))
     if a.folds:
-        fold, c = np.random.default_rng(5).integers(0, 5, len(rows)), {name: {k: np.zeros(len(rows), bool) for k in (1, 2, 3)} for name in MODES}
+        fold, c = grouped_folds(rows, 5, seed=5), {name: {k: np.zeros(len(rows), bool) for k in (1, 2, 3)} for name in MODES}
         for k in range(5):
             tr = fold != k
             t = clamp({name: fit_views(x[tr], None if near is None else near[tr], small[tr], {n: v[tr] for n, v in g.items()}, mode) for name, mode in MODES.items()})

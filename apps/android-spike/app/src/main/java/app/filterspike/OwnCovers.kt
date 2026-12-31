@@ -98,5 +98,60 @@ object OwnCovers {
         return best
     }
 
+    /**
+     * Builds capture masks from cover boxes drawn [before] screenshot request and [now] at screenshot arrival, matched by
+     * identity ([sameCover]) instead of list index so an added or removed cover never unions two unrelated covers across
+     * the screen. Each box is grown by [margin] px on every side.
+     */
+    fun <T> unionMasks(
+        before: List<Pair<T, IntArray>>,
+        now: List<Pair<T, IntArray>>,
+        margin: Int,
+        sameCover: (T, T) -> Boolean,
+    ): List<IntArray> {
+        fun grow(r: IntArray) = intArrayOf(r[0] - margin, r[1] - margin, r[2] + margin, r[3] + margin)
+        val usedBefore = BooleanArray(before.size)
+        val out = ArrayList<IntArray>(now.size + before.size)
+        for ((curCover, curBox) in now) {
+            val matchIdx = before.indices.firstOrNull { !usedBefore[it] && sameCover(curCover, before[it].first) }
+            if (matchIdx != null) {
+                usedBefore[matchIdx] = true
+                val prevBox = before[matchIdx].second
+                out += grow(intArrayOf(
+                    minOf(curBox[0], prevBox[0]), minOf(curBox[1], prevBox[1]),
+                    maxOf(curBox[2], prevBox[2]), maxOf(curBox[3], prevBox[3]),
+                ))
+            } else {
+                out += grow(curBox)
+            }
+        }
+        for (i in before.indices) {
+            if (!usedBefore[i]) out += grow(before[i].second)
+        }
+        return out
+    }
+
+    /**
+     * Merges [existing] covers with [added] covers in untracked display-capture mode (spec 3.3.8: add-only without motion),
+     * replacing an old cover of the same photo ([CoverHold.samePhoto]) only when the new box holds at least 90% of it, so a
+     * cover never shrinks to a part of itself.
+     */
+    fun <T> mergeAddOnly(existing: List<T>, added: List<T>, boxOf: (T) -> IntArray): List<T> {
+        if (existing.isEmpty()) return added
+        if (added.isEmpty()) return existing
+        val addedBoxes = added.map(boxOf)
+        val kept = existing.filter { old ->
+            val oldBox = boxOf(old)
+            addedBoxes.none { CoverHold.samePhoto(oldBox, it) && holds(it, oldBox) }
+        }
+        return kept + added
+    }
+
+    private fun holds(outer: IntArray, inner: IntArray): Boolean {
+        val w = minOf(outer[2], inner[2]) - maxOf(outer[0], inner[0])
+        val h = minOf(outer[3], inner[3]) - maxOf(outer[1], inner[1])
+        return w > 0 && h > 0 && 10L * w * h >= 9L * (inner[2] - inner[0]) * (inner[3] - inner[1])
+    }
+
     private const val GRID = 12
 }

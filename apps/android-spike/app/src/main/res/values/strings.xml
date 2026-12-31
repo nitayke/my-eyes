@@ -155,6 +155,7 @@
     <string name="guide_battery_s1_sub">במסך פרטי האפליקציה שייפתח. בחלק מהטלפונים זה נקרא \"חיסכון בסוללה\" או \"שימוש בסוללה של האפליקציה\".</string>
     <string name="guide_battery_s2_title">בוחרים \"ללא הגבלה\"</string>
     <string name="guide_battery_s2_sub">או \"ללא הגבלות\", לפי הטלפון.</string>
+    <string name="guide_battery_s2_sub_samsung">במכשירי סמסונג הבחירה הזו גם מונעת מהמערכת להכניס את הסינון לרשימת \"אפליקציות במצב שינה\".</string>
     <string name="guide_back_title">חוזרים לכאן</string>
     <string name="guide_battery_back_sub">לוחצים \"חזרה\" עד שמגיעים לכאן. וזהו, סיימתם.</string>
     <!-- Instead of the line above while Xiaomi's second switch (guide_autostart_) is still off. -->

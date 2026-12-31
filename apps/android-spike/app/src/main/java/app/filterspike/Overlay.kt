@@ -96,6 +96,10 @@ class Overlay(
     }
     private var buttonsShown = false
     private var eyeExplained = false
+    /** `exp.txt` `eyes=0`: turns eye buttons off for A/B jank testing on the phone. */
+    private val eyesAllowed = Exp.int("eyes", 1) == 1
+    private var lastScrollMoveAt = 0L
+    private var continuousScroll = false
     /** Our own reveal buttons were pressed: that finger-down is not a motion of the app. */
     private var ownTouchAt = 0L
     private val placeButtonsRunnable = Runnable { placeButtons() }
@@ -273,7 +277,18 @@ class Overlay(
     /** The covers on screen now (revealed ones too), in the screen coordinates of a frame captured at scroll offset [anchorY], at [frameAt] (uptimeMillis). */
     fun coversAt(anchorY: Float, frameAt: Double): List<IntArray> {
         val x = side.path.offset(frameAt, android.os.SystemClock.uptimeMillis().toDouble())
-        return covers.map { val dy = shift(it, anchorY); val dx = shiftX(it, x); intArrayOf(it.rect.left + dx, it.rect.top + dy, it.rect.right + dx, it.rect.bottom + dy) }
+        return covers.map { coverAtWithX(it, anchorY, x) }
+    }
+
+    /** One cover [c] in the screen coordinates of a frame captured at scroll offset [anchorY] and [frameAt] (respecting [CoverBoard.Piece.fixed] and sideways [shiftX]). */
+    fun coverAt(c: CoverRect, anchorY: Float, frameAt: Double): IntArray {
+        val x = side.path.offset(frameAt, android.os.SystemClock.uptimeMillis().toDouble())
+        return coverAtWithX(c, anchorY, x)
+    }
+
+    private fun coverAtWithX(c: CoverRect, anchorY: Float, x: Float): IntArray {
+        val dy = shift(c, anchorY); val dx = shiftX(c, x)
+        return intArrayOf(c.rect.left + dx, c.rect.top + dy, c.rect.right + dx, c.rect.bottom + dy)
     }
 
     /** The same sideways, when its row stands at [x]. */
@@ -328,7 +343,16 @@ class Overlay(
 
     /** The content went on ([path] has the new offset): the covers go with it, from the next frame on. */
     fun onMoved() {
-        if (!ticking && rectView.visibility == View.VISIBLE) step(android.os.SystemClock.uptimeMillis().toDouble())
+        val now = android.os.SystemClock.uptimeMillis()
+        // A new scroll swipe starting shortly after the previous swipe settled/paused: keep eye buttons hidden longer so
+        // WindowManager layout updates do not fire between consecutive swipes (29 Dec 2026 carousel/feed jank).
+        if (now - lastScrollMoveAt in (ScrollPath.NEXT_MS.toLong() + 1)..CONTINUOUS_SCROLL_WINDOW_MS) {
+            continuousScroll = true
+        } else if (now - lastScrollMoveAt > CONTINUOUS_SCROLL_WINDOW_MS) {
+            continuousScroll = false
+        }
+        lastScrollMoveAt = now
+        if (!ticking && rectView.visibility == View.VISIBLE) step(now.toDouble())
         hideButtons()
         scheduleButtons()
     }
@@ -361,13 +385,17 @@ class Overlay(
         rectView.debugBoxes = emptyList()
         revealed.clear()   // untracked motion: content positions are no longer comparable
         board.clear()      // another screen: no cover fades out over it
+        continuousScroll = false
+        lastScrollMoveAt = 0L
         setRects(emptyList())
         FlavorHooks.onCoversCleared()
     }
 
     private fun scheduleButtons() {
         main.removeCallbacks(placeButtonsRunnable)
-        if (attached && covers.isNotEmpty()) main.postDelayed(placeButtonsRunnable, BUTTON_DELAY_MS)
+        if (!eyesAllowed || !revealEnabled) return
+        val delay = revealButtonDelayMs(continuousScroll, lastScrollMoveAt, android.os.SystemClock.uptimeMillis())
+        if (attached && covers.isNotEmpty()) main.postDelayed(placeButtonsRunnable, delay)
     }
 
     /**
@@ -375,9 +403,13 @@ class Overlay(
      * Revealed photos get a "cover again" button in the same place. Only while the screen is still.
      */
     private fun placeButtons() {
-        if (!attached || veilShown || rectView.peek || !revealEnabled) return
+        if (!attached || veilShown || rectView.peek || !revealEnabled || !eyesAllowed) return
+        val now = android.os.SystemClock.uptimeMillis().toDouble()
+        // Wait while covers are still gliding or the scroll path has not settled yet.
+        if (ticking || path.moving(now) || side.path.moving(now)) { scheduleButtons(); return }
         // Never rebind a button under the finger (a hold in progress would switch photos).
         if (buttons.any { it.busy }) { scheduleButtons(); return }
+        continuousScroll = false
         val screen = wm.currentWindowMetrics.bounds
         val offset = path.offset(android.os.SystemClock.uptimeMillis().toDouble())
         val minSide = MIN_COVER_DP * density
@@ -803,8 +835,10 @@ class Overlay(
         private val ON_LIGHT = Tone(Color.argb(18, 0, 0, 0), Color.argb(40, 0, 0, 0), Color.argb(140, 0, 0, 0), Color.argb(30, 0, 0, 0), Color.argb(160, 0, 0, 0))
         private val ON_DARK = Tone(Color.argb(26, 255, 255, 255), Color.argb(56, 255, 255, 255), Color.argb(200, 255, 255, 255), Color.argb(40, 255, 255, 255), Color.argb(230, 255, 255, 255))
         const val MAX_BUTTONS = 6
-        /** The screen must be still this long before the buttons appear. */
+        /** The screen must be still this long before the buttons appear (longer across consecutive scroll swipes). */
         const val BUTTON_DELAY_MS = 450L
+        const val BUTTON_CONTINUOUS_DELAY_MS = 900L
+        const val CONTINUOUS_SCROLL_WINDOW_MS = 1400L
         const val BUTTON_FADE_MS = 180L
         const val HOLD_MS = 2000L
         const val HINT_MS = 1600L
@@ -839,3 +873,9 @@ class Overlay(
         }
     }
 }
+
+/** Pure helper (outside [Overlay.Companion] so JVM unit tests never initialize Android [Color.argb] constants). */
+internal fun revealButtonDelayMs(continuousScroll: Boolean, lastScrollMoveAt: Long, nowMs: Long): Long =
+    if (continuousScroll && lastScrollMoveAt > 0L && nowMs - lastScrollMoveAt <= Overlay.CONTINUOUS_SCROLL_WINDOW_MS)
+        Overlay.BUTTON_CONTINUOUS_DELAY_MS
+    else Overlay.BUTTON_DELAY_MS

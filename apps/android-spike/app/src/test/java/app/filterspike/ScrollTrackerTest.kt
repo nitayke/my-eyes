@@ -124,4 +124,21 @@ class ScrollTrackerTest {
         assertEquals("another one on the same page", 0, t.sidewaysMove("5/android.view.View/5000", -1, -1, 300, 5000))
         assertEquals("a native row tells how far", 44, t.sidewaysMove("7/RecyclerView/0", 44, 0, 0, 0))
     }
+
+    @Test
+    fun appSwitchAndResetMotionClearVelocityAndPathForecastImmediately() {
+        val t = ScrollTracker()
+        t.onScrollEvent(windowId = 5, className = "androidx.recyclerview.widget.RecyclerView", dx = 0, dy = 300, scrollY = 0, maxScrollY = 0, maxScrollX = 0, now = 1000L, sentAt = 1000L)
+        t.onScrollEvent(windowId = 5, className = "androidx.recyclerview.widget.RecyclerView", dx = 0, dy = 300, scrollY = 0, maxScrollY = 0, maxScrollX = 0, now = 1050L, sentAt = 1050L)
+        org.junit.Assert.assertTrue(t.velocity > 0f)
+        org.junit.Assert.assertTrue(t.path.moving(1080.0))
+
+        // Immediate app switch 30 ms into a fast fling: velocity and path forecast must drop to 0, while cumulative y stays 600f.
+        t.onAppChanged()
+        assertEquals(0f, t.velocity, 0.001f)
+        org.junit.Assert.assertFalse(t.path.moving(1080.0))
+        assertEquals(600f, t.y, 0.01f)
+        assertEquals(600f, t.path.offset(1080.0, 1080.0), 0.01f)
+        assertEquals(0f, t.path.wobble(1080.0, 1080.0), 0.001f)
+    }
 }

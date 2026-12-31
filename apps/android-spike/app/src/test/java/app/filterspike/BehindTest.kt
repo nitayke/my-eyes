@@ -64,6 +64,17 @@ class BehindTest {
     }
 
     @Test
+    fun aSheetWithDimmedBackdropScrimStillLeavesCoversAboveIt() {
+        // ModalBottomSheet / AlertDialog full-screen window: 50-60% dark scrim (alpha 0x80..0x99) over the top,
+        // opaque sheet card (alpha 0xFF) from y=1000..2400. Underlying covers above y=1000 must stay covered!
+        for (scrim in listOf(0x80000000.toInt(), 0x99000000.toInt(), 0xB0000000.toInt())) {
+            val w = large(screen, color = scrim)
+            for (j in 1000 until 2400) for (i in 0 until 1080) w.px[j * 1080 + i] = solid
+            assertEquals(listOf(listOf(0, 400, 1080, 1000)), left(w))
+        }
+    }
+
+    @Test
     fun stripsTooThinToShowAnythingAreLeftOut() {
         assertEquals(listOf(listOf(0, 400, 1080, 800)), Behind.minus(photo, intArrayOf(10, 800, 1066, 1390)).map { it.toList() })
         assertArrayEquals(photo, Behind.minus(photo, null).single())

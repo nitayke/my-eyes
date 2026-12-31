@@ -99,6 +99,47 @@ object FlavorHooks {
     }
     fun onCoversCleared() { FilterService.instance?.let { CoverLog.onCleared(it) } }
 
+    // ---- debug frame dump (`adb shell touch <files dir>/dump_next`, spike only) -----------
+
+    const val wantsDump = true
+
+    fun beginDump(service: Context, bmp: Bitmap): java.io.File? {
+        val dumpFlag = java.io.File(service.getExternalFilesDir(null), "dump_next")
+        if (!dumpFlag.exists()) return null
+        val dumpDir = java.io.File(service.getExternalFilesDir(null), "dump").apply { deleteRecursively(); mkdirs() }
+        dumpFlag.delete()
+        runCatching {
+            val half = Bitmap.createScaledBitmap(bmp, bmp.width / 2, bmp.height / 2, true)
+            java.io.File(dumpDir, "screen.jpg").outputStream().use {
+                half.compress(Bitmap.CompressFormat.JPEG, 85, it)
+            }
+            half.recycle()
+        }
+        return dumpDir
+    }
+
+    fun finishDump(
+        dump: Any?, scanPkg: String, off: Rect, local: Rect, finder: String,
+        cellMask: BooleanArray?, cellMapThr: Float?, screenRegions: List<Rect>,
+        tiles: List<Rect>, modScores: List<Pair<Rect, Modesty.Scores>>, rects: List<CoverRect>,
+    ) {
+        val dumpDir = dump as? java.io.File ?: return
+        runCatching {
+            fun r(b: Rect) = "[${b.left},${b.top},${b.right},${b.bottom}]"
+            java.io.File(dumpDir, "scan.json").writeText(buildString {
+                append("{\"pkg\":\"$scanPkg\",\"offset\":[${off.left},${off.top}],")
+                append("\"finder\":\"$finder\",\"content\":${r(Rect(local).apply { offset(off.left, off.top) })},")
+                cellMask?.let { m -> append("\"cellmask\":\"${m.joinToString("") { if (it) "1" else "0" }}\",\"cellmap_thr\":$cellMapThr,") }
+                append("\"regions\":[${screenRegions.joinToString(",") { r(it) }}],")
+                append("\"tiles\":[${tiles.joinToString(",") { r(Rect(it).apply { offset(off.left, off.top) }) }}],")
+                append("\"modesty\":[${modScores.joinToString(",") { (rr, sc) ->
+                    "{\"region\":${r(Rect(rr).apply { offset(off.left, off.top) })},\"woman\":${sc.woman},\"casual\":${sc.casual},\"reveal\":${sc.reveal},\"man\":${sc.manPartial},\"nude\":${sc.nude},\"strong\":${sc.strong}}"
+                }}],")
+                append("\"covers\":[${rects.joinToString(",") { r(it.rect) }}]}")
+            })
+        }
+    }
+
     // ---- notification -------------------------------------------------------------------
 
     private fun canNotify(c: Context) = Build.VERSION.SDK_INT < 33 ||

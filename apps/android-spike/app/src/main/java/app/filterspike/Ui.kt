@@ -72,6 +72,9 @@ object Ui {
     /** Xiaomi, Redmi and POCO phones: a red accessibility warning, and one more background switch ([autostartAllowed]). */
     val isXiaomi: Boolean get() = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)
 
+    /** Samsung One UI phones: selecting "Unrestricted" under Battery also keeps the app out of Sleeping Apps. */
+    val isSamsung: Boolean get() = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+
     /** MIUI/HyperOS app-op behind the "Autostart" switch (not in the SDK). */
     private const val MIUI_OP_AUTO_START = 10008
 
@@ -92,9 +95,14 @@ object Ui {
         }.getOrNull()
     }
 
-    /** What still lets the phone stop the filter in the background: battery limits, then Xiaomi's Autostart off. */
+    /** What still lets the phone stop the filter in the background: battery limits, then Xiaomi's Autostart off (or unknown until visited). */
     fun backgroundStep(c: Context): BackgroundStep =
-        HomeStatus.backgroundStep(isIgnoringBatteryOptimizations(c), autostartAllowed(c))
+        HomeStatus.backgroundStep(
+            batteryFree = isIgnoringBatteryOptimizations(c),
+            autostart = autostartAllowed(c),
+            xiaomi = isXiaomi,
+            autostartConfirmed = Prefs(c).autostartConfirmed,
+        )
 
     /**
      * Opens this app's system settings page (Battery -> Unrestricted) without requesting the Play-restricted

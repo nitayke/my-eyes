@@ -70,7 +70,7 @@ private fun switchSteps(third: GuideStep, xiaomi: Boolean) = listOf(
     GuideStep(R.string.guide_a11y_back_title, R.string.guide_a11y_back_sub),
 )
 
-private fun content(kind: GuideKind, xiaomi: Boolean, autostartLeft: Boolean) = when (kind) {
+private fun content(kind: GuideKind, xiaomi: Boolean, samsung: Boolean, autostartLeft: Boolean) = when (kind) {
     GuideKind.Accessibility -> GuideContent(
         stepNumber = 2,
         title = R.string.guide_a11y_title,
@@ -99,7 +99,8 @@ private fun content(kind: GuideKind, xiaomi: Boolean, autostartLeft: Boolean) = 
         intro = R.string.guide_battery_intro,
         steps = listOf(
             GuideStep(R.string.guide_battery_s1_title, R.string.guide_battery_s1_sub),
-            GuideStep(R.string.guide_battery_s2_title, R.string.guide_battery_s2_sub),
+            GuideStep(R.string.guide_battery_s2_title,
+                if (samsung) R.string.guide_battery_s2_sub_samsung else R.string.guide_battery_s2_sub),
             GuideStep(R.string.guide_back_title,
                 if (autostartLeft) R.string.guide_battery_back_sub_more else R.string.guide_battery_back_sub),
         ),
@@ -141,8 +142,9 @@ fun GuideScreen(
     autostartLeft: Boolean,
     onOpen: () -> Unit,
     onNotNow: () -> Unit,
+    samsung: Boolean = false,
 ) {
-    val c = content(kind, xiaomi, autostartLeft)
+    val c = content(kind, xiaomi, samsung, autostartLeft)
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Column(
             Modifier

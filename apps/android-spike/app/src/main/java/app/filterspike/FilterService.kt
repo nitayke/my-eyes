@@ -63,16 +63,8 @@ class FilterService : AccessibilityService() {
     private lateinit var secureGate: SecureGate
     /** Class of the current app's last TYPE_WINDOW_STATE_CHANGED (activity or dialog): names a kind of screen. */
     @Volatile private var currentWindowCls = ""
-    /** The kind of protected screen the user chose to see on this visit; asked again after it is left. */
-    private var secureShownKind: String? = null
-    /** Window captures that worked in a row since the last refused one (see [onCaptured]). */
-    private var secureOkStreak = 0
-    /** The protected kind first refused at [secureSeenAt]: the question waits [SECURE_GRACE_MS] for splash screens. */
-    private var secureSeenKind: String? = null
-    private var secureSeenAt = 0L
-    /** The protected kind the service last left by itself or on request, see [leaveSecureScreen]. */
-    private var secureLeftKind: String? = null
-    private var secureLeftAt = 0L
+    /** State machine for protected (`FLAG_SECURE`) screens: splash grace, two-capture clear streak, and back-loop guard. */
+    private val secureState = SecureScreenState(SECURE_GRACE_MS, SECURE_LEAVE_AGAIN_MS)
     @Volatile private var modesty: Modesty? = null
     /** Photo-cell map model for PhotoRegions (Prefs.regionFinder); null = colour rules only. Worker thread only. */
     private var cellMap: CellMap? = null
@@ -85,9 +77,6 @@ class FilterService : AccessibilityService() {
     private val freed = Freed()
     /** Scores whose photos are at [faceWorker], by identity. Worker thread only. */
     private val asking: MutableSet<Modesty.Scores> = java.util.Collections.newSetFromMap(java.util.IdentityHashMap())
-    /** The last scan's cell mask and finder, for the debug dump. */
-    private var lastCellMask: BooleanArray? = null
-    private var lastFinder = ""
     /** Scores of photos already classified by the current model (worker thread only). */
     private val scoreCache = ScoreCache()
     /** Level and sensitivity of the stored scores (worker): a close one is the mean of two views ([ModestyThresholds.isOpen]), so it holds only for them. */
@@ -255,11 +244,14 @@ class FilterService : AccessibilityService() {
             generation++
             // Nothing from before the screen went off may carry over: scroll offsets, saved veil frames (they
             // hold screen pixels), and a pending protected-screen grace period.
-            scroll.settle()
+            scroll.resetMotion()
+            side.reset()
             appFrames.clear()
             runCatching { worker.execute { PhotoRegions.clearCache() } }
             // An open question would lie on the lock screen and take its touches. It comes back with the first refused capture.
-            if (::secureGate.isInitialized && secureGate.isShown) secureGate.hide() else secureSeenKind = null
+            val gateWasShown = ::secureGate.isInitialized && secureGate.isShown
+            if (gateWasShown) secureGate.hide()
+            secureState.onScreenOff(gateWasShown)
             if (::overlay.isInitialized) {
                 under = null
                 overlay.opened.clear()   // photos the user opened stay open until now (user, 26 Dec 2026)
@@ -333,7 +325,8 @@ class FilterService : AccessibilityService() {
         if (!started) return
         cancelScans()
         generation++
-        scroll.settle()
+        scroll.resetMotion()
+        side.reset()
         appFrames.clear()
         under = null
         if (::overlay.isInitialized) {
@@ -562,9 +555,7 @@ class FilterService : AccessibilityService() {
                 // Display capture (API 30-33) gives a black frame, not an error, and our own question
                 // window is in that frame: leaving the protected screen is noticed here instead.
                 if (usesDisplayCapture()) {
-                    val k = secureKindKey()
-                    if (secureShownKind != null && k != secureShownKind) secureShownKind = null
-                    if (secureGate.isShown && k != secureGate.key) secureGate.hide()
+                    if (secureState.onDisplayWindowChanged(secureKindKey(), secureGate.key)) secureGate.hide()
                 }
                 // No black cover on arrival at a screen that refused capture before (removed 17 Dec
                 // 2026): WhatsApp protects a contact's photo but not a group's in the same screens, so
@@ -589,6 +580,7 @@ class FilterService : AccessibilityService() {
      */
     private fun rememberAppWindow(pkg: String, e: AccessibilityEvent) {
         if (pkg != currentPkg || e.windowId == NO_WINDOW_ID) return
+        if (e.windowId != lastAppWindowId) windowCaptureFallbackUntil = 0L
         lastAppWindowId = e.windowId
         windowPkgs[e.windowId] = pkg
     }
@@ -600,10 +592,11 @@ class FilterService : AccessibilityService() {
         side.reset()
         listProbe.reset()
         pendingList.set(null)
-        secureShownKind = null
+        secureState.onAppChanged()
         secureGate.hide()
         memoryEpoch++
         lastAppWindowId = NO_WINDOW_ID
+        windowCaptureFallbackUntil = 0L
         mediaDense = false
         regionsDense = false
         skipStreak = 0; streakNotified = false   // the runaway guard is per app visit
@@ -785,10 +778,10 @@ class FilterService : AccessibilityService() {
      * since 24 Dec 2026 in display captures too, where the scan leaves out what is under them ([OwnCovers]).
      */
     private fun canTrack(): Boolean = prefs.veilMode != VeilMode.ALWAYS &&
-        if (usesDisplayCapture()) displayTrackOn else SystemClock.uptimeMillis() >= windowCaptureFallbackUntil
+        if (usesDisplayCapture() || SystemClock.uptimeMillis() < windowCaptureFallbackUntil) displayTrackOn else true
 
     /** Covers follow the content although the captures show them ([OwnCovers]). */
-    private fun tracksInDisplay() = usesDisplayCapture() && canTrack()
+    private fun tracksInDisplay() = (usesDisplayCapture() || SystemClock.uptimeMillis() < windowCaptureFallbackUntil) && canTrack()
 
     private fun soundPlays() = runCatching { getSystemService(android.media.AudioManager::class.java).isMusicActive }.getOrDefault(false)
 
@@ -1105,49 +1098,89 @@ class FilterService : AccessibilityService() {
             reapplyServiceInfo()
         }
         val root = if (noList || currentPkg.isEmpty()) runCatching { rootInActiveWindow }.getOrNull() else null
-        if (currentPkg.isEmpty()) {
-            // The service started over an app that was already open, and no event has told which one: it may be a bank.
-            root?.packageName?.toString()?.let { if (!isNoApp(it)) onAppChanged(it) }
-            if (excluded) { scanInFlight = false; return }   // the covers left with the overlay
+        if (!noList) {
+            if (currentPkg.isEmpty()) {
+                root?.packageName?.toString()?.let { if (!isNoApp(it)) onAppChanged(it) }
+                if (excluded) { scanInFlight = false; return }
+            }
+            if (currentPkg.isEmpty() || window == null) return nothingToScan()
+        } else {
+            val rootPkg = root?.packageName?.toString()
+            val decision = EmptyWindowFallback.decide(
+                currentPkg = currentPkg,
+                rootPkg = rootPkg,
+                rootWindowId = root?.windowId ?: NO_WINDOW_ID,
+                lastAppWindowId = lastAppWindowId,
+                keyguardLocked = isKeyguardLocked(),
+                nowMs = scanStart,
+                windowFallbackBlockedUntilMs = windowCaptureFallbackUntil,
+                isNoApp = ::isNoApp,
+                isHomeOrSystem = ::isHomeOrSystemPackage,
+                isExcluded = ::isExcluded,
+            )
+            when (decision) {
+                EmptyWindowFallback.Decision.NothingToScan -> {
+                    if (rootPkg != null && rootPkg != currentPkg && !isNoApp(rootPkg) && isExcluded(rootPkg)) {
+                        onAppChanged(rootPkg)
+                        scanInFlight = false
+                        return
+                    }
+                    return nothingToScan()
+                }
+                is EmptyWindowFallback.Decision.CaptureWindow -> {
+                    if (decision.appPkg != currentPkg) {
+                        onAppChanged(decision.appPkg)
+                        if (excluded) { scanInFlight = false; return }
+                    }
+                    appHidden = false
+                    if (usesDisplayCapture()) {
+                        // A display capture shows whatever is in front: only when the active window says it is this app.
+                        if (!decision.allowDisplayOnFailure) return nothingToScan()
+                        startDisplayCapture(gen, reason, trigger, motionAt, scanStart)
+                        return
+                    }
+                    val bounds = if (decision.useRootBounds && root != null) {
+                        Rect().also { root.getBoundsInScreen(it) }.takeIf { !it.isEmpty } ?: displayBounds()
+                    } else displayBounds()
+                    captureWindow(decision.windowId) { bmp, err ->
+                        if (bmp == null && err != "throttled" && err != "secure") {
+                            windowCaptureFallbackUntil = SystemClock.uptimeMillis() + WINDOW_FALLBACK_RETRY_MS
+                            if (decision.allowDisplayOnFailure) {
+                                Log.w(TAG, "fallback window capture failed ($err): using display capture")
+                                startDisplayCapture(gen, reason, trigger, motionAt, scanStart)
+                            } else {
+                                Log.w(TAG, "fallback window capture failed ($err) without active root match: skipping display fallback")
+                                nothingToScan()
+                            }
+                        } else {
+                            onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, frameTime(), windowId = decision.windowId)
+                        }
+                    }
+                    return
+                }
+                is EmptyWindowFallback.Decision.CaptureDisplay -> {
+                    if (decision.appPkg != currentPkg) {
+                        onAppChanged(decision.appPkg)
+                        if (excluded) { scanInFlight = false; return }
+                    }
+                    appHidden = false
+                    if (!usesDisplayCapture() && scanStart >= windowCaptureFallbackUntil) {
+                        Log.w(TAG, "window list empty: falling back to display capture for verified active root")
+                    }
+                    windowCaptureFallbackUntil = scanStart + WINDOW_FALLBACK_RETRY_MS
+                    startDisplayCapture(gen, reason, trigger, motionAt, scanStart)
+                    return
+                }
+            }
         }
-        val noApp = currentPkg.isEmpty() || if (noList) isKeyguardLocked() || root?.packageName?.let { isExcluded(it.toString()) } == true
-            else window == null
-        if (noApp) return nothingToScan()
         appHidden = false
 
         if (!usesDisplayCapture()) {
-            if (window != null) {
-                windowCaptureFallbackUntil = 0L
-                // Window capture excludes our own overlays: the veil stays up, nothing is exposed.
-                val bounds = Rect().also { window.getBoundsInScreen(it) }
-                captureWindow(window.id) { bmp, err ->
-                    onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, frameTime(), windowId = window.id)
-                }
-            } else {
-                val now = SystemClock.uptimeMillis()
-                val rootOk = root != null && root.windowId != NO_WINDOW_ID &&
-                    root.packageName?.toString() == currentPkg
-                val fallbackId = if (rootOk) root!!.windowId else lastAppWindowId
-                if (now >= windowCaptureFallbackUntil && fallbackId != NO_WINDOW_ID) {
-                    val bounds = if (rootOk) {
-                        Rect().also { root!!.getBoundsInScreen(it) }.takeIf { !it.isEmpty } ?: displayBounds()
-                    } else displayBounds()
-                    captureWindow(fallbackId) { bmp, err ->
-                        if (bmp == null && err != "throttled" && err != "secure") {
-                            Log.w(TAG, "fallback window capture failed ($err): using display capture")
-                            windowCaptureFallbackUntil = SystemClock.uptimeMillis() + WINDOW_FALLBACK_RETRY_MS
-                            startDisplayCapture(gen, reason, trigger, motionAt, scanStart)
-                        } else {
-                            onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, frameTime(), windowId = fallbackId)
-                        }
-                    }
-                } else {
-                    if (now >= windowCaptureFallbackUntil) {
-                        Log.w(TAG, "window list empty: falling back to display capture")
-                    }
-                    windowCaptureFallbackUntil = now + WINDOW_FALLBACK_RETRY_MS
-                    startDisplayCapture(gen, reason, trigger, motionAt, scanStart)
-                }
+            windowCaptureFallbackUntil = 0L
+            // Window capture excludes our own overlays: the veil stays up, nothing is exposed.
+            val bounds = Rect().also { window!!.getBoundsInScreen(it) }
+            captureWindow(window.id) { bmp, err ->
+                onCaptured(bmp, err, bounds, "window", overlay.veilShown, null, gen, reason, trigger, motionAt, scanStart, frameTime(), windowId = window.id)
             }
         } else {
             startDisplayCapture(gen, reason, trigger, motionAt, scanStart)
@@ -1192,13 +1225,13 @@ class FilterService : AccessibilityService() {
                 scanInFlight = false
                 return@postDelayed
             }
-            val before = if (tracked && !peek) overlay.drawn().map { ints(it.second) } else emptyList()
+            val before = if (tracked && !peek) overlay.drawn().map { it.first to ints(it.second) } else emptyList()
             captureDisplay { bmp, err ->
                 overlay.setPeek(false)
                 if (peek && err == "throttled") peekWhy = "refused"   // Android 11 allows one capture a second: later
                 val at = frameTime()
                 onCaptured(bmp, err, null, "display", false, if (veilWasUp) exposedAt else null,
-                    gen, reason, trigger, motionAt, scanStart, at, if (tracked && !peek) ownInFrame(before, anchorAt(at)) else null)
+                    gen, reason, trigger, motionAt, scanStart, at, if (tracked && !peek) ownInFrame(before, anchorAt(at), at) else null)
             }
         }, if (veilWasUp || peek) VEIL_DOWN_SETTLE_MS else 0)
     }
@@ -1214,18 +1247,19 @@ class FilterService : AccessibilityService() {
     private fun anchorAt(time: Double): Float = scroll.path.offset(time, SystemClock.uptimeMillis().toDouble())
 
     /** Our covers in the frame that just arrived; [before]: where they were drawn when it was asked for. Null = none. */
-    private fun ownInFrame(before: List<IntArray>, anchorY: Float): OwnInFrame? {
+    private fun ownInFrame(before: List<Pair<CoverRect, IntArray>>, anchorY: Float, frameAt: Double): OwnInFrame? {
         val now = overlay.drawn()
         if (now.isEmpty() && before.isEmpty()) return null
         val m = Overlay.dp(this, MASK_MARGIN_DP)
-        fun grow(r: IntArray) = intArrayOf(r[0] - m, r[1] - m, r[2] + m, r[3] + m)
-        val at = now.map { ints(it.second) }
-        // The frame is from somewhere between the two moments: the same cover may be anywhere between its two places.
-        val masks = if (at.size == before.size) at.indices.map { i ->
-            grow(intArrayOf(min(at[i][0], before[i][0]), min(at[i][1], before[i][1]), max(at[i][2], before[i][2]), max(at[i][3], before[i][3])))
-        } else (at + before).map { grow(it) }
-        val dy = overlay.shiftTo(anchorY)
-        return OwnInFrame(now.map { (c, _) -> c.copy(rect = Rect(c.rect).apply { offset(0, dy) }) }, masks)
+        val at = now.map { it.first to ints(it.second) }
+        val masks = OwnCovers.unionMasks(before, at, m) { a, b ->
+            a === b || (a.print != null && b.print != null && RevealedPhotos.sameScene(a.print, b.print))
+        }
+        val shifted = now.map { (c, _) ->
+            val box = overlay.coverAt(c, anchorY, frameAt)
+            c.copy(rect = Rect(box[0], box[1], box[2], box[3]))
+        }
+        return OwnInFrame(shifted, masks)
     }
 
     private fun isKeyguardLocked(): Boolean =
@@ -1246,7 +1280,6 @@ class FilterService : AccessibilityService() {
                 DailyMetrics.onThrottled(this)
                 planScan(THROTTLE_RETRY_MS)
             } else if (err == "secure") {
-                secureOkStreak = 0
                 held = null
                 logDebug { "capture refused: protected screen ${secureKindKey()}" }
                 onRefused(gen)
@@ -1270,12 +1303,12 @@ class FilterService : AccessibilityService() {
             // One lucky capture is not enough: while the avatar popup turns into the photo viewer, a
             // capture of the chat list behind it worked and the answer was forgotten (phone, 15 Dec
             // 2026). Leave the protected kind only on another kind of screen or two good captures.
-            secureOkStreak++
-            val openKind = secureGate.key ?: secureShownKind
-            if (openKind != null && (secureOkStreak >= 2 || secureKindKey() != openKind)) {
-                secureShownKind = null
-                secureGate.hide()
-            } else if (secureGate.isShown && !main.hasCallbacks(scanRunnable)) scheduleScan(captureWait(), "window")   // the second good capture that hides the question
+            when (secureState.onWindowCaptureSucceeded(secureKindKey(), secureGate.key, secureGate.isShown)) {
+                SecureScreenState.ClearStep.CLEARED -> secureGate.hide()
+                SecureScreenState.ClearStep.RESCAN_TO_CONFIRM ->
+                    if (!main.hasCallbacks(scanRunnable)) scheduleScan(captureWait(), "window")
+                SecureScreenState.ClearStep.NONE -> Unit
+            }
         } else if (secureGate.isShown) {
             // A display capture shows our own question window: nothing to classify, and it is not
             // a sign the screen changed (window events end the question on this path).
@@ -1290,7 +1323,7 @@ class FilterService : AccessibilityService() {
             onRefused(gen)
             return
         }
-        secureSeenKind = null   // a capture worked: any protected-screen grace period starts over
+        if (kind != "window") secureState.onDisplayCaptureSucceeded()
         val display = displayBounds()
         val content = contentRect(display)
         // Snapshot app identity on the main thread so a mid-scan app switch never pollutes PhotoMemory or FrameSig.
@@ -1315,8 +1348,9 @@ class FilterService : AccessibilityService() {
             val sameLayout = sig != null && prev != null && !veilAtCapture && prev.pkg == sig.pkg && prev.gen == sig.gen &&
                 prev.anchorY == sig.anchorY && prev.w == sig.w && prev.h == sig.h
             // Our own covers in the frame are not a change of the app's screen.
-            val curPx = if (sig == null || prev == null || own == null) sig?.px ?: IntArray(0)
-                else ContentChange.ignoring(prev.px, sig.px, ContentChange.masked(SIG_W, SIG_H, sig.area, own.masks))
+            val ownMask = if (sig == null || prev == null || own == null) null else ContentChange.masked(SIG_W, SIG_H, sig.area, own.masks)
+            val curPx = if (sig == null || prev == null || ownMask == null) sig?.px ?: IntArray(0)
+                else ContentChange.ignoring(prev.px, sig.px, ownMask)
             if (sameLayout && sig != null && prev != null && !confirm &&
                 // Tiny tints (YouTube ambient mode) are not changes; for a second look they are (the end of a fade-in).
                 ContentChange.changedCount(prev.px, curPx, if (second != null) SECOND_LOOK_TOL else ContentChange.TOLERANCE) == 0
@@ -1337,7 +1371,7 @@ class FilterService : AccessibilityService() {
             // The service's own look: the same scene of a video, classified a moment ago, does not need the model again.
             if (reason == WATCH && sameLayout && sig != null && prev != null && second == null && !confirm) {
                 val share = ContentChange.changedShare(prev.px, curPx, SIG_W, SIG_H, sig.area,
-                    lastRegions.orEmpty().map { intArrayOf(it.left, it.top, it.right, it.bottom) })
+                    lastRegions.orEmpty().map { intArrayOf(it.left, it.top, it.right, it.bottom) }, masked = ownMask)
                 if (!VideoWatch.worthModel(share, t0 - lastModelAt, coveredNow)) {
                     bmp.recycle()
                     main.post {
@@ -1360,7 +1394,7 @@ class FilterService : AccessibilityService() {
             val regionOnly = quiet(reason) && second == null && confined
             // Display capture: the screen around our covers became another one (a tab, a page that loaded), without a scroll.
             val replaced = own != null && sameLayout && sig != null && prev != null && !confined &&
-                ContentChange.changedShare(prev.px, curPx, SIG_W, SIG_H, sig.area, emptyList()) >= SCREEN_REPLACED
+                ContentChange.changedShare(prev.px, curPx, SIG_W, SIG_H, sig.area, emptyList(), masked = ownMask) >= SCREEN_REPLACED
             val dense = mediaDense
             // Only the SMART veil reads it; skip the tree IPC otherwise (scans now run while scrolling).
             if (prefs.veilMode == VeilMode.SMART) refreshMediaDense(display)
@@ -1372,6 +1406,8 @@ class FilterService : AccessibilityService() {
             }
             val seen: List<Rect>
             val tiles: List<Rect>
+            var scanCellMask: BooleanArray? = null
+            var scanFinder = ""
             if (regionOnly && prevRegions != null) {
                 seen = prevRegions.map { Rect(it) }
                 tiles = emptyList()
@@ -1392,13 +1428,13 @@ class FilterService : AccessibilityService() {
                     else Screenshot.parts(ints(opened), PhotoRegions.find(bmp, local, cellMask, false).map { ints(it) }, Overlay.dp(this, AVATAR_MAX_DP))
                 if (parts != null) Log.d(TAG, "opened picture is a screenshot: ${parts.size} photos in it")
                 val byMap = treeRegions == null || parts != null
-                lastCellMask = if (byMap) cellMask else null
-                lastFinder = if (cellMask == null || !byMap) "rules" else finder.name.lowercase()
+                if (FlavorHooks.wantsDump) scanCellMask = if (byMap) cellMask else null
+                scanFinder = if (cellMask == null || !byMap) "rules" else finder.name.lowercase()
                 seen = when {
                     parts != null -> treeRegions!!.filter { it !== opened && !Rect.intersects(it, opened!!) } + parts.map { Rect(it[0], it[1], it[2], it[3]) }
                     else -> treeRegions ?: PhotoRegions.find(bmp, local, cellMask, finder == RegionFinder.UNION)
                 }
-                Log.d(TAG, "regions: ${seen.size} in %.1f ms (finder=$lastFinder, cellmap %.1f ms, tree=${treeRegions != null}, cs=${bmp.colorSpace?.name}, cfg=${bmp.config})"
+                Log.d(TAG, "regions: ${seen.size} in %.1f ms (finder=$scanFinder, cellmap %.1f ms, tree=${treeRegions != null}, cs=${bmp.colorSpace?.name}, cfg=${bmp.config})"
                     .format(java.util.Locale.US, (SystemClock.elapsedRealtimeNanos() - tf) / 1e6, if (cellMask != null) cm!!.lastMs else 0.0))
                 tiles = when {
                     seen.isNotEmpty() -> emptyList()      // the regions themselves are classified
@@ -1437,23 +1473,8 @@ class FilterService : AccessibilityService() {
             val fullScreenVideo = !local.isEmpty && isShortVideoScreen(seen, local)
             shortVideo = fullScreenVideo
             val classifyAreas = regions.ifEmpty { tiles }
-            // Debug (spike flavor only): `adb shell touch <files dir>/dump_next` saves this scan's
-            // model inputs. Never compiled into behavior of the play flavor.
-            val dumpFlag = java.io.File(getExternalFilesDir(null), "dump_next")
-            val dumping = BuildConfig.DEBUG_TOOLS && dumpFlag.exists()
-            val dumpDir = if (!dumping) null else
-                java.io.File(getExternalFilesDir(null), "dump").apply { deleteRecursively(); mkdirs() }
-            if (dumpDir != null) {
-                dumpFlag.delete()
-                // The clean frame (window capture has no overlays), half size, for FP/FN review.
-                runCatching {
-                    val half = Bitmap.createScaledBitmap(bmp, bmp.width / 2, bmp.height / 2, true)
-                    java.io.File(dumpDir, "screen.jpg").outputStream().use {
-                        half.compress(Bitmap.CompressFormat.JPEG, 85, it)
-                    }
-                    half.recycle()
-                }
-            }
+            // Debug dump lives exclusively in src/spike (no-op in play).
+            val dump = if (FlavorHooks.wantsDump) FlavorHooks.beginDump(this, bmp) else null
             // Exposure classifier on every photo region, largest first. Past [MAX_CLASSIFY] regions
             // or [CLASSIFY_BUDGET_MS], the rest are left uncovered (user, 16 Dec 2026: never cover
             // content blindly without a classification score) until the next scan, which follows at once.
@@ -1570,7 +1591,8 @@ class FilterService : AccessibilityService() {
                     val tt = System.nanoTime()
                     val thumb = scoreCache.thumb(bmp, r)
                     thumbNs += System.nanoTime() - tt
-                    val cached = scoreCache.get(r, thumb)
+                    // A verification scan (second != null) must re-run the model instead of reusing the first look's cached thumbnail score.
+                    val cached = if (second != null) null else scoreCache.get(r, thumb)
                     if (cached != null && memoryEpoch == epoch) photoMemory.put(scanPkg, bmp, raw, r, pageRect(r), pageRect(local), anchorX, cached)
                     when {
                         cached != null -> { modScores += r to cached; sources?.put(r, "cache") }
@@ -1579,6 +1601,8 @@ class FilterService : AccessibilityService() {
                     }
                 }
                 newRegions = todo.size + unclassified.size
+                // Regions whose second inset view was skipped because the time budget expired: do not cache permanently.
+                val incompleteSecondView = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Rect, Boolean>())
                 // Then the misses, largest first, a GPU batch at a time (4 images ~88 ms vs 4 x 32, Large):
                 // the budget is checked before each call, so it can be overrun by at most one call.
                 var i = 0
@@ -1598,6 +1622,9 @@ class FilterService : AccessibilityService() {
                         }
                         looks += again.size; j += again.size
                     }
+                    if (j < open.size) {
+                        for (k in open.subList(j, open.size)) incompleteSecondView.add(part[k].first)
+                    }
                     for ((k, rt) in part.withIndex()) {
                         modScores += rt.first to scores[k]; fresh += rt
                         val rr = rt.first
@@ -1611,6 +1638,7 @@ class FilterService : AccessibilityService() {
                 // (student v6z: non-nude over the nude threshold 3% -> 11%) with no recall gain (ml/RESULTS.md).
                 if (memoryEpoch == epoch) {
                     for ((r, thumb) in fresh) {
+                        if (r in incompleteSecondView) continue
                         val sc = modScores.first { it.first === r }.second
                         scoreCache.put(r, thumb, sc)
                         photoMemory.put(scanPkg, bmp, raw, r, pageRect(r), pageRect(local), anchorX, sc)
@@ -1623,7 +1651,7 @@ class FilterService : AccessibilityService() {
                 // Remembered photos still on screen (same pixels) that this scan's finder missed or cut differently.
                 var kept = 0
                 val tVis = System.nanoTime()
-                val visibleHits = if (fullScreenVideo) emptyList() else photoMemory.visible(scanPkg, bmp, raw, pageRect(local), -off.left, -pageDy, usedPages)
+                val visibleHits = if (fullScreenVideo) emptyList() else photoMemory.visible(scanPkg, bmp, raw, pageRect(local), -off.left, -pageDy, usedPages) { sc -> covers(sc, local) != null }
                 memVisNs = System.nanoTime() - tVis
                 for (h in visibleHits) {
                     val sr = onScreen(h.page)
@@ -1725,21 +1753,8 @@ class FilterService : AccessibilityService() {
                     .distinctBy { System.identityHashCode(it.second) }.take(max(0, MAX_FACE_CHECKS - asking.size))
                     .mapNotNull { (r, s) -> runCatching { s to Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height()) }.getOrNull() }
             bmp.recycle()
-            if (dumping && dumpDir != null) runCatching {
-                // Coordinates are in screen pixels; the PC annotator halves them for screen.jpg.
-                fun r(b: android.graphics.RectF) = "[${b.left.toInt()},${b.top.toInt()},${b.right.toInt()},${b.bottom.toInt()}]"
-                fun r(b: Rect) = "[${b.left},${b.top},${b.right},${b.bottom}]"
-                java.io.File(dumpDir, "scan.json").writeText(buildString {
-                    append("{\"pkg\":\"$scanPkg\",\"offset\":[${off.left},${off.top}],")
-                    append("\"finder\":\"$lastFinder\",\"content\":${r(Rect(local).apply { offset(off.left, off.top) })},")
-                    lastCellMask?.let { m -> append("\"cellmask\":\"${m.joinToString("") { if (it) "1" else "0" }}\",\"cellmap_thr\":${cellMap?.threshold},") }
-                    append("\"regions\":[${screenRegions.joinToString(",") { r(it) }}],")
-                    append("\"tiles\":[${tiles.joinToString(",") { r(Rect(it).apply { offset(off.left, off.top) }) }}],")
-                    append("\"modesty\":[${modScores.joinToString(",") { (rr, sc) ->
-                        "{\"region\":${r(Rect(rr).apply { offset(off.left, off.top) })},\"woman\":${sc.woman},\"casual\":${sc.casual},\"reveal\":${sc.reveal},\"man\":${sc.manPartial},\"nude\":${sc.nude},\"strong\":${sc.strong}}"
-                    }}],")
-                    append("\"covers\":[${rects.joinToString(",") { r(it.rect) }}]}")
-                })
+            if (dump != null) {
+                FlavorHooks.finishDump(dump, scanPkg, off, local, scanFinder, scanCellMask, cellMap?.threshold, screenRegions, tiles, modScores, rects)
             }
 
             val workerEnd = SystemClock.uptimeMillis()
@@ -1776,9 +1791,9 @@ class FilterService : AccessibilityService() {
                     if (kind == "display" && !tracked && (quiet(reason) || reason == REST || second != null)) {
                         // Self-capture guard (spec 3.3.8): with no motion since the last scan the
                         // rects are still up, and a display capture sees them as plain matte
-                        // boxes. Such a scan may add rects but never remove them.
-                        if (waiting.isNotEmpty()) held = Held(gen, frameAt, anchor, wobble, overlay.currentRects + rects, waiting.map { it.rect }, content, fullScreenVideo)
-                        overlay.setRects(overlay.currentRects + shown)
+                        // boxes. Such a scan may add rects (deduplicated by photo box) but never remove them.
+                        if (waiting.isNotEmpty()) held = Held(gen, frameAt, anchor, wobble, OwnCovers.mergeAddOnly(overlay.currentRects, rects) { ints(it.rect) }, waiting.map { it.rect }, content, fullScreenVideo)
+                        overlay.setRects(OwnCovers.mergeAddOnly(overlay.currentRects, shown) { ints(it.rect) })
                     } else {
                         if (parts == null) under = null     // another screen, or the menu closed
                         if (waiting.isNotEmpty()) held = Held(gen, frameAt, anchor, wobble, rects + kept + carried + around, waiting.map { it.rect }, content, fullScreenVideo)
@@ -2075,51 +2090,51 @@ class FilterService : AccessibilityService() {
      * see it (spec 1.2.3). Main thread.
      */
     private fun onSecureScreen() {
-        // The home screen / launcher and system UI refuse captures at times (Recents, secure previews)
-        // but hold nothing we could cover: asking "show this protected screen?" there is a false alarm
-        // (phone, 17 Dec 2026). Leave it uncovered and let the next scan try again.
-        if (isHomeOrSystemPackage(currentPkg)) {
-            logDebug { "protected screen ignored (home/system): $currentPkg" }
-            return overlay.hideVeil()
-        }
-        // A bank that is missing from our list, a payment page: photos are unlikely there, and a black screen with a question is only in the way (user, 26 Dec 2026).
-        if (!mayShowSecureScreens(currentPkg)) {
-            logDebug { "protected screen ignored (photos unlikely): $currentPkg" }
-            overlay.clearRects()
-            lastSig = null
-            return overlay.hideVeil()
-        }
         val kind = secureKindKey()
-        if (secureShownKind == kind || secureGate.key == kind) return overlay.hideVeil()
-        // A splash screen (TikTok's opening screen is FLAG_SECURE) must not raise the question every launch
-        // (user, 18 Dec 2026): ask only when the same kind of screen is still protected after a grace period.
         val now = SystemClock.uptimeMillis()
-        if (secureSeenKind != kind) { secureSeenKind = kind; secureSeenAt = now }
-        val left = SECURE_GRACE_MS - (now - secureSeenAt)
-        if (left > 0) {
-            logDebug { "protected screen $kind: waiting ${left}ms before asking" }
-            planScan(left + 50)
-            return
-        }
-        overlay.clearRects()
-        lastSig = null
-        overlay.hideVeil(immediate = true)
-        val name = secureKindName(kind)
         val answer = prefs.secureAnswer(secureAnswerKey(kind), ::secureAnswerKey)
-        when (answer) {
-            true -> { secureShownKind = kind; secureGate.hide() }
-            false -> {
-                // Cover first: the question flashes for the moment it takes the app to go back.
+        val action = secureState.onRefused(
+            kind = kind,
+            nowMs = now,
+            gateKey = secureGate.key,
+            isHomeOrSystem = isHomeOrSystemPackage(currentPkg),
+            mayShowSecure = mayShowSecureScreens(currentPkg),
+            rememberedAnswer = answer,
+        )
+        when (action) {
+            is SecureScreenState.Action.Ignore -> {
+                logDebug { "protected screen ignored (clear=${action.clearCovers}): $currentPkg" }
+                if (action.clearCovers) {
+                    overlay.clearRects()
+                    lastSig = null
+                }
+                overlay.hideVeil()
+            }
+            SecureScreenState.Action.AlreadyHandled -> overlay.hideVeil()
+            is SecureScreenState.Action.WaitGrace -> {
+                logDebug { "protected screen $kind: waiting ${action.delayMs}ms before asking" }
+                planScan(action.delayMs)
+            }
+            SecureScreenState.Action.AllowRemembered -> {
+                overlay.clearRects()
+                lastSig = null
+                overlay.hideVeil(immediate = true)
+                secureGate.hide()
+                logDebug { "protected screen: kind=$kind answer=true" }
+            }
+            is SecureScreenState.Action.Ask -> {
+                overlay.clearRects()
+                lastSig = null
+                overlay.hideVeil(immediate = true)
+                val name = secureKindName(kind)
                 secureGate.show(kind, name) { show, remember -> onSecureAnswer(kind, show, remember) }
-                // Still protected right after a "back" (the page before it is protected too): the question stays, no press after press.
-                if (secureLeftKind != kind || now - secureLeftAt > SECURE_LEAVE_AGAIN_MS) {
+                if (action.autoBack) {
                     leaveSecureScreen(kind)
                     overlay.showNotice(getString(R.string.secure_went_back), SECURE_NOTICE_MS)
                 }
+                logDebug { "protected screen: kind=$kind answer=$answer autoBack=${action.autoBack}" }
             }
-            null -> secureGate.show(kind, name) { show, remember -> onSecureAnswer(kind, show, remember) }
         }
-        logDebug { "protected screen: kind=$kind answer=$answer" }
     }
 
     /** A refusal that comes late belongs to the screen before: it must not ask over the lock screen, or push away the scan of the next app. */
@@ -2133,8 +2148,6 @@ class FilterService : AccessibilityService() {
      * A display capture only shows our own question, so there it goes by itself after a moment and the screen is scanned again.
      */
     private fun leaveSecureScreen(kind: String) {
-        secureLeftKind = kind
-        secureLeftAt = SystemClock.uptimeMillis()
         performGlobalAction(GLOBAL_ACTION_BACK)
         if (usesDisplayCapture()) main.postDelayed({
             // The next frame must not show the question any more: it would pass for a good capture of the page behind it.
@@ -2159,8 +2172,8 @@ class FilterService : AccessibilityService() {
     private fun onSecureAnswer(kind: String, show: Boolean, remember: Boolean) {
         if (remember) prefs.setSecureAnswer(secureAnswerKey(kind), show)
         logDebug { "protected screen answer: kind=$kind show=$show remember=$remember" }
+        secureState.onUserAnswer(kind, show, SystemClock.uptimeMillis())
         if (show) {
-            secureShownKind = kind
             secureGate.hide()
         } else leaveSecureScreen(kind)
     }
@@ -2499,7 +2512,7 @@ class FilterService : AccessibilityService() {
         /** A changed sample this close to a known region still counts as inside it (progress bar, caption). */
         const val CONTENT_REGION_MARGIN_DP = 24
         const val THROTTLE_RETRY_MS = 120L
-        const val WINDOW_FALLBACK_RETRY_MS = 30_000L
+        const val WINDOW_FALLBACK_RETRY_MS = 3_000L
         const val NO_WINDOW_ID = -1
         const val SCAN_STUCK_MS = 3000L
         const val VEIL_DOWN_SETTLE_MS = 34L     // ~2 frames for the veil to leave the screen

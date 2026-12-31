@@ -37,6 +37,18 @@ object FlavorHooks {
     fun onCoversReleased(why: String) {}
     fun onCoversCleared() {}
 
+    const val wantsDump = false
+
+    @Suppress("UNUSED_PARAMETER")
+    fun beginDump(service: android.content.Context, bmp: Bitmap): Any? = null
+
+    @Suppress("UNUSED_PARAMETER")
+    fun finishDump(
+        dump: Any?, scanPkg: String, off: Rect, local: Rect, finder: String,
+        cellMask: BooleanArray?, cellMapThr: Float?, screenRegions: List<Rect>,
+        tiles: List<Rect>, modScores: List<Pair<Rect, Modesty.Scores>>, rects: List<CoverRect>,
+    ) {}
+
     fun onHomeCreate(activity: Activity, column: ViewGroup) {}
     fun onHomeResume(activity: Activity) {}
 }
