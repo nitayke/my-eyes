@@ -6,7 +6,7 @@ const INSTALL_RE = /^[0-9a-f]{8}$/;
 const PKG_RE = /^[A-Za-z0-9_.-]{1,128}$/;
 const VER_RE = /^[A-Za-z0-9._-]{1,64}$/;
 
-export const SCORE_KEYS = ["woman", "casual", "reveal", "man", "nude", "strong"] as const;
+export const SCORE_KEYS = ["woman", "casual", "reveal", "man", "nude", "strong", "child"] as const;
 export const MAX_IMAGE_BYTES = 450 * 1024;
 export const MAX_REGIONS = 40;
 

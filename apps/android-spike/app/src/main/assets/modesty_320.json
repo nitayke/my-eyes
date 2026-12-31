@@ -18,7 +18,8 @@
   "t_casual_at_l2": 2.0,
   "t_nude_sure": 0.9,
   "t_nude_person": 0.0,
-  "t_woman_seen": 0.3
+  "t_woman_seen": 0.3,
+  "t_small_child": 0.8
  },
  "presets": {
   "strict": {

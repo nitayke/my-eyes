@@ -76,6 +76,15 @@ class FilterService : AccessibilityService() {
     @Volatile private var modesty: Modesty? = null
     /** Photo-cell map model for PhotoRegions (Prefs.regionFinder); null = colour rules only. Worker thread only. */
     private var cellMap: CellMap? = null
+    /** Finds faces in covered photos ([checkFaces]); made and used on [faceWorker], which no scan waits for. */
+    @Volatile private var smallChild: SmallChild? = null
+    private val faceWorker = Executors.newSingleThreadExecutor { r ->
+        Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "faces").apply { isDaemon = true }
+    }
+    /** Main thread: the covers it took back where our captures show them. */
+    private val freed = Freed()
+    /** Scores whose photos are at [faceWorker], by identity. Worker thread only. */
+    private val asking: MutableSet<Modesty.Scores> = java.util.Collections.newSetFromMap(java.util.IdentityHashMap())
     /** The last scan's cell mask and finder, for the debug dump. */
     private var lastCellMask: BooleanArray? = null
     private var lastFinder = ""
@@ -135,6 +144,7 @@ class FilterService : AccessibilityService() {
     /** Tree worker only. */
     private val listProbe = ListScrollProbe()
     private var lastScanStartAt = 0L
+    private val coverTimer = CoverTimer()
     /** A row that moves sideways takes its covers along ([slide]). `exp.txt` `slide=0`: they stand until the next scan, as before 29 Dec 2026. */
     private val side = SideScroll().apply { path.foretell = Exp.int("glide", 1) == 1; path.lead = drawLead }
     private val slideOn = Exp.int("slide", 1) == 1
@@ -188,6 +198,20 @@ class FilterService : AccessibilityService() {
     private class Under(val window: Int, val covers: List<CoverRect>)
     private var under: Under? = null
     private val behindOn = Exp.int("behind", 1) == 1
+    /** Window events of a keyboard that opens or closes leave the covers in place. `exp.txt` `keyhold=0`: they go, as before 31 Dec 2026. */
+    private val keyHold = KeyboardHold()
+    private val keyHoldOn = Exp.int("keyhold", 1) == 1
+    /** The generation that [keyHold] is about. */
+    private var keyHoldGen = -1
+    /** What the last change of the windows said; a scan or a window event may have seen the keyboard before it. */
+    private var keyboardWasUp = false
+    /** Where the system says that the keyboard is. The covers leave more free while it opens ([Keyboard.Opening]). */
+    private var keyboardAt: List<IntArray> = emptyList()
+    private val keyboardOpening = Keyboard.Opening()
+    private val placeKeyboard = Runnable { freeKeyboard() }
+    /** The covers that went before the keyboard showed, where they were drawn, and the content's offset then. */
+    private var clearedForKeyboard: Pair<List<CoverRect>, Float>? = null
+    private val lateClear = Runnable { onLateClear() }
     /** The window that the covers on screen were found in. */
     private var coversWindow = NO_WINDOW_ID
 
@@ -379,6 +403,13 @@ class FilterService : AccessibilityService() {
                 cellMap = runCatching { CellMap(this) }
                     .onFailure { Log.e(TAG, "cellmap model (colour rules stay)", it) }
                     .getOrNull()
+                asking.clear()
+                runCatching { faceWorker.execute {
+                    smallChild?.close()
+                    smallChild = runCatching { SmallChild(this) }
+                        .onFailure { Log.e(TAG, "face finder (small children by the whole photo only)", it) }
+                        .getOrNull()
+                } }
                 warmUpRegions()
                 modesty?.let { m -> runCatching { m.batchSelfCheck() }
                     .onSuccess { d -> if (d != null) Log.i(TAG, "modesty batch vs single: max score diff %.4f".format(java.util.Locale.US, d)) }
@@ -468,6 +499,7 @@ class FilterService : AccessibilityService() {
         worker.execute {
             modesty?.close(); modesty = null
             cellMap?.close(); cellMap = null
+            runCatching { faceWorker.execute { smallChild?.close(); smallChild = null } }
             scoreCache.clear()
             PhotoRegions.clearCache()
         }
@@ -495,6 +527,8 @@ class FilterService : AccessibilityService() {
             PhotoRegions.clearCache()
         }
         worker.shutdown()
+        faceWorker.execute { smallChild?.close(); smallChild = null }
+        faceWorker.shutdown()
         treeWorker.shutdown()
         captureWorker.shutdown()
         super.onDestroy()
@@ -536,7 +570,12 @@ class FilterService : AccessibilityService() {
                 // 2026): WhatsApp protects a contact's photo but not a group's in the same screens, so
                 // every group/unprotected avatar flashed black for a moment (user). Cover only after
                 // this scan's capture is actually refused (user, 16 Dec 2026: never cover blindly).
-                onMotion("window", WINDOW_DEBOUNCE_MS)
+                logDebug { "window event: id=${e.windowId} covers in $coversWindow cls=${e.className} changes=${e.contentChangeTypes}" }
+                val same = e.windowId != NO_WINDOW_ID && e.windowId == coversWindow
+                val appeared = e.contentChangeTypes and AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_APPEARED != 0
+                if (keyHoldOn && same && appeared) keyboardOpening.expect(SystemClock.uptimeMillis())
+                if (!excluded) noteKeyboard(windows)
+                onMotion("window", WINDOW_DEBOUNCE_MS, same, pane = appeared || e.contentChangeTypes and AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED != 0)
             }
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> onScrolled(e)
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> onContentChanged()
@@ -591,6 +630,11 @@ class FilterService : AccessibilityService() {
 
     /** The shade opened over the covers or closed again, the phone was unlocked: often no event of the app itself tells. */
     private fun onWindowsChanged() {
+        noteKeyboard(windows)
+        val toggled = keyboardWasUp != keyboardAt.isNotEmpty()
+        keyboardWasUp = keyboardAt.isNotEmpty()
+        // It opened or closed: the app may have moved its content without a scroll.
+        if (toggled && !excluded && overlay.isAttached) scheduleScan(WINDOW_DEBOUNCE_MS, "content")
         if (excluded || !overlay.isAttached || !appHidden && overlay.currentRects.isEmpty()) return
         val appSeen = windowToScan(windows) != null
         if (appSeen == !appHidden) return
@@ -634,7 +678,8 @@ class FilterService : AccessibilityService() {
         overlay.blurred = prefs.blurCovers
     }
 
-    private fun onMotion(kind: String, debounceMs: Long) {
+    /** [sameWindow]: the window of the covers told of a change; it may be only the keyboard ([KeyboardHold]). */
+    private fun onMotion(kind: String, debounceMs: Long, sameWindow: Boolean = false, pane: Boolean = false) {
         if (excluded || !overlay.isAttached) return
         syncPrefs()
         noteMotion(kind)
@@ -647,10 +692,58 @@ class FilterService : AccessibilityService() {
             noteUnder()
         }
         // System trigger: rects never follow moving content, they just go.
-        overlay.clearRects()
-        if (kind == "window") coverAround()
+        if (!staysForKeyboard(kind, sameWindow, pane)) {
+            overlay.clearRects()
+            if (kind == "window") coverAround()
+        }
         if (shouldVeil()) overlay.showVeil()
         if (kind == "scroll") scheduleScan(debounceMs, kind) else scanNowAndSettle(kind)
+    }
+
+    /** The covers of a window that only opened or closed the keyboard stay until the next scan. Not with a display capture: a scan can't see what is under them there. */
+    private fun staysForKeyboard(kind: String, sameWindow: Boolean, pane: Boolean): Boolean {
+        val now = SystemClock.uptimeMillis()
+        main.removeCallbacks(lateClear)
+        val same = keyHoldOn && kind == "window" && sameWindow && !usesDisplayCapture()
+        // Covers that went already may come back only for the same page.
+        if (!same || !keyHold.waiting && overlay.currentRects.isNotEmpty()) { keyHold.done(); clearedForKeyboard = null }
+        keyHoldGen = generation
+        if (!keyHold.window(now, same, keyboardAt.isNotEmpty(), pane)) return false
+        main.postDelayed(lateClear, keyHold.wait(now))
+        return true
+    }
+
+    private fun onLateClear() {
+        if (keyHoldGen != generation) return keyHold.done()
+        val now = SystemClock.uptimeMillis()
+        if (keyHold.late(now) != KeyboardHold.Act.CLEAR) return
+        clearedForKeyboard = overlay.drawn().map { (c, r) -> c.copy(rect = r) } to anchorAt(now.toDouble())
+        overlay.clearRects()
+        coverAround()
+    }
+
+    /** The keyboard moved: covers that wait stay, and those that just went come back. */
+    private fun holdForKeyboard() {
+        val now = SystemClock.uptimeMillis()
+        if (keyHoldGen != generation) return
+        val act = keyHold.keyboard(now)
+        if (act == KeyboardHold.Act.RESTORE) clearedForKeyboard?.let { (covers, anchor) ->
+            if (overlay.currentRects.isEmpty() && covers.isNotEmpty()) {
+                Log.d(TAG, "keyboard: ${covers.size} covers are back")
+                overlay.setRects(covers, anchor)
+            }
+        }
+        clearedForKeyboard = null
+        if (!keyHold.waiting) return
+        main.removeCallbacks(lateClear)
+        main.postDelayed(lateClear, keyHold.wait(now))
+    }
+
+    /** A scan placed the covers anew. */
+    private fun endKeyboardHold() {
+        main.removeCallbacks(lateClear)
+        keyHold.done()
+        clearedForKeyboard = null
     }
 
     /**
@@ -856,6 +949,29 @@ class FilterService : AccessibilityService() {
         scheduleScan(captureWait(), settleReason)
     }
 
+    /** The covers leave the keyboard free ([Keyboard]). */
+    private fun noteKeyboard(all: List<AccessibilityWindowInfo>) {
+        val at = all.filter { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }.map { w -> ints(Rect().also { w.getBoundsInScreen(it) }) }
+        val screen = ints(displayBounds())
+        val now = Keyboard.area(at, screen, keyboardAt)
+        val moved = !Keyboard.same(now, keyboardAt)
+        if (moved) {
+            logDebug { "keyboard: ${now.map { it.toList() }} windows=${at.map { it.toList() }}" }
+            keyboardAt = now
+            keyboardOpening.seen(now, screen, SystemClock.uptimeMillis())
+        }
+        freeKeyboard()
+        if (moved) holdForKeyboard()
+    }
+
+    private fun freeKeyboard() {
+        val now = SystemClock.uptimeMillis()
+        main.removeCallbacks(placeKeyboard)
+        overlay.keyboard = keyboardOpening.area(keyboardAt, ints(displayBounds()), now)
+        val wait = keyboardOpening.wait(now)
+        if (wait > 0) main.postDelayed(placeKeyboard, wait)
+    }
+
     /** The soft keyboard is on screen: it is its own window in [getWindows] (needs the interactive-windows flag). */
     private fun keyboardShown(): Boolean = runCatching {
         windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
@@ -895,7 +1011,7 @@ class FilterService : AccessibilityService() {
     private val stuckWatchdog = Runnable { if (scanStuck()) overlay.hideVeil() }
 
     private fun cancelScans() {
-        for (r in arrayOf(scanRunnable, settleRunnable, watchRunnable, missedContent, stuckWatchdog)) main.removeCallbacks(r)
+        for (r in arrayOf(scanRunnable, settleRunnable, watchRunnable, missedContent, stuckWatchdog, lateClear)) main.removeCallbacks(r)
     }
 
     /** No motion by the user behind this scan: the app's content changed, or the service looked by itself. */
@@ -977,6 +1093,7 @@ class FilterService : AccessibilityService() {
         lastScanStartAt = scanStart
 
         val all = windows
+        noteKeyboard(all)
         val window = windowToScan(all)
         // First-enable HyperOS bug: `windows` is completely empty (not even SystemUI).
         // Re-apply flags, and keep scanning via rootInActiveWindow / event windowId or
@@ -1210,6 +1327,7 @@ class FilterService : AccessibilityService() {
                     Metrics.unchanged++
                     if (reason == "content") contentGapMs = ScanPlan.longerGap(contentGapMs)
                     if (second != null && held === second) releaseHeld("same screen")   // the first look was of the settled screen
+                    coverTimer.latency(motionAt, SystemClock.uptimeMillis(), quiet(reason), newCover = false, waits = false)
                     overlay.confirm()
                     Log.d(TAG, "scan: screen unchanged ($reason), ${SystemClock.uptimeMillis() - t0}ms")
                     afterScan(reason, changed = false)
@@ -1541,7 +1659,7 @@ class FilterService : AccessibilityService() {
                     "modesty w%.2f c%.2f r%.2f m%.2f n%.2f s%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong),
                     why = getString(whyRes), score = score, sure = s.nude >= th.nudeSure,
                     clear = nudeByReveal || th.isClear(level, s, small = maxOf(r.width(), r.height()) <= smallLim),
-                    print = photoPrinter.print(bmp, r),
+                    print = photoPrinter.print(bmp, r), judged = s,
                     openTop = r.top <= local.top + Overlay.dp(this, OPEN_EDGE_DP), openBottom = r.bottom >= local.bottom - Overlay.dp(this, OPEN_EDGE_DP))
             }
             if (modScores.isNotEmpty()) logDebug { "modesty: " + modScores.joinToString { (r, s) ->
@@ -1601,6 +1719,11 @@ class FilterService : AccessibilityService() {
                 off.left - max(0, bmp.width - off.width()) / 2, off.top - max(0, bmp.height - off.height()) / 2), ints(display))
             val around = parts.orEmpty().flatMapIndexed { i, p -> strips(behind[i], p) }
             if (behind.isNotEmpty()) Log.d(TAG, "behind this window: " + if (parts == null) "nothing is seen" else "${around.size} parts of ${behind.size} covers stay")
+            // Covered photos nobody asked about yet: their faces are looked at once the covers are on the screen.
+            val askFaces = if (smallChild == null || mod == null || fullScreenVideo) emptyList()
+                else modScores.filter { (r, s) -> s.face < 0 && s !in asking && s.nude < ModestyThresholds.FACE_NUDE_SURE && !r.isEmpty && covers(s, r) != null }
+                    .distinctBy { System.identityHashCode(it.second) }.take(max(0, MAX_FACE_CHECKS - asking.size))
+                    .mapNotNull { (r, s) -> runCatching { s to Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height()) }.getOrNull() }
             bmp.recycle()
             if (dumping && dumpDir != null) runCatching {
                 // Coordinates are in screen pixels; the PC annotator halves them for screen.jpg.
@@ -1622,12 +1745,16 @@ class FilterService : AccessibilityService() {
             val workerEnd = SystemClock.uptimeMillis()
             main.post {
                 scanInFlight = false
+                // The face check answered while this scan ran: its covers were made for the old scores.
+                val rects = freed.without(rects) { it.judged }
+                val carried = freed.without(carried) { it.judged }
                 if (gen != generation) {
                     Log.d(TAG, "scan discarded: motion during scan")
                     Metrics.discarded++
                     DailyMetrics.onDiscarded(this)
                     if (coverScan != null) FlavorHooks.onScanDiscarded(this, coverScan)
                 } else {
+                    endKeyboardHold()
                     // The scroll events that came since the capture tell more exactly where the content was in its frame.
                     val anchor = anchorAt(frameAt)
                     val wobble = scroll.path.wobble(frameAt, SystemClock.uptimeMillis().toDouble())
@@ -1703,11 +1830,44 @@ class FilterService : AccessibilityService() {
                         rects = rects.size, mediaDense = dense,
                         regions = regions.size, tiles = tiles.size, newRegions = newRegions,
                     ))
-                    DailyMetrics.onScan(this, currentPkg, shownAt - motionAt, t2 - t1, newRegions)
+                    val newCover = shown.any { c -> covered.none { CoverHold.samePhoto(ints(c.rect), it) } }
+                    val timed = coverTimer.latency(motionAt, shownAt, quiet(reason), newCover, waits = waiting.isNotEmpty())
+                    DailyMetrics.onScan(this, currentPkg, timed, t2 - t1, newRegions)
                     DailyMetrics.send(this)
                 }
                 afterScan(reason, changed = true)
             }
+            if (askFaces.isNotEmpty()) checkFaces(askFaces, ModestyThresholds.FACE_CHILD)
+        }
+    }
+
+    /**
+     * Photos that were just covered: when every face in one is a small child's, its scores say so from now on, and a new scan takes the cover off
+     * (user, 31 Dec 2026). The covers are on the screen before this starts. Finding faces took 300 ms on the scan worker and the next scan waited for it
+     * (Redmi 13), so it has a thread of its own; the age is read there too.
+     */
+    private fun checkFaces(photos: List<Pair<Modesty.Scores, Bitmap>>, limit: Float) {
+        for ((s, photo) in photos) {
+            asking += s
+            runCatching { faceWorker.execute {
+                val sc = smallChild
+                val p = runCatching { sc?.score(photo) }.onFailure { Log.e(TAG, "face check", it) }.getOrNull() ?: 0f
+                photo.recycle()
+                Log.d(TAG, "face check: faces=${sc?.lastFaces ?: 0} child=%.2f find=%.1f age=%.1f ms".format(java.util.Locale.US, p, sc?.lastMs ?: 0.0, sc?.lastAgeMs ?: 0.0))
+                runCatching { worker.execute { onFaces(s, p, limit) } }
+            } }.onFailure { photo.recycle() }
+        }
+    }
+
+    /** Worker thread. */
+    private fun onFaces(s: Modesty.Scores, p: Float, limit: Float) {
+        asking -= s
+        val now = s.copy(face = p)
+        scoreCache.replace(s, now); photoMemory.replace(s, now)
+        if (p >= limit) main.post {
+            if (usesDisplayCapture()) { freed.add(s); overlay.keepOnly(freed.without(overlay.currentRects) { it.judged }) }
+            lastSig = null
+            scheduleScan(captureWait(), "content")
         }
     }
 
@@ -1751,7 +1911,7 @@ class FilterService : AccessibilityService() {
         held = null
         if (h.gen != generation) return
         Log.d(TAG, "second look: ${h.waiting.size} waiting covers shown ($why)")
-        overlay.setRects(h.covers, h.anchorY, h.wobble, frameAt = h.frameAt)
+        overlay.setRects(freed.without(h.covers) { it.judged }, h.anchorY, h.wobble, frameAt = h.frameAt)
         FlavorHooks.onCoversReleased(why)
         maybeSkip(h.covers, h.content, h.fullScreenVideo)
     }
@@ -2311,6 +2471,8 @@ class FilterService : AccessibilityService() {
         /** Regions at most this size on both sides (dp) are avatars / icons: not classified, not covered. 92 dp = 253 px on the Redmi 13. */
         const val AVATAR_MAX_DP = 92
         const val MAX_CLASSIFY = 12
+        /** Covered photos whose faces are being looked at, at most ([checkFaces]). */
+        private const val MAX_FACE_CHECKS = 3
         /** Regions whose long side is at most this (dp) use [ModestyThresholds.strongSmall] for level 2's strong rule. 110 dp = 302 px on the Redmi 13. */
         const val SMALL_STRONG_DP = 110
         /** Stop classifying after this long; the remaining regions wait for the next scan ([ScanPlan.scanRest]). */

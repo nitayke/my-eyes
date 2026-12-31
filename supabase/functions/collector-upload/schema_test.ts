@@ -21,7 +21,7 @@ function sampleMeta(overrides: Record<string, unknown> = {}): Record<string, unk
     drawn_by_user: false,
     box: [10, 20, 110, 120],
     frame_size: [1080, 2400],
-    scores: { woman: 0.12, casual: 0.1, reveal: 0.65, man: 0.01, nude: 0.02, strong: 0.4 },
+    scores: { woman: 0.12, casual: 0.1, reveal: 0.65, man: 0.01, nude: 0.02, strong: 0.4, child: 0.03 },
     nude_gate: 0.3,
     image: true,
     app_version: "0.5.0-beta2-collector",

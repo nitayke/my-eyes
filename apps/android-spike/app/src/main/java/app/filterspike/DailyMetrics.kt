@@ -167,8 +167,8 @@ object DailyMetrics {
         save(c)
     }
 
-    fun onScan(c: Context, pkg: String?, latencyMs: Long, inferMs: Long, newRegions: Int) = count(c) {
-        it.scans++; it.appScans[ReportApps.of(pkg)]++; it.newRegions += newRegions; it.latency.add(latencyMs); it.infer.add(inferMs)
+    fun onScan(c: Context, pkg: String?, latencyMs: Long?, inferMs: Long, newRegions: Int) = count(c) {
+        it.scans++; it.appScans[ReportApps.of(pkg)]++; it.newRegions += newRegions; latencyMs?.let { ms -> it.latency.add(ms) }; it.infer.add(inferMs)
         if (thermal >= PowerManager.THERMAL_STATUS_MODERATE) it.hotScans++
     }
 
