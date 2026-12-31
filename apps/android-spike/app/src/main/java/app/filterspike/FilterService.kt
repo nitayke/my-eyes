@@ -1839,33 +1839,26 @@ class FilterService : AccessibilityService() {
     /**
      * Photos that were just covered: when every face in one is a small child's, its scores say so from now on, and a new scan takes the cover off
      * (user, 31 Dec 2026). The covers are on the screen before this starts. Finding faces took 300 ms on the scan worker and the next scan waited for it
-     * (Redmi 13), so it has a thread of its own; only the main model's look at the cut faces comes back to the worker.
+     * (Redmi 13), so it has a thread of its own; the age is read there too.
      */
     private fun checkFaces(photos: List<Pair<Modesty.Scores, Bitmap>>, limit: Float) {
         for ((s, photo) in photos) {
             asking += s
             runCatching { faceWorker.execute {
                 val sc = smallChild
-                val cuts = runCatching { sc?.faces(photo) }.onFailure { Log.e(TAG, "face check", it) }.getOrNull().orEmpty()
-                val found = sc?.lastFaces ?: 0; val ms = sc?.lastMs ?: 0.0
+                val p = runCatching { sc?.score(photo) }.onFailure { Log.e(TAG, "face check", it) }.getOrNull() ?: 0f
                 photo.recycle()
-                runCatching { worker.execute { judgeFaces(s, cuts, limit, found, ms) } }
+                Log.d(TAG, "face check: faces=${sc?.lastFaces ?: 0} child=%.2f find=%.1f age=%.1f ms".format(java.util.Locale.US, p, sc?.lastMs ?: 0.0, sc?.lastAgeMs ?: 0.0))
+                runCatching { worker.execute { onFaces(s, p, limit) } }
             } }.onFailure { photo.recycle() }
         }
     }
 
     /** Worker thread. */
-    private fun judgeFaces(s: Modesty.Scores, cuts: List<Bitmap>, limit: Float, found: Int, findMs: Double) {
+    private fun onFaces(s: Modesty.Scores, p: Float, limit: Float) {
         asking -= s
-        val t0 = System.nanoTime()
-        val mod = modesty ?: return cuts.forEach { it.recycle() }
-        val whole = Rect(0, 0, Modesty.SIZE, Modesty.SIZE)
-        var p = if (cuts.isEmpty()) 0f else 1f
-        for (c in cuts) if (p >= limit || c === cuts[0]) p = minOf(p, runCatching { mod.classify(c, whole).child }.onFailure { Log.e(TAG, "face check", it) }.getOrDefault(0f))
-        cuts.forEach { it.recycle() }
         val now = s.copy(face = p)
         scoreCache.replace(s, now); photoMemory.replace(s, now)
-        Log.d(TAG, "face check: faces=$found child=%.2f find=%.1f judge=%.1f ms".format(java.util.Locale.US, p, findMs, (System.nanoTime() - t0) / 1e6))
         if (p >= limit) main.post { lastSig = null; scheduleScan(captureWait(), "content") }
     }
 

@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import org.tensorflow.lite.Interpreter
@@ -17,14 +16,13 @@ import kotlin.math.max
 /**
  * Is everybody whose face shows in a photo a small child? Asked about photos that are covered already, never before a cover, to take the cover off
  * (user, 30-31 Dec 2026). The child output of the main model reads the whole photo and gives children in little clothing about 0; the face alone does not
- * have that problem. MediaPipe BlazeFace full range (Apache 2.0, CPU) finds the faces, the main model's own child output reads each cut (ml/small_child).
+ * have that problem. MediaPipe BlazeFace full range (Apache 2.0) finds the faces, a small net learned from FairFace (CC BY 4.0, faces only) reads the age of
+ * each (ml/small_child/age_train.py); it knows ages much better than the main model's own output on a face. Both on the CPU.
  * Not thread-safe: the face thread only, so that no scan waits for it.
  */
 class SmallChild(context: Context) : AutoCloseable {
-    private val finder = context.assets.openFd(FINDER_ASSET).let { fd ->
-        val model = FileInputStream(fd.fileDescriptor).channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength)
-        Interpreter(model, Interpreter.Options().apply { numThreads = 1; useXNNPACK = true })
-    }
+    private val finder = net(context, FINDER_ASSET)
+    private val age = net(context, AGE_ASSET)
     private val boxesFirst = finder.getOutputTensor(0).shape().last() == 16
     private val tiles = HashMap<Int, Bitmap>()
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -35,17 +33,29 @@ class SmallChild(context: Context) : AutoCloseable {
     private val boxes = ByteBuffer.allocateDirect(4 * 16 * CELLS).order(ByteOrder.nativeOrder())
     private val prob = FloatArray(CELLS)
     private val box = FloatArray(16 * CELLS)
+    private val agePx = IntArray(Faces.AGE_SIZE * Faces.AGE_SIZE)
+    private val ageRgb = FloatArray(3 * agePx.size)
+    private val ageIn = ByteBuffer.allocateDirect(4 * ageRgb.size).order(ByteOrder.nativeOrder())
+    private val ageOut = Array(1) { FloatArray(1) }
     var lastMs = 0.0; private set
+    var lastAgeMs = 0.0; private set
     var lastFaces = 0; private set
 
-    /** Every face of [photo] cut out upright as the main model wants it; empty without a face, or when one is too small to tell. The caller recycles them. */
-    fun faces(photo: Bitmap): List<Bitmap> {
+    private fun net(context: Context, asset: String): Interpreter = context.assets.openFd(asset).let { fd ->
+        val model = FileInputStream(fd.fileDescriptor).channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength)
+        Interpreter(model, Interpreter.Options().apply { numThreads = 1; useXNNPACK = true })
+    }
+
+    /** P(small child) of the face in [photo] that looks oldest; 0 without a face, or when one is too small to tell. */
+    fun score(photo: Bitmap): Float {
         val t0 = System.nanoTime()
         val r = Rect(0, 0, photo.width, photo.height)
         val n = Faces.SIZE
         val side = max(r.width(), r.height()).toFloat()
         tile(photo, r, 0f, 0f, side, n).getPixels(px, 0, n, 0, 0, n, n)
         var found = emptyList<Faces.Face>()
+        var faint = emptyList<Faces.Face>()
+        var faintTurn = 0
         var turned = 0
         for (turn in Faces.TURNS) {   // a baby often lies on its side
             fill(Faces.turned(px, turn))
@@ -53,19 +63,32 @@ class SmallChild(context: Context) : AutoCloseable {
             finder.runForMultipleInputsOutputs(arrayOf<Any>(input), if (boxesFirst) mapOf<Int, Any>(0 to boxes, 1 to probs) else mapOf<Int, Any>(0 to probs, 1 to boxes))
             probs.rewind(); boxes.rewind()
             probs.asFloatBuffer().get(prob); boxes.asFloatBuffer().get(box)
-            found = Faces.read(prob, box, turn, side / n)
+            val all = Faces.read(prob, box, turn, side / n)
+            found = all.filter { it.score >= Faces.SURE }
             turned = turn
             if (found.isNotEmpty()) break
+            if (faint.isEmpty()) { faint = all; faintTurn = turn }
         }
+        if (found.isEmpty()) { found = faint; turned = faintTurn }
         lastFaces = found.size
-        val cuts = if (!Faces.canTell(found, side)) emptyList() else found.map { f ->
-            val cut = max(f.right - f.left, f.bottom - f.top) * Faces.CROP
-            val face = tile(photo, r, (f.left + f.right - cut) / 2, (f.top + f.bottom - cut) / 2, cut, Modesty.SIZE)
-            if (turned == 0) face.copy(Bitmap.Config.ARGB_8888, false)
-            else Bitmap.createBitmap(face, 0, 0, face.width, face.height, Matrix().apply { postRotate(90f * turned) }, true)
+        val t1 = System.nanoTime()
+        lastMs = (t1 - t0) / 1e6
+        var least = 0f
+        if (Faces.canTell(found, side)) {
+            least = 1f
+            val a = Faces.AGE_SIZE
+            for (f in found) {
+                val cut = max(f.right - f.left, f.bottom - f.top) * Faces.CROP
+                tile(photo, r, (f.left + f.right - cut) / 2, (f.top + f.bottom - cut) / 2, cut, a).getPixels(agePx, 0, a, 0, 0, a, a)
+                var j = 0
+                for (c in Faces.turned(agePx, turned, a)) { ageRgb[j++] = ((c shr 16) and 0xFF) / 255f; ageRgb[j++] = ((c shr 8) and 0xFF) / 255f; ageRgb[j++] = (c and 0xFF) / 255f }
+                ageIn.rewind(); ageIn.asFloatBuffer().put(ageRgb); ageIn.rewind()
+                age.run(ageIn, ageOut)
+                least = minOf(least, ageOut[0][0])
+            }
         }
-        lastMs = (System.nanoTime() - t0) / 1e6
-        return cuts
+        lastAgeMs = (System.nanoTime() - t1) / 1e6
+        return least
     }
 
     private fun fill(p: IntArray) {
@@ -95,10 +118,11 @@ class SmallChild(context: Context) : AutoCloseable {
 
     private fun blank(size: Int) = tiles.getOrPut(size) { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }.apply { eraseColor(Color.BLACK) }
 
-    override fun close() { finder.close(); tiles.values.forEach { it.recycle() }; tiles.clear() }
+    override fun close() { finder.close(); age.close(); tiles.values.forEach { it.recycle() }; tiles.clear() }
 
     companion object {
         const val FINDER_ASSET = "faces_192.tflite"
+        const val AGE_ASSET = "small_child_112.tflite"
         private const val CELLS = Faces.GRID * Faces.GRID
         private val LUT = FloatArray(256) { it / 127.5f - 1f }
     }
@@ -108,16 +132,19 @@ class SmallChild(context: Context) : AutoCloseable {
 object Faces {
     const val SIZE = 192
     const val GRID = 48
+    const val AGE_SIZE = 112
     /** The square cut for the age: this many times the longer side of the face. */
     const val CROP = 1.15f
-    const val MIN_SCORE = 0.5f
+    const val MIN_SCORE = 0.35f
+    /** Fainter faces count only when there is none from here up. */
+    const val SURE = 0.5f
     const val NMS = 0.3f
     /** Quarter turns that are tried, until one shows a face. */
     val TURNS = intArrayOf(0, 1, 3)
     /** A smaller face (screen pixels) says nothing about the age. */
-    const val MIN_FACE = 28f
+    const val MIN_FACE = 18f
     /** The largest face must be this much of the photo's long side: a small one may belong to somebody next to the person who matters. */
-    const val NEAR = 0.1f
+    const val NEAR = 0.05f
     /** More faces than this: a crowd, no answer. */
     const val MANY = 5
 

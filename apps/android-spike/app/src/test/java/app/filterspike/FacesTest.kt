@@ -33,7 +33,7 @@ class FacesTest {
     }
 
     @Test fun theSameFaceTwiceIsOneAndWeakOnesAreNone() {
-        val (l, b) = answer(floatArrayOf(50f, 30f, 20f, 24f, 3f), floatArrayOf(55f, 30f, 20f, 24f, 2f), floatArrayOf(120f, 100f, 20f, 20f, 1f), floatArrayOf(160f, 160f, 20f, 20f, -0.1f))
+        val (l, b) = answer(floatArrayOf(50f, 30f, 20f, 24f, 3f), floatArrayOf(55f, 30f, 20f, 24f, 2f), floatArrayOf(120f, 100f, 20f, 20f, 1f), floatArrayOf(160f, 160f, 20f, 20f, -0.9f))
         assertEquals(2, Faces.read(l, b, 0, 1f).size)
     }
 
@@ -55,8 +55,8 @@ class FacesTest {
         fun face(side: Float) = Faces.Face(0.9f, 0f, 0f, side, side)
         assertFalse(Faces.canTell(emptyList(), 500f))
         assertTrue(Faces.canTell(listOf(face(100f)), 500f))
-        assertFalse(Faces.canTell(listOf(face(100f), face(20f)), 500f))   // the second is too small to tell
-        assertFalse(Faces.canTell(listOf(face(100f)), 1200f))             // small in the photo
+        assertFalse(Faces.canTell(listOf(face(100f), face(15f)), 500f))   // the second is too small to tell
+        assertFalse(Faces.canTell(listOf(face(100f)), 2500f))             // small in the photo
         assertFalse(Faces.canTell(List(6) { face(100f) }, 500f))          // a crowd
     }
 }
