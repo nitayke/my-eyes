@@ -3505,3 +3505,11 @@ f34m, balanced, both views, `t_strong` moved and everything else as in the app; 
 - **.17 for the balanced setting:** a sixth fewer level-3 clothing and a fifth fewer needless covers for 2 of 515 level-2 pictures; nude pictures 688 instead of 689 of 695. Picked on the same rows it is judged on, so a little too kind. Of today's four reports of women it would free none for certain (`strong` .175, .37, .43, .52).
 - The old bar was set by v9 labels that called two half-bare zones level 2; those rows had the low scores.
 - It is a small gain: 190 of 616 are still covered. The training is for them.
+
+## The small-child output does not see children in diapers; the face alone would help part of the way (31 Dec 2026)
+The output fitted again on f37n is as good as on f34m (dressed children 48%, 0 right covers of locked v13 lost at .8). Then the user reported six covered pictures of children in diapers (Google app, level 2).
+Read from the phone's scan log, numbers only, no picture opened: child score **.002, .003, .000, .000, .012** and .57, with nudity .92, .81, .50, .35, .85 and .08.
+- **A lower bar cannot fix it:** the first five are at zero. The .57 one would pass at .5, but there 35% of the faces of ages 10-19 and 11% of 20-29 pass too. The check with shifted features did not foretell this.
+- **The age from the face alone** (BlazeFace finds it, f37n reads the cut; the body is not in it), Open Images, every face in the picture must be a small child, bar .8 / .7: dressed children 33 / 43%
+  (face found in 85%); grown people covered at level 2 and let go: 4 / 8 of 338 in the revealing group. FairFace: 0-2 78 / 86%, 3-9 37 / 52%, 10-19 7 / 14%, 20+ 1 / 2%. A layer learned from faces only is not better.
+- Children in diapers stay unmeasured: such pictures are never collected or opened. Not in the app; the user decides.
