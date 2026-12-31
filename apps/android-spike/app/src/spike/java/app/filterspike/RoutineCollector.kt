@@ -126,7 +126,6 @@ object RoutineCollector {
                         put("man", s.manPartial.toDouble())
                         put("nude", s.nude.toDouble())
                         put("strong", s.strong.toDouble())
-                        put("child", s.child.toDouble())
                     })
                 }
             }
