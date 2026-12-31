@@ -56,6 +56,18 @@ class KeyboardTest {
         assertEquals(700, see(40010, listOf(intArrayOf(200, 700, 900, 1500))))
     }
 
+    /** The service looks again after [Keyboard.Opening.wait]. 24af324 waited for ever anew from its first look on, and hung the service (Redmi 13). */
+    @Test fun nothingIsAwaitedWithoutAKeyboard() {
+        val o = Keyboard.Opening()
+        for (now in listOf(0L, 1L, 135_560_907L)) assertEquals(0L, o.wait(now))
+        o.seen(emptyList(), screen, 1000); assertEquals(0L, o.wait(1000))
+        o.expect(2000); assertEquals(350L, o.wait(2000)); assertEquals("due once", 0L, o.wait(2350))
+        o.seen(listOf(keys), screen, 3000); assertEquals(600L, o.wait(3000))
+        o.seen(listOf(keys), screen, 3500); assertEquals("does not start again", 100L, o.wait(3500)); assertEquals(0L, o.wait(3600))
+        o.expect(3700); assertEquals("it is up already", 0L, o.wait(3700))
+        o.seen(emptyList(), screen, 5000); assertEquals(0L, o.wait(5000))
+    }
+
     @Test fun theEyeStaysAboveTheKeyboard() {
         assertArrayEquals(intArrayOf(0, 1000, 1080, 1600), Keyboard.visible(intArrayOf(0, 1000, 1080, 2200), listOf(keys)))
         assertNull(Keyboard.visible(intArrayOf(0, 1700, 1080, 2200), listOf(keys)))

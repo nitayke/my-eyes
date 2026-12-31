@@ -32,7 +32,7 @@ object Keyboard {
     class Opening {
         private var full: IntArray? = null
         private var highest: IntArray? = null
-        private var until = Long.MIN_VALUE
+        private var until = 0L
 
         /** The app says that something opened in its window; it may be the keyboard. */
         fun expect(now: Long) { if (highest == null) until = maxOf(until, now + EXPECT_MS) }
@@ -57,7 +57,7 @@ object Keyboard {
         }
 
         /** ms until [area] may change by itself; 0 = it does not. */
-        fun wait(now: Long): Long = maxOf(0L, until - now)
+        fun wait(now: Long): Long = if (now >= until) 0L else until - now
     }
 
     /** So long after the app's event a keyboard may still show. */
