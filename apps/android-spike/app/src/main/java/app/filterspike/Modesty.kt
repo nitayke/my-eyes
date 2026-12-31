@@ -29,10 +29,14 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
      * without "bare shoulders only"). Older models report nude = 0 (4 outputs) and strong = 0 (5 outputs).
      */
     data class Scores(val woman: Float, val casual: Float, val reveal: Float, val manPartial: Float, val nude: Float,
-                      val strong: Float = 0f) {
+                      val strong: Float = 0f,
+                      /** P(the picture is of a small child and no grown person), the 16th output (ml/small_child); 0 = a model without it. */
+                      val child: Float = 0f,
+                      /** The same for the face that looks oldest, asked after the photo was covered ([SmallChild]); negative = not asked. */
+                      val face: Float = -1f) {
         /** The middle of two answers about the same photo, in log-odds (as ml/second_look.py). */
         fun mean(o: Scores) = Scores(mid(woman, o.woman), mid(casual, o.casual), mid(reveal, o.reveal), mid(manPartial, o.manPartial),
-            mid(nude, o.nude), mid(strong, o.strong))
+            mid(nude, o.nude), mid(strong, o.strong), if (child == 0f && o.child == 0f) 0f else mid(child, o.child))
 
         private fun logit(p: Float): Float { val q = p.coerceIn(1e-6f, 1 - 1e-6f); return kotlin.math.ln(q / (1 - q)) }
         private fun mid(a: Float, b: Float): Float = 1 / (1 + kotlin.math.exp(-(logit(a) + logit(b)) / 2))
@@ -202,7 +206,8 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
         lastInvokeMs = (t4 - t) / 1_000_000
         stageNs[2] += t - tPut; stageNs[3] += t4 - t
         return regions.indices.map { k -> o[k].let {
-            Scores(it[0], it[1], it[2], it[3], if (it.size > 4) it[4] else 0f, if (it.size > 5) it[5] else 0f) } }
+            Scores(it[0], it[1], it[2], it[3], if (it.size > 4) it[4] else 0f, if (it.size > 5) it[5] else 0f,
+                if (it.size > CHILD_OUT) it[CHILD_OUT] else 0f) } }
     }
 
     /** Regions one per lane at a time (this thread takes the first); stage times add up across lanes (CPU time, not wall). */
@@ -330,6 +335,8 @@ class Modesty(context: Context, threads: Int = 4, useGpu: Boolean = false, lanes
         const val MODEL_ASSET = "modesty_320.tflite"
         const val SIZE = 320
         const val BATCH = 4
+        /** Outputs 6 to 14 are the body zones, which the app does not use. */
+        private const val CHILD_OUT = 15
         /** x / 255 for every byte: the same floats as the division, without dividing 300k times per region. */
         private val LUT = FloatArray(256) { it / 255f }
 

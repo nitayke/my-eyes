@@ -18,7 +18,7 @@ import android.graphics.Rect
 class PhotoMemory(private val capacity: Int = 48) {
 
     private class Entry(
-        val pkg: String, val rect: Rect, val luma: ByteArray, val gw: Int, val scores: Modesty.Scores,
+        val pkg: String, val rect: Rect, val luma: ByteArray, val gw: Int, var scores: Modesty.Scores,
         /** Area of the photo when it was really classified; reuse by growth is measured against this, so it cannot drift. */
         val baseArea: Long,
         /** [ScrollTracker.x] when it was seen here. */
@@ -161,6 +161,9 @@ class PhotoMemory(private val capacity: Int = 48) {
             x, whole = PhotoPlace.isWhole(c, v), strip = strip, atOneSide = PhotoPlace.atOneSide(c, v), cutAbove = PhotoPlace.cutAbove(c, v)))
         while (entries.size > capacity) entries.removeLast()
     }
+
+    /** [now] stands for [old] from here on ([ScoreCache.replace]). */
+    fun replace(old: Modesty.Scores, now: Modesty.Scores) = entries.forEach { if (it.scores === old) it.scores = now }
 
     fun clear() { entries.clear() }
 

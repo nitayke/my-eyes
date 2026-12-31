@@ -9,7 +9,7 @@ const REASON_RE = /^[a-z_]{1,32}$/;
 
 export const CATEGORIES_FN = new Set(["nude", "reveal", "casual", "woman", "man"]);
 export const CATEGORIES_FP = new Set(["no_person", "modest", "man_dressed", "drawing", "other"]);
-export const SCORE_KEYS = ["woman", "casual", "reveal", "man", "nude", "strong"] as const;
+export const SCORE_KEYS = ["woman", "casual", "reveal", "man", "nude", "strong", "child"] as const;
 
 export const MAX_IMAGE_BYTES = 450 * 1024; // 512px JPEG at q90 is typically 20-80 KB
 

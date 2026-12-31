@@ -261,7 +261,7 @@ def main():
     sure = [(t, 100 * (x[g["nude"], N] >= t).mean(), 100 * (x[g["notnude"], N] >= t).mean()) for t in (.7, .8, .9, .95)]
     print("sure nudity (long press only): threshold, share of nudity, share of what is not nude:", [tuple(round(v, 2) for v in s) for s in sure])
     if a.write:
-        same = dict(look_inset=a.inset if a.look else 0.0, look_margin=MARGIN, t_woman=2.0, t_manpart=2.0, t_casual_at_l2=2.0, t_nude_sure=0.9, t_nude_person=0.0, t_woman_seen=WG)  # level 4 and men are gone; the person gate is replaced by t_nude_no_woman
+        same = dict(look_inset=a.inset if a.look else 0.0, look_margin=MARGIN, t_woman=2.0, t_manpart=2.0, t_casual_at_l2=2.0, t_nude_sure=0.9, t_nude_person=0.0, t_woman_seen=WG, t_small_child=0.8)  # level 4 and men are gone; the person gate is replaced by t_nude_no_woman
         json.dump(dict(model=a.model, ckpt=a.ckpt, eval_part=f"{os.path.basename(MANIFEST)[:-6]}, all rows", thresholds=dict(out["balanced"], **same), presets={k: out[k] for k in ("strict", "relaxed")}, note=a.note),
                   open(a.write, "w", encoding="utf-8", newline="\n"), indent=1, ensure_ascii=False)
         print("written:", a.write)

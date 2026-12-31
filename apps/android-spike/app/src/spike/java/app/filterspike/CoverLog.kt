@@ -156,6 +156,7 @@ object CoverLog {
             put("scores", JSONObject().apply {
                 put("woman", v.woman.toDouble()); put("casual", v.casual.toDouble()); put("reveal", v.reveal.toDouble())
                 put("man", v.manPartial.toDouble()); put("nude", v.nude.toDouble()); put("strong", v.strong.toDouble())
+                put("child", v.child.toDouble()); if (v.face >= 0f) put("face", v.face.toDouble())
             })
         }
     }

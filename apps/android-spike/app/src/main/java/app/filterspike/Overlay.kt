@@ -160,6 +160,15 @@ class Overlay(
 
     val currentRects: List<CoverRect> get() = covers
 
+    /** Where the keyboard is ([Keyboard]): covers are not drawn over it, and no eye takes the touches of its keys. */
+    var keyboard: List<IntArray> = emptyList()
+        set(v) {
+            if (Keyboard.same(field, v)) return
+            field = v
+            rectView.keyboard = v
+            if (buttonsShown) placeButtons() else scheduleButtons()
+        }
+
     init {
         veilView.visibility = View.INVISIBLE
         rectView.visibility = View.GONE
@@ -248,6 +257,14 @@ class Overlay(
     }
 
     private var frameAt = 0.0
+
+    /** Takes off the covers that are not in [left], a part of [currentRects]; the others stay exactly where they are. */
+    fun keepOnly(left: List<CoverRect>) {
+        if (left.size == covers.size) return
+        covers = left
+        applyRevealed()
+        if (buttonsShown) placeButtons() else scheduleButtons()
+    }
 
     /** A scan saw the very screen the covers were measured on, at rest: they need no room for a mistake any more. */
     fun confirm() {
@@ -401,6 +418,7 @@ class Overlay(
         val picks = covers.asSequence()
             .filter { it.revealable }
             .map { c -> c to Rect(c.rect).apply { offset(shiftX(c, side.x), shift(c, offset)); if (!intersect(screen)) setEmpty() } }
+            .map { (c, r) -> c to (Keyboard.visible(intArrayOf(r.left, r.top, r.right, r.bottom), keyboard)?.let { Rect(it[0], it[1], it[2], it[3]) } ?: Rect()) }
             .filter { (_, r) -> !r.isEmpty && minOf(r.width(), r.height()) >= minSide }
             .sortedByDescending { (_, r) -> r.width().toLong() * r.height() }
             .take(MAX_BUTTONS).toList()
@@ -597,6 +615,9 @@ class Overlay(
         var showLabels = true
         var blurred = false
             set(v) { if (field != v) { field = v; invalidate() } }
+        /** Nothing is drawn here ([Overlay.keyboard]). */
+        var keyboard: List<IntArray> = emptyList()
+            set(v) { field = v; invalidate() }
         /** Not drawn at the moment ([Overlay.setPeek]). */
         var peek = false
         /** What the last drawing showed: a frame in which no cover moved by a pixel costs nothing. */
@@ -631,6 +652,7 @@ class Overlay(
             // If the window was placed below a cutout or similar, shift into display coordinates.
             getLocationOnScreen(loc)
             canvas.translate(-loc[0].toFloat(), -loc[1].toFloat())
+            for (k in keyboard) canvas.clipOutRect(k[0], k[1], k[2], k[3])
             if (debugBoxes.isNotEmpty()) {
                 canvas.save(); canvas.translate(0f, shift)
                 for (b in debugBoxes) canvas.drawRect(RectF(b), outline)
