@@ -141,6 +141,8 @@ class CoverRuleTest {
         assertNull(t.coverKind(2, s.copy(face = 0.85f), false))
         assertNotNull(t.coverKind(2, s.copy(face = 0.7f), false))
         assertNotNull(t.coverKind(2, s.copy(face = 0f), false))
-        assertNotNull(t.coverKind(2, s.copy(face = 0.95f, nude = 0.93f), false))
+        assertNull(t.coverKind(2, s.copy(face = 0.95f, nude = 0.97f), false))
+        assertNotNull(t.coverKind(2, s.copy(face = 0.95f, nude = 0.995f), false))
+        assertNotNull(t.coverKind(2, s.copy(child = 0.95f, face = -1f, nude = 0.93f), false))
     }
 }

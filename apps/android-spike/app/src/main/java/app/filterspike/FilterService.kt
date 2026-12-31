@@ -1719,7 +1719,7 @@ class FilterService : AccessibilityService() {
             if (behind.isNotEmpty()) Log.d(TAG, "behind this window: " + if (parts == null) "nothing is seen" else "${around.size} parts of ${behind.size} covers stay")
             // Covered photos nobody asked about yet: their faces are looked at once the covers are on the screen.
             val askFaces = if (smallChild == null || mod == null || fullScreenVideo) emptyList()
-                else modScores.filter { (r, s) -> s.face < 0 && s !in asking && s.nude < th.nudeSure && !r.isEmpty && covers(s, r) != null }
+                else modScores.filter { (r, s) -> s.face < 0 && s !in asking && s.nude < ModestyThresholds.FACE_NUDE_SURE && !r.isEmpty && covers(s, r) != null }
                     .distinctBy { System.identityHashCode(it.second) }.take(max(0, MAX_FACE_CHECKS - asking.size))
                     .mapNotNull { (r, s) -> runCatching { s to Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height()) }.getOrNull() }
             bmp.recycle()
