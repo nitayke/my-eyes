@@ -1,4 +1,5 @@
 # Tests on every change; signed Play bundle to the INTERNAL testing track from release/* branches.
+# release/dry-* does the same with the real keys, but Google only checks the bundle: nothing is published.
 #
 # This repository is public: logs and artifacts are readable by anyone. Never print a secret and never upload an
 # APK/AAB as an artifact (the spike build holds the collector token).
@@ -60,7 +61,7 @@ jobs:
           done < models.sha256
           cd app/src/main/assets
           sha256sum --strict -c ../../../../models.sha256
-          test -s modesty_320.tflite && test -s cellmap.tflite
+          for f in modesty_320 cellmap faces_192 small_child_112; do test -s "$f.tflite"; done
 
       - name: Signed bundle
         env:
@@ -77,7 +78,7 @@ jobs:
           bash ./gradlew --console=plain bundlePlayRelease
           "$JAVA_HOME/bin/jarsigner" -verify app/build/outputs/bundle/playRelease/app-play-release.aab | grep -q 'jar verified'
 
-      - name: Upload to the internal testing track
+      - name: Upload to the internal testing track (release/dry-*: check only)
         env:
           PLAY_KEY_JSON: ${{ secrets.PLAY_KEY_JSON }}
         run: |
@@ -85,7 +86,10 @@ jobs:
           printf %s "$PLAY_KEY_JSON" > "$RUNNER_TEMP/play.json"
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" -q install google-auth==2.40.3 requests==2.32.4
-          PLAY_KEY="$RUNNER_TEMP/play.json" "$RUNNER_TEMP/venv/bin/python" tools/play_upload.py --track internal --commit
+          mode=--commit
+          case "$GITHUB_REF_NAME" in release/dry-*) mode= ;; esac
+          PLAY_KEY="$RUNNER_TEMP/play.json" "$RUNNER_TEMP/venv/bin/python" tools/play_upload.py --track internal \
+            --notes "$(cat ../../docs/play/release-notes.txt)" $mode
 
       - name: Remove the keys
         if: always()
