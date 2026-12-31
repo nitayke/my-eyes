@@ -11,14 +11,14 @@ class FacesTest {
     private val cells = Faces.GRID * Faces.GRID
 
     /** One face of w x h around (cx, cy) of the tile, as the finder answers. */
-    private fun answer(vararg faces: FloatArray): Pair<Array<FloatArray>, Array<FloatArray>> {
-        val logits = Array(cells) { floatArrayOf(-9f) }
-        val boxes = Array(cells) { FloatArray(16) }
+    private fun answer(vararg faces: FloatArray): Pair<FloatArray, FloatArray> {
+        val logits = FloatArray(cells) { -9f }
+        val boxes = FloatArray(16 * cells)
         for ((cx, cy, w, h, logit) in faces) {
             val k = (cy / 4).toInt() * Faces.GRID + (cx / 4).toInt()
-            logits[k][0] = logit
-            boxes[k][0] = cx - (k % Faces.GRID + .5f) * 4; boxes[k][1] = cy - (k / Faces.GRID + .5f) * 4
-            boxes[k][2] = w; boxes[k][3] = h
+            logits[k] = logit
+            boxes[16 * k + 0] = cx - (k % Faces.GRID + .5f) * 4; boxes[16 * k + 1] = cy - (k / Faces.GRID + .5f) * 4
+            boxes[16 * k + 2] = w; boxes[16 * k + 3] = h
         }
         return logits to boxes
     }

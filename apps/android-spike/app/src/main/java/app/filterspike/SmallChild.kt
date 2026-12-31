@@ -18,7 +18,7 @@ import kotlin.math.max
  * Is everybody whose face shows in a photo a small child? Asked about photos that are covered already, never before a cover, to take the cover off
  * (user, 30-31 Dec 2026). The child output of the main model reads the whole photo and gives children in little clothing about 0; the face alone does not
  * have that problem. MediaPipe BlazeFace full range (Apache 2.0, CPU) finds the faces, the main model's own child output reads each cut (ml/small_child).
- * Not thread-safe: scan worker only.
+ * Not thread-safe: the face thread only, so that no scan waits for it.
  */
 class SmallChild(context: Context) : AutoCloseable {
     private val finder = context.assets.openFd(FINDER_ASSET).let { fd ->
@@ -28,45 +28,50 @@ class SmallChild(context: Context) : AutoCloseable {
     private val boxesFirst = finder.getOutputTensor(0).shape().last() == 16
     private val tiles = HashMap<Int, Bitmap>()
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val px = IntArray(Faces.SIZE * Faces.SIZE)
+    private val rgb = FloatArray(3 * px.size)
+    private val input = ByteBuffer.allocateDirect(4 * rgb.size).order(ByteOrder.nativeOrder())
+    private val probs = ByteBuffer.allocateDirect(4 * CELLS).order(ByteOrder.nativeOrder())
+    private val boxes = ByteBuffer.allocateDirect(4 * 16 * CELLS).order(ByteOrder.nativeOrder())
+    private val prob = FloatArray(CELLS)
+    private val box = FloatArray(16 * CELLS)
     var lastMs = 0.0; private set
     var lastFaces = 0; private set
 
-    /** The child output for the face in [photo] that looks oldest; 0 without a face, or when a face is too small to tell. */
-    fun score(photo: Bitmap, mod: Modesty, limit: Float): Float {
+    /** Every face of [photo] cut out upright as the main model wants it; empty without a face, or when one is too small to tell. The caller recycles them. */
+    fun faces(photo: Bitmap): List<Bitmap> {
         val t0 = System.nanoTime()
         val r = Rect(0, 0, photo.width, photo.height)
         val n = Faces.SIZE
         val side = max(r.width(), r.height()).toFloat()
-        val px = IntArray(n * n)
         tile(photo, r, 0f, 0f, side, n).getPixels(px, 0, n, 0, 0, n, n)
         var found = emptyList<Faces.Face>()
         var turned = 0
         for (turn in Faces.TURNS) {   // a baby often lies on its side
-            val probs = Array(1) { Array(Faces.GRID * Faces.GRID) { FloatArray(1) } }
-            val boxes = Array(1) { Array(Faces.GRID * Faces.GRID) { FloatArray(16) } }
-            finder.runForMultipleInputsOutputs(arrayOf(floats(Faces.turned(px, turn), 127.5f, -1f)),
-                if (boxesFirst) mapOf(0 to boxes, 1 to probs) else mapOf(0 to probs, 1 to boxes))
-            found = Faces.read(probs[0], boxes[0], turn, side / n)
+            fill(Faces.turned(px, turn))
+            probs.rewind(); boxes.rewind()
+            finder.runForMultipleInputsOutputs(arrayOf<Any>(input), if (boxesFirst) mapOf<Int, Any>(0 to boxes, 1 to probs) else mapOf<Int, Any>(0 to probs, 1 to boxes))
+            probs.rewind(); boxes.rewind()
+            probs.asFloatBuffer().get(prob); boxes.asFloatBuffer().get(box)
+            found = Faces.read(prob, box, turn, side / n)
             turned = turn
             if (found.isNotEmpty()) break
         }
         lastFaces = found.size
-        var least = 0f
-        if (Faces.canTell(found, side)) {
-            least = 1f
-            val whole = Rect(0, 0, Modesty.SIZE, Modesty.SIZE)
-            for (f in found) {
-                val cut = max(f.right - f.left, f.bottom - f.top) * Faces.CROP
-                val face = tile(photo, r, (f.left + f.right - cut) / 2, (f.top + f.bottom - cut) / 2, cut, Modesty.SIZE)
-                val upright = if (turned == 0) face else
-                    Bitmap.createBitmap(face, 0, 0, face.width, face.height, Matrix().apply { postRotate(90f * turned) }, true)
-                least = minOf(least, mod.classify(upright, whole).child)
-                if (upright !== face) upright.recycle()
-                if (least < limit) break   // one who may be older is enough
-            }
+        val cuts = if (!Faces.canTell(found, side)) emptyList() else found.map { f ->
+            val cut = max(f.right - f.left, f.bottom - f.top) * Faces.CROP
+            val face = tile(photo, r, (f.left + f.right - cut) / 2, (f.top + f.bottom - cut) / 2, cut, Modesty.SIZE)
+            if (turned == 0) face.copy(Bitmap.Config.ARGB_8888, false)
+            else Bitmap.createBitmap(face, 0, 0, face.width, face.height, Matrix().apply { postRotate(90f * turned) }, true)
         }
         lastMs = (System.nanoTime() - t0) / 1e6
-        return least
+        return cuts
+    }
+
+    private fun fill(p: IntArray) {
+        var j = 0
+        for (c in p) { rgb[j++] = LUT[(c shr 16) and 0xFF]; rgb[j++] = LUT[(c shr 8) and 0xFF]; rgb[j++] = LUT[c and 0xFF] }
+        input.rewind(); input.asFloatBuffer().put(rgb); input.rewind()
     }
 
     /** The square at ([left], [top]) with this [side], drawn [size] pixels wide; black outside [region]. Halved in steps: one step would skip most pixels ([Modesty]). */
@@ -90,17 +95,12 @@ class SmallChild(context: Context) : AutoCloseable {
 
     private fun blank(size: Int) = tiles.getOrPut(size) { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }.apply { eraseColor(Color.BLACK) }
 
-    private fun floats(px: IntArray, div: Float, add: Float): ByteBuffer {
-        val b = ByteBuffer.allocateDirect(12 * px.size).order(ByteOrder.nativeOrder())
-        for (p in px) for (shift in intArrayOf(16, 8, 0)) b.putFloat(((p shr shift) and 0xFF) / div + add)
-        b.rewind()
-        return b
-    }
-
     override fun close() { finder.close(); tiles.values.forEach { it.recycle() }; tiles.clear() }
 
     companion object {
         const val FINDER_ASSET = "faces_192.tflite"
+        private const val CELLS = Faces.GRID * Faces.GRID
+        private val LUT = FloatArray(256) { it / 127.5f - 1f }
     }
 }
 
@@ -133,18 +133,18 @@ object Faces {
     }
 
     /** Faces of one run of the finder, best first, in pixels of the photo ([scale] = photo pixels for one of the tile). */
-    fun read(logits: Array<FloatArray>, boxes: Array<FloatArray>, turn: Int, scale: Float): List<Face> {
+    fun read(logits: FloatArray, boxes: FloatArray, turn: Int, scale: Float): List<Face> {
         val out = ArrayList<Face>()
         val cell = SIZE.toFloat() / GRID
         val limit = kotlin.math.ln(MIN_SCORE / (1 - MIN_SCORE))
-        for (k in logits.indices.filter { logits[it][0] >= limit }.sortedByDescending { logits[it][0] }) {
-            val b = boxes[k]
+        for (k in logits.indices.filter { logits[it] >= limit }.sortedByDescending { logits[it] }) {
+            val b = boxes.copyOfRange(16 * k, 16 * k + 4)
             val cx = b[0] + (k % GRID + .5f) * cell
             val cy = b[1] + (k / GRID + .5f) * cell
             val (x, y) = when (turn) { 1 -> cy to SIZE - cx; 3 -> SIZE - cy to cx; else -> cx to cy }
             val w = (if (turn == 0) b[2] else b[3]) / 2
             val h = (if (turn == 0) b[3] else b[2]) / 2
-            val f = Face(1 / (1 + kotlin.math.exp(-logits[k][0])), (x - w) * scale, (y - h) * scale, (x + w) * scale, (y + h) * scale)
+            val f = Face(1 / (1 + kotlin.math.exp(-logits[k])), (x - w) * scale, (y - h) * scale, (x + w) * scale, (y + h) * scale)
             if (out.none { iou(it, f) >= NMS }) out += f
         }
         return out
