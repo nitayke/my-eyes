@@ -22,7 +22,15 @@ PARTS = [
     ([("women", f"rows:women{k}", 0, 0) for k in range(5)] + [("social", "rows:soc0", 0, 0)], [f"kernel:modesty-women-p{k}" for k in range(5)] + ["kernel:modesty-social"]),
     ([("oi8", "rows:oi8", 0, 0), ("base", "rows:base", 0, 200000)], ["kernel:modesty-clean-oi", "kernel:modesty-clean-base"]),
 ]
-for d, plan, sets in [(f"p{k}", (k, v, 0, 480), s) for k, (v, s) in enumerate(PARTS)] + [("check", (9, [(g, f, a, 300) for v, _ in PARTS[:1] + PARTS[2:3] for g, f, a, _ in v], 0, 60), [x for _, s in PARTS[:1] + PARTS[2:3] for x in s])]:
+APP = {"f37n.pt": .43}
+# The same pictures for the app's model and a candidate (1 Jan 2027): pictures that nobody was trained on and that were not chosen by either model, so the numbers of mistakes can be compared. NEW: file and bar, in the dataset modesty-f39-try
+NEW = json.load(open(f"{HERE}/candidates.json"))
+FRESH = [
+    ([("film", "letterboxd/", 300000, 0)], ["gsimonx37/letterboxd"]),
+    ([("places", "places2-mit-dataset/", 100000, 0)], ["nickj26/places2-mit-dataset"]),
+    ([("flickr", "flickr-image-dataset/", 0, 0)], ["hsankesara/flickr-image-dataset"]),
+]
+for d, plan, sets in [(f"new{k}", (7 + k, v, 0, 240, {**APP, **NEW}), s + ["nitayke/modesty-f39-try"]) for k, (v, s) in enumerate(FRESH)] + [(f"p{k}", (k, v, 0, 480, APP), s) for k, (v, s) in enumerate(PARTS)] + [("check", (9, [(g, f, a, 300) for v, _ in PARTS[:1] + PARTS[2:3] for g, f, a, _ in v], 0, 60, APP), [x for _, s in PARTS[:1] + PARTS[2:3] for x in s])]:
     s = src.replace("__PLAN__", repr(plan))
     compile(s, "run.py", "exec")
     os.makedirs(f"{HERE}/{d}", exist_ok=True)

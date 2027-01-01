@@ -21,7 +21,7 @@ import zlib
 from collections import Counter, defaultdict
 
 CODE = __CODE__
-PART, PLAN, LIMIT, MAX_MIN = __PLAN__  # number of the job, [(group, folder of the attached collection, first picture, how many pictures or 0 = all)], pictures in all (0 = no limit), minutes
+PART, PLAN, LIMIT, MAX_MIN, NETS = __PLAN__  # number of the job, [(group, folder of the attached collection, first picture, how many pictures or 0 = all)], pictures in all (0 = no limit), minutes, {file: bar of `strong`}: the first one is the app's model, the others are candidates that are measured on the same new pictures
 os.environ.update(OUTPUTS="zones", LETTERBOX="stretch", TOKENIZERS_PARALLELISM="false")
 T0 = time.time()
 ROOT, OUT, TMP = os.environ.get("HP_ROOT", "/kaggle/input"), os.environ.get("HP_OUT", "/kaggle/working"), os.environ.get("HP_TMP", "/tmp")
@@ -121,7 +121,7 @@ def main():
     random.Random(1).shuffle(files)
     say(len(files), "files", dict(Counter(v[0] for v in files)))
     torch.set_num_threads(4)
-    net = ts.load_net(one("f37n.pt")).eval().to(memory_format=torch.channels_last)
+    phones = [(ts.load_net(one(f)).eval().to(memory_format=torch.channels_last), bar) for f, bar in NETS.items()]
     from transformers import AutoModel, AutoProcessor
     name = "google/siglip-base-patch16-224"
     clip, proc = AutoModel.from_pretrained(name).eval(), AutoProcessor.from_pretrained(name)
@@ -159,7 +159,8 @@ def main():
 
     @torch.inference_mode()
     def phone(ims):
-        return sg(net((torch.stack([ts.to_u8(ts.letterbox(im)) for im in ims]).float() / 255).to(memory_format=torch.channels_last), logits=True).float().numpy())
+        x = (torch.stack([ts.to_u8(ts.letterbox(im)) for im in ims]).float() / 255).to(memory_format=torch.channels_last)
+        return np.stack([sg(net(x, logits=True).float().numpy()) for net, _ in phones], 1)  # picture, model, answer
 
     def inner(im):
         w, h = im.size
@@ -194,7 +195,7 @@ def main():
         S1, S2 = phone([v[3] for v in got]), phone([inner(v[3]) for v in got])
         ok = []
         for i, v in enumerate(got):
-            s = np.maximum(S1[i], S2[i])
+            s = np.maximum(S1[i], S2[i]).max(0)
             if not P[i, 0] < .1 or P[i, 2] >= .5 and max(s[G], s[N]) >= .02 and P[i, 1] < .9:  # a thing (surely no people) is no teenager
                 tally[v[0]]["child gate"] += 1
             else:
@@ -205,16 +206,22 @@ def main():
         for i, t in zip(ok, T):
             g, k, data, im, sig, _ = got[i]
             m = sg((lg(S1[i]) + lg(S2[i])) / 2)
-            covers = bool(m[N] >= .1824 or m[W] >= .3 and m[G] >= .43)
+            each = [bool(v[N] >= .1824 or v[W] >= .3 and v[G] >= bar) for v, (_, bar) in zip(m, phones)]
+            covers = any(each)
+            clear = t[2] < .05 and t[3] < .1
+            for j, v in enumerate(each):
+                tally[g][f"model {j} covers"] += int(v)
+                tally[g][f"model {j} mistakes"] += int(v and clear)
+                tally[g][f"model {j} covers what the teachers cover"] += int(v and (t[2] >= .15 or t[3] >= .265 and t[0] >= .4))
             tally[g]["covered"] += int(covers)
             tally[g]["covered, a part"] += int(covers and files[k][2])
-            if not (t[2] < .05 and t[3] < .1):
+            if not clear:
                 continue
             tally[g]["mistakes"] += int(covers)
             tally[g]["near mistakes"] += int(not covers)
             if covers:
                 tally[g]["mistakes, a part"] += int(files[k][2])
-                tally[g]["for nudity" if m[N] >= .1824 else "for strong"] += 1
+                tally[g]["for nudity" if m[:, N].max() >= .1824 else "for strong"] += 1
             old = isinstance(files[k][1], tuple)
             own = files[k][1][3] if old and not files[k][2] else None
             part = B if not old and zlib.crc32(str(files[k][1]).encode()) % 20 == 0 else A
@@ -223,7 +230,7 @@ def main():
                 f[1].write(data)
             rows[part].append(dict(path=own or f"/kaggle/tmp/mistakes/{g}_{PART}_{k}.jpg", src=f"mis_{g}", trusted=False, p_child=round(float(P[i, 0]), 4), p_none=round(float(P[i, 1]), 4), sample_w=2.0, img=[f"{part}_0.bin", f[0], len(data)]))
             f[0] += len(data)
-            for a, b in (("one", S1[i]), ("two", S2[i]), ("teachers", t), ("covers", covers), ("gate", P[i]), ("group", g), ("path", rows[part][-1]["path"]), ("held", part == B), ("h64", sig[0]), ("h256", sig[1]), ("col", sig[2])):
+            for a, b in (("one", S1[i]), ("two", S2[i]), ("teachers", t), ("covers", covers), ("each", each), ("gate", P[i]), ("group", g), ("path", rows[part][-1]["path"]), ("held", part == B), ("h64", sig[0]), ("h256", sig[1]), ("col", sig[2])):
                 keep[a].append(b)
             if P[i, 0] < .03 and P[i, 2] < .4 and t[2] < .02 and rng.random() < .1 and len(look) < 200:
                 look.append((g, k, data))
@@ -232,7 +239,8 @@ def main():
     todo = []
     for step, (ks, xs) in enumerate(dl):
         with torch.inference_mode():
-            S = sg(net((xs.float() / 255).to(memory_format=torch.channels_last), logits=True).float().numpy())
+            x = (xs.float() / 255).to(memory_format=torch.channels_last)
+            S = np.max([sg(net(x, logits=True).float().numpy()) for net, _ in phones], 0)
         for k, s in zip(ks.tolist(), S):
             tally[files[k][0]]["pictures"] += 1
             if s[N] > .09 or s[G] > .27 and s[W] > .2:
@@ -254,7 +262,7 @@ def main():
         json.dump(rows[k], open(f"{OUT}/rows_{k}.json", "w"))
     K = {k: np.array(v) for k, v in keep.items()}
     np.savez_compressed(f"{OUT}/mis_sigs.npz", h64=K["h64"], h256=K["h256"], col=K["col"].astype(np.uint8), paths=K["path"])
-    np.savez_compressed(f"{OUT}/mis_scores.npz", paths=K["path"], **{k: K[k] for k in ("one", "two", "teachers", "covers", "gate", "group", "held")})
+    np.savez_compressed(f"{OUT}/mis_scores.npz", paths=K["path"], **{k: K[k] for k in ("one", "two", "teachers", "covers", "each", "gate", "group", "held")})
     with tarfile.open(f"{OUT}/look.tar", "w") as tf:
         for g, i, b in look:
             ti = tarfile.TarInfo(f"{g}_{i}.jpg")
