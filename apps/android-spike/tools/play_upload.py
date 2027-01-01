@@ -86,6 +86,7 @@ def main() -> None:
     ap.add_argument("--aab", type=Path, default=AAB)
     ap.add_argument("--notes", default="", help="release notes (he-IL)")
     ap.add_argument("--hold", action="store_true", help="with --commit: do not send for review, leave it in Publishing overview")
+    ap.add_argument("--promote", type=int, metavar="CODE", help="no upload: put this versionCode, already on internal, on --track with its notes")
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")   # release names are Hebrew; the Windows console is not UTF-8
 
@@ -99,11 +100,20 @@ def main() -> None:
                 print(f"{t['track']}: {rel}")
             return
 
-        size = a.aab.stat().st_size
-        print(f"uploading {a.aab.name} ({size / 1e6:.1f} MB) ...")
-        code = upload(s, edit, a.aab)["versionCode"]
-        print(f"uploaded versionCode {code}")
-        release = {"versionCodes": [str(code)], "status": "completed"}
+        release = {"status": "completed"}
+        if a.promote:
+            code = a.promote
+            live = [r for r in ok(s.get(f"{API}/edits/{edit}/tracks/internal")).get("releases", [])
+                    if str(code) in r.get("versionCodes", []) and r.get("status") == "completed"]
+            if not live:
+                sys.exit(f"versionCode {code} is not released on internal")
+            release.update({k: live[0][k] for k in ("name", "releaseNotes") if k in live[0]})
+        else:
+            size = a.aab.stat().st_size
+            print(f"uploading {a.aab.name} ({size / 1e6:.1f} MB) ...")
+            code = upload(s, edit, a.aab)["versionCode"]
+            print(f"uploaded versionCode {code}")
+        release["versionCodes"] = [str(code)]
         if a.notes:
             release["releaseNotes"] = [{"language": "he-IL", "text": a.notes}]
         for track in a.track.split(","):
