@@ -17,7 +17,7 @@ PARTS = [
      ["kmader/food41", "kritikseth/fruit-and-vegetable-image-recognition", "williamscott701/memotion-dataset-7k", "ryanholbrook/stanford-online-products"]),
     ([("places", "places2-mit-dataset/", 0, 600000)], ["nickj26/places2-mit-dataset"]),
     ([("coco", "coco-2017-dataset/", 0, 0), ("product", "visual-product-recognition/", 0, 0)], ["awsaf49/coco-2017-dataset", "warcoder/visual-product-recognition"]),
-    ([("wikiart", "wikiart/", 40000, 0), ("met", "the-met-dataset/", 0, 200000)], ["steubk/wikiart", "dschettler8845/the-met-dataset"]),
+    ([("wikiart", "wikiart/", 40000, 0)], ["steubk/wikiart"]),
     ([("film", "letterboxd/", 0, 300000)], ["gsimonx37/letterboxd"]),
     ([("women", f"rows:women{k}", 0, 0) for k in range(5)] + [("social", "rows:soc0", 0, 0)], [f"kernel:modesty-women-p{k}" for k in range(5)] + ["kernel:modesty-social"]),
     ([("oi8", "rows:oi8", 0, 0), ("base", "rows:base", 0, 200000)], ["kernel:modesty-clean-oi", "kernel:modesty-clean-base"]),

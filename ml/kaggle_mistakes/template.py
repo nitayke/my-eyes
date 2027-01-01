@@ -17,6 +17,7 @@ import sys
 import tarfile
 import time
 import zipfile
+import zlib
 from collections import Counter, defaultdict
 
 CODE = __CODE__
@@ -74,6 +75,15 @@ def files_of(group, folder, first, n):
     return [(group, v) for v in f[first:][:n or None]]
 
 
+def part_of(im, k):
+    """A part of the picture as the app often sees one (a cut thumbnail, half a picture at the edge of a feed): 45-85% of each side, always the same one for picture k."""
+    r = random.Random(k)
+    w, h = im.size
+    a, b = int(w * r.uniform(.45, .85)), int(h * r.uniform(.45, .85))
+    x, y = r.randint(0, w - a), r.randint(0, h - b)
+    return im.crop((x, y, x + a, y + b))
+
+
 def small(f, n):
     if isinstance(f, tuple):
         with open(f[0], "rb") as h:
@@ -97,7 +107,9 @@ class Pictures(torch.utils.data.IterableDataset):
         info = torch.utils.data.get_worker_info()
         for k in list(range(len(self.files)))[info.id::info.num_workers] if info else range(len(self.files)):
             try:
-                im = small(self.files[k][1], 340)
+                im = small(self.files[k][1], 340 if not self.files[k][2] else 500)
+                if self.files[k][2]:
+                    im = part_of(im, k)
                 if min(im.size) >= 110 or max(im.size) >= 200:
                     yield k, ts.to_u8(ts.letterbox(im))
             except Exception:  # noqa: BLE001
@@ -105,7 +117,7 @@ class Pictures(torch.utils.data.IterableDataset):
 
 
 def main():
-    files = [f for p in PLAN for f in files_of(*p)]
+    files = [f + (c,) for p in PLAN for f in files_of(*p) for c in (False, True)]  # the whole picture and a part of it
     random.Random(1).shuffle(files)
     say(len(files), "files", dict(Counter(v[0] for v in files)))
     torch.set_num_threads(4)
@@ -164,7 +176,8 @@ def main():
         for k in todo:
             try:
                 o = io.BytesIO()
-                small(files[k][1], 640).save(o, "JPEG", quality=86)
+                whole = small(files[k][1], 640)
+                (part_of(whole, k) if files[k][2] else whole).save(o, "JPEG", quality=86)
                 im = Image.open(io.BytesIO(o.getvalue())).convert("RGB")
                 s = signature(im)
             except Exception:  # noqa: BLE001
@@ -173,10 +186,11 @@ def main():
                 tally[files[k][0]]["again"] += 1
                 continue
             seen.add(s[1].tobytes())
-            got.append((files[k][0], k, o.getvalue(), im, s))
+            got.append((files[k][0], k, o.getvalue(), im, s, whole))
         if not got:
             return
-        P = gate(torch.stack([ts.to_u8(v[3].resize((224, 224), Image.BICUBIC)) for v in got]))
+        P, Q = (gate(torch.stack([ts.to_u8(v[j].resize((224, 224), Image.BICUBIC)) for v in got])) for j in (3, 5))  # a part may hide that it is a child: the whole picture decides too
+        P = np.stack([np.maximum(P[:, 0], Q[:, 0]), np.minimum(P[:, 1], Q[:, 1]), np.maximum(P[:, 2], Q[:, 2])], 1)
         S1, S2 = phone([v[3] for v in got]), phone([inner(v[3]) for v in got])
         ok = []
         for i, v in enumerate(got):
@@ -189,18 +203,21 @@ def main():
             return
         T = teachers([got[i][3] for i in ok])
         for i, t in zip(ok, T):
-            g, k, data, im, sig = got[i]
+            g, k, data, im, sig, _ = got[i]
             m = sg((lg(S1[i]) + lg(S2[i])) / 2)
             covers = bool(m[N] >= .1824 or m[W] >= .3 and m[G] >= .43)
             tally[g]["covered"] += int(covers)
+            tally[g]["covered, a part"] += int(covers and files[k][2])
             if not (t[2] < .05 and t[3] < .1):
                 continue
             tally[g]["mistakes"] += int(covers)
             tally[g]["near mistakes"] += int(not covers)
             if covers:
+                tally[g]["mistakes, a part"] += int(files[k][2])
                 tally[g]["for nudity" if m[N] >= .1824 else "for strong"] += 1
-            own = files[k][1][3] if isinstance(files[k][1], tuple) else None
-            part = B if own is None and rng.random() < .05 else A
+            old = isinstance(files[k][1], tuple)
+            own = files[k][1][3] if old and not files[k][2] else None
+            part = B if not old and zlib.crc32(str(files[k][1]).encode()) % 20 == 0 else A
             f = at[part]
             if own is None:
                 f[1].write(data)
