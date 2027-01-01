@@ -61,6 +61,12 @@ def signature(im):
 
 def files_of(group, folder, first, n):
     """Only inside that collection: a walk over all of them takes an hour."""
+    if folder.startswith("rows:"):  # pictures of our own packs, trained on already: only their names and scores are written (to be drawn more often)
+        r = one(f"rows_{folder[5:]}.json")
+        x = [v for v in json.load(open(r)) if v.get("img")]
+        random.Random(5).shuffle(x)
+        say(group, r, len(x), "rows")
+        return [(group, (f"{os.path.dirname(r)}/{v['img'][0]}", v["img"][1], v["img"][2], v["path"])) for v in x[first:][:n or None]]
     tops = [d for d in glob.glob(f"{ROOT}/{folder}") + glob.glob(f"{ROOT}/datasets/*/{folder}") + glob.glob(f"{ROOT}/*/{folder}") if os.path.isdir(d)][:1]
     f = sorted(os.path.join(d, v) for t in tops for d, _, fs in os.walk(t) for v in fs if v.lower().endswith((".jpg", ".jpeg", ".png")))
     say(group, tops, len(f), "files")
@@ -69,6 +75,10 @@ def files_of(group, folder, first, n):
 
 
 def small(f, n):
+    if isinstance(f, tuple):
+        with open(f[0], "rb") as h:
+            h.seek(f[1])
+            f = io.BytesIO(h.read(f[2]))
     im = Image.open(f)
     im.draft("RGB", (n, n))
     im = im.convert("RGBA").convert("RGB") if im.mode in ("P", "LA", "PA") else im.convert("RGB")
@@ -189,10 +199,12 @@ def main():
             tally[g]["near mistakes"] += int(not covers)
             if covers:
                 tally[g]["for nudity" if m[N] >= .1824 else "for strong"] += 1
-            part = B if rng.random() < .05 else A
+            own = files[k][1][3] if isinstance(files[k][1], tuple) else None
+            part = B if own is None and rng.random() < .05 else A
             f = at[part]
-            f[1].write(data)
-            rows[part].append(dict(path=f"/kaggle/tmp/mistakes/{g}_{PART}_{k}.jpg", src=f"mis_{g}", trusted=False, p_child=round(float(P[i, 0]), 4), p_none=round(float(P[i, 1]), 4), sample_w=2.0, img=[f"{part}_0.bin", f[0], len(data)]))
+            if own is None:
+                f[1].write(data)
+            rows[part].append(dict(path=own or f"/kaggle/tmp/mistakes/{g}_{PART}_{k}.jpg", src=f"mis_{g}", trusted=False, p_child=round(float(P[i, 0]), 4), p_none=round(float(P[i, 1]), 4), sample_w=2.0, img=[f"{part}_0.bin", f[0], len(data)]))
             f[0] += len(data)
             for a, b in (("one", S1[i]), ("two", S2[i]), ("teachers", t), ("covers", covers), ("gate", P[i]), ("group", g), ("path", rows[part][-1]["path"]), ("held", part == B), ("h64", sig[0]), ("h256", sig[1]), ("col", sig[2])):
                 keep[a].append(b)

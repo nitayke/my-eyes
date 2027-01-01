@@ -1,4 +1,4 @@
-"""Writes the free Kaggle CPU jobs of ml/kaggle_mistakes from template.py: p0-p4 and check (600 pictures).    python ml/kaggle_mistakes/make.py"""
+"""Writes the free Kaggle CPU jobs of ml/kaggle_mistakes from template.py: p0-p6 and check (600 pictures).    python ml/kaggle_mistakes/make.py"""
 import base64
 import io
 import json
@@ -19,6 +19,8 @@ PARTS = [
     ([("coco", "coco-2017-dataset/", 0, 0), ("product", "visual-product-recognition/", 0, 0)], ["awsaf49/coco-2017-dataset", "warcoder/visual-product-recognition"]),
     ([("wikiart", "wikiart/", 40000, 0), ("met", "the-met-dataset/", 0, 200000)], ["steubk/wikiart", "dschettler8845/the-met-dataset"]),
     ([("film", "letterboxd/", 0, 300000)], ["gsimonx37/letterboxd"]),
+    ([("women", f"rows:women{k}", 0, 0) for k in range(5)] + [("social", "rows:soc0", 0, 0)], [f"kernel:modesty-women-p{k}" for k in range(5)] + ["kernel:modesty-social"]),
+    ([("oi8", "rows:oi8", 0, 0), ("base", "rows:base", 0, 200000)], ["kernel:modesty-clean-oi", "kernel:modesty-clean-base"]),
 ]
 for d, plan, sets in [(f"p{k}", (k, v, 0, 480), s) for k, (v, s) in enumerate(PARTS)] + [("check", (9, [(g, f, a, 300) for v, _ in PARTS[:1] + PARTS[2:3] for g, f, a, _ in v], 0, 60), [x for _, s in PARTS[:1] + PARTS[2:3] for x in s])]:
     s = src.replace("__PLAN__", repr(plan))
@@ -26,7 +28,7 @@ for d, plan, sets in [(f"p{k}", (k, v, 0, 480), s) for k, (v, s) in enumerate(PA
     os.makedirs(f"{HERE}/{d}", exist_ok=True)
     open(f"{HERE}/{d}/run.py", "w", encoding="utf-8", newline="\n").write(s)
     slug = f"modesty-mistakes-{d}"
-    meta = dict(id=f"nitayke/{slug}", title=slug, code_file="run.py", language="python", kernel_type="script", is_private=True, enable_gpu=False, enable_tpu=False, enable_internet=True, dataset_sources=["nitayke/modesty-f37-state", "nitayke/modesty-teachers-v9"] + sets,
-                competition_sources=[], kernel_sources=[])
+    meta = dict(id=f"nitayke/{slug}", title=slug, code_file="run.py", language="python", kernel_type="script", is_private=True, enable_gpu=False, enable_tpu=False, enable_internet=True, dataset_sources=["nitayke/modesty-f37-state", "nitayke/modesty-teachers-v9"] + [v for v in sets if ":" not in v],
+                competition_sources=[], kernel_sources=["nitayke/" + v[7:] for v in sets if v.startswith("kernel:")])
     open(f"{HERE}/{d}/kernel-metadata.json", "w", encoding="utf-8", newline="\n").write(json.dumps(meta, indent=2) + "\n")
 print("wrote", len(s) // 1000, "KB")
