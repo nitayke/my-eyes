@@ -122,9 +122,9 @@ android {
 
     buildTypes {
         release {
-            // R8 stays off until the release build is checked on a phone (LiteRT uses JNI). To try it:
-            // ./gradlew bundlePlayRelease -PminifyRelease=true (rules: proguard-rules.pro).
-            isMinifyEnabled = providers.gradleProperty("minifyRelease").orNull == "true"
+            // R8 shrinks and renames the code: Play wants at least 25% of each from Feb 2027 (rules: proguard-rules.pro).
+            // To compare without it: ./gradlew bundlePlayRelease -PminifyRelease=false
+            isMinifyEnabled = providers.gradleProperty("minifyRelease").orNull != "false"
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // x86_64 LiteRT libs are 4 KB aligned and would fail Play's 16 KB page-size check.
             // Debug builds keep every ABI for the emulator.

@@ -7,6 +7,7 @@
   internal testing track, with the text of `docs/play/release-notes.txt` (at most 500 characters). Other tracks and anything in review stay a separate, explicit step. Bump `versionCode` first; tag `play-<versionCode>` afterwards.
 
 - **`release/dry-*`:** the same job with the real keys and the same approval, but the Play edit is thrown away: nothing is published.
+- **`release/promote-*`:** cut from the release branch's version; no build: the bundle already on internal goes to open testing (`beta`), after the same approval.
 - **While Google reviews an earlier version the commit fails** (`ERROR_IF_IN_REVIEW`, HTTP 400) and nothing is published. That is on purpose:
   the API's default would cancel the running review. Use a dry run, and publish when the review is over.
 

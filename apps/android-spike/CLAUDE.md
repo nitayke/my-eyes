@@ -94,8 +94,12 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   `cmd package compile -m speed-profile` (what Play's baseline profile gives) ~0.8 s. Judge startup only on release.
 - Layout direction comes from `ui_language` (`NiTheme`), like `Ui.applyLanguageDirection` for Views.
 - Compose added `app.enay.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core's own signature permission,
-  not a user permission) to the merged manifest; no other permission changed. Debug APK 49 -> 63 MB, Play AAB ~20 MB
-  (R8 still off).
+  not a user permission) to the merged manifest; no other permission changed. Debug APK 49 -> 63 MB, Play AAB ~20 MB.
+- **R8 is on in release builds (31 Dec 2026; the shrunk spike build passed on the Redmi 1 Jan 2027: models on the GPU, covers, screens, restart; `play` with its consent gate not yet):** Play wants 25% of shrinking, optimization and obfuscation from Feb 2027 (for apps
+  with over 10 MB of DEX). Before: 23.8 MB of DEX, obfuscation 1%. After: 3.1 MB, 94% of the classes renamed. Every JNI export of our native
+  libraries still finds its class and method. `-PminifyRelease=false` builds without it. Rules: `app/proguard-rules.pro`.
+- **No androidx `enableEdgeToEdge()`:** it sets the bar colours in code and SHORT_EDGES, which Play reports as deprecated in Android 15. Use
+  `Ui.edgeToEdge` and the theme.
 
 ## Covers behind a menu, a dialog or a sheet (27 Dec 2026, `Behind.kt`; unit tests only, not yet on the phone)
 - From API 34 only the active window is photographed. A ⋮ menu, dialog or bottom sheet with a window of its own took the covers of the screen behind it away (window event -> `clearRects`), and the photos stayed in
@@ -121,6 +125,27 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   with its `scrollDeltaX`, forecast like the vertical way. Its bounds are asked for once a gesture on the tree worker (`event.source`); one scroller is followed at a time, because a swipe between tabs scrolls the strip of
   names too. A cover over 85% as wide as the row stays until a scan (it hides the next page meanwhile). Replay, photo that shows: rows 164 -> 20 px (slow), 137 -> 19 (flick); one photo a page 56 -> 10.
   A row whose covers fill over 80% of it stays covered to its end until the next scan (`FULL_ROW`): on the phone riding covers had left what came in open. Redmi, a Chrome row: 24 px open while moving, 70 with `slide=0`. Not with a display capture (`peekWhy` "carousel" there). Off: `exp.txt` `slide=0`. Log line `sideways: row [...] covers ride=`.
+- **Covers come back with their photos (1 Jan 2027, `CoverBoard.away`; replay only, not yet on the phone):** a cover that scrolled off the screen used to be dropped by the next scan, so scrolling back fast showed the photo until the screen stopped.
+  Now it is remembered in content coordinates and is there at once; the next slow scan decides. A scan in a fast scroll (wobble > 40 px) that misses a known photo does not uncover it. Forgotten on `clear()`, when a scan at rest finds
+  none of the covers it should see (another page), and when the user opened the photo. Not with a display capture. Replay, three flicks down and back: 325 -> 50 px of known photos show. Off: `exp.txt` `away=0`.
+  Redmi, Chrome, bc59eac (1 Jan 2027): photos that were seen whole in a slow scroll came back covered (0-130 ms open, 690-1010 without); photos that were only seen cut, in a fast flick, stayed open as before (median of all
+  315 -> 128 ms, p95 the same). Such a cover came back only when the part that was seen came in, and a part cut by the app's own bar counted as the whole photo. Since then the board counts the rest in (replay under bars:
+  211 -> 151 px). Redmi, 3601e08, 64 visits each, on | off: median open 0 | 368 ms, p95 767 | 886, never open 54% | 38%, over 300 ms 25% | 51%. A link to another page brought an old cover up over the new one (1 of 2 tries): a jump of more than a screen in one event forgets them (0 of 6 since).
+  At rest a remembered cover whose photo is only under an app's bar (outer 12% of the screen) is taken out of sight until the content moves: one lay over Chrome's address bar for seconds.
+- **Shorter time to the cover of a new photo (1 Jan 2027).** The user: never cover before the check, no mix of window and display captures, make it shorter.
+  - `ScrollLook` (`exp.txt` `seen=24` dp, 0 = off): the first scroll event of a gesture comes when nothing new is in sight, and a picture taken then blocks the next for 340 ms. A picture now waits for 24 dp of new
+    content, and goes out by a timer as soon as Android takes one, not with the next scroll event. A simulation with assumed times gives ~50 ms.
+  - `Overlay.add` (`first=1`, 0 = off): a photo that is judged is covered at once (log `early covers:`), not after the whole scan; `setRects` still has the last word. A photo at least twice as large as the next goes to the
+    model alone when there are 3 or more. Not with a display capture, a second look, the veil or a full-screen video.
+  - Redmi, Facebook, both off | both on (c0b60c7, ABBA, ~108 new photos each, median/p90 ms): picture asked for -> cover 422/707 | 320/550 in slow drags, 452/609 | 345/446 in flicks, 330/524 | 266/448 in medium swipes;
+    motion -> cover 423 | 387, 452 | 392, 331 | 338; 100 px in sight -> cover 1020/2510 | 949/2665, no clear gain. Our CPU +9% (more scans). About half of the time in sight passes before the picture that leads to the cover
+    is asked for: earlier pictures showed only a part of the photo. The largest single cause is a clear "no" (strong median 0.03, bar 0.43)
+    while ~34% of the photo is in sight, so a lower threshold would not help; then waiting between pictures. After a stop of 3 s (3601e08): 404 | 436 ms motion to cover with the changes | without, and Android's interval held up 1 of 22 first pictures.
+  - Scans beside a face check are 65-110 ms slower at the same number of photos (same logs). Since then it waits for the scroll to end (`facewait=0`: at once). Measured (789b0b4): our CPU -16% in
+    slow drags, -6% in flicks; the covers come only 10-35 ms sooner, within the noise. Photos that pass without a stop mostly get no face check.
+- **Known, not from these changes (Redmi, 1 Jan 2027, also with `away=0` or `first=0`):** after a pull to refresh and a scroll a cover can sit 80-200 px too high for up to ~1 s, mostly when the capture took 270-400 ms or scroll events
+  came 80-300 ms late (the place the app assumed for that picture, not proven); and the finder sometimes cuts one photo with a straight line behind the head into two regions, 0-14 px apart.
+  New photos in a fast scroll stay open until they are classified (~0.7 s): scanning above `FAST_SCROLL_DP_S` too does not help (replay: 283 -> 273 px), only covering before classifying would.
 - **Two clocks to keep apart (29 Dec 2026, Redmi 13):** a screenshot shows a place that events told ~28 ms before it was asked for (`FRAME_LAG_MS`; 29 in Chrome, 43 in YouTube, 18 in Facebook), and what our overlay draws is seen
   ~53 ms later, so covers are drawn for 25 ms ahead (`ScrollPath.lead`; replay: 10-40% less photo shows in every kind of gesture; Redmi, recorded, behind by old -> new: YouTube drags 20 -> 13 px, flicks 48 -> 26; Facebook 29 -> 23, 48 -> 8; Chrome 51 -> 47, 57 -> 37, but there up to ~45 px too far for a moment after a stop). Measure with the spike's log tag `Anchor`
   (`off / v` = ms), without a recording: the time stamps of `screenrecord` frames were 50-90 ms off and gave the wrong sign. `exp.txt`: `frame`, `lead`.
