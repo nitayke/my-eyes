@@ -95,7 +95,7 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
 - Layout direction comes from `ui_language` (`NiTheme`), like `Ui.applyLanguageDirection` for Views.
 - Compose added `app.enay.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core's own signature permission,
   not a user permission) to the merged manifest; no other permission changed. Debug APK 49 -> 63 MB, Play AAB ~20 MB.
-- **R8 is on in release builds (31 Dec 2026, not yet on a phone):** Play wants 25% of shrinking, optimization and obfuscation from Feb 2027 (for apps
+- **R8 is on in release builds (31 Dec 2026; the shrunk spike build passed on the Redmi 1 Jan 2027: models on the GPU, covers, screens, restart; `play` with its consent gate not yet):** Play wants 25% of shrinking, optimization and obfuscation from Feb 2027 (for apps
   with over 10 MB of DEX). Before: 23.8 MB of DEX, obfuscation 1%. After: 3.1 MB, 94% of the classes renamed. Every JNI export of our native
   libraries still finds its class and method. `-PminifyRelease=false` builds without it. Rules: `app/proguard-rules.pro`.
 - **No androidx `enableEdgeToEdge()`:** it sets the bar colours in code and SHORT_EDGES, which Play reports as deprecated in Android 15. Use
