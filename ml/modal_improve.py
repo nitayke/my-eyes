@@ -154,3 +154,31 @@ def go(spec: str, name: str, seed: int = 0, hours: float = 4.0, steps: int = 0):
     f = improve.one_job(s, name, seed, copy=True)
     print(f"{name}: at most {hours} h = ${hours * RATE:.2f}")
     train.remote(open(f, encoding="utf-8").read(), name, s["kernels"] + s["datasets"], hours)
+
+
+@app.function(image=cpu_image, volumes={"/data": vol}, secrets=[auth], timeout=12 * 3600, cpu=0.125, memory=256)
+def pilot(job: str, name: str, kernels: list, datasets: list, hours: float, wait_for: str):
+    """Waits until the dataset `wait_for` is on Kaggle (made last, when all the packs are ready), brings what is missing and trains. So the PC may be closed before the packs are ready."""
+    t0 = time.time()
+    while time.time() - t0 < 6 * 3600:
+        r = subprocess.run(["kaggle", "datasets", "status", f"nitayke/modesty-{wait_for}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if "ready" in r.stdout.lower():
+            break
+        time.sleep(120)
+    else:
+        print("the lists never came", flush=True)
+        return
+    print(f"{wait_for} is there after {(time.time() - t0) / 60:.0f} min", flush=True)
+    pull.remote(kernels, datasets, [])
+    train.remote(job, name, kernels + datasets, hours)
+
+
+@app.local_entrypoint()
+def later(spec: str, name: str, wait_for: str, seed: int = 0, hours: float = 4.0):
+    improve, s = read(spec)
+    if s["files"]:
+        sys.exit("files of this PC do not go to Modal: put them into a dataset of the spec")
+    s["run"]["workers"] = int(2 * CORES) - 3
+    f = improve.one_job(s, name, seed, copy=True)
+    print(f"{name}: at most {hours} h = ${hours * RATE:.2f}")
+    pilot.remote(open(f, encoding="utf-8").read(), name, s["kernels"], s["datasets"], hours, wait_for)
