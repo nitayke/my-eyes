@@ -20,7 +20,9 @@
   "draw-p3",
   "f36-lists",
   "things-p0",
-  "things-p1"
+  "things-p1",
+  "things-p2",
+  "things-p3"
  ],
  "datasets": [
   "f27-inputs",
@@ -31,8 +33,8 @@
   "f38-lists"
  ],
  "run": {
-  "packs": "base,oi6,oi7,oi8,oi9p0,oi9p1,app0,app1,app2,app3,soc0,emoji,draw0,draw1,draw2,draw3,women0,women1,women2,women3,women4,things0,things1",
-  "exam_rows": "socheld,drawheld0,drawheld1,drawheld2,drawheld3,womenheld0,womenheld1,womenheld2,womenheld3,womenheld4,thingsheld0,thingsheld1",
+  "packs": "base,oi6,oi7,oi8,oi9p0,oi9p1,app0,app1,app2,app3,soc0,emoji,draw0,draw1,draw2,draw3,women0,women1,women2,women3,women4,things0,things1,things2,things3",
+  "exam_rows": "socheld,drawheld0,drawheld1,drawheld2,drawheld3,womenheld0,womenheld1,womenheld2,womenheld3,womenheld4,thingsheld0,thingsheld1,thingsheld2,thingsheld3",
   "shares": "/things/=0.1,/women/=0.2,/social/=0.17,/draw/=0.06,/phone_synth_emoji/=0.01",
   "drop": "drop.json,minors.json,drop32.json,drop34.json,drop36.json,drop38.json",
   "steps": 24000,
