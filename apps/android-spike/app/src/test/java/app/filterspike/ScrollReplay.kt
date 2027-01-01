@@ -146,6 +146,20 @@ internal object ScrollReplay {
         return out
     }
 
+    /** A few flicks down, a look, and back up as fast. */
+    fun thereAndBack(n: Int, seed: Long = 21): List<Motion> {
+        val r = Random(seed)
+        return List(n) { Path().apply {
+            for (way in listOf(1, 1, 1, -1, -1, -1)) { val v = way * r.of(4.0, 8.0); finger(v, r.of(40.0, 80.0), r.of(90.0, 170.0)); hyperFling(v, r.of(350.0, 700.0)); touch(); hold(r.of(30.0, 250.0)) }
+        }.motion("there and back") }
+    }
+
+    /** What the phone really gets: no scan is asked for above [speed] px/ms, and one that is late in a fast scroll finds nothing. */
+    fun noFastScans(t: Tape, speed: Double): Tape {
+        fun v(at: Double) = abs(t.motion.at(at) - t.motion.at(at - 50)) / 50.0
+        return Tape(t.motion, t.frameMs, t.photos, t.events, t.scans.filter { v(it.asked) < speed }, t.frames, t.top, t.bottom)
+    }
+
     /** One photo a page: every swipe goes on by one page and settles there, now and then one back. */
     fun pages(n: Int, seed: Long = 9): List<Motion> {
         val r = Random(seed)
@@ -267,13 +281,13 @@ internal object ScrollReplay {
     }
 
     /** Covers as they move now. [bars]: the phone's bars, as the scans see them. [lead]: [ScrollPath.lead]. */
-    class After(first: List<Box>, private val bars: ScreenBars.Seen? = null, lead: Double = 0.0) : Way {
+    class After(first: List<Box>, private val bars: ScreenBars.Seen? = null, lead: Double = 0.0, remember: Boolean = false) : Way {
         private val path = ScrollPath().apply { this.lead = lead }
         private val glide = CoverGlide(path)
         val board = CoverBoard<Box>()
         private var y = 0f
         private var alive = true
-        init { board.put(first.map(::ask), 0f, 0f, 0.0, soft = false); glide.start(0.0) }
+        init { if (remember) board.screen = 2400; board.put(first.map(::ask), 0f, 0f, 0.0, soft = false); glide.start(0.0) }
         private fun ask(b: Box) = CoverBoard.Ask(b, intArrayOf(0, b.top, W, b.bottom), b.openTop, b.openBottom)
         override fun event(e: Event) { y += e.move; path.moved(y, e.move.toFloat(), e.sent); alive = true }
         override fun touch(t: Double) { path.held(t) }

@@ -280,4 +280,88 @@ class CoverBoardTest {
         board.frame(900.0, glide)
         assertEquals(1, board.pieces.size)
     }
+
+    // ---- covers whose photos are off the screen
+
+    private fun far(now: Double, y: Float, vararg asks: Ask<String>, wobble: Float = 0f) { board.screen = 2400; board.put(asks.toList(), y, wobble, now, soft = true) }
+    private fun at(now: Double, y: Float) { path.moved(y, 0f, now - 1000); glide.start(now); board.frame(now, glide) }
+
+    @Test
+    fun aCoverComesBackWithItsPhoto() {
+        far(100.0, 0f, ask(500, 1500)); at(1100.0, 0f)
+        far(2000.0, 5000f, ask(300, 900, "b")); at(3000.0, 5000f)
+        assertEquals(listOf("b"), board.pieces.map { it.cover })
+        at(5000.0, 400f)
+        assertEquals(listOf(0, 100, 1000, 1100), board.pieces.first { it.cover == "a" }.edges())
+        // The scan there does not ask for it, but finds the other photo of that place: it was a mistake, and goes.
+        far(5100.0, 400f, ask(1200, 1900, "c")); board.frame(5400.0, glide); board.frame(5600.0, glide)
+        assertTrue(board.pieces.none { it.cover == "a" })
+    }
+
+    @Test
+    fun aFastScanThatMissesAPhotoDoesNotUncoverIt() {
+        far(100.0, 0f, ask(500, 1500))
+        far(500.0, 300f, wobble = 100f); at(1500.0, 300f)
+        assertEquals(200, board.pieces.single().edges()[1]); assertFalse(board.pieces.single().leaving)
+        far(2000.0, 300f)
+        assertTrue("a look at rest decides", board.pieces.single().leaving)
+    }
+
+    @Test
+    fun anotherPageForgetsWhatWasOffTheScreen() {
+        far(100.0, 0f, ask(500, 1500)); far(600.0, 5000f, ask(300, 900, "b"))
+        assertTrue(board.remembers)
+        far(900.0, 5000f, ask(1400, 2200, "x"))
+        assertFalse(board.remembers)
+    }
+
+    @Test
+    fun aPhotoThatTheUserOpenedDoesNotComeBack() {
+        far(100.0, 0f, ask(500, 1500)); far(600.0, 5000f, ask(300, 900, "b"))
+        board.forget { it == "a" }
+        assertFalse(board.remembers)
+    }
+
+    @Test
+    fun aCoverThatIsReadyEarlyComesBesideTheOthersAndTheScanKeepsIt() {
+        put(100.0, ask(100, 400))
+        assertTrue(board.add(ask(500, 1500, "b"), 0f, 0f, 300.0))
+        assertFalse("its photo is covered", board.add(ask(505, 1495, "b"), 0f, 0f, 301.0))
+        board.frame(316.0, glide)
+        assertEquals(listOf(listOf(0, 100, 1000, 400), listOf(0, 500, 1000, 1500)), board.pieces.map { it.edges() })
+        val early = board.pieces[1]
+        put(360.0, ask(100, 400), ask(500, 1500, "b"))
+        assertEquals(2, board.pieces.size)
+        assertTrue(board.pieces.any { it === early })
+    }
+
+    @Test
+    fun anEarlyCoverThatTheScanDoesNotAskForGoes() {
+        board.add(ask(500, 1500), 0f, 0f, 100.0)
+        put(150.0)
+        board.frame(400.0, glide)
+        assertTrue(board.pieces.isEmpty())
+    }
+
+    @Test
+    fun aPhotoThatWasOnlySeenCutComesBackWithItsLowerEndFirst() {
+        board.screen = 2400
+        put(100.0, ask(1900, 2400, openBottom = true))
+        scrollTo(3300f, 400.0)                       // the photo, up to 1250 px high, is above the screen
+        assertTrue(board.pieces.none { it.bottom > 0 && !it.leaving })
+        path.moved(3000f, -300f, 900.0); glide.frame(1300.0); board.frame(1300.0, glide)
+        assertTrue("its lower end is in sight: ${board.pieces.map { it.edges() }}", board.pieces.any { it.bottom >= 140 })
+    }
+
+    @Test
+    fun noCoverStaysOverAnAppsBarAtRestAndItComesBackWithItsPhoto() {
+        board.screen = 2400
+        put(100.0, ask(600, 1600), ask(1700, 2300, "b"))
+        scrollTo(1400f, 400.0, ask(300, 900, "b"))       // the last 200 px of the first are under the app's bar
+        var t = 816.0
+        while (board.frame(t, glide)) t += 16
+        assertEquals(listOf("b"), board.pieces.map { it.cover })
+        path.moved(1200f, -200f, t + 300); glide.frame(t + 700); board.frame(t + 700, glide)
+        assertEquals(setOf("a", "b"), board.pieces.map { it.cover }.toSet())
+    }
 }

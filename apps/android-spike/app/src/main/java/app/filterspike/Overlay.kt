@@ -191,12 +191,20 @@ class Overlay(
 
     fun attach() {
         if (attached) return
-        wm.addView(rectView, rectParams)
-        for (i in buttons.indices) { buttons[i].visibility = View.GONE; wm.addView(buttons[i], buttonParams[i]) }
-        wm.addView(veilView, veilParams)   // added after rects and buttons, so it sits above them
-        wm.addView(touchView, touchParams)
-        wm.addView(noticeView, noticeParams)   // last: above the curtain
-        attached = true
+        val added = ArrayList<View>()
+        fun add(v: View, p: LP) { wm.addView(v, p); added += v }
+        try {
+            add(rectView, rectParams)
+            for (i in buttons.indices) { buttons[i].visibility = View.GONE; add(buttons[i], buttonParams[i]) }
+            add(veilView, veilParams)   // added after rects and buttons, so it sits above them
+            add(touchView, touchParams)
+            add(noticeView, noticeParams)   // last: above the curtain
+            attached = true
+        } catch (e: android.view.WindowManager.BadTokenException) {
+            // The service was switched off before its connection arrived (right after an install, Redmi, 1 Jan 2027): it crashed here. Android connects again when it is on.
+            android.util.Log.e("Overlay", "attach", e)
+            added.forEach { v -> runCatching { wm.removeViewImmediate(v) } }
+        }
     }
 
     /** Shows [text] at the top for [ms], then fades it out. */
@@ -256,11 +264,43 @@ class Overlay(
         if (buttonsShown) placeButtons() else scheduleButtons()
     }
 
+    /**
+     * Covers that a scan has ready before its end; what is there stays as it is, and [setRects] follows. Like there, [anchorY], [wobble] and [frameAt] are those of the scan's frame.
+     * Returns the ones that were new: not covered yet, and not opened by the user.
+     */
+    fun add(rects: List<CoverRect>, anchorY: Float, wobble: Float, frameAt: Double): List<CoverRect> {
+        val now = android.os.SystemClock.uptimeMillis().toDouble()
+        val x = side.path.offset(minOf(frameAt, now), now)
+        val soft = fades && Motion.enabled
+        if (board.pieces.isEmpty()) glide.start(now)
+        val new = ArrayList<CoverRect>()
+        for (c in rects) {
+            val at = RectF(c.rect).apply { offset(0f, anchorY) }
+            if (revealed.any { iou(it.at, at) >= REVEAL_IOU } || c.print?.let(opened::has) == true) continue
+            // [covers] are all in the coordinates of one frame.
+            val here = c.copy(rect = Rect(c.rect).apply { offset(0, (anchorY - this@Overlay.anchorY).roundToInt()) })
+            val ask = CoverBoard.Ask(here, intArrayOf(c.rect.left, c.rect.top, c.rect.right, c.rect.bottom), c.openTop, c.openBottom)
+            if (!board.add(ask, anchorY, wobble, now, melt = soft && !blurred, x = x)) continue
+            covers = covers + here; new += c
+        }
+        if (new.isEmpty()) return new
+        step(now)
+        return new
+    }
+
+    /** The content jumped farther than a hand scrolls: what was off the screen is not where it was. */
+    fun forgetAway() = board.forgetAway()
+
     private var frameAt = 0.0
+    /** Covers off the screen come back with their photos ([CoverBoard.screen]). Not with a display capture: a scan could not see that one is a mistake. */
+    var remembers = false
+    /** What [keepOnly] took off last. */
+    private var gone: List<CoverRect> = emptyList()
 
     /** Takes off the covers that are not in [left], a part of [currentRects]; the others stay exactly where they are. */
     fun keepOnly(left: List<CoverRect>) {
         if (left.size == covers.size) return
+        gone = covers.filter { c -> left.none { it === c } }
         covers = left
         applyRevealed()
         if (buttonsShown) placeButtons() else scheduleButtons()
@@ -268,7 +308,7 @@ class Overlay(
 
     /** A scan saw the very screen the covers were measured on, at rest: they need no room for a mistake any more. */
     fun confirm() {
-        if (wobble == 0f && wobbleX == 0f) return
+        if (wobble == 0f && wobbleX == 0f && board.pieces.none { it.back }) return
         wobble = 0f; wobbleX = 0f
         board.confirm()
         step(android.os.SystemClock.uptimeMillis().toDouble())
@@ -313,6 +353,8 @@ class Overlay(
         val now = android.os.SystemClock.uptimeMillis().toDouble()
         val soft = fades && Motion.enabled
         if (board.pieces.isEmpty()) glide.start(now)
+        board.screen = if (remembers) wm.maximumWindowMetrics.bounds.height() else 0
+        board.forget { c -> c.print?.let(opened::has) == true || gone.any { it === c } || covers.any { it === c } && shown.none { it === c } }
         board.put(shown.map { CoverBoard.Ask(it, intArrayOf(it.rect.left, it.rect.top, it.rect.right, it.rect.bottom), it.openTop, it.openBottom, still = it.behind) },
             anchorY, wobble, now, soft = soft, melt = soft && !blurred, bars = bars, x = anchorX, wobbleX = wobbleX)
         if (BuildConfig.DEBUG_TOOLS && board.strayed.isNotEmpty() && wobble > 0f)
@@ -328,7 +370,7 @@ class Overlay(
         val sliding = board.slides && sideGlide.frame(now)
         val busy = board.frame(now, glide, if (board.slides) sideGlide else null)
         refresh()
-        if ((gliding || sliding || busy) && rectView.visibility == View.VISIBLE && !ticking) {
+        if ((gliding || sliding || busy) && (rectView.visibility == View.VISIBLE || board.remembers && !rectView.peek) && !ticking) {
             ticking = true
             android.view.Choreographer.getInstance().postFrameCallback(tick)
         }
@@ -352,7 +394,7 @@ class Overlay(
             continuousScroll = false
         }
         lastScrollMoveAt = now
-        if (!ticking && rectView.visibility == View.VISIBLE) step(now.toDouble())
+        if (!ticking && (rectView.visibility == View.VISIBLE || board.remembers && !rectView.peek)) step(now.toDouble())
         hideButtons()
         scheduleButtons()
     }

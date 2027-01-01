@@ -26,7 +26,30 @@ defaults:
     working-directory: apps/android-spike
 
 jobs:
+  # release/promote-*: no build. The versionCode in this branch, already on internal, goes to open testing (track `beta`).
+  promote:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/promote-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: play
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Internal testing to open testing
+        env:
+          PLAY_KEY_JSON: ${{ secrets.PLAY_KEY_JSON }}
+        run: |
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/play.json"' EXIT
+          printf %s "$PLAY_KEY_JSON" > "$RUNNER_TEMP/play.json"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" -q install google-auth==2.40.3 requests==2.32.4
+          code=$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' app/build.gradle.kts)
+          PLAY_KEY="$RUNNER_TEMP/play.json" "$RUNNER_TEMP/venv/bin/python" tools/play_upload.py --promote "$code" --track beta --commit
+
   check:
+    if: ${{ !startsWith(github.ref, 'refs/heads/release/promote-') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -37,7 +60,7 @@ jobs:
         run: JAVA_HOME="$JAVA_HOME_17_X64" bash ./gradlew --console=plain testPlayDebugUnitTest bundlePlayRelease
 
   publish:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/') && !startsWith(github.ref, 'refs/heads/release/promote-')
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 30
