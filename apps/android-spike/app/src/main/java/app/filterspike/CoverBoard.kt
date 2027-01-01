@@ -16,6 +16,8 @@ import kotlin.math.min
  * - *What does not scroll.* The same picture at the same place although the content went on (a player above a list) is not moved with the content any more.
  * - *Where the content ends.* A photo that goes under the status bar takes its cover along ([ScreenBars]), and so does one that leaves a list whose bounds are known ([within]).
  *
+ * A cover that scrolled off the screen is remembered ([away]): when the user comes back to its photo it is there at once, and the next scan decides ([screen] must be known).
+ *
  * A row of photos that scrolls sideways takes along only the covers inside it ([slide]).
  *
  * Boxes are kept in content coordinates (screen + scroll offset); [CoverGlide] brings them to the screen. Pure (no android.*), main thread only.
@@ -36,6 +38,12 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         internal val doubt = FloatArray(4)
         /** [box] as a scan of the still screen had it, whole: the truth that [strayed] compares with. */
         internal var rest: FloatArray? = null
+        /** [box] as the last scan had it that saw the photo whole: what comes back after it was off the screen. */
+        internal var whole: FloatArray? = null
+        /** It came back from [away], and no scan has asked for it since. */
+        internal var back = false
+        /** The user opened it, or it was taken back: never kept or brought back. */
+        internal var forgotten = false
         internal var openTop = false
         internal var openBottom = false
         /** The scroll offset [openTop] and [openBottom] were seen at. */
@@ -100,6 +108,12 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
     val slides get() = row != null
 
     private val list = ArrayList<Piece<C>>()
+    /** Covers whose photos are off the screen, oldest first. */
+    private val away = ArrayList<Piece<C>>()
+    /** Height of the screen; 0 = nothing is remembered. */
+    var screen = 0
+    /** Frames are needed while the content moves although nothing is drawn. */
+    val remembers get() = away.isNotEmpty()
     /** In drawing order: the leaving ones first. */
     val pieces: List<Piece<C>> get() = list
     private var lastAt = Double.NaN
@@ -142,11 +156,13 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
                 learnBars(old, a.rect, anchor, wobble, bars)
                 if (!near(old.seen, a.rect, SAME_PLACE_PX)) { old.seen = a.rect; old.seenAt = anchor }
                 old.rest?.let { r -> val d = box[1] - r[1]; if (abs(d - (box[3] - r[3])) <= NOISE_PX) strayed += d }
+                old.back = false
                 old.also { it.cover = a.cover; it.goneAt = Double.NaN; it.alpha = 1f; settle(it, box, wob) }
             }
             p.openTop = a.openTop || ceiling >= 0 && abs(a.rect[1] - ceiling) <= BAR_PX
             p.openBottom = a.openBottom || floor >= 0 && abs(a.rect[3] - floor) <= BAR_PX
             p.openAt = anchor
+            if (!p.openTop && !p.openBottom && (wob == 0f || p.whole == null)) p.whole = box.copyOf()
             if (wob == 0f && !p.openTop && !p.openBottom) p.rest = box.copyOf()
             // Where something cuts the photo, the box says nothing about the photo.
             if (p.openTop) p.doubt[1] = UNKNOWN
@@ -154,11 +170,43 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
             next += p
         }
         // Not asked for again: gone under a new cover, or fading.
+        val kept = keep(free, next, anchor, wobble)
+        free.removeAll { it in kept || it in away }
         val left = if (!soft) emptyList() else free.filter { o -> o.fixed || next.none { same(it.box, o.box) } }
         for (o in left) if (!o.leaving) { o.goneAt = now; o.openTop = false; o.openBottom = false }
-        list.clear(); list += left; list += next
+        list.clear(); list += left; list += kept; list += next
         for (p in next) p.seenX = x
         aboard()
+    }
+
+    /**
+     * Which of [free], the covers that a scan did not ask for, stay all the same. Those off the screen of its frame go to [away]: the scan says nothing about them. In a fast scroll the finder
+     * misses photos that are blurred or not painted yet, so a cover that was there stays until a slower look.
+     */
+    private fun keep(free: List<Piece<C>>, next: List<Piece<C>>, anchor: Float, wobble: Float): List<Piece<C>> {
+        if (screen <= 0) return emptyList()
+        away.removeAll { o -> next.any { same(it.box, o.box) } }
+        val fast = wobble > FAST_WOBBLE_PX
+        val known = free.filter { !it.fixed && !it.leaving && !it.forgotten && it.went == 0f && !it.rides && next.none { n -> same(n.box, it.box) } }
+        // Nothing of what should be on the screen is there any more, at rest: another page, with other photos at these places.
+        if (!fast && known.any { seenPart(it, anchor) > HALF } && next.none { it in list }) { away.clear(); return emptyList() }
+        val stay = ArrayList<Piece<C>>()
+        for (p in known) {
+            val part = seenPart(p, anchor)
+            if (part <= 0f) { p.whole?.let { w -> w.copyInto(p.box); w.copyInto(p.shown); p.openTop = false; p.openBottom = false; p.doubt.fill(0f) }; p.back = false; away += p }
+            else if (fast || part < SLIVER) stay += p
+        }
+        while (away.size > MOST_AWAY) away.removeAt(0)
+        return stay
+    }
+
+    /** Share of [p]'s height that is on the screen at the scroll offset [y]. */
+    private fun seenPart(p: Piece<C>, y: Float): Float = max(0f, min(p.box[3] - y, screen.toFloat()) - max(p.box[1] - y, 0f)) / max(1f, p.box[3] - p.box[1])
+
+    /** The user opened these, or they were a mistake: they go with the next [put], and do not come back. */
+    fun forget(which: (C) -> Boolean) {
+        away.removeAll { which(it.cover) }
+        for (p in list) p.forgotten = which(p.cover)
     }
 
     /** The sideways way of [p] until the row stood at [x] goes into its box. */
@@ -214,11 +262,11 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
     }
 
     /** The same screen was seen again, at rest: the boxes were right, and need no room any more. */
-    fun confirm() { for (p in list) for (i in 0..3) if (p.doubt[i] < UNKNOWN) p.doubt[i] = 0f }
+    fun confirm() { list.removeAll { it.back }; for (p in list) for (i in 0..3) if (p.doubt[i] < UNKNOWN) p.doubt[i] = 0f }
 
     /** Everything goes at once: the screen is another one. */
     fun clear() {
-        row = null
+        row = null; away.clear()
         list.clear(); lastAt = Double.NaN; ceiling = -1; floor = -1
         barTop = NO_TOP; barBottom = NO_BOTTOM
         within(NO_TOP, NO_BOTTOM)
@@ -282,6 +330,10 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         lastAt = now
         val step = 1 - exp(-dt / CoverGlide.EASE_MS).toFloat()
         var busy = false
+        if (away.isNotEmpty()) {
+            val i = away.iterator()
+            while (i.hasNext()) { val p = i.next(); if (seenPart(p, glide.middle) > 0f) { i.remove(); p.back = true; list.add(0, p) } }
+        }
         val r = row
         val rowPhoto = if (r == null) 0f else list.filter { it.rides && !it.openLeft && !it.openRight }.maxOfOrNull { it.box[2] - it.box[0] } ?: 0f
         val it = list.iterator()
@@ -349,6 +401,12 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         /** This share of what a box may be off is covered around it. */
         private const val ROOM = 0.3f
         private const val DONE_PX = 0.5f
+        /** [put]'s wobble above this, px: the content went by faster than ~1.7 px/ms. */
+        private const val FAST_WOBBLE_PX = 40f
+        private const val HALF = 0.5f
+        /** So little of a photo in sight that the finder may pass over it. */
+        private const val SLIVER = 0.25f
+        private const val MOST_AWAY = 80
         /** A cover that a scan took back is gone after this. */
         const val FADE_MS = 140.0
         /** A new look is all that shows after this. */

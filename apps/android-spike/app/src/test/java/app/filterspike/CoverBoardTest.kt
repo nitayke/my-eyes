@@ -280,4 +280,45 @@ class CoverBoardTest {
         board.frame(900.0, glide)
         assertEquals(1, board.pieces.size)
     }
+
+    // ---- covers whose photos are off the screen
+
+    private fun far(now: Double, y: Float, vararg asks: Ask<String>, wobble: Float = 0f) { board.screen = 2400; board.put(asks.toList(), y, wobble, now, soft = true) }
+    private fun at(now: Double, y: Float) { path.moved(y, 0f, now - 1000); glide.start(now); board.frame(now, glide) }
+
+    @Test
+    fun aCoverComesBackWithItsPhoto() {
+        far(100.0, 0f, ask(500, 1500)); at(1100.0, 0f)
+        far(2000.0, 5000f, ask(300, 900, "b")); at(3000.0, 5000f)
+        assertEquals(listOf("b"), board.pieces.map { it.cover })
+        at(5000.0, 400f)
+        assertEquals(listOf(0, 100, 1000, 1100), board.pieces.first { it.cover == "a" }.edges())
+        // The scan there does not ask for it, but finds the other photo of that place: it was a mistake, and goes.
+        far(5100.0, 400f, ask(1200, 1900, "c")); board.frame(5400.0, glide); board.frame(5600.0, glide)
+        assertTrue(board.pieces.none { it.cover == "a" })
+    }
+
+    @Test
+    fun aFastScanThatMissesAPhotoDoesNotUncoverIt() {
+        far(100.0, 0f, ask(500, 1500))
+        far(500.0, 300f, wobble = 100f); at(1500.0, 300f)
+        assertEquals(200, board.pieces.single().edges()[1]); assertFalse(board.pieces.single().leaving)
+        far(2000.0, 300f)
+        assertTrue("a look at rest decides", board.pieces.single().leaving)
+    }
+
+    @Test
+    fun anotherPageForgetsWhatWasOffTheScreen() {
+        far(100.0, 0f, ask(500, 1500)); far(600.0, 5000f, ask(300, 900, "b"))
+        assertTrue(board.remembers)
+        far(900.0, 5000f, ask(1400, 2200, "x"))
+        assertFalse(board.remembers)
+    }
+
+    @Test
+    fun aPhotoThatTheUserOpenedDoesNotComeBack() {
+        far(100.0, 0f, ask(500, 1500)); far(600.0, 5000f, ask(300, 900, "b"))
+        board.forget { it == "a" }
+        assertFalse(board.remembers)
+    }
 }

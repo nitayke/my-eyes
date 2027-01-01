@@ -136,6 +136,8 @@ class FilterService : AccessibilityService() {
     private val coverTimer = CoverTimer()
     /** A row that moves sideways takes its covers along ([slide]). `exp.txt` `slide=0`: they stand until the next scan, as before 29 Dec 2026. */
     private val side = SideScroll().apply { path.foretell = Exp.int("glide", 1) == 1; path.lead = drawLead }
+    /** Covers that scrolled off the screen come back with their photos. `exp.txt` `away=0`: only the next scan covers them again, as before 1 Jan 2027. */
+    private val awayOn = Exp.int("away", 1) == 1
     private val slideOn = Exp.int("slide", 1) == 1
     private val settleScroll = Runnable { scroll.settle() }
 
@@ -669,6 +671,7 @@ class FilterService : AccessibilityService() {
         overlay.revealEnabled = prefs.revealButton
         overlay.fades = !usesDisplayCapture()
         overlay.blurred = prefs.blurCovers
+        overlay.remembers = awayOn && !usesDisplayCapture()
     }
 
     /** [sameWindow]: the window of the covers told of a change; it may be only the keyboard ([KeyboardHold]). */

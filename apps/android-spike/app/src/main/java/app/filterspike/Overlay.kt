@@ -257,10 +257,15 @@ class Overlay(
     }
 
     private var frameAt = 0.0
+    /** Covers off the screen come back with their photos ([CoverBoard.screen]). Not with a display capture: a scan could not see that one is a mistake. */
+    var remembers = false
+    /** What [keepOnly] took off last. */
+    private var gone: List<CoverRect> = emptyList()
 
     /** Takes off the covers that are not in [left], a part of [currentRects]; the others stay exactly where they are. */
     fun keepOnly(left: List<CoverRect>) {
         if (left.size == covers.size) return
+        gone = covers.filter { c -> left.none { it === c } }
         covers = left
         applyRevealed()
         if (buttonsShown) placeButtons() else scheduleButtons()
@@ -268,7 +273,7 @@ class Overlay(
 
     /** A scan saw the very screen the covers were measured on, at rest: they need no room for a mistake any more. */
     fun confirm() {
-        if (wobble == 0f && wobbleX == 0f) return
+        if (wobble == 0f && wobbleX == 0f && board.pieces.none { it.back }) return
         wobble = 0f; wobbleX = 0f
         board.confirm()
         step(android.os.SystemClock.uptimeMillis().toDouble())
@@ -313,6 +318,8 @@ class Overlay(
         val now = android.os.SystemClock.uptimeMillis().toDouble()
         val soft = fades && Motion.enabled
         if (board.pieces.isEmpty()) glide.start(now)
+        board.screen = if (remembers) wm.maximumWindowMetrics.bounds.height() else 0
+        board.forget { c -> c.print?.let(opened::has) == true || gone.any { it === c } || covers.any { it === c } && shown.none { it === c } }
         board.put(shown.map { CoverBoard.Ask(it, intArrayOf(it.rect.left, it.rect.top, it.rect.right, it.rect.bottom), it.openTop, it.openBottom, still = it.behind) },
             anchorY, wobble, now, soft = soft, melt = soft && !blurred, bars = bars, x = anchorX, wobbleX = wobbleX)
         if (BuildConfig.DEBUG_TOOLS && board.strayed.isNotEmpty() && wobble > 0f)
@@ -328,7 +335,7 @@ class Overlay(
         val sliding = board.slides && sideGlide.frame(now)
         val busy = board.frame(now, glide, if (board.slides) sideGlide else null)
         refresh()
-        if ((gliding || sliding || busy) && rectView.visibility == View.VISIBLE && !ticking) {
+        if ((gliding || sliding || busy) && (rectView.visibility == View.VISIBLE || board.remembers && !rectView.peek) && !ticking) {
             ticking = true
             android.view.Choreographer.getInstance().postFrameCallback(tick)
         }
@@ -352,7 +359,7 @@ class Overlay(
             continuousScroll = false
         }
         lastScrollMoveAt = now
-        if (!ticking && rectView.visibility == View.VISIBLE) step(now.toDouble())
+        if (!ticking && (rectView.visibility == View.VISIBLE || board.remembers && !rectView.peek)) step(now.toDouble())
         hideButtons()
         scheduleButtons()
     }
