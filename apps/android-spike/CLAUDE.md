@@ -127,11 +127,15 @@ The model asset `modesty_320.tflite` is gitignored; build it with `ml/export_tfl
   Redmi, Chrome, bc59eac (1 Jan 2027): photos that were seen whole in a slow scroll came back covered (0-130 ms open, 690-1010 without); photos that were only seen cut, in a fast flick, stayed open as before (median of all
   315 -> 128 ms, p95 the same). Such a cover came back only when the part that was seen came in, and a part cut by the app's own bar counted as the whole photo. Since then the board counts the rest in (replay under bars:
   211 -> 151 px), not measured on the phone yet. A link to another page brought an old cover up over the new one (1 of 2 tries): a jump of more than a screen in one event forgets them.
-- **Shorter time to the cover of a new photo (1 Jan 2027, not measured on the phone yet).** The user: never cover before the check, no mix of window and display captures, make it shorter.
+- **Shorter time to the cover of a new photo (1 Jan 2027).** The user: never cover before the check, no mix of window and display captures, make it shorter.
   - `ScrollLook` (`exp.txt` `seen=24` dp, 0 = off): the first scroll event of a gesture comes when nothing new is in sight, and a picture taken then blocks the next for 340 ms. A picture now waits for 24 dp of new
     content, and goes out by a timer as soon as Android takes one, not with the next scroll event. A simulation with assumed times gives ~50 ms.
   - `Overlay.add` (`first=1`, 0 = off): a photo that is judged is covered at once (log `early covers:`), not after the whole scan; `setRects` still has the last word. A photo at least twice as large as the next goes to the
     model alone when there are 3 or more. Not with a display capture, a second look, the veil or a full-screen video.
+  - Redmi, Facebook, both off | both on (c0b60c7, ABBA, ~108 new photos each, median/p90 ms): picture asked for -> cover 422/707 | 320/550 in slow drags, 452/609 | 345/446 in flicks, 330/524 | 266/448 in medium swipes;
+    motion -> cover 423 | 387, 452 | 392, 331 | 338; 100 px in sight -> cover 1020/2510 | 949/2665, no clear gain. Our CPU +9% (more scans). About half of the time in sight passes before the picture that leads to the cover
+    is asked for: earlier pictures showed only a part of the photo. How much of that is a "no" to a part is not checked yet.
+  - Scans beside a face check are 65-110 ms slower at the same number of photos (same logs). Since then it waits for the scroll to end (`facewait=0`: at once); not measured yet.
   New photos in a fast scroll stay open until they are classified (~0.7 s): scanning above `FAST_SCROLL_DP_S` too does not help (replay: 283 -> 273 px), only covering before classifying would.
 - **Two clocks to keep apart (29 Dec 2026, Redmi 13):** a screenshot shows a place that events told ~28 ms before it was asked for (`FRAME_LAG_MS`; 29 in Chrome, 43 in YouTube, 18 in Facebook), and what our overlay draws is seen
   ~53 ms later, so covers are drawn for 25 ms ahead (`ScrollPath.lead`; replay: 10-40% less photo shows in every kind of gesture; Redmi, recorded, behind by old -> new: YouTube drags 20 -> 13 px, flicks 48 -> 26; Facebook 29 -> 23, 48 -> 8; Chrome 51 -> 47, 57 -> 37, but there up to ~45 px too far for a moment after a stop). Measure with the spike's log tag `Anchor`

@@ -142,6 +142,7 @@ class FilterService : AccessibilityService() {
     private val seenDp = Exp.int("seen", 24)
     /** `exp.txt` `first=0`: all covers of a scan come together at its end ([Overlay.add]). */
     private val firstOn = Exp.int("first", 1) == 1
+    private val faceWait = Exp.int("facewait", 1) == 1
     /** Scroll offset of the last picture. */
     private var lookedY = 0f
     private val scrollLook = Runnable {
@@ -1926,8 +1927,20 @@ class FilterService : AccessibilityService() {
      * (Redmi 13), so it has a thread of its own; the age is read there too.
      */
     private fun checkFaces(photos: List<Pair<Modesty.Scores, Bitmap>>, limit: Float) {
+        photos.forEach { asking += it.first }
+        main.post { lookAtFaces(photos, limit) }
+    }
+
+    /**
+     * Not while the content scrolls: the scans beside a face check took 65-110 ms longer, just when new photos come in (Redmi 13, 1 Jan 2027). Until then the photos stay covered.
+     * `exp.txt` `facewait=0`: at once.
+     */
+    private fun lookAtFaces(photos: List<Pair<Modesty.Scores, Bitmap>>, limit: Float) {
+        if (faceWait && started && scroll.path.moving(SystemClock.uptimeMillis().toDouble())) {
+            main.postDelayed({ lookAtFaces(photos, limit) }, FACE_WAIT_MS)
+            return
+        }
         for ((s, photo) in photos) {
-            asking += s
             runCatching { faceWorker.execute {
                 val sc = smallChild
                 val p = runCatching { sc?.score(photo) }.onFailure { Log.e(TAG, "face check", it) }.getOrNull() ?: 0f
@@ -2541,6 +2554,8 @@ class FilterService : AccessibilityService() {
         const val TOUCH_DEBOUNCE_MS = 220L
         /** Rescans while scrolling: at most this often (window screenshots are throttled at ~333ms). */
         const val SCROLL_SCAN_GAP_MS = 350L
+        /** How long a face check waits for the scroll to end before it asks again. */
+        const val FACE_WAIT_MS = 150L
         /** Faster than this (a fling) nothing is readable: skip mid-scroll scans until it slows. */
         const val FAST_SCROLL_DP_S = 2500
         // Cover thresholds live with the model: ModestyThresholds (assets/modesty_320.json).
