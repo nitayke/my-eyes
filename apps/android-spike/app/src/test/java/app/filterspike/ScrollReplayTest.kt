@@ -92,4 +92,28 @@ class ScrollReplayTest {
             assertTrue("$kind: distance ${now.mean} -> ${then.mean}", then.mean <= now.mean)
         }
     }
+
+    /** The same under an app's own bars, which the board does not know: photos that were only ever seen cut come back covered too. */
+    @Test
+    fun coversComeBackUnderBars() {
+        val before = Score(); val after = Score()
+        for ((i, m) in ScrollReplay.thereAndBack(24).withIndex()) {
+            val t = ScrollReplay.noFastScans(tape(m, 90, 900L + i, true), 6.9); val f = first(t)
+            before.add(play(t, After(f), f)); after.add(play(t, After(f, remember = true), f))
+        }
+        println("== side bars\n  0 ${before.line()}\n  1 ${after.line()}")
+        assertTrue("shows ${before.shows} -> ${after.shows}", after.shows < before.shows / 2)
+    }
+
+    /** Photos that were covered once and come back in a fast scroll ("1 to 2 seconds in sight", 0.6.8 on the user's phone): their covers come with them. */
+    @Test
+    fun coversComeBackWithTheirPhotos() {
+        val before = Score(); val after = Score()
+        for ((i, m) in ScrollReplay.thereAndBack(24).withIndex()) {
+            val t = ScrollReplay.noFastScans(tape(m, 90, 900L + i), 6.9); val f = first(t)
+            before.add(play(t, After(f), f)); after.add(play(t, After(f, remember = true), f))
+        }
+        println("== side remembered\n  0 ${before.line()}\n  1 ${after.line()}")
+        assertTrue("shows ${before.shows} -> ${after.shows}", after.shows < before.shows / 2)
+    }
 }
