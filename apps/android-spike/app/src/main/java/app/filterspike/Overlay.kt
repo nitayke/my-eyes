@@ -191,12 +191,20 @@ class Overlay(
 
     fun attach() {
         if (attached) return
-        wm.addView(rectView, rectParams)
-        for (i in buttons.indices) { buttons[i].visibility = View.GONE; wm.addView(buttons[i], buttonParams[i]) }
-        wm.addView(veilView, veilParams)   // added after rects and buttons, so it sits above them
-        wm.addView(touchView, touchParams)
-        wm.addView(noticeView, noticeParams)   // last: above the curtain
-        attached = true
+        val added = ArrayList<View>()
+        fun add(v: View, p: LP) { wm.addView(v, p); added += v }
+        try {
+            add(rectView, rectParams)
+            for (i in buttons.indices) { buttons[i].visibility = View.GONE; add(buttons[i], buttonParams[i]) }
+            add(veilView, veilParams)   // added after rects and buttons, so it sits above them
+            add(touchView, touchParams)
+            add(noticeView, noticeParams)   // last: above the curtain
+            attached = true
+        } catch (e: android.view.WindowManager.BadTokenException) {
+            // The service was switched off before its connection arrived (right after an install, Redmi, 1 Jan 2027): it crashed here. Android connects again when it is on.
+            android.util.Log.e("Overlay", "attach", e)
+            added.forEach { v -> runCatching { wm.removeViewImmediate(v) } }
+        }
     }
 
     /** Shows [text] at the top for [ms], then fades it out. */
