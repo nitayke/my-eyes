@@ -26,3 +26,4 @@ Logs and artifacts can be read by anyone. No APK/AAB is ever an artifact, and th
 Unsigned and throwaway-key signed `bundlePlayRelease` pass on Linux without the PC; 209 unit tests pass. The model download works with a temporary read-only R2 key. 31 Dec: main with all four model files builds the same way, 242 tests pass. 
 **31 Dec 2026, the first real run:** `release/0.6.8` (versionCode 20) was signed with the real key and published to the internal track from a GitHub runner, without the PC:
 4 minutes of checks, the user's approval, 4 minutes of build and upload. versionCode 19 was given to a rehearsal that never ran.
+Cloud sessions may not push tags: `v0.6.8` and `play-20` belong on `cac8d59` (head of `release/0.6.8`) and still have to be pushed from the PC.
