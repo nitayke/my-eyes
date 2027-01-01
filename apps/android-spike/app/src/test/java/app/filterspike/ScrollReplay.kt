@@ -287,7 +287,7 @@ internal object ScrollReplay {
         val board = CoverBoard<Box>()
         private var y = 0f
         private var alive = true
-        init { if (remember) board.screen = AREA_BOTTOM; board.put(first.map(::ask), 0f, 0f, 0.0, soft = false); glide.start(0.0) }
+        init { if (remember) board.screen = 2400; board.put(first.map(::ask), 0f, 0f, 0.0, soft = false); glide.start(0.0) }
         private fun ask(b: Box) = CoverBoard.Ask(b, intArrayOf(0, b.top, W, b.bottom), b.openTop, b.openBottom)
         override fun event(e: Event) { y += e.move; path.moved(y, e.move.toFloat(), e.sent); alive = true }
         override fun touch(t: Double) { path.held(t) }

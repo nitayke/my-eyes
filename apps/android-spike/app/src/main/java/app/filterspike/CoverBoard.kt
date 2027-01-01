@@ -40,6 +40,8 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         internal var rest: FloatArray? = null
         /** [box] as the last scan had it that saw the photo whole: what comes back after it was off the screen. */
         internal var whole: FloatArray? = null
+        /** The offset [whole] was seen at. */
+        internal var wholeAt = 0f
         /** It came back from [away], and no scan has asked for it since. */
         internal var back = false
         /** The user opened it, or it was taken back: never kept or brought back. */
@@ -161,8 +163,9 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
             }
             p.openTop = a.openTop || ceiling >= 0 && abs(a.rect[1] - ceiling) <= BAR_PX
             p.openBottom = a.openBottom || floor >= 0 && abs(a.rect[3] - floor) <= BAR_PX
-            p.openAt = anchor
-            if (!p.openTop && !p.openBottom && (wob == 0f || p.whole == null)) p.whole = box.copyOf()
+            p.openAt = anchor;
+            val w = p.whole
+            if (!p.openTop && !p.openBottom && (wob == 0f || w == null || box[3] - box[1] > w[3] - w[1] + NOISE_PX)) { p.whole = box.copyOf(); p.wholeAt = anchor }
             if (wob == 0f && !p.openTop && !p.openBottom) p.rest = box.copyOf()
             // Where something cuts the photo, the box says nothing about the photo.
             if (p.openTop) p.doubt[1] = UNKNOWN
@@ -209,8 +212,17 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         val stay = ArrayList<Piece<C>>()
         for (p in known) {
             val part = seenPart(p, anchor)
-            if (part <= 0f) { p.whole?.let { w -> w.copyInto(p.box); w.copyInto(p.shown); p.openTop = false; p.openBottom = false; p.doubt.fill(0f) }; p.back = false; away += p }
-            else if (fast || part < SLIVER) stay += p
+            if (part <= 0f) {
+                val w = p.whole
+                if (w != null) { w.copyInto(p.box); w.copyInto(p.shown); p.doubt.fill(0f)
+                    // So near the end of the screen an app's bar may have cut it.
+                    p.openAt = p.wholeAt
+                    p.openTop = w[1] - p.wholeAt < screen * BARS; p.openBottom = w[3] - p.wholeAt > screen * (1 - BARS)
+                }
+                p.back = false; away += p
+            }
+            // At the ends of the screen the app's own bars hide the photo.
+            else if (fast || part < SLIVER || wobble > 0f && min(p.box[3] - anchor, screen * (1 - BARS)) <= max(p.box[1] - anchor, screen * BARS)) stay += p
         }
         while (away.size > MOST_AWAY) away.removeAt(0)
         return stay
@@ -218,6 +230,14 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
 
     /** Share of [p]'s height that is on the screen at the scroll offset [y]. */
     private fun seenPart(p: Piece<C>, y: Float): Float = max(0f, min(p.box[3] - y, screen.toFloat()) - max(p.box[1] - y, 0f)) / max(1f, p.box[3] - p.box[1])
+
+    /** How much more of a photo that was cut has come in since, at the offset [y]: up to the height photos have. */
+    private fun below(p: Piece<C>, y: Float): Float = if (p.openBottom && y > p.openAt) min(y - p.openAt, room(p)) else 0f
+    private fun above(p: Piece<C>, y: Float): Float = if (p.openTop && y < p.openAt) min(p.openAt - y, room(p)) else 0f
+    private fun room(p: Piece<C>) = max(0f, (p.box[2] - p.box[0]) * TALLEST - (p.box[3] - p.box[1]))
+
+    /** Another page may be there now: nothing comes back from before. */
+    fun forgetAway() { away.clear(); list.removeAll { it.back } }
 
     /** The user opened these, or they were a mistake: they go with the next [put], and do not come back. */
     fun forget(which: (C) -> Boolean) {
@@ -348,7 +368,7 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         var busy = false
         if (away.isNotEmpty()) {
             val i = away.iterator()
-            while (i.hasNext()) { val p = i.next(); if (seenPart(p, glide.middle) > 0f) { i.remove(); p.back = true; list.add(0, p) } }
+            while (i.hasNext()) { val p = i.next(); val y = glide.middle; if (p.box[3] + below(p, y) > y && p.box[1] - above(p, y) < y + screen) { i.remove(); p.back = true; list.add(0, p) } }
         }
         val r = row
         val rowPhoto = if (r == null) 0f else list.filter { it.rides && !it.openLeft && !it.openRight }.maxOfOrNull { it.box[2] - it.box[0] } ?: 0f
@@ -394,13 +414,9 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
                 p.top = p.shown[1] - p.fixedAt; p.bottom = p.shown[3] - p.fixedAt
                 continue
             }
-            // More of a photo that was cut has come in since: it is covered too, up to the height photos have.
-            val room = max(0f, (p.box[2] - p.box[0]) * TALLEST - (p.box[3] - p.box[1]))
-            val moved = glide.middle - p.openAt
-            val more = if (p.openBottom && moved > 0) min(moved, room) else 0f
-            val above = if (p.openTop && moved < 0) min(-moved, room) else 0f
-            p.top = p.shown[1] - above - glide.top
-            p.bottom = p.shown[3] + more - glide.bottom
+            // More of a photo that was cut has come in since: it is covered too.
+            p.top = p.shown[1] - above(p, glide.middle) - glide.top
+            p.bottom = p.shown[3] + below(p, glide.middle) - glide.bottom
             val inList = p.seen[1] >= listTop - BAR_PX && p.seen[3] <= listBottom + BAR_PX
             p.from = if (inList) max(barTop, listTop) else barTop
             p.until = if (inList) min(barBottom, listBottom) else barBottom
@@ -423,6 +439,8 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         /** So little of a photo in sight that the finder may pass over it. */
         private const val SLIVER = 0.25f
         private const val MOST_AWAY = 80
+        /** An app's bar takes up to this share of the screen's height. */
+        private const val BARS = 0.12f
         /** A cover that a scan took back is gone after this. */
         const val FADE_MS = 140.0
         /** A new look is all that shows after this. */

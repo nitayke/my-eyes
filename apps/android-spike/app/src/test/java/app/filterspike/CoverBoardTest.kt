@@ -342,4 +342,14 @@ class CoverBoardTest {
         board.frame(400.0, glide)
         assertTrue(board.pieces.isEmpty())
     }
+
+    @Test
+    fun aPhotoThatWasOnlySeenCutComesBackWithItsLowerEndFirst() {
+        board.screen = 2400
+        put(100.0, ask(1900, 2400, openBottom = true))
+        scrollTo(3300f, 400.0)                       // the photo, up to 1250 px high, is above the screen
+        assertTrue(board.pieces.none { it.bottom > 0 && !it.leaving })
+        path.moved(3000f, -300f, 900.0); glide.frame(1300.0); board.frame(1300.0, glide)
+        assertTrue("its lower end is in sight: ${board.pieces.map { it.edges() }}", board.pieces.any { it.bottom >= 140 })
+    }
 }

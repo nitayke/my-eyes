@@ -820,6 +820,7 @@ class FilterService : AccessibilityService() {
         if (excluded || !overlay.isAttached) return
         main.removeCallbacks(settleRunnable)   // a scroll has its own scans while moving and when it stops
         if (!canTrack()) return onMotion("scroll", SCROLL_DEBOUNCE_MS)
+        val before = scroll.y
         val kind = scroll.onScroll(e)
         logDebug { "scroll $kind pkg=$currentPkg cls=${e.className} d=${e.scrollDeltaX},${e.scrollDeltaY} " +
             "pos=${e.scrollY}/${e.maxScrollY} x=${e.scrollX}/${e.maxScrollX} sent=${e.eventTime} y=${scroll.y.toInt()} v=${scroll.velocity.toInt()}" }
@@ -827,7 +828,11 @@ class FilterService : AccessibilityService() {
             ScrollTracker.Kind.UNKNOWN -> return onMotion("scroll", SCROLL_DEBOUNCE_MS)
             // The covers stay where they are for this one event; the scan below measures them again. In a display capture that scan could not see what is under them.
             ScrollTracker.Kind.FIRST -> if (usesDisplayCapture()) return onMotion("scroll", SCROLL_DEBOUNCE_MS)
-            ScrollTracker.Kind.VERTICAL -> onContentMoved()
+            ScrollTracker.Kind.VERTICAL -> {
+                // Chrome says so when a link opens another page at its top, and covers of the old page came up over it (Redmi, 1 Jan 2027).
+                if (abs(scroll.y - before) > displayBounds().height()) overlay.forgetAway()
+                onContentMoved()
+            }
             ScrollTracker.Kind.LIST -> probeList(e)
             ScrollTracker.Kind.HORIZONTAL -> slide(e)   // the rescan below places new ones
             ScrollTracker.Kind.DUPLICATE -> return   // the same motion, already counted

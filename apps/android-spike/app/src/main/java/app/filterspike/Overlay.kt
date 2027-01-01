@@ -280,6 +280,9 @@ class Overlay(
         return new
     }
 
+    /** The content jumped farther than a hand scrolls: what was off the screen is not where it was. */
+    fun forgetAway() = board.forgetAway()
+
     private var frameAt = 0.0
     /** Covers off the screen come back with their photos ([CoverBoard.screen]). Not with a display capture: a scan could not see that one is a mistake. */
     var remembers = false
