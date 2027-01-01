@@ -321,4 +321,25 @@ class CoverBoardTest {
         board.forget { it == "a" }
         assertFalse(board.remembers)
     }
+
+    @Test
+    fun aCoverThatIsReadyEarlyComesBesideTheOthersAndTheScanKeepsIt() {
+        put(100.0, ask(100, 400))
+        assertTrue(board.add(ask(500, 1500, "b"), 0f, 0f, 300.0))
+        assertFalse("its photo is covered", board.add(ask(505, 1495, "b"), 0f, 0f, 301.0))
+        board.frame(316.0, glide)
+        assertEquals(listOf(listOf(0, 100, 1000, 400), listOf(0, 500, 1000, 1500)), board.pieces.map { it.edges() })
+        val early = board.pieces[1]
+        put(360.0, ask(100, 400), ask(500, 1500, "b"))
+        assertEquals(2, board.pieces.size)
+        assertTrue(board.pieces.any { it === early })
+    }
+
+    @Test
+    fun anEarlyCoverThatTheScanDoesNotAskForGoes() {
+        board.add(ask(500, 1500), 0f, 0f, 100.0)
+        put(150.0)
+        board.frame(400.0, glide)
+        assertTrue(board.pieces.isEmpty())
+    }
 }

@@ -256,6 +256,30 @@ class Overlay(
         if (buttonsShown) placeButtons() else scheduleButtons()
     }
 
+    /**
+     * Covers that a scan has ready before its end; what is there stays as it is, and [setRects] follows. Like there, [anchorY], [wobble] and [frameAt] are those of the scan's frame.
+     * Returns the ones that were new: not covered yet, and not opened by the user.
+     */
+    fun add(rects: List<CoverRect>, anchorY: Float, wobble: Float, frameAt: Double): List<CoverRect> {
+        val now = android.os.SystemClock.uptimeMillis().toDouble()
+        val x = side.path.offset(minOf(frameAt, now), now)
+        val soft = fades && Motion.enabled
+        if (board.pieces.isEmpty()) glide.start(now)
+        val new = ArrayList<CoverRect>()
+        for (c in rects) {
+            val at = RectF(c.rect).apply { offset(0f, anchorY) }
+            if (revealed.any { iou(it.at, at) >= REVEAL_IOU } || c.print?.let(opened::has) == true) continue
+            // [covers] are all in the coordinates of one frame.
+            val here = c.copy(rect = Rect(c.rect).apply { offset(0, (anchorY - this@Overlay.anchorY).roundToInt()) })
+            val ask = CoverBoard.Ask(here, intArrayOf(c.rect.left, c.rect.top, c.rect.right, c.rect.bottom), c.openTop, c.openBottom)
+            if (!board.add(ask, anchorY, wobble, now, melt = soft && !blurred, x = x)) continue
+            covers = covers + here; new += c
+        }
+        if (new.isEmpty()) return new
+        step(now)
+        return new
+    }
+
     private var frameAt = 0.0
     /** Covers off the screen come back with their photos ([CoverBoard.screen]). Not with a display capture: a scan could not see that one is a mistake. */
     var remembers = false

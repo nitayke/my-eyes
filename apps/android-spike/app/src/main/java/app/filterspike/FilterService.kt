@@ -138,6 +138,18 @@ class FilterService : AccessibilityService() {
     private val side = SideScroll().apply { path.foretell = Exp.int("glide", 1) == 1; path.lead = drawLead }
     /** Covers that scrolled off the screen come back with their photos. `exp.txt` `away=0`: only the next scan covers them again, as before 1 Jan 2027. */
     private val awayOn = Exp.int("away", 1) == 1
+    /** `exp.txt` `seen=0`: pictures go out with the scroll events, the first at the first event ([ScrollLook]). Else the dp of new content they wait for. */
+    private val seenDp = Exp.int("seen", 24)
+    /** `exp.txt` `first=0`: all covers of a scan come together at its end ([Overlay.add]). */
+    private val firstOn = Exp.int("first", 1) == 1
+    /** Scroll offset of the last picture. */
+    private var lookedY = 0f
+    private val scrollLook = Runnable {
+        if (scanInFlight || excluded || !overlay.isAttached || !canTrack() || !scroll.path.moving(SystemClock.uptimeMillis().toDouble()) ||
+            abs(scroll.velocity) >= Overlay.dp(this, FAST_SCROLL_DP_S)) return@Runnable
+        scanReason = "scrolling"
+        startScan()
+    }
     private val slideOn = Exp.int("slide", 1) == 1
     private val settleScroll = Runnable { scroll.settle() }
 
@@ -828,13 +840,24 @@ class FilterService : AccessibilityService() {
         noteMotion("scroll")
         // Rescan while scrolling slowly enough to read; a fling waits for the settle scan.
         val now = SystemClock.uptimeMillis()
-        if (!scanInFlight && now - lastScanStartAt >= SCROLL_SCAN_GAP_MS &&
+        if (seenDp > 0 && kind == ScrollTracker.Kind.VERTICAL) planScrollLook()
+        else if (!scanInFlight && now - lastScanStartAt >= SCROLL_SCAN_GAP_MS &&
             abs(scroll.velocity) < Overlay.dp(this, FAST_SCROLL_DP_S)
         ) {
             scanReason = "scrolling"
             startScan()
         }
         scheduleScan(SCROLL_DEBOUNCE_MS, "scroll")   // and once more when it stops
+    }
+
+    /** The next picture while the content scrolls: when something new is in sight and Android takes one ([ScrollLook]). [scrollLook] checks the speed. */
+    private fun planScrollLook() {
+        main.removeCallbacks(scrollLook)
+        if (scanInFlight) return     // [afterScan] plans it
+        val now = SystemClock.uptimeMillis().toDouble()
+        if (!scroll.path.moving(now)) return
+        val wait = ScrollLook.wait(scroll.path.offset(now) - lookedY, Overlay.dp(this, seenDp).toFloat(), scroll.velocity / 1000, captureWait()) ?: return
+        main.postDelayed(scrollLook, wait)
     }
 
     /**
@@ -1007,7 +1030,7 @@ class FilterService : AccessibilityService() {
     private val stuckWatchdog = Runnable { if (scanStuck()) overlay.hideVeil() }
 
     private fun cancelScans() {
-        for (r in arrayOf(scanRunnable, settleRunnable, watchRunnable, missedContent, stuckWatchdog, lateClear)) main.removeCallbacks(r)
+        for (r in arrayOf(scanRunnable, settleRunnable, watchRunnable, missedContent, stuckWatchdog, lateClear, scrollLook)) main.removeCallbacks(r)
     }
 
     /** No motion by the user behind this scan: the app's content changed, or the service looked by itself. */
@@ -1040,6 +1063,7 @@ class FilterService : AccessibilityService() {
 
     /** What the last scan left open: a scan asked for meanwhile, a second look, a doubtful cover, photos without a score, or a video to watch. */
     private fun afterScan(reason: String, changed: Boolean) {
+        if (seenDp > 0 && canTrack()) planScrollLook()
         if (scanPending) { scanPending = false; scheduleScan(captureWait(), "pending") }
         else if (held?.gen == generation) scheduleScan(captureWait(), "second look")
         else if (doubtGen == generation && !main.hasCallbacks(scanRunnable)) scheduleScan(captureWait(), WATCH)
@@ -1087,6 +1111,8 @@ class FilterService : AccessibilityService() {
         val scanStart = SystemClock.uptimeMillis()
         val motionAt = if (reason == WATCH) scanStart else lastMotionAt   // no motion to measure the latency from
         lastScanStartAt = scanStart
+        main.removeCallbacks(scrollLook)
+        lookedY = scroll.path.offset(scanStart.toDouble())
 
         val all = windows
         noteKeyboard(all)
@@ -1515,6 +1541,38 @@ class FilterService : AccessibilityService() {
             var newlyCovered = 0   // classified fresh in this scan and covered: the home screen's "covered today"
             var newRegions = 0     // regions no cache or page memory knew: 0 = the scan found nothing new
             // Finer split of the "inferMs" bucket (18 Dec 2026, scroll-cost measurement): logged as "scan breakdown".
+            fun coverOf(r: Rect, s: Modesty.Scores): CoverRect? {
+                val (whyRes, score) = covers(s, r) ?: return null
+                return CoverRect(Rect(r).apply { offset(off.left, off.top) },
+                    "modesty w%.2f c%.2f r%.2f m%.2f n%.2f s%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong),
+                    why = getString(whyRes), score = score, sure = s.nude >= th.nudeSure,
+                    clear = nudeByReveal || th.isClear(level, s, small = maxOf(r.width(), r.height()) <= smallLim),
+                    print = photoPrinter.print(bmp, r), judged = s,
+                    openTop = r.top <= local.top + Overlay.dp(this, OPEN_EDGE_DP), openBottom = r.bottom >= local.bottom - Overlay.dp(this, OPEN_EDGE_DP))
+            }
+            fun inFrame(r: IntArray) = intArrayOf(r[0] - off.left, r[1] - off.top, r[2] - off.left, r[3] - off.top)
+            // What is judged already is covered now, before the rest of the scan (user, 1 Jan 2027: the large photos first). The end of the scan puts all covers in place as always.
+            // Only where the picture shows the app without our covers, and never a cover that waits for a second look.
+            val early = ArrayList<Pair<IntArray, Long>>()     // main thread: what was covered so, and when
+            val mayBeEarly = firstOn && kind == "window" && own == null && second == null && behind.isEmpty() && !veilAtCapture && !fullScreenVideo
+            val sent = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Rect, Boolean>())
+            fun coverEarly() {
+                if (!mayBeEarly) return
+                val now = modScores.filter { (r, _) -> sent.add(r) }.mapNotNull { (r, s) -> coverOf(r, s) }.filter { it.clear || !CoverHold.mayHold(reason, false, false) }
+                if (now.isEmpty()) return
+                val dressed = runCatching {
+                    val f = CoverLook.Frame(PhotoRegions.readPixels(bmp), bmp.width, bmp.height)
+                    val page = CoverLook.page(f, ints(local), regions.map { ints(it) })
+                    now.map { it.copy(skin = CoverSkin(CoverLook.of(f, inFrame(ints(it.rect)), page, it.openTop, it.openBottom))) }
+                }.getOrDefault(now)
+                main.post {
+                    if (gen != generation) return@post
+                    val at = SystemClock.uptimeMillis()
+                    val new = overlay.add(dressed, anchorAt(frameAt), scroll.path.wobble(frameAt, at.toDouble()), frameAt)
+                    for (c in new) early += ints(c.rect) to at
+                    if (new.isNotEmpty()) Log.d(TAG, "early covers: ${new.size}, ${at - motionAt}ms after the motion, ${at - scanStart}ms after the scan began")
+                }
+            }
             var readPxNs = 0L; var memNs = 0L; var memVisNs = 0L; var classifyMsAll = 0L
             if (mod != null) {
                 val classifyStart = SystemClock.uptimeMillis()
@@ -1608,10 +1666,13 @@ class FilterService : AccessibilityService() {
                 val incompleteSecondView = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Rect, Boolean>())
                 // Then the misses, largest first, a GPU batch at a time (4 images ~88 ms vs 4 x 32, Large):
                 // the budget is checked before each call, so it can be overrun by at most one call.
+                coverEarly()
+                // A photo twice as large as any other goes first, alone: a batch of 4 takes almost three times as long as one. Equal ones (a grid) go together.
+                val one = mayBeEarly && todo.size >= 3 && todo[0].first.let { it.width() * it.height() } >= 2 * todo[1].first.let { it.width() * it.height() }
                 var i = 0
                 while (i < todo.size) {
                     if (!budgetLeft()) { todo.subList(i, todo.size).forEach { unclassified += it.first }; break }
-                    val part = todo.subList(i, i + mod.chunk(todo.size - i))
+                    val part = todo.subList(i, i + if (one && i == 0) 1 else mod.chunk(todo.size - i))
                     val scores = mod.classify(bmp, part.map { it.first }).toMutableList()
                     // Too close to call: one more view of the same photo, a bit nearer, and the mean of the two decides.
                     val open = part.indices.filter { k -> part[k].first.let { r -> th.isOpen(level, scores[k], small = maxOf(r.width(), r.height()) <= smallLim) } }
@@ -1636,6 +1697,7 @@ class FilterService : AccessibilityService() {
                             " ahash=%016x".format(scoreCache.ahash(rt.second)) + " woman=%.2f".format(java.util.Locale.US, scores[k].woman) }
                     }
                     invoked += part.size; i += part.size
+                    coverEarly()
                 }
                 // No corner sub-tiles (removed 6 Dec 2026): on app-like regions they raised false covers
                 // (student v6z: non-nude over the nude threshold 3% -> 11%) with no recall gain (ml/RESULTS.md).
@@ -1684,15 +1746,7 @@ class FilterService : AccessibilityService() {
                 if (unclassified.isNotEmpty()) Log.d(TAG, "unclassified: ${unclassified.size} of " +
                     "${unclassified.size + modScores.size} regions skipped without a score")
             }
-            val modCovers = modScores.mapNotNull { (r, s) ->
-                val (whyRes, score) = covers(s, r) ?: return@mapNotNull null
-                CoverRect(Rect(r).apply { offset(off.left, off.top) },
-                    "modesty w%.2f c%.2f r%.2f m%.2f n%.2f s%.2f".format(java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong),
-                    why = getString(whyRes), score = score, sure = s.nude >= th.nudeSure,
-                    clear = nudeByReveal || th.isClear(level, s, small = maxOf(r.width(), r.height()) <= smallLim),
-                    print = photoPrinter.print(bmp, r), judged = s,
-                    openTop = r.top <= local.top + Overlay.dp(this, OPEN_EDGE_DP), openBottom = r.bottom >= local.bottom - Overlay.dp(this, OPEN_EDGE_DP))
-            }
+            val modCovers = modScores.mapNotNull { (r, s) -> coverOf(r, s) }
             if (modScores.isNotEmpty()) logDebug { "modesty: " + modScores.joinToString { (r, s) ->
                 "[${r.left},${r.top} ${r.width()}x${r.height()}] w%.2f c%.2f r%.2f m%.2f n%.2f s%.2f".format(
                     java.util.Locale.US, s.woman, s.casual, s.reveal, s.manPartial, s.nude, s.strong) } + " (${mod?.lastInvokeMs}ms)" }
@@ -1708,7 +1762,6 @@ class FilterService : AccessibilityService() {
             var bars: ScreenBars.Seen? = null
             val rects = if (plainRects.isEmpty()) plainRects else runCatching {
                 val f = CoverLook.Frame(PhotoRegions.readPixels(bmp), bmp.width, bmp.height)
-                fun inFrame(r: IntArray) = intArrayOf(r[0] - off.left, r[1] - off.top, r[2] - off.left, r[3] - off.top)
                 val photos = regions.map { ints(it) }
                 // Not in a display capture: there the status bar's own icons are in the frame, and our covers.
                 if (kind == "window") bars = ScreenBars.look(f, local.top..local.bottom, off.top, photos)
@@ -1848,8 +1901,11 @@ class FilterService : AccessibilityService() {
                         rects = rects.size, mediaDense = dense,
                         regions = regions.size, tiles = tiles.size, newRegions = newRegions,
                     ))
-                    val newCover = shown.any { c -> covered.none { CoverHold.samePhoto(ints(c.rect), it) } }
-                    val timed = coverTimer.latency(motionAt, shownAt, quiet(reason), newCover, waits = waiting.isNotEmpty())
+                    // A new photo was covered early, or only now: the last one counts.
+                    val times = shown.mapNotNull { c ->
+                        early.firstOrNull { CoverHold.samePhoto(ints(c.rect), it.first) }?.second ?: shownAt.takeIf { covered.none { CoverHold.samePhoto(ints(c.rect), it) } }
+                    }
+                    val timed = coverTimer.latency(motionAt, times.maxOrNull() ?: shownAt, quiet(reason), times.isNotEmpty(), waits = waiting.isNotEmpty())
                     DailyMetrics.onScan(this, currentPkg, timed, t2 - t1, newRegions)
                     DailyMetrics.send(this)
                 }

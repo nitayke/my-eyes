@@ -179,6 +179,22 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         aboard()
     }
 
+    /** One cover more, between two [put]s, whose frame was taken at [anchor]. False when its photo is covered already. */
+    fun add(a: Ask<C>, anchor: Float, wobble: Float, now: Double, melt: Boolean = false, x: Float = 0f): Boolean {
+        val box = floatArrayOf(a.rect[0].toFloat(), a.rect[1] + anchor, a.rect[2].toFloat(), a.rect[3] + anchor)
+        if (list.any { !it.leaving && (same(it.box, box) || it.fixed && near(it.seen, a.rect, FIXED_PX)) } || row != null && rowHolds(box)) return false
+        away.removeAll { same(it.box, box) }
+        if (now - lastAt > 50) lastAt = now
+        val p = Piece(a.cover, box, a.rect, anchor)
+        p.doubt.fill(wobble); p.seenX = x; p.openAt = anchor
+        wear(p, a, box[1], null, now, melt)
+        p.openTop = a.openTop; p.openBottom = a.openBottom
+        if (p.openTop) p.doubt[1] = UNKNOWN
+        if (p.openBottom) p.doubt[3] = UNKNOWN
+        list += p
+        return true
+    }
+
     /**
      * Which of [free], the covers that a scan did not ask for, stay all the same. Those off the screen of its frame go to [away]: the scan says nothing about them. In a fast scroll the finder
      * misses photos that are blurred or not painted yet, so a cover that was there stays until a slower look.
