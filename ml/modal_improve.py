@@ -176,6 +176,59 @@ def pilot(job: str, name: str, kernels: list, datasets: list, hours: float, wait
     train.remote(job, name, kernels + datasets, hours)
 
 
+
+CAP = 20.0  # $ for all the jobs of the queue together (user, 1 Jan 2027); what f38a cost before is not in it
+
+
+@app.function(image=cpu_image, volumes={"/data": vol}, secrets=[auth], timeout=3600, cpu=0.25, memory=512)
+def one_of_queue(j: dict):
+    pull.remote(j["kernels"], j["datasets"], j.get("again", []))
+    c = train.spawn(j["job"], j["name"], j["kernels"] + j["datasets"], j["hours"])
+    vol.reload()
+    json.dump(dict(call=c.object_id), open(f"/data/queue/{j['name']}.call", "w"))
+    vol.commit()
+
+
+@app.function(image=cpu_image, volumes={"/data": vol}, secrets=[auth], timeout=600, cpu=0.125, memory=256, max_containers=1, schedule=modal.Period(minutes=15))
+def tick():
+    """Every 15 minutes while the app is deployed: new jobs (and stops) in the private Kaggle dataset `modesty-modal-jobs`, so that a training can be started without the PC (ml/modal_queue.py writes it).
+    job_<name>.json starts a training once; stop_<name> cancels it. The sum of what ran and of what running jobs may still use stays under CAP."""
+    os.makedirs("/data/queue", exist_ok=True)
+    d = "/tmp/jobs"
+    shutil.rmtree(d, ignore_errors=True)
+    r = subprocess.run(["kaggle", "datasets", "download", "-d", "nitayke/modesty-modal-jobs", "-p", d, "--unzip"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if r.returncode:
+        print("no jobs:", r.stdout[-200:], flush=True)
+        return
+    used = 0.0
+    for f in glob.glob("/data/queue/*.json"):
+        q = json.load(open(f))
+        s = f"/data/runs/{q['name']}/spent.json"
+        over = os.path.exists(f"/data/runs/{q['name']}/FINISHED") or os.path.exists(f"/data/queue/{q['name']}.stopped")
+        used += (json.load(open(s)) / 3600 if over and os.path.exists(s) else 0.0 if over else q["hours"] + .1) * RATE + .1
+    for f in sorted(glob.glob(f"{d}/**/stop_*", recursive=True)):
+        n = os.path.basename(f)[5:].split(".")[0]
+        if os.path.exists(f"/data/queue/{n}.call") and not os.path.exists(f"/data/queue/{n}.stopped"):
+            modal.FunctionCall.from_id(json.load(open(f"/data/queue/{n}.call"))["call"]).cancel(terminate_containers=True)
+            open(f"/data/queue/{n}.stopped", "w").write("ok")
+            print("stopped", n, flush=True)
+    for f in sorted(glob.glob(f"{d}/**/job_*.json", recursive=True)):
+        j = json.load(open(f))
+        if not j["name"].isalnum() or os.path.exists(f"/data/queue/{j['name']}.json"):
+            continue
+        cost = (j["hours"] + .1) * RATE + .1
+        if used + cost > CAP:
+            print(f"{j['name']}: refused, ${used:.2f} used and ${cost:.2f} asked", flush=True)
+            continue
+        used += cost
+        json.dump(dict(name=j["name"], hours=j["hours"]), open(f"/data/queue/{j['name']}.json", "w"))
+        vol.commit()
+        one_of_queue.spawn(j)
+        print(f"{j['name']}: started, at most ${cost:.2f}", flush=True)
+    print(f"reserved or used: ${used:.2f} of {CAP}", flush=True)
+    vol.commit()
+
+
 @app.local_entrypoint()
 def later(spec: str, name: str, wait_for: str, seed: int = 0, hours: float = 4.0):
     improve, s = read(spec)
