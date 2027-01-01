@@ -13,9 +13,9 @@ with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
 src = open(f"{HERE}/template.py", encoding="utf-8").read().replace("__CODE__", repr(base64.b85encode(b.getvalue()).decode()))
 # (group, folder, pictures or 0 for all), Kaggle collections
 PARTS = [
-    ([("food", "food-101/food-101/images/", 0), ("animals", "animals/animals/", 0), ("market", "supermarket_product_thumbnails/", 20000)],
+    ([("food", "food41/", 70000), ("animals", "animals/animals/", 0), ("market", "supermarket_product_thumbnails/", 20000)],
      ["kmader/food41", "iamsouravbanerjee/animal-image-dataset-90-different-animals", "realalexanderwei/supermarket-product-images-thumbnails"]),
-    ([("shop", "fashion-product-text-images-dataset/", 0), ("cartoon", "cartoon_classification/", 25000), ("art", "art_dataset/", 0), ("wikiart", "wikiart/", 25000), ("sculpt", "sculptures6k/", 0), ("meme", "6992-labeled-meme-images-dataset/", 0)],
+    ([("shop", "fashion-product-text-images-dataset/", 0), ("cartoon", "cartoon_classification/", 15000), ("art", "art_dataset/", 0), ("wikiart", "wikiart/", 40000), ("sculpt", "sculptures6k/", 0), ("meme", "6992-labeled-meme-images-dataset/", 0)],
      ["nirmalsankalana/fashion-product-text-images-dataset", "volkandl/cartoon-classification", "moosecat/art-images-drawings-painting-sculpture-engraving", "steubk/wikiart", "hunter0007/6k-sculptures-dataset", "hammadjavaid/6992-labeled-meme-images-dataset"]),
 ]
 for d, plan, sets in [(f"p{k}", (k, v, 0, 300), s) for k, (v, s) in enumerate(PARTS)] + [("check", (9, [(g, f, 80) for v, _ in PARTS for g, f, _ in v], 600, 45), [x for _, s in PARTS for x in s])]:
