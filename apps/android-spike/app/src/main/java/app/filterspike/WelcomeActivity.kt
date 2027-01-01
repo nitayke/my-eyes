@@ -1,10 +1,8 @@
 package app.filterspike
 
 import android.os.Bundle
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import app.filterspike.ui.screens.WelcomeScreen
 import app.filterspike.ui.theme.NiTheme
@@ -18,10 +16,7 @@ class WelcomeActivity : AppCompatActivity() {
     private var finished = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-        )
+        Ui.edgeToEdge(this)
         super.onCreate(savedInstanceState)
         setContent {
             NiTheme {
