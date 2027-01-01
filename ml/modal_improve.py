@@ -1,8 +1,10 @@
 """A training of ml/improve/specs on Modal (the free credit of the month): the same job file as on VAST, the packs come from Kaggle straight to Modal's volume, nothing passes through this PC.
 
     modal run --detach ml/modal_improve.py::fetch --spec ml/improve/specs/f38.json        # CPU, cents: every kernel and dataset of the spec into /data/k (skips what is there)
-    modal run --detach ml/modal_improve.py::go --spec ml/improve/specs/f38.json --name f38a --seed 0 --hours 4
-The job ends by itself (--hours over all its restarts, not for each), goes on from its last save when Modal moves it, and leaves its weights on the volume (/data/runs/<name>) and as the private Kaggle dataset `modesty-<name>-out`, so the PC may be closed.
+    modal deploy ml/modal_improve.py                                                     # first: `go` and `later` start the deployed functions. `run --detach` was cancelled 80 s after the client closed (1 Jan 2027). Not while a training runs
+    modal run ml/modal_improve.py::later --spec ml/improve/specs/f38.json --name f38a --wait-for f38-lists   # waits for a Kaggle dataset, then fetches and trains
+    modal run ml/modal_improve.py::go --spec ml/improve/specs/f38.json --name f38a --seed 0 --hours 4
+The job ends by itself (--hours over all its restarts, not for each), goes on from its last save when Modal moves it, and leaves its weights on the volume (/data/runs/<name>) and as the private Kaggle dataset `modesty-<name>-out`, so the PC may be closed. To stop: modal app stop my-eyes-improve
 """
 import glob
 import json
@@ -153,7 +155,8 @@ def go(spec: str, name: str, seed: int = 0, hours: float = 4.0, steps: int = 0):
         s["run"]["steps"] = steps
     f = improve.one_job(s, name, seed, copy=True)
     print(f"{name}: at most {hours} h = ${hours * RATE:.2f}")
-    train.remote(open(f, encoding="utf-8").read(), name, s["kernels"] + s["datasets"], hours)
+    c = modal.Function.from_name("my-eyes-improve", "train").spawn(open(f, encoding="utf-8").read(), name, s["kernels"] + s["datasets"], hours)
+    print("call", c.object_id)
 
 
 @app.function(image=cpu_image, volumes={"/data": vol}, secrets=[auth], timeout=12 * 3600, cpu=0.125, memory=256)
@@ -181,4 +184,5 @@ def later(spec: str, name: str, wait_for: str, seed: int = 0, hours: float = 4.0
     s["run"]["workers"] = int(2 * CORES) - 3
     f = improve.one_job(s, name, seed, copy=True)
     print(f"{name}: at most {hours} h = ${hours * RATE:.2f}")
-    pilot.remote(open(f, encoding="utf-8").read(), name, s["kernels"], s["datasets"], hours, wait_for)
+    c = modal.Function.from_name("my-eyes-improve", "pilot").spawn(open(f, encoding="utf-8").read(), name, s["kernels"], s["datasets"], hours, wait_for)
+    print("call", c.object_id)
