@@ -3584,3 +3584,12 @@ MobileNetV4 conv small, 112 px, FairFace only (86,744 faces, CC BY 4.0), 6 epoch
 - **Android 11-13 (display capture):** the capture shows our cover, so a new scan never judges the photo again. There the answer takes the cover off directly (`Freed`, `Overlay.keepOnly`); unit tests only, on no phone yet.
 - Stays covered: no face to be seen, a face from behind, older children the model is not sure about, nudity from .99.
 - Children in diapers stay out of every set: such pictures are never collected or opened.
+
+## f38: food, things, drawn figures, art and shop photos (1 Jan 2027, Modal L40S, 2.6 h, about $7.5): a draw, not for the app
+- **Why:** the three v9 teachers (with `teacher_heads_v10`) were right on 6 of 8 new wrong covers (spoon of chocolate, a drawing, f104, 3b16, 71e9, db69); e531 is on their edge, and 7eef they would cover at level 2 too. So the student alone is wrong there.
+- **Data:** `ml/kaggle_things` went through about 200,000 public pictures and kept 21,394 after the child gate; f37n covers 4,290 of these. Real food is almost never covered: 58 of 70,000. Training: f37's recipe from `f37m_raw`, 24,000 steps, these pictures 10% of the views.
+- **f38m** = mean of the weights of f38a and f37m, the level-3 rows of the last layer moved over from f37n, `strong` fitted again (calm rows: 8,700 public pictures instead of the PC's lists). Bars for as much found as f37n: .155 / .38 / .485.
+- Locked v14, the 5,288 rows whose pictures are in the cloud, f37n -> f38m, level-3 clothes / needless at the same recall: strict 236 / 64 -> 236 / 79, balanced 119 / 21 -> 128 / 25, relaxed 93 / 16 -> 97 / 17. Nudity found 688 -> 687. Level 3 (balanced) 950 -> 950 found, 84 -> 90 needless. f38a alone is a little worse.
+- 261 held-out pictures of the new kinds: of 186 that the teachers clearly do not cover f37n covers 10, f38m 3 (measured with f38m's first head, bar .355); of the 63 that they cover both find 54. Small numbers. This did not carry over to the reports:
+- **The 8 new wrong covers: 5 stay covered by both** (spoon strong .55 -> .39, bar .38; drawing nude .49 -> .31, bar .18; 71e9 nude .54 -> .37; e531 .50 -> .40; 3b16 .47 -> .48); the other three are covered by neither when both views are averaged. 78 older reports: 5 wrong covers each (one solved, one new).
+- **Lesson:** most scores went the right way, but one run with 45 examples of wrongly covered food is too little. More of the model's own mistakes are needed, not more pictures that it already gets right.
