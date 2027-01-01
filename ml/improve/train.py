@@ -70,14 +70,14 @@ def on_machine(s):
     return [one_job(s, n, k) for k, n in enumerate(names(s))][0]
 
 
-def one_job(s, n, seed):
+def one_job(s, n, seed, copy=False):
     """The training as one file, as ml/vast/make_jobs.py f34 writes it."""
     b = io.BytesIO()
     with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
         for f in CODE:
             z.write(f"ml/{f}", os.path.basename(f))
     t = open("ml/kaggle_long/template.py", encoding="utf-8").read()
-    for a, v in (("__RUN__", repr(dict(s["run"], name=n, seed=seed))), ("__CODE__", repr(base64.b85encode(b.getvalue()).decode())), ("if room > size + 8e9:", "if False:")):  # the packs are on this disk already
+    for a, v in (("__RUN__", repr(dict(s["run"], name=n, seed=seed))), ("__CODE__", repr(base64.b85encode(b.getvalue()).decode())), ("if room > size + 8e9:", "if room > size + 8e9:" if copy else "if False:")):  # on VAST the packs are on this disk already, on Modal (copy) they are on a network volume
         if t.count(a) != 1:
             sys.exit(f"ml/kaggle_long/template.py changed: {a}")
         t = t.replace(a, v)
