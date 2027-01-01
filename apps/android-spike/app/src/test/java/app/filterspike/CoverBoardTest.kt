@@ -352,4 +352,16 @@ class CoverBoardTest {
         path.moved(3000f, -300f, 900.0); glide.frame(1300.0); board.frame(1300.0, glide)
         assertTrue("its lower end is in sight: ${board.pieces.map { it.edges() }}", board.pieces.any { it.bottom >= 140 })
     }
+
+    @Test
+    fun noCoverStaysOverAnAppsBarAtRestAndItComesBackWithItsPhoto() {
+        board.screen = 2400
+        put(100.0, ask(600, 1600), ask(1700, 2300, "b"))
+        scrollTo(1400f, 400.0, ask(300, 900, "b"))       // the last 200 px of the first are under the app's bar
+        var t = 816.0
+        while (board.frame(t, glide)) t += 16
+        assertEquals(listOf("b"), board.pieces.map { it.cover })
+        path.moved(1200f, -200f, t + 300); glide.frame(t + 700); board.frame(t + 700, glide)
+        assertEquals(setOf("a", "b"), board.pieces.map { it.cover }.toSet())
+    }
 }

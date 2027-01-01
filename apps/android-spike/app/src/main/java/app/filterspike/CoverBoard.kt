@@ -44,6 +44,8 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         internal var wholeAt = 0f
         /** It came back from [away], and no scan has asked for it since. */
         internal var back = false
+        /** In [away] although it is on the screen: the offset at which a scan at rest did not see it. */
+        internal var hidden = Float.NaN
         /** The user opened it, or it was taken back: never kept or brought back. */
         internal var forgotten = false
         internal var openTop = false
@@ -221,8 +223,9 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
                 }
                 p.back = false; away += p
             }
-            // At the ends of the screen the app's own bars hide the photo.
-            else if (fast || part < SLIVER || wobble > 0f && min(p.box[3] - anchor, screen * (1 - BARS)) <= max(p.box[1] - anchor, screen * BARS)) stay += p
+            // At the ends of the screen the app's own bars hide the photo. At rest its cover would lie over the bar (Chrome's address bar, Redmi): out of sight until the content moves.
+            else if (min(p.box[3] - anchor, screen * (1 - BARS)) <= max(p.box[1] - anchor, screen * BARS)) { if (wobble > 0f) stay += p else { p.back = false; p.hidden = anchor; away += p } }
+            else if (fast || part < SLIVER) stay += p
         }
         while (away.size > MOST_AWAY) away.removeAt(0)
         return stay
@@ -368,7 +371,7 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         var busy = false
         if (away.isNotEmpty()) {
             val i = away.iterator()
-            while (i.hasNext()) { val p = i.next(); val y = glide.middle; if (p.box[3] + below(p, y) > y && p.box[1] - above(p, y) < y + screen) { i.remove(); p.back = true; list.add(0, p) } }
+            while (i.hasNext()) { val p = i.next(); val y = glide.middle; if (!p.hidden.isNaN() && abs(y - p.hidden) < HIDDEN_PX) continue; if (p.box[3] + below(p, y) > y && p.box[1] - above(p, y) < y + screen) { i.remove(); p.back = true; p.hidden = Float.NaN; list.add(0, p) } }
         }
         val r = row
         val rowPhoto = if (r == null) 0f else list.filter { it.rides && !it.openLeft && !it.openRight }.maxOfOrNull { it.box[2] - it.box[0] } ?: 0f
@@ -441,6 +444,8 @@ class CoverBoard<C : Any>(private val alike: (C, C) -> Boolean = { _, _ -> false
         private const val MOST_AWAY = 80
         /** An app's bar takes up to this share of the screen's height. */
         private const val BARS = 0.12f
+        /** The content moved by more than this: not at rest any more. */
+        private const val HIDDEN_PX = 8f
         /** A cover that a scan took back is gone after this. */
         const val FADE_MS = 140.0
         /** A new look is all that shows after this. */
