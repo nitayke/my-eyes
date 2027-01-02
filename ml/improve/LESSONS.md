@@ -5,7 +5,7 @@ One line per thing: what, result, where the numbers are (search `ml/RESULTS.md` 
 
 ## Data
 - NO: more phone regions of the same kind, or the same ones more often. The model learns them by heart (f20, f21, f34a at 20% of the views is no better than f34b at 7%) ["fit vs generalization", "f34"].
-- NO: a pack of hard negatives for one kind of error (icons f14, phone views f16): one slice better, others or recall worse. Broad packs of a new kind are different: drawings (f34) and social pictures (f32) got better on their own kind and hurt nothing.
+- NO: a pack of hard negatives for one kind of error (icons f14, phone views f16) or `/mistakes/` at 9-12% share (6.6k rows, f39p/f39a/f39c): overfits mid-run (`misheld` KL rises after step 7-8k), hurts L1 nudity and FN recall (`f39c_m` 1/5 FN). Keep mistake packs <= 1.5-2% or broaden them. Broad packs of a new kind are different: drawings (f34), social (f32), things (f38a) gain on their own kind without hurting others ["Modal runs f38 and f39"].
 - YES: different pictures that the model never saw, answered by the teachers, no labels needed. Every training since f31 gained only there ["learning_curve", "f32", "f34"].
 - NO: pictures that the teachers call exposed and the phone model does not, from web sets: three of four are the teachers' mistakes ["f32"].
 - NO: attributes of a public data set as labels: a quarter of Fashionpedia's "level 2" was wrong. `ml/audit_old.py doubt` first.

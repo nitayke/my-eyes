@@ -3584,3 +3584,38 @@ MobileNetV4 conv small, 112 px, FairFace only (86,744 faces, CC BY 4.0), 6 epoch
 - **Android 11-13 (display capture):** the capture shows our cover, so a new scan never judges the photo again. There the answer takes the cover off directly (`Freed`, `Overlay.keepOnly`); unit tests only, on no phone yet.
 - Stays covered: no face to be seen, a face from behind, older children the model is not sure about, nudity from .99.
 - Children in diapers stay out of every set: such pictures are never collected or opened.
+
+## Modal runs f38 and f39 (`f38m`, `f39m`, `f39c_m`) vs `f37n` (2 Jan 2027, locked v14, real_use, 95 Supabase reports)
+Four runs on Modal (NVIDIA L40S, ~$11.5 of January's $30 credit; `f39b` left an empty dir with no log):
+- `f38a` (24k steps, 155 min, init `f37m_raw`, lr `2e-3`, added `/things/` 10%, `/women/` 20%, `/social/` 17%, `/draw/` 6%, `teacher_heads_v10`): strong teacher-exam drop across the board (`phone` KL 49.3 -> 45.0, strong 7.43 -> 4.89%; `look` strong 3.60 -> 1.93%; `socheld` 2.43 -> 1.07%; `drawheld1` 27.0 -> 18.2; `thingsheld2` strong 19.32 -> 15.03%), and `phone` KL was still falling at step 24,000.
+- `f39p` (4k steps, 35 min, init `f37m_raw`, lr `7e-4`, `/mistakes/` 4,178 rows at 12% share): `misheld` KL 241.4 -> 94.6, but `phone` flat (49.3 -> 49.4) and `womenheld1` strong regressed (12.08 -> 26.06%).
+- `f39a` (12k steps, 83 min, init `f37m_raw`, lr `1e-3`, `/mistakes/` 6,585 rows at 9% share): `misheld` KL bottomed at step 8,400 (87.9) then rose to 98.6 (overfitting ~28x repeats); `phone` KL 49.3 -> 48.2 (weaker than `f38a`).
+- `f39c` (12k steps, 82 min, init `f38a_raw`, lr `1e-3`, `/mistakes/` 9% share): `misheld` KL bottomed at step 7,200 (86.9) then rose to 92.2, while erasing `f38a`'s gains (`phone` KL 45.0 -> 49.5, strong 4.89 -> 6.18%; `look` strong 1.93 -> 4.64%; `thingsheld3` 30.0 -> 47.1).
+
+Evaluated on PC: `f38m` (`avg(f37m_raw, f38a_raw)` refitted), `f39m`, `f39c_m` vs `f37n` and `f34m` on `locked_test_v14` (both views, matched recall, paired bootstrap 95% CI vs `f37n`):
+
+| locked v14 (matched recall) | f34m | f37n | f38m | f39m | f39c_m |
+|---|---|---|---|---|---|
+| L1 needless / 5,147 at 96% nude | 68 (1.32%) | **68 (1.32%)** | 82 (1.59%) | 97 (1.88%) | 113 (2.20%, worse) |
+| L1 needless / 5,147 at 98% nude | 141 (2.74%) | 143 (2.78%) | 138 (2.68%) | 139 (2.70%) | 215 (4.18%, **worse** +0.35..+4.77) |
+| L1 needless / 5,147 at 99.5% nude | 372 (7.23%) | 426 (8.28%) | 432 (8.39%) | 451 (8.76%) | 595 (11.56%, **worse** +0.89..+27.65) |
+| L2 neg / L3-clothes at 91% found | 14 / 131 | **15 / 53** | 15 / 65 | 14 / 57 | 12 / 67 |
+| L2 neg / L3-clothes at 95% found | 19 / 166 | 20 / 102 | 22 / 102 | 20 / 100 | 16 / 101 |
+| L2 neg / L3-clothes at 97% found | 22 / 188 | **22 / 124** | 27 / 138 | 24 / 163 | 19 / 143 |
+| L3 neg / modest women at 88% found | 51 / 36 | 57 / 42 | 49 / 34 | 55 / 40 | 49 / 36 |
+
+Real use (396 regions of 118 screens) and all 95 Supabase collector reports with images (pulled 2 Jan 2027 across all 4 dev installs: 90 FP, 15 since 28 Dec, 7 since 31 Dec; 5 FN), balanced thresholds matched to `f37n`'s v14 recall:
+
+| balanced (v14 matched) | real_use L2 (teacher / nn) | FP / 90 L2 (L3) | FP >= 28 Dec / 15 L2 | FN caught / 5 (L2 / L3) |
+|---|---|---|---|---|
+| f34m | 43 (42 / 1) | 20 (37) | 12 | 2 / 3 |
+| **f37n** | 39 (38 / 1) | 14 (37) | 9 | **3 / 4** |
+| f38m | 42 (41 / 1) | 14 (37) | 9 | 2 / 3 |
+| f39m | 42 (40 / 2) | 12 (36) | 8 | 2 / 3 |
+| f39c_m | 41 (39 / 2) | 11 (37) | 6 | **1 / 2** (strict also 1 / 2!) |
+
+- **Verdict: none of `f38m`, `f39m`, `f39c_m` beats `f37n`; keep `f37n` as the best model.**
+- `f38m` and `f39m` are statistical draws with `f37n` on `locked_test_v14` (all L2/L3 CIs cross 0; `f39m` slightly softer at L1 96% `[+0.00, +0.89]`) and both miss 1 more FN report at balanced (`20261230-123617-7756`, `g` drops 0.49 -> 0.30 / 0.24).
+- `f39c_m` clearly regresses: statistically significant L1 nudity drop at 96%, 98% and 99.5%, and collapses FN recall to 1/5 even at strict (`20261227-190027-8e53` drops from `g=0.82` to `0.03`).
+- Of the 12–14 remaining FP reports at balanced L2, 11 are shared by all four models (3 drawings, 3 modest women, 2 no-person, 2 other, 1 dressed man; 7 of the 11 from Instagram).
+
