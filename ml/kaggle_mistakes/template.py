@@ -168,7 +168,7 @@ def main():
         return im.crop((dx, dy, w - dx, h - dy))
 
     A, B = f"mis{PART}", f"misheld{PART}"
-    rng, tally, seen, rows, keep, look, n = random.Random(3 + PART), defaultdict(Counter), set(), {A: [], B: []}, defaultdict(list), [], 0
+    every, rng, tally, seen, rows, keep, look, n = defaultdict(list), random.Random(3 + PART), defaultdict(Counter), set(), {A: [], B: []}, defaultdict(list), [], 0
     at = {k: [0, open(f"{OUT}/{k}_0.bin", "wb")] for k in rows}
 
     def judge(todo):
@@ -215,6 +215,10 @@ def main():
                 tally[g][f"model {j} covers what the teachers cover"] += int(v and (t[2] >= .15 or t[3] >= .265 and t[0] >= .4))
             tally[g]["covered"] += int(covers)
             tally[g]["covered, a part"] += int(covers and files[k][2])
+            every["one"].append(S1[i])
+            every["two"].append(S2[i])
+            every["teachers"].append(t)
+            every["group"].append(g)
             if not clear:
                 continue
             tally[g]["mistakes"] += int(covers)
@@ -263,6 +267,7 @@ def main():
     K = {k: np.array(v) for k, v in keep.items()}
     np.savez_compressed(f"{OUT}/mis_sigs.npz", h64=K["h64"], h256=K["h256"], col=K["col"].astype(np.uint8), paths=K["path"])
     np.savez_compressed(f"{OUT}/mis_scores.npz", paths=K["path"], **{k: K[k] for k in ("one", "two", "teachers", "covers", "each", "gate", "group", "held")})
+    np.savez_compressed(f"{OUT}/mis_every.npz", **{k: np.array(v) for k, v in every.items()})  # no picture: every one that a phone model (nearly) covers, to compare models at the same recall
     with tarfile.open(f"{OUT}/look.tar", "w") as tf:
         for g, i, b in look:
             ti = tarfile.TarInfo(f"{g}_{i}.jpg")
