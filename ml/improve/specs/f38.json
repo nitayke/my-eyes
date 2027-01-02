@@ -1,0 +1,50 @@
+{
+ "name": "f38",
+ "change": "new pictures of food, things, drawn figures, art and shop photos that f37n covers and the teachers do not (ml/kaggle_things), on from f37's weights; the rest is f37's recipe, 24,000 steps",
+ "where": "modal",
+ "hours": 4,
+ "runs": 1,
+ "kernels": [
+  "clean-base",
+  "clean-oi",
+  "long-pack-oi7",
+  "social",
+  "women-p0",
+  "women-p1",
+  "women-p2",
+  "women-p3",
+  "women-p4",
+  "draw-p0",
+  "draw-p1",
+  "draw-p2",
+  "draw-p3",
+  "f36-lists",
+  "things-p0",
+  "things-p1",
+  "things-p2",
+  "things-p3"
+ ],
+ "datasets": [
+  "f27-inputs",
+  "f32-inputs",
+  "f34-state",
+  "teachers-v9",
+  "f37-state",
+  "f38-lists"
+ ],
+ "run": {
+  "packs": "base,oi6,oi7,oi8,oi9p0,oi9p1,app0,app1,app2,app3,soc0,emoji,draw0,draw1,draw2,draw3,women0,women1,women2,women3,women4,things0,things1,things2,things3",
+  "exam_rows": "socheld,drawheld0,drawheld1,drawheld2,drawheld3,womenheld0,womenheld1,womenheld2,womenheld3,womenheld4,thingsheld0,thingsheld1,thingsheld2,thingsheld3",
+  "shares": "/things/=0.1,/women/=0.2,/social/=0.17,/draw/=0.06,/phone_synth_emoji/=0.01",
+  "drop": "drop.json,minors.json,drop32.json,drop34.json,drop36.json,drop38.json",
+  "steps": 24000,
+  "pause": 0,
+  "more": "more38.json",
+  "teachers": "teacher_ft19x6_lp1v9_raw.pt=40:40,teacher_ft20.pt=30:30,teacher_lp2v9.pt=30:30",
+  "strong_heads": "teacher_heads_v10.npz",
+  "init": "f37m_raw.pt"
+ },
+ "alone": true,
+ "files": {},
+ "judge": false
+}
