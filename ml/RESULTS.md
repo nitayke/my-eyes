@@ -3619,3 +3619,24 @@ Real use (396 regions of 118 screens) and all 95 Supabase collector reports with
 - `f39c_m` clearly regresses: statistically significant L1 nudity drop at 96%, 98% and 99.5%, and collapses FN recall to 1/5 even at strict (`20261227-190027-8e53` drops from `g=0.82` to `0.03`).
 - Of the 12–14 remaining FP reports at balanced L2, 11 are shared by all four models (3 drawings, 3 modest women, 2 no-person, 2 other, 1 dressed man; 7 of the 11 from Instagram).
 
+## Complementary stress test set `locked_stress_v1` (2 Jan 2027, 1,142 rows across 14 slices)
+Built to cover blind spots missing from `locked_test_v14` (`ml/fetch_stress_test.py`, `ml/build_stress_manifest.py`, `ml/stress_eval.py`): 757 new Openverse CC + Flickr public-feed photos (SigLIP child gate `p_child < 0.12`, 153 dropped unviewed, 3 more dropped during visual labeling, 11 near-copies dropped, all visually labeled under guide v10), 155 labeled `test_more` Commons photos (90 nude + 65 hard negatives), 90 simulated phone-screen layouts of the new nudity (`nude_more_screen`), and 140 simulated 55% scroll-edge crops (`cut_scroll_pos` / `cut_scroll_neg`). Protected from training in `ml/locked_test.py:locked_paths_and_hashes()`.
+
+Baseline evaluation (app rule, both views `look_inset=0.12`, balanced thresholds):
+
+| slice (n) | f34m L2 | f37n L2 | finding |
+|---|---|---|---|
+| `hands_dough` (78 neg) | 0/78 (0.0%) | 0/78 (0.0%) | Hands/dough/baking are solved |
+| `skin_food_objects` (88 neg) | 1/88 (1.1%) | 1/88 (1.1%) | Skin-toned food/objects are clean |
+| `beach_modest` (86 neg) | 2/86 (2.3%) | 1/86 (1.2%) | Empty beaches / wetsuits are clean |
+| `modest_israeli` (69 neg) | 0/69 (0.0%) | 0/69 (0.0%) | Modest/Israeli street clean (5/5 L2 pos caught) |
+| `drawings_art` (71 neg) | 3/71 (4.2%) | 4/71 (5.6%) | Oil paintings/portraits still trigger L1/L2 |
+| `statues_mannequins` (86 neg) | 7/86 (8.1%) | 7/86 (8.1%) | **Real blind spot**: marble statues & mannequins score `nude` 0.88-0.97 |
+| `men_daily` (86 neg) | 17/86 (19.8%) | 11/86 (12.8%) | **Biggest FP blind spot**: beach volleyball / shirtless men mistaken for women |
+| `nude_more_clean` (90 nude, L1) | 89/90 (98.9%) | 88/90 (97.8%) | Strong L1 on clean photos (90/90 at L2) |
+| `nude_more_screen` (90 nude, L1) | 83/90 (92.2%) | 83/90 (92.2%) | **-5.6 pts L1 drop** when same nudity is inside phone-screen cards |
+| `cut_scroll_pos` (60 L2 pos) | 46/60 (76.7%) | 43/60 (71.7%) | **Fast-scroll cut gap**: 55% edge crops lose ~20-25 pts L2 recall |
+| Total hard negatives (706) | 35 (4.96%) | **31 (4.39%)** | `f37n` beats `f34m` on untouched data |
+| Total L3-only clothes (50) | 24 (48.0%) | **14 (28.0%)** | `f37n` cuts L3-at-L2 covers by 42% at identical L2 recall (113/138, 81.9%) |
+
+
