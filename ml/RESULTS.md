@@ -3585,6 +3585,35 @@ MobileNetV4 conv small, 112 px, FairFace only (86,744 faces, CC BY 4.0), 6 epoch
 - Stays covered: no face to be seen, a face from behind, older children the model is not sure about, nudity from .99.
 - Children in diapers stay out of every set: such pictures are never collected or opened.
 
+## f38: food, things, drawn figures, art and shop photos (1 Jan 2027, Modal L40S, 2.6 h, about $7.5): a draw, not for the app
+- **Why:** the three v9 teachers (with `teacher_heads_v10`) were right on 6 of 8 new wrong covers (spoon of chocolate, a drawing, f104, 3b16, 71e9, db69); e531 is on their edge, and 7eef they would cover at level 2 too. So the student alone is wrong there.
+- **Data:** `ml/kaggle_things` went through about 200,000 public pictures and kept 21,394 after the child gate; f37n covers 4,290 of these. Real food is almost never covered: 58 of 70,000. Training: f37's recipe from `f37m_raw`, 24,000 steps, these pictures 10% of the views.
+- **f38m** = mean of the weights of f38a and f37m, the level-3 rows of the last layer moved over from f37n, `strong` fitted again (calm rows: 8,700 public pictures instead of the PC's lists). Bars for as much found as f37n: .155 / .38 / .485.
+- Locked v14, the 5,288 rows whose pictures are in the cloud, f37n -> f38m, level-3 clothes / needless at the same recall: strict 236 / 64 -> 236 / 79, balanced 119 / 21 -> 128 / 25, relaxed 93 / 16 -> 97 / 17. Nudity found 688 -> 687. Level 3 (balanced) 950 -> 950 found, 84 -> 90 needless. f38a alone is a little worse.
+- 261 held-out pictures of the new kinds: of 186 that the teachers clearly do not cover f37n covers 10, f38m 3 (measured with f38m's first head, bar .355); of the 63 that they cover both find 54. Small numbers. This did not carry over to the reports:
+- **The 8 new wrong covers: 5 stay covered by both** (spoon strong .55 -> .39, bar .38; drawing nude .49 -> .31, bar .18; 71e9 nude .54 -> .37; e531 .50 -> .40; 3b16 .47 -> .48); the other three are covered by neither when both views are averaged. 78 older reports: 5 wrong covers each (one solved, one new).
+- **Lesson:** most scores went the right way, but one run with 45 examples of wrongly covered food is too little. More of the model's own mistakes are needed, not more pictures that it already gets right.
+
+### What limits the phone model on these mistakes (1 Jan 2027, all in the cloud)
+- **Not its size.** Of 1,005 pictures that f37n covers and f38a was trained on, 868 stay covered with both views, and only 117 of those are clear mistakes (teachers: nudity < .05, strong < .1). f38a still covers 6 of the 117, the average f38m 33. On held-out pictures of the same kinds, f37n covers 10 of 186, f38a 3. So it learns them, and the new pictures held only some 500 to 600 real mistakes; averaging with f37 gives a part back.
+- **Not the bar.** From .43 to .53 loses 10 of 514 level-2 pictures, and the spoon (.55-.57) stays covered.
+- **Not the way the app shrinks a picture.** 2x2 sampling with halving against the smooth resize of the training: locked test unchanged (balanced 500/119/21 against 498/118/22); single pictures at the bar do flip (f104, db69, 7eef). Measured as the app shrinks, both f37n and f38m cover 7 of the 8 reports, not 5; 78 older reports: 6 wrong covers and 1 miss against 5 and 0.
+- **A bigger network asked only when the phone model is unsure** (last resort, the user's condition): the three teachers' clear no on f37n's covers, locked test, balanced: found 500 -> 500, nudity 688 -> 688, needless 21 -> 17. 97 of 140 needless covers and 64 of 1,188 right ones lie within 1.5 log-odds of the bar. Not measured on a phone.
+
+## f39: trained on the phone model's clear mistakes only (1-2 Jan 2027, Modal, about $10 of the $20): better only on its own kind; f37n stays
+- **Data:** `ml/kaggle_mistakes`, about 8,700 clear or near mistakes of f37n (the teachers clearly do not cover), 1,316 of them held out. Candidates: f39m (bar of `strong` .37) and f39c_m (.48), balanced level 2; app f37n .43.
+- **Held-out mistakes (1,316):** wrong covers f37n 392, chosen blend 211, at about the same nudity found; the best single run 126, with a few more nude pictures missed.
+- **Fresh pictures nobody was trained on** (`modesty-mistakes-new0..2`: 258,000 film posters, places, shop photos and parts of them; balanced, both views), f37n / f39m / f39c_m:
+  - clear wrong covers 119 / 76 / 33
+  - found, of 2,939 that the teachers cover: 2,298 / 2,314 / 1,931
+  - nudity found, of 487 that the teachers put at .5 or more: 434 / 414 / 325
+  - with the bars moved until both kinds of recall are at least f37n's (fitted on these same pictures, so a little kind to the new ones): 119 / 89 (nudity bar .137, strong .43) / 116
+- **So f39c_m's gain is mostly a higher bar**, and f39m's gain on these kinds (they are the kinds it was trained on) is about a quarter.
+- **The search through all 858,307 pictures of our packs** (`ml/kaggle_score`, free T4, 407 min; clear = teachers' nudity < .05 and strong < .1; balanced, both views): wrong covers outside the lists f39 was trained on: f37n 941, f39m 1,115, f39c_m 864. Of 9,512 pictures of clear nudity uncovered: 349 / 302 / 345. So f39m learned its examples and did not become better elsewhere.
+- **No further run:** the search brings about 1,100 new wrong covers and 300 missed nude pictures out of 858,000, too few, and the locked test and the reports (section "Modal runs f38 and f39") say the same: f37n stays. About $10 of the $20 is unspent.
+- `scores.npz` of that job (version 1) holds the teachers as woman, nude, revealing, strong; the phone models as woman, revealing, nude, strong. `template.py` is corrected since.
+- **Reports:** of the 6 recent pictures that should not be covered f37n covers 5 and the new one 4; older reports 6 errors against 5.
+
 ## Modal runs f38 and f39 (`f38m`, `f39m`, `f39c_m`) vs `f37n` (2 Jan 2027, locked v14, real_use, 95 Supabase reports)
 Four runs on Modal (NVIDIA L40S, ~$11.5 of January's $30 credit; `f39b` left an empty dir with no log):
 - `f38a` (24k steps, 155 min, init `f37m_raw`, lr `2e-3`, added `/things/` 10%, `/women/` 20%, `/social/` 17%, `/draw/` 6%, `teacher_heads_v10`): strong teacher-exam drop across the board (`phone` KL 49.3 -> 45.0, strong 7.43 -> 4.89%; `look` strong 3.60 -> 1.93%; `socheld` 2.43 -> 1.07%; `drawheld1` 27.0 -> 18.2; `thingsheld2` strong 19.32 -> 15.03%), and `phone` KL was still falling at step 24,000.
