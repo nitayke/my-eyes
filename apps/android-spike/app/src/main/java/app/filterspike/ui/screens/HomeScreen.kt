@@ -111,6 +111,8 @@ data class HomeUiState(
     val askLevel: Boolean = false,
     /** Android has not allowed notifications yet and the user was not asked: ask, once, whether to say it when the filter stops. */
     val askNotice: Boolean = false,
+    /** Home has not yet offered the optional family Private DNS setup (spec 4.2.6): offer once after setup. */
+    val askDns: Boolean = false,
     val checkedToday: Int,
     val coveredToday: Int,
     /** null = never. */
@@ -185,6 +187,8 @@ class HomeActions(
     val onPrivateDnsOpen: () -> Unit = {},
     /** Copies the Private DNS family hostname only. */
     val onPrivateDnsCopy: () -> Unit = {},
+    /** Either answer to the one-time Private DNS offer after setup. */
+    val onDnsAnswered: () -> Unit = {},
     /** Opens a mail to us in the phone's mail app. */
     val onContact: () -> Unit = {},
 )
@@ -219,8 +223,13 @@ fun HomeScreen(
     flavorSlot: @Composable () -> Unit = {},
 ) {
     var page by rememberSaveable { mutableStateOf(HomePage.Main) }
+    var dnsFromMain by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = page != HomePage.Main) {
-        page = if (page == HomePage.Metrics || page == HomePage.ExcludedApps || page == HomePage.PrivateDns) HomePage.Settings else HomePage.Main
+        page = when (page) {
+            HomePage.Metrics, HomePage.ExcludedApps -> HomePage.Settings
+            HomePage.PrivateDns -> if (dnsFromMain) HomePage.Main else HomePage.Settings
+            else -> HomePage.Main
+        }
     }
 
     // First open: the lens starts paused and lights up a moment later; afterwards it follows the status.
@@ -256,18 +265,23 @@ fun HomeScreen(
                 HomePage.Main -> MainPage(
                     state, actions, lensOn = state.status == FilterStatus.Running && introDone,
                     playEntrance = playEntrance, scroll = mainScroll, flavorSlot = flavorSlot,
-                    onOpen = { page = it },
+                    onOpen = {
+                        if (it == HomePage.PrivateDns) dnsFromMain = true
+                        page = it
+                    },
                 )
                 HomePage.Settings -> SettingsPage(
                     state, actions,
                     onOpenMetrics = { page = HomePage.Metrics },
                     onOpenExcluded = { page = HomePage.ExcludedApps },
-                    onOpenPrivateDns = { page = HomePage.PrivateDns },
+                    onOpenPrivateDns = { dnsFromMain = false; page = HomePage.PrivateDns },
                 ) {
                     page = HomePage.Main
                 }
                 HomePage.ExcludedApps -> ExcludedAppsPage(state, actions) { page = HomePage.Settings }
-                HomePage.PrivateDns -> PrivateDnsPage(actions) { page = HomePage.Settings }
+                HomePage.PrivateDns -> PrivateDnsPage(actions) {
+                    page = if (dnsFromMain) HomePage.Main else HomePage.Settings
+                }
                 HomePage.Metrics -> MetricsPage(state, actions) { page = HomePage.Settings }
                 HomePage.Info -> InfoPage(state, actions) { page = HomePage.Main }
             }
@@ -350,6 +364,17 @@ private fun MainPage(
                     QuestionCard(
                         stringResource(R.string.home_notice_question), stringResource(R.string.home_notice_sub),
                         R.string.home_notice_yes to { actions.onNotice(true) }, R.string.home_notice_no to { actions.onNotice(false) },
+                    )
+                }
+                AnimatedVisibility(   // one question at a time, after level and notification
+                    visible = state.askDns && !state.askLevel && !state.askNotice && state.status == FilterStatus.Running && !state.backgroundStepPending,
+                    enter = fadeIn(NiMotion.default()) + expandVertically(NiMotion.default()),
+                    exit = fadeOut(NiMotion.default()) + shrinkVertically(NiMotion.default()),
+                ) {
+                    QuestionCard(
+                        stringResource(R.string.home_dns_question), stringResource(R.string.home_dns_sub),
+                        R.string.home_dns_yes to { actions.onDnsAnswered(); onOpen(HomePage.PrivateDns) },
+                        R.string.home_dns_no to actions.onDnsAnswered,
                     )
                 }
                 // The battery note matters once the service is on.

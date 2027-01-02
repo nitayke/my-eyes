@@ -109,6 +109,7 @@ class HomeActivity : AppCompatActivity() {
             onExcludedReset = { prefs.resetExcludedApps(); refresh() },
             onPrivateDnsOpen = { copyPrivateDns(openSettings = true) },
             onPrivateDnsCopy = { copyPrivateDns(openSettings = false) },
+            onDnsAnswered = { prefs.dnsAsked = true; refresh() },
             onContact = ::writeToUs,
         )
 
@@ -234,6 +235,7 @@ class HomeActivity : AppCompatActivity() {
 
     /** Copies the family Private DNS hostname (spec 4.2.6) and optionally opens system DNS settings. */
     private fun copyPrivateDns(openSettings: Boolean) {
+        prefs.dnsAsked = true
         val host = getString(R.string.dns_host)
         val cm = getSystemService(ClipboardManager::class.java)
         cm?.setPrimaryClip(ClipData.newPlainText("Private DNS", host))
@@ -250,6 +252,7 @@ class HomeActivity : AppCompatActivity() {
             level = prefs.modestyLevel,
             askLevel = !prefs.levelChosen,
             askNotice = !prefs.noticeAsked && !StopNotice.mayNotify(this),
+            askDns = !prefs.dnsAsked,
             checkedToday = today.checked,
             coveredToday = today.covered,
             lastCheck = HomeStatus.sinceCheck(Stats.lastCheck(this), System.currentTimeMillis(), ZoneId.systemDefault()),

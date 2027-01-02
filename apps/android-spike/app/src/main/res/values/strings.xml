@@ -324,4 +324,9 @@
     <string name="dns_action_open">העתקת הכתובת ופתיחת ההגדרות</string>
     <string name="dns_action_copy">העתקת הכתובת בלבד</string>
     <string name="dns_copied">הכתובת הועתקה: %1$s</string>
+    <!-- Home, once, right after setup (spec 4.2.6): optional Private DNS offer. -->
+    <string name="home_dns_question">לחסום גם אתרים לא הולמים?</string>
+    <string name="home_dns_sub">הגדרה מובנית בטלפון (DNS פרטי), בלי VPN. אם יש לכם כבר סינון אינטרנט או Wi-Fi מסונן — כדאי לדלג.</string>
+    <string name="home_dns_yes">להגדיר עכשיו</string>
+    <string name="home_dns_no">לא צריך</string>
 </resources>

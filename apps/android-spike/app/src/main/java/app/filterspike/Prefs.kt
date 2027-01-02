@@ -106,6 +106,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("noticeAsked", false)
         set(v) = sp.edit().putBoolean("noticeAsked", v).apply()
 
+    /** Home offered once (after setup) to set up the optional family Private DNS (spec 4.2.6). */
+    var dnsAsked: Boolean
+        get() = sp.getBoolean("dnsAsked", false)
+        set(v) = sp.edit().putBoolean("dnsAsked", v).apply()
+
     /** Cover sensitivity (spec 3.3.9.1). BALANCED = the model's default thresholds. */
     var sensitivity: Sensitivity
         get() = sp.getString("sensitivity", null)?.let { runCatching { Sensitivity.valueOf(it) }.getOrNull() }
