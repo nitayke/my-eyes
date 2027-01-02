@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shareable cache folders: spike's ZIP export and the single cropped photo attached to a user-initiated report email. -->
+<paths>
+    <cache-path name="export" path="export/" />
+    <cache-path name="report_mail" path="report_mail/" />
+</paths>

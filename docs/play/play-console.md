@@ -37,7 +37,7 @@
 > התמונה הבעייתית מכוסה.
 >
 > ✓ הכול על הטלפון: מודל בינה מלאכותית שרץ על המכשיר עצמו. בלי VPN, בלי תעודת הצפנה ובלי שרת שהגלישה עוברת דרכו.
-> ✓ פרטיות מלאה: שום צילום מסך, תמונה או טקסט מהמסך לא נשמרים ולא יוצאים מהטלפון. רק אם תסכימו, נשלחים פעם ביום נתונים מצטברים בלי שום מזהה, כדי לשפר את הדיוק (אפשר להתחרט בכל רגע ולראות בהגדרות בדיוק מה נשלח).
+> ✓ פרטיות מלאה: שום צילום מסך, תמונה או טקסט מהמסך לא נשמרים ולא יוצאים מהטלפון מעצמם. רק אם תבחרו לדווח על כיסוי מיותר אחרי שחשפתם תמונה, התמונה הזו בלבד תצורף לטיוטת מייל באפליקציית המייל שלכם. בנוסף, רק אם תסכימו, נשלחים פעם ביום נתונים מצטברים בלי שום מזהה, כדי לשפר את הדיוק (אפשר להתחרט בכל רגע ולראות בהגדרות בדיוק מה נשלח).
 > ✓ שלוש רמות סינון, מעירום בלבד ועד סינון מורחב, ובורר רגישות.
 > ✓ בלי כיסויים בבנקים: באפליקציות בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.
 > ✓ בשליטה שלכם: אפשר לכבות את הסינון בכל רגע בהגדרות הנגישות, ולהסיר את האפליקציה כרגיל.
@@ -46,7 +46,7 @@
 > כדי לראות מה מוצג על המסך ולכסות תמונות בזמן אמת, האפליקציה משתמשת ב-API של שירותי הנגישות
 > של אנדרואיד. השירות מצלם את האפליקציה הפתוחה כשהמסך משתנה, וקורא את רשימת החלונות ואת מבנה
 > החלון (איפה יש תמונות). הצילום נבדק על הטלפון ונמחק מיד. שום צילום מסך, תמונה או טקסט
-> מהמסך לא נשמרים ולא נשלחים.
+> מהמסך לא נשמרים ולא נשלחים מעצמם (החריג היחיד הוא ביוזמתכם: כפתור דיווח על תמונה שכבר חשפתם מצרף אותה בלבד לטיוטת מייל באפליקציית המייל שלכם).
 > רק אם תסכימו, נאספים דרך השירות ונשלחים אלינו פעם ביום: אפליקציות מותקנות (עד 6, מתוך רשימה קבועה של אפליקציות
 > נפוצות, המובילות במספר הכיסויים), נתוני אבחון, נתוני ביצועים, ופעולות באפליקציה כמו מספר הכיסויים והלחיצות. המטרה: למדוד
 > כיסויים מיותרים, לשפר את הדיוק ולמצוא תקלות.
@@ -141,8 +141,8 @@ No (אין שימוש). אם Play שואל על `AD_ID`: האפליקציה לא
 > and draws opaque cover overlays (TYPE_ACCESSIBILITY_OVERLAY) over images that match the filter
 > level the user chose. The window list and the foreground package name are used only to capture
 > the right window and to show no overlay at all in banking, payment, health and government apps.
-> Screenshots are processed in memory and discarded immediately. Screenshots and screen content are never stored,
-> transmitted or shared. Only if the user agrees (a separate consent page), aggregated daily data is
+> Screenshots are processed in memory and discarded immediately. Screenshots and screen content are never stored in the background,
+> transmitted automatically or shared. The sole exception is user-initiated: after the user reveals a falsely covered photo, a mail-report button appears next to "cover again"; tapping it captures and crops only that photo to a single temporary cache file and opens a draft in the user's own email app (sent only if the user taps Send). Only if the user agrees (a separate consent page), aggregated daily data is
 > sent once a day: numbers of covers, taps that reveal or re-cover an image, scan times, CPU seconds used by the app, screen-on minutes while filtering,
 > scans made while the phone was thermally throttled, app and Android version,
 > phone model, filter level and days since install. Covers, reveals and re-covers are counted separately for up to six

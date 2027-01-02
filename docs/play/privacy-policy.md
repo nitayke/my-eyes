@@ -4,11 +4,11 @@
 > הפרטים בסוגריים המרובעים, ולהדביק את הכתובת ב-Play Console ובקבוע `PRIVACY_POLICY_URL`
 > ב-`HomeActivity.kt`. השם "עיניי" בלי "(בטא)" מ-24 בדצמבר 2026 (spec 8.1). כשמשנים שם, מעדכנים גם כאן.
 
-**עדכון אחרון:** 29 בדצמבר 2026 · **מפתח:** נתאי קסנר · **יצירת קשר:** enay.app@gmail.com
+**עדכון אחרון:** 3 בינואר 2027 · **מפתח:** נתאי קסנר · **יצירת קשר:** enay.app@gmail.com
 
 ## בקצרה
 האפליקציה מכסה תמונות לא צנועות על המסך. כל הבדיקה נעשית על הטלפון עצמו. **שום צילום מסך,
-תמונה או טקסט מהמסך לא נשמר ולא יוצא מהטלפון.** הרשאת האינטרנט של האפליקציה משמשת לדבר אחד
+תמונה או טקסט מהמסך לא נשמר ולא יוצא מהטלפון מעצמו.** החריג היחיד הוא דיווח יזום על טעות: אם חשפתם תמונה שכוסתה בטעות ולחצתם על כפתור הדיווח שלידה, האפליקציה מצלמת וחותכת את התמונה הזו בלבד לקובץ זמני ומצרפת אותה לטיוטת מייל באפליקציית המייל שלכם, שנשלחת רק אם אתם לוחצים על שליחה. הרשאת האינטרנט של האפליקציה משמשת לדבר אחד
 בלבד: רק אם הסכמת לכך, פעם ביום נשלחים נתונים מצטברים על השימוש באפליקציה, בלי
 שום מזהה (ראו "נתונים סטטיסטיים בהסכמה").
 
@@ -31,9 +31,8 @@
 המטרה: מדידת כיסויים מיותרים, שיפור הדיוק ואיתור תקלות ואיטיות. הפירוט המלא בפרק "נתונים סטטיסטיים בהסכמה".
 
 **מה לא נעשה:**
-- אין שמירה של צילומי מסך או תמונות, לא בטלפון ולא בשום מקום אחר.
-- שום תמונה או טקסט שהשירות רואה לא נשלחים מהטלפון, ואין שיתוף עם צד שלישי. הדבר היחיד שיכול לצאת
-  מהטלפון הוא הנתונים המצטברים שמתוארים בהמשך, ורק אם בחרת בזה.
+- אין שמירה של צילומי מסך או תמונות ברקע, לא בטלפון ולא בשרת. החריג היחיד הוא לפי בקשה מפורשת שלך: כשלוחצים על כפתור הדיווח שליד תמונה שכבר חשפת, נשמר זמנית קובץ אחד של התמונה החתוכה בלבד כדי לצרף אותו לטיוטת מייל באפליקציית המייל שלך, והוא נמחק בניקוי הבא או בהפעלה מחדש של השירות.
+- שום תמונה או טקסט שהשירות רואה לא נשלחים מהטלפון מעצמם, ואין שיתוף עם צד שלישי. הדבר היחיד שהאפליקציה עצמה שולחת הוא הנתונים המצטברים שמתוארים בהמשך, ורק אם בחרת בזה.
 - השירות לא קורא את מה שמקלידים ולא משנה הגדרות; הוא לא מבצע פעולות בשם המשתמש, מלבד שתי פעולות קבועות ורק לפי בחירת המשתמש: דילוג אוטומטי על סרטון קצר שכוסה (כבוי כברירת מחדל), וחזרה ממסך מוגן מצילום כשהמשתמש בוחר "חזרה".
 - באפליקציות של בנקים, תשלומים, קופות חולים ושירותי ממשלה לא מוצג שום כיסוי.
 
@@ -80,8 +79,8 @@
 
 ## איסוף ושיתוף מידע
 מלבד הנתונים הסטטיסטיים בהסכמה שלמעלה, האפליקציה לא אוספת מידע, לא משתמשת בפרסומות, ולא
-משתמשת בכלי אנליטיקה או דיווח קריסות של צד שלישי. אם תשלחו לנו משוב במייל,
-נשתמש בו רק כדי לשפר את האפליקציה.
+משתמשת בכלי אנליטיקה או דיווח קריסות של צד שלישי. אם תשלחו לנו משוב או דיווח על כיסוי מיותר במייל (כולל תמונה שבחרתם לצרף),
+נשתמש בו רק כדי לשפר את הדיוק של האפליקציה ולא נעביר אותו לצד שלישי.
 
 ## כיבוי והסרה
 אפשר לכבות את השירות בכל רגע בהגדרות > נגישות, לבטל את ההסכמה בתוך האפליקציה, ולהסיר את
@@ -98,10 +97,10 @@
 
 # Privacy Policy – Enay
 
-**Last updated:** 29 December 2026 · **Developer:** נתאי קסנר · **Contact:** enay.app@gmail.com
+**Last updated:** 3 January 2027 · **Developer:** נתאי קסנר · **Contact:** enay.app@gmail.com
 
 **Summary.** The app covers immodest images on the screen. All analysis happens on the device.
-**No screenshot, image or on-screen text is stored or leaves the device.** The app's internet
+**No screenshot, image or on-screen text is stored or leaves the device on its own.** The sole exception is a user-initiated false-cover report: if the user reveals a covered photo and taps the mail-report button next to it, the app captures and crops only that photo to a single temporary cache file and attaches it to a draft in the user's own email app, which is sent only if the user chooses to send it. The app's internet
 permission is used for one thing only: only if the user agrees, aggregated daily
 data is sent once a day, with no identifier (see "Optional statistics").
 
@@ -117,8 +116,8 @@ first, and the service does nothing until the user accepts it.
 - *Collected through the service and sent, only if the user agrees:* installed apps (up to 6 a day, from a fixed list),
   diagnostics, other app performance data and app interactions. Purpose: measuring needless covers, improving accuracy and
   finding faults and slowness. Full details are under "Optional statistics".
-- *Not done:* screenshots and images are never stored or transmitted; no image or text the service
-  sees is sent or shared with third parties; the service does not read typed text or change settings, and does not perform
+- *Not done:* screenshots and images are never stored in the background or transmitted automatically; the sole exception is when the user reveals a falsely covered photo and taps the mail-report button next to it, in which case only that cropped photo is saved to one temporary cache file and handed to the user's email app to review and send. No image or text the service
+  sees is sent automatically or shared with third parties; the service does not read typed text or change settings, and does not perform
   actions for the user except two fixed actions, both only on the user's choice: optional auto-skip on covered short
   videos (off by default), and the system Back action when the user chooses "Back" on a screenshot-protected screen; no overlay is shown in banking, payment, health-fund and government apps.
 

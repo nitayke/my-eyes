@@ -368,12 +368,69 @@ class FilterService : AccessibilityService() {
         DailyMetrics.onFilterStarted(this)
         Metrics.init(this)
         Stats.markActive(this)
-        overlay = Overlay(this, scroll.path, side, pkgNow = { currentPkg }) { onTouch() }
+        ReportMail.clearCache(this)
+        overlay = Overlay(
+            this, scroll.path, side,
+            pkgNow = { currentPkg },
+            onReport = if (getString(R.string.contact_email).isNotEmpty()) ::reportRevealedPhoto else null,
+        ) { onTouch() }
         secureGate = SecureGate(this)
         overlay.attach()
         loadModels()
         FlavorHooks.onServiceStarted(this)
         return true
+    }
+
+    private var reportMailBusy = false
+
+    /**
+     * User tapped the mail-report button next to "cover again" on a revealed photo.
+     * Captures one fresh frame on demand, crops strictly to [screenRect], writes a single
+     * overwritten cache file, and opens the phone's mail app for the user to review and send.
+     */
+    private fun reportRevealedPhoto(cover: CoverRect, screenRect: Rect) {
+        if (!started || !prefs.consented || excluded || isExcluded(currentPkg) || reportMailBusy) return
+        reportMailBusy = true
+        overlay.hideButtonsForReport()
+        fun fail() {
+            reportMailBusy = false
+            if (started) overlay.showNotice(getString(R.string.report_mail_failed))
+        }
+        fun takeOnce(retried: Boolean) {
+            if (!started || !prefs.consented || excluded || isExcluded(currentPkg)) {
+                reportMailBusy = false
+                return
+            }
+            val display = displayBounds()
+            val win = if (!usesDisplayCapture()) windowToScan(windows) else null
+            val winBounds = if (win != null) Rect().also { win.getBoundsInScreen(it) } else display
+            val onCaptured: (Bitmap?, String?) -> Unit = { bmp, err ->
+                if (bmp == null) {
+                    if (err == "throttled" && !retried && started) {
+                        main.postDelayed({ takeOnce(retried = true) }, CAPTURE_GAP_MS)
+                    } else {
+                        fail()
+                    }
+                } else {
+                    captureWorker.execute {
+                        val file = try {
+                            ReportMail.savePhoto(this, bmp, screenRect, winBounds)
+                        } finally {
+                            bmp.recycle()
+                        }
+                        main.post {
+                            reportMailBusy = false
+                            if (!started) return@post
+                            if (file != null) ReportMail.openMail(this, file, prefs, cover.why)
+                            else overlay.showNotice(getString(R.string.report_mail_failed))
+                        }
+                    }
+                }
+            }
+            if (win != null) captureWindow(win.id, onCaptured) else captureDisplay(onCaptured)
+        }
+        val wait = max(captureWait(), if (usesDisplayCapture()) VEIL_DOWN_SETTLE_MS else 0L)
+        if (wait > 0L) main.postDelayed({ takeOnce(retried = false) }, wait) else takeOnce(retried = false)
     }
 
     // ---- collector flavor: error reports (spec 6.2.7); no-ops elsewhere ----------------------
@@ -492,6 +549,8 @@ class FilterService : AccessibilityService() {
     private fun stopFiltering() {
         if (!started) return
         started = false
+        reportMailBusy = false
+        ReportMail.clearCache(this)
         DailyMetrics.onFilterStopped(this)
         FlavorHooks.onServiceStopped(this)
         if (screenOffRegistered) {
@@ -517,6 +576,8 @@ class FilterService : AccessibilityService() {
         val wasStarted = started
         instance = null
         started = false
+        reportMailBusy = false
+        ReportMail.clearCache(this)
         StopNotice.onStopped(this)
         DailyMetrics.onFilterStopped(this)
         DailyMetrics.flush(this)

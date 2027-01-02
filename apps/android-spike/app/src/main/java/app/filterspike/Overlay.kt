@@ -49,6 +49,8 @@ class Overlay(
     private val side: SideScroll,
     /** The app on screen now, for the opt-in metrics' per-app split ([ReportApps]; any other app is "other"). */
     private val pkgNow: () -> String = { "" },
+    /** User tapped the mail-report button next to "cover again" on a revealed photo. */
+    private val onReport: ((CoverRect, Rect) -> Unit)? = null,
     private val onTouchDown: () -> Unit,
 ) {
 
@@ -85,14 +87,18 @@ class Overlay(
     val opened = RevealedPhotos()
     private val buttonPx = (BUTTON_DP * density).toInt()
     private val buttons = List(MAX_BUTTONS) { RevealButton(context, ::onButton, ::onButtonDown) }
-    private val buttonParams = List(MAX_BUTTONS) {
-        LP(buttonPx, buttonPx, LP.TYPE_ACCESSIBILITY_OVERLAY,
-            LP.FLAG_NOT_FOCUSABLE or LP.FLAG_LAYOUT_IN_SCREEN or LP.FLAG_LAYOUT_NO_LIMITS or LP.FLAG_NOT_TOUCHABLE,
-            PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.TOP or Gravity.START
-            fitInsetsTypes = 0
-            layoutInDisplayCutoutMode = LP.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-        }
+    private val buttonParams = List(MAX_BUTTONS) { makeButtonParams() }
+    /** Mail-report buttons: shown only next to "cover again" on an already-revealed photo (never on sure nudity). */
+    private val reportButtons = List(MAX_BUTTONS) { ReportButton(context, ::onReportButton, ::onButtonDown) }
+    private val reportButtonParams = List(MAX_BUTTONS) { makeButtonParams() }
+    private fun makeButtonParams() = LP(
+        buttonPx, buttonPx, LP.TYPE_ACCESSIBILITY_OVERLAY,
+        LP.FLAG_NOT_FOCUSABLE or LP.FLAG_LAYOUT_IN_SCREEN or LP.FLAG_LAYOUT_NO_LIMITS or LP.FLAG_NOT_TOUCHABLE,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+        fitInsetsTypes = 0
+        layoutInDisplayCutoutMode = LP.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
     }
     private var buttonsShown = false
     private var eyeExplained = false
@@ -196,6 +202,7 @@ class Overlay(
         try {
             add(rectView, rectParams)
             for (i in buttons.indices) { buttons[i].visibility = View.GONE; add(buttons[i], buttonParams[i]) }
+            for (i in reportButtons.indices) { reportButtons[i].visibility = View.GONE; add(reportButtons[i], reportButtonParams[i]) }
             add(veilView, veilParams)   // added after rects and buttons, so it sits above them
             add(touchView, touchParams)
             add(noticeView, noticeParams)   // last: above the curtain
@@ -225,6 +232,7 @@ class Overlay(
         hideButtons()
         main.removeCallbacks(placeButtonsRunnable)
         for (b in buttons) runCatching { wm.removeView(b) }
+        for (rb in reportButtons) runCatching { wm.removeView(rb) }
         revealed.clear()
         covers = emptyList()
         FlavorHooks.onCoversCleared()
@@ -450,7 +458,7 @@ class Overlay(
         // Wait while covers are still gliding or the scroll path has not settled yet.
         if (ticking || path.moving(now) || side.path.moving(now)) { scheduleButtons(); return }
         // Never rebind a button under the finger (a hold in progress would switch photos).
-        if (buttons.any { it.busy }) { scheduleButtons(); return }
+        if (buttons.any { it.busy } || reportButtons.any { it.busy }) { scheduleButtons(); return }
         continuousScroll = false
         val screen = wm.currentWindowMetrics.bounds
         val offset = path.offset(android.os.SystemClock.uptimeMillis().toDouble())
@@ -466,13 +474,15 @@ class Overlay(
             .take(MAX_BUTTONS).toList()
         for (i in buttons.indices) {
             val b = buttons[i]; val p = buttonParams[i]
+            val rb = reportButtons[i]; val rp = reportButtonParams[i]
             val pick = picks.getOrNull(i)
-            if (pick == null) { hideButton(b, p); continue }
+            if (pick == null) { hideButton(b, p); hideReportButton(rb, rp); continue }
             val (c, r) = pick
             // In a gallery the button is smaller and sits closer to the corner, so a screen of covers stays calm. The window keeps its size.
             val small = minOf(r.width(), r.height()) < SMALL_COVER_DP * density
             val inset = if (small) 0 else (BUTTON_INSET_DP * density).toInt()
-            b.bind(c, when { isRevealed(c) -> RevealMode.RECOVER; c.sure -> RevealMode.HOLD
+            val revealedNow = isRevealed(c)
+            b.bind(c, when { revealedNow -> RevealMode.RECOVER; c.sure -> RevealMode.HOLD
                 else -> RevealMode.REVEAL }, small)
             val x = r.left + inset; val y = r.bottom - inset - buttonPx
             val wasTouchable = p.flags and LP.FLAG_NOT_TOUCHABLE == 0
@@ -483,6 +493,21 @@ class Overlay(
             if (b.visibility != View.VISIBLE) {
                 b.alpha = 0f; b.visibility = View.VISIBLE
                 b.animate().alpha(1f).setDuration(BUTTON_FADE_MS).start()
+            }
+            if (ReportMail.shouldShowReportButton(revealedNow, c.sure, onReport != null, r.width(), buttonPx)) {
+                rb.bind(c, Rect(r), small)
+                val rx = minOf(x + buttonPx, screen.right - buttonPx)
+                val rbTouchable = rp.flags and LP.FLAG_NOT_TOUCHABLE == 0
+                if (rp.x != rx || rp.y != y || !rbTouchable) {
+                    rp.x = rx; rp.y = y; rp.flags = rp.flags and LP.FLAG_NOT_TOUCHABLE.inv()
+                    runCatching { wm.updateViewLayout(rb, rp) }
+                }
+                if (rb.visibility != View.VISIBLE) {
+                    rb.alpha = 0f; rb.visibility = View.VISIBLE
+                    rb.animate().alpha(1f).setDuration(BUTTON_FADE_MS).start()
+                }
+            } else {
+                hideReportButton(rb, rp)
             }
         }
         buttonsShown = picks.isNotEmpty()
@@ -506,10 +531,29 @@ class Overlay(
         runCatching { wm.updateViewLayout(b, p) }
     }
 
+    private fun hideReportButton(rb: ReportButton, rp: LP) {
+        if (rb.visibility == View.GONE) return
+        rb.cancelPress(); rb.animate().cancel(); rb.visibility = View.GONE
+        rp.flags = rp.flags or LP.FLAG_NOT_TOUCHABLE
+        runCatching { wm.updateViewLayout(rb, rp) }
+    }
+
     private fun hideButtons() {
         if (!buttonsShown) return
         buttonsShown = false
-        for (i in buttons.indices) hideButton(buttons[i], buttonParams[i])
+        for (i in buttons.indices) {
+            hideButton(buttons[i], buttonParams[i])
+            hideReportButton(reportButtons[i], reportButtonParams[i])
+        }
+    }
+
+    /** Hides reveal and report buttons right before a report capture (also keeps them out of API 30-33 display captures). */
+    fun hideButtonsForReport() = hideButtons()
+
+    private fun onReportButton(rb: ReportButton) {
+        val c = rb.target ?: return
+        val r = rb.screenRect ?: return
+        onReport?.invoke(c, Rect(r))
     }
 
     private fun onButtonDown() { ownTouchAt = android.os.SystemClock.uptimeMillis() }
@@ -855,6 +899,70 @@ class Overlay(
                 })
                 start()
             }
+        }
+    }
+
+    /** Small round mail button shown next to "cover again" on a revealed photo, to email a false-cover report. */
+    private inner class ReportButton(
+        context: Context, private val onAction: (ReportButton) -> Unit, private val onDown: () -> Unit,
+    ) : View(context) {
+        var target: CoverRect? = null; private set
+        var screenRect: Rect? = null; private set
+        private val d = density
+        private var small = false
+        private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        private val mail = context.getDrawable(R.drawable.ic_mail)!!.mutate().apply { setTint(ON_PHOTO.icon) }
+        private var pressed0 = false
+        val busy get() = pressed0 && visibility == View.VISIBLE
+
+        fun bind(c: CoverRect, rect: Rect, small: Boolean) {
+            target = c
+            screenRect = rect
+            if (this.small != small) { this.small = small; invalidate() }
+            contentDescription = context.getString(R.string.report_photo_mail)
+        }
+
+        fun cancelPress() {
+            if (pressed0) { pressed0 = false; invalidate() }
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val cx = width / 2f; val cy = height / 2f
+            val r = (if (small) SMALL_DISC_DP else DISC_DP) * d / 2
+            disc.color = if (pressed0) ON_PHOTO.pressed else ON_PHOTO.disc
+            canvas.drawCircle(cx, cy, r, disc)
+            if (ON_PHOTO.edge != 0) {
+                stroke.strokeWidth = 1 * d; stroke.color = ON_PHOTO.edge
+                canvas.drawCircle(cx, cy, r, stroke)
+            }
+            val s = ((if (small) SMALL_ICON_DP else ICON_DP) * d).toInt()
+            mail.setBounds((cx - s / 2).toInt(), (cy - s / 2).toInt(), (cx + s / 2).toInt(), (cy + s / 2).toInt())
+            mail.draw(canvas)
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    onDown()
+                    pressed0 = true; invalidate()
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val slop = 8 * d
+                    if (e.x < -slop || e.y < -slop || e.x > width + slop || e.y > height + slop) cancelPress()
+                }
+                MotionEvent.ACTION_UP -> {
+                    val wasPressed = pressed0
+                    if (wasPressed) {
+                        pressed0 = false; invalidate()
+                        performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+                        onAction(this)
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> cancelPress()
+            }
+            return true
         }
     }
 
