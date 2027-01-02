@@ -107,11 +107,9 @@ data class HomeUiState(
     /** The filter worked on this phone before: when it is off now, it was turned off, and the setup steps stay away. */
     val ranBefore: Boolean,
     val level: Int,
-    /** The user never said whether the level the app came with fits: ask, once. */
-    val askLevel: Boolean = false,
     /** Android has not allowed notifications yet and the user was not asked: ask, once, whether to say it when the filter stops. */
     val askNotice: Boolean = false,
-    /** Home has not yet offered the optional family Private DNS setup (spec 4.2.6): offer once after setup. */
+    /** Home has not yet offered the optional family Private DNS setup (spec 4.2.6): offer once after initial use. */
     val askDns: Boolean = false,
     val checkedToday: Int,
     val coveredToday: Int,
@@ -159,8 +157,6 @@ class HomeActions(
     val onBatterySettings: () -> Unit,
     val onBatteryLater: () -> Unit = {},
     val onLevel: (Int) -> Unit,
-    /** Either answer to the one-time question about the level. */
-    val onLevelAnswered: () -> Unit = {},
     val onBlurCovers: (Boolean) -> Unit,
     val onRevealButton: (Boolean) -> Unit,
     val onAutoSkip: (Boolean) -> Unit,
@@ -346,18 +342,7 @@ private fun MainPage(
             Spacer(Modifier.height(36.dp))
             Column(verticalArrangement = Arrangement.spacedBy(NiDimens.SectionGap)) {
                 AnimatedVisibility(
-                    visible = state.askLevel && state.status == FilterStatus.Running && !state.backgroundStepPending,
-                    enter = fadeIn(NiMotion.default()) + expandVertically(NiMotion.default()),
-                    exit = fadeOut(NiMotion.default()) + shrinkVertically(NiMotion.default()),
-                ) {
-                    QuestionCard(
-                        stringResource(R.string.home_level_question, state.level, stringResource(levelTitle(state.level))), null,
-                        R.string.home_level_keep to actions.onLevelAnswered,
-                        R.string.home_level_choose to { actions.onLevelAnswered(); onOpen(HomePage.Settings) },
-                    )
-                }
-                AnimatedVisibility(   // one question at a time
-                    visible = state.askNotice && !state.askLevel && state.status == FilterStatus.Running && !state.backgroundStepPending,
+                    visible = state.askNotice && state.status == FilterStatus.Running && !state.backgroundStepPending,
                     enter = fadeIn(NiMotion.default()) + expandVertically(NiMotion.default()),
                     exit = fadeOut(NiMotion.default()) + shrinkVertically(NiMotion.default()),
                 ) {
@@ -366,8 +351,8 @@ private fun MainPage(
                         R.string.home_notice_yes to { actions.onNotice(true) }, R.string.home_notice_no to { actions.onNotice(false) },
                     )
                 }
-                AnimatedVisibility(   // one question at a time, after level and notification
-                    visible = state.askDns && !state.askLevel && !state.askNotice && state.status == FilterStatus.Running && !state.backgroundStepPending,
+                AnimatedVisibility(   // one question at a time, after notification and after initial use
+                    visible = state.askDns && !state.askNotice && state.status == FilterStatus.Running && !state.backgroundStepPending,
                     enter = fadeIn(NiMotion.default()) + expandVertically(NiMotion.default()),
                     exit = fadeOut(NiMotion.default()) + shrinkVertically(NiMotion.default()),
                 ) {

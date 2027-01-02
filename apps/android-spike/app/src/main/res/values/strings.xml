@@ -186,10 +186,6 @@
     <string name="level_3_title">מורחב</string>
     <string name="level_3_desc">גם תמונות פחות צנועות.</string>
     <string name="home_level_hint">אפשר לשנות בכל רגע</string>
-    <!-- Home, once, after the setup: does the level the app came with fit? %1$d = level number, %2$s = its title. -->
-    <string name="home_level_question">הסינון עובד ברמה %1$d, %2$s. מתאים לכם?</string>
-    <string name="home_level_keep">כן, מתאים</string>
-    <string name="home_level_choose">לבחור רמה</string>
     <string name="home_options_title">אפשרויות</string>
     <string name="home_blur_covers">כיסוי מטושטש</string>
     <string name="home_blur_covers_sub">במקום מלבן אטום</string>
