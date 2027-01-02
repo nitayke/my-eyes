@@ -75,6 +75,8 @@ def train(job: str, name: str, sources: list, hours: float):
     if os.path.exists(f"{keep}/FINISHED") or spent > hours * 3600:
         print("finished before, or its time is over:", round(spent), "s", flush=True)
         return
+    for f in glob.glob("/kaggle/input/*"):  # a second training in the same container finds the links of the first
+        os.unlink(f)
     for s in sources:  # only the sources of this spec: the template looks for file names everywhere below /kaggle/input
         os.symlink(f"{K}/{s}", f"/kaggle/input/{s}")
     if os.path.isdir(f"{keep}/out"):
