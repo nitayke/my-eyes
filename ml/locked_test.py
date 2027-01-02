@@ -280,7 +280,7 @@ def locked_paths_and_hashes():
     """For training-side guards: every path and sha1 of every locked version."""
     import glob
     paths, hashes = set(), set()
-    for m in glob.glob("ml/locked_test_v*.jsonl"):
+    for m in glob.glob("ml/locked_test_v*.jsonl") + glob.glob("ml/locked_stress_*.jsonl"):
         for l in open(m, encoding="utf-8"):
             if l.strip():
                 r = json.loads(l)

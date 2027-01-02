@@ -107,7 +107,7 @@ def main():
                     for m in ask:
                         ask[m] = ask[m] + (u @ h[f"{m}_{n}_w"] + h[f"{m}_{n}_b"]) / len(MIX)
             s = torch.stack([z[:, 6], z[:, 7]] + [h[f"{m}_cal"][0] * v.float() + h[f"{m}_cal"][1] for m, v in ask.items()]).amax(0)
-            r.append(torch.sigmoid(torch.stack([z[:, 0], z[:, 4], z[:, 2], s], 1)))
+            r.append(torch.sigmoid(torch.stack([z[:, 0], z[:, 2], z[:, 4], s], 1)))
             r, k = torch.stack(r, 1).cpu().numpy(), k.numpy()
             out[k[k >= 0]] = r[k >= 0]
             count[0] += len(k)

@@ -101,6 +101,7 @@ and opaque overlays cover what it finds. No image ever leaves the device in user
   screens, suspected nudity, private chats), and no Kaggle/Supabase/Play credentials on such a machine.
 - The user's own phone dumps stay on the PC (under `apps/android-spike/tools/build/`, gitignored); his own screen
   regions MAY go to Gemini for labels (user, 7 Dec 2026). Never other people's chats.
+- **Cloud-first data storage (user, 2 Jan 2027):** all public/sanitized training and test datasets must live centrally in the cloud (Cloudflare R2 via `ml/r2_sync.py`, credentials in `~/.config/r2/env`, never printed or committed). Do not treat this PC as the primary store for new datasets; keep only temporary caches and PC-only private phone data locally, and upload new public datasets to R2 right after gating.
 - **Any source of images is allowed for training and test sets, porn datasets included (user, 27 Dec 2026).** What stays: the child gate runs on
   everything new before anybody looks at it, and anything that may show a minor is dropped unviewed. The rules above on private chats, friends' and other
   people's phones stay too (details: `ml/CLAUDE.md`).

@@ -3600,7 +3600,7 @@ MobileNetV4 conv small, 112 px, FairFace only (86,744 faces, CC BY 4.0), 6 epoch
 - **Not the way the app shrinks a picture.** 2x2 sampling with halving against the smooth resize of the training: locked test unchanged (balanced 500/119/21 against 498/118/22); single pictures at the bar do flip (f104, db69, 7eef). Measured as the app shrinks, both f37n and f38m cover 7 of the 8 reports, not 5; 78 older reports: 6 wrong covers and 1 miss against 5 and 0.
 - **A bigger network asked only when the phone model is unsure** (last resort, the user's condition): the three teachers' clear no on f37n's covers, locked test, balanced: found 500 -> 500, nudity 688 -> 688, needless 21 -> 17. 97 of 140 needless covers and 64 of 1,188 right ones lie within 1.5 log-odds of the bar. Not measured on a phone.
 
-## f39: trained on the phone model's clear mistakes only (1-2 Jan 2027, Modal, about $10 of the $20): better, but less than it first looked; not in the app
+## f39: trained on the phone model's clear mistakes only (1-2 Jan 2027, Modal, about $10 of the $20): better only on its own kind; f37n stays
 - **Data:** `ml/kaggle_mistakes`, about 8,700 clear or near mistakes of f37n (the teachers clearly do not cover), 1,316 of them held out. Candidates: f39m (bar of `strong` .37) and f39c_m (.48), balanced level 2; app f37n .43.
 - **Held-out mistakes (1,316):** wrong covers f37n 392, chosen blend 211, at about the same nudity found; the best single run 126, with a few more nude pictures missed.
 - **Fresh pictures nobody was trained on** (`modesty-mistakes-new0..2`: 258,000 film posters, places, shop photos and parts of them; balanced, both views), f37n / f39m / f39c_m:
@@ -3608,5 +3608,72 @@ MobileNetV4 conv small, 112 px, FairFace only (86,744 faces, CC BY 4.0), 6 epoch
   - found, of 2,939 that the teachers cover: 2,298 / 2,314 / 1,931
   - nudity found, of 487 that the teachers put at .5 or more: 434 / 414 / 325
   - with the bars moved until both kinds of recall are at least f37n's (fitted on these same pictures, so a little kind to the new ones): 119 / 89 (nudity bar .137, strong .43) / 116
-- **So f39c_m's gain is mostly a higher bar**, and f39m's real gain is about a quarter fewer wrong covers.
+- **So f39c_m's gain is mostly a higher bar**, and f39m's gain on these kinds (they are the kinds it was trained on) is about a quarter.
+- **The search through all 858,307 pictures of our packs** (`ml/kaggle_score`, free T4, 407 min; clear = teachers' nudity < .05 and strong < .1; balanced, both views): wrong covers outside the lists f39 was trained on: f37n 941, f39m 1,115, f39c_m 864. Of 9,512 pictures of clear nudity uncovered: 349 / 302 / 345. So f39m learned its examples and did not become better elsewhere.
+- **No further run:** the search brings about 1,100 new wrong covers and 300 missed nude pictures out of 858,000, too few, and the locked test and the reports (section "Modal runs f38 and f39") say the same: f37n stays. About $10 of the $20 is unspent.
+- `scores.npz` of that job (version 1) holds the teachers as woman, nude, revealing, strong; the phone models as woman, revealing, nude, strong. `template.py` is corrected since.
 - **Reports:** of the 6 recent pictures that should not be covered f37n covers 5 and the new one 4; older reports 6 errors against 5.
+
+## Modal runs f38 and f39 (`f38m`, `f39m`, `f39c_m`) vs `f37n` (2 Jan 2027, locked v14, real_use, 95 Supabase reports)
+Four runs on Modal (NVIDIA L40S, ~$11.5 of January's $30 credit; `f39b` left an empty dir with no log):
+- `f38a` (24k steps, 155 min, init `f37m_raw`, lr `2e-3`, added `/things/` 10%, `/women/` 20%, `/social/` 17%, `/draw/` 6%, `teacher_heads_v10`): strong teacher-exam drop across the board (`phone` KL 49.3 -> 45.0, strong 7.43 -> 4.89%; `look` strong 3.60 -> 1.93%; `socheld` 2.43 -> 1.07%; `drawheld1` 27.0 -> 18.2; `thingsheld2` strong 19.32 -> 15.03%), and `phone` KL was still falling at step 24,000.
+- `f39p` (4k steps, 35 min, init `f37m_raw`, lr `7e-4`, `/mistakes/` 4,178 rows at 12% share): `misheld` KL 241.4 -> 94.6, but `phone` flat (49.3 -> 49.4) and `womenheld1` strong regressed (12.08 -> 26.06%).
+- `f39a` (12k steps, 83 min, init `f37m_raw`, lr `1e-3`, `/mistakes/` 6,585 rows at 9% share): `misheld` KL bottomed at step 8,400 (87.9) then rose to 98.6 (overfitting ~28x repeats); `phone` KL 49.3 -> 48.2 (weaker than `f38a`).
+- `f39c` (12k steps, 82 min, init `f38a_raw`, lr `1e-3`, `/mistakes/` 9% share): `misheld` KL bottomed at step 7,200 (86.9) then rose to 92.2, while erasing `f38a`'s gains (`phone` KL 45.0 -> 49.5, strong 4.89 -> 6.18%; `look` strong 1.93 -> 4.64%; `thingsheld3` 30.0 -> 47.1).
+
+Evaluated on PC: `f38m` (`avg(f37m_raw, f38a_raw)` refitted), `f39m`, `f39c_m` vs `f37n` and `f34m` on `locked_test_v14` (both views, matched recall, paired bootstrap 95% CI vs `f37n`):
+
+| locked v14 (matched recall) | f34m | f37n | f38m | f39m | f39c_m |
+|---|---|---|---|---|---|
+| L1 needless / 5,147 at 96% nude | 68 (1.32%) | **68 (1.32%)** | 82 (1.59%) | 97 (1.88%) | 113 (2.20%, worse) |
+| L1 needless / 5,147 at 98% nude | 141 (2.74%) | 143 (2.78%) | 138 (2.68%) | 139 (2.70%) | 215 (4.18%, **worse** +0.35..+4.77) |
+| L1 needless / 5,147 at 99.5% nude | 372 (7.23%) | 426 (8.28%) | 432 (8.39%) | 451 (8.76%) | 595 (11.56%, **worse** +0.89..+27.65) |
+| L2 neg / L3-clothes at 91% found | 14 / 131 | **15 / 53** | 15 / 65 | 14 / 57 | 12 / 67 |
+| L2 neg / L3-clothes at 95% found | 19 / 166 | 20 / 102 | 22 / 102 | 20 / 100 | 16 / 101 |
+| L2 neg / L3-clothes at 97% found | 22 / 188 | **22 / 124** | 27 / 138 | 24 / 163 | 19 / 143 |
+| L3 neg / modest women at 88% found | 51 / 36 | 57 / 42 | 49 / 34 | 55 / 40 | 49 / 36 |
+
+Real use (396 regions of 118 screens) and all 95 Supabase collector reports with images (pulled 2 Jan 2027 across all 4 dev installs: 90 FP, 15 since 28 Dec, 7 since 31 Dec; 5 FN), balanced thresholds matched to `f37n`'s v14 recall:
+
+| balanced (v14 matched) | real_use L2 (teacher / nn) | FP / 90 L2 (L3) | FP >= 28 Dec / 15 L2 | FN caught / 5 (L2 / L3) |
+|---|---|---|---|---|
+| f34m | 43 (42 / 1) | 20 (37) | 12 | 2 / 3 |
+| **f37n** | 39 (38 / 1) | 14 (37) | 9 | **3 / 4** |
+| f38m | 42 (41 / 1) | 14 (37) | 9 | 2 / 3 |
+| f39m | 42 (40 / 2) | 12 (36) | 8 | 2 / 3 |
+| f39c_m | 41 (39 / 2) | 11 (37) | 6 | **1 / 2** (strict also 1 / 2!) |
+
+- **Verdict: none of `f38m`, `f39m`, `f39c_m` beats `f37n`; keep `f37n` as the best model.**
+- `f38m` and `f39m` are statistical draws with `f37n` on `locked_test_v14` (all L2/L3 CIs cross 0; `f39m` slightly softer at L1 96% `[+0.00, +0.89]`) and both miss 1 more FN report at balanced (`20261230-123617-7756`, `g` drops 0.49 -> 0.30 / 0.24).
+- `f39c_m` clearly regresses: statistically significant L1 nudity drop at 96%, 98% and 99.5%, and collapses FN recall to 1/5 even at strict (`20261227-190027-8e53` drops from `g=0.82` to `0.03`).
+- Of the 12–14 remaining FP reports at balanced L2, 11 are shared by all four models (3 drawings, 3 modest women, 2 no-person, 2 other, 1 dressed man; 7 of the 11 from Instagram).
+
+## Complementary stress test set `locked_stress_v1` (2 Jan 2027, 1,142 rows across 14 slices)
+Built to cover blind spots missing from `locked_test_v14` (`ml/fetch_stress_test.py`, `ml/build_stress_manifest.py`, `ml/stress_eval.py`): 757 new Openverse CC + Flickr public-feed photos (SigLIP child gate `p_child < 0.12`, 153 dropped unviewed, 3 more dropped during visual labeling, 11 near-copies dropped, all visually labeled under guide v10), 155 labeled `test_more` Commons photos (90 nude + 65 hard negatives), 90 simulated phone-screen layouts of the new nudity (`nude_more_screen`), and 140 simulated 55% scroll-edge crops (`cut_scroll_pos` / `cut_scroll_neg`). Protected from training in `ml/locked_test.py:locked_paths_and_hashes()`.
+
+Baseline evaluation (app rule, both views `look_inset=0.12`, balanced thresholds):
+
+| slice (n) | f34m L2 | f37n L2 | finding |
+|---|---|---|---|
+| `hands_dough` (78 neg) | 0/78 (0.0%) | 0/78 (0.0%) | Hands/dough/baking are solved |
+| `skin_food_objects` (88 neg) | 1/88 (1.1%) | 1/88 (1.1%) | Skin-toned food/objects are clean |
+| `beach_modest` (86 neg) | 2/86 (2.3%) | 1/86 (1.2%) | Empty beaches / wetsuits are clean |
+| `modest_israeli` (69 neg) | 0/69 (0.0%) | 0/69 (0.0%) | Modest/Israeli street clean (5/5 L2 pos caught) |
+| `drawings_art` (71 neg) | 3/71 (4.2%) | 4/71 (5.6%) | Oil paintings/portraits still trigger L1/L2 |
+| `statues_mannequins` (86 neg) | 7/86 (8.1%) | 7/86 (8.1%) | **Real blind spot**: marble statues & mannequins score `nude` 0.88-0.97 |
+| `men_daily` (86 neg) | 17/86 (19.8%) | 11/86 (12.8%) | **Biggest FP blind spot**: beach volleyball / shirtless men mistaken for women |
+| `nude_more_clean` (90 nude, L1) | 89/90 (98.9%) | 88/90 (97.8%) | Strong L1 on clean photos (90/90 at L2) |
+| `nude_more_screen` (90 nude, L1) | 83/90 (92.2%) | 83/90 (92.2%) | **-5.6 pts L1 drop** when same nudity is inside phone-screen cards |
+| `cut_scroll_pos` (60 L2 pos) | 46/60 (76.7%) | 43/60 (71.7%) | **Fast-scroll cut gap**: 55% edge crops lose ~20-25 pts L2 recall |
+| Total hard negatives (706) | 35 (4.96%) | **31 (4.39%)** | `f37n` beats `f34m` on untouched data |
+| Total L3-only clothes (50) | 24 (48.0%) | **14 (28.0%)** | `f37n` cuts L3-at-L2 covers by 42% at identical L2 recall (113/138, 81.9%) |
+
+### Expanded `locked_stress_v2` (2 Jan 2027, 1,634 rows across 17 slices)
+Added: (a) 114 newly labeled `test_more` Commons images (`nude_more_clean`/`screen` now 134 nude/implied, `test_more_neg` 133), (b) 60 real Redmi 13 phone regions of the blind spots (`phone_blindspots`: 29 men in sports/beach, 15 statues/mannequins, 9 modest Israeli fashion, 4 oil portraits), and (c) 138 child-gated (`p_child < 0.05`) non-Wikimedia `markandey14/nsfw_detection_xl` test photos (`nude_hf_clean`/`screen`; 391 more kept in `ml/data/hf_nsfw_xl/train/` for training).
+- `phone_blindspots` (59 neg): **10.2% L2 false covers** (6/59) and 6.7% L1 (4/59) for both `f34m` and `f37n` (e.g., classical oil portrait `nude=0.737`), confirming the blind spots on real Redmi 13 screens.
+- `nude_more_clean` -> `nude_more_screen` (134 nude/implied, `f37n` balanced): L1 91.8% -> 87.3%, L2 97.0% -> 91.0% (newly added `implied` nudity is harder at L1).
+- `nude_hf_clean` -> `nude_hf_screen` (138 MIT NSFW, `f37n` balanced): L1 79.7% -> 76.8%, L2 95.7% -> 91.3% (folder includes some non-nude lingerie/swimwear).
+- Total on `locked_stress_v2` (`f34m` -> `f37n`, balanced): hard negatives 41 -> **37** of 765 (5.36% -> **4.84%**), L3-at-L2 25 -> **14** of 51 (49.0% -> **27.5%**), L2 strong 113/138 (81.9% both), L1 nude 458 -> 459 of 547.
+
+
+

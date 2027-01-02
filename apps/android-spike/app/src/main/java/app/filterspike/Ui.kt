@@ -20,6 +20,7 @@ import java.util.Locale
 /** Small helpers shared by the plain-View screens. */
 object Ui {
     private const val ACTION_ACCESSIBILITY_DETAILS = "android.settings.ACCESSIBILITY_DETAILS_SETTINGS"
+    private const val ACTION_PRIVATE_DNS = "android.net.conn.PRIVATE_DNS"
 
     /**
      * Draws behind the system bars before Android 15, which always does it (targetSdk 35+). The see-through bars and the light icons come from
@@ -136,5 +137,20 @@ object Ui {
             ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
         )
         if (runCatching { a.startActivity(list) }.isFailure) openBatterySettings(a)
+    }
+
+    /**
+     * Opens the system Private DNS page directly where exported (e.g. HyperOS), falling back to
+     * Network & Internet / Wireless settings, then general Settings (spec 4.2.6).
+     */
+    fun openPrivateDnsSettings(a: Activity) {
+        val candidates = listOf(
+            Intent(ACTION_PRIVATE_DNS),
+            Intent(Settings.ACTION_WIRELESS_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS),
+        )
+        for (intent in candidates) {
+            if (runCatching { a.startActivity(intent) }.isSuccess) return
+        }
     }
 }

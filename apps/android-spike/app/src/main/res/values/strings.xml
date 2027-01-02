@@ -186,10 +186,6 @@
     <string name="level_3_title">מורחב</string>
     <string name="level_3_desc">גם תמונות פחות צנועות.</string>
     <string name="home_level_hint">אפשר לשנות בכל רגע</string>
-    <!-- Home, once, after the setup: does the level the app came with fit? %1$d = level number, %2$s = its title. -->
-    <string name="home_level_question">הסינון עובד ברמה %1$d, %2$s. מתאים לכם?</string>
-    <string name="home_level_keep">כן, מתאים</string>
-    <string name="home_level_choose">לבחור רמה</string>
     <string name="home_options_title">אפשרויות</string>
     <string name="home_blur_covers">כיסוי מטושטש</string>
     <string name="home_blur_covers_sub">במקום מלבן אטום</string>
@@ -305,4 +301,28 @@
     <string name="metrics_off_note">השיתוף כבוי, ולכן לא נשלח כלום.</string>
     <string name="metrics_preview_title">היום עד עכשיו (עוד לא נשלח)</string>
     <string name="metrics_preview_note">כך ייראה הדיווח על היום אם היום ייגמר עכשיו. הוא נשלח רק מחר, ורק אם השיתוף פעיל.</string>
+
+    <!-- Settings: optional Private DNS family filter (spec 4.2.6) -->
+    <string name="dns_host" translatable="false">family.cloudflare-dns.com</string>
+    <string name="dns_group_title">הגנה נוספת</string>
+    <string name="dns_title">חסימת אתרים לא הולמים</string>
+    <string name="dns_row_sub">הגדרה מובנית בטלפון (DNS פרטי), בלי VPN</string>
+    <string name="dns_intro">האפליקציה מכסה תמונות, ולא חוסמת כתובות אתרים. אפשר להוסיף חסימת אתרים לא הולמים וחיפוש בטוח בגוגל דרך ההגדרה המובנית של אנדרואיד — בחינם, בלי VPN ובלי אפליקציה נוספת.</string>
+    <string name="dns_warn_title">מתי לא להפעיל</string>
+    <string name="dns_warn_body">אם יש לכם כבר אפליקציית סינון בטלפון, או שאתם מתחברים ל-Wi-Fi עם סינון (בבית או בישיבה), ההגדרה הזו עלולה לנתק את האינטרנט. אם האינטרנט מפסיק לעבוד, פשוט מחזירים את ה-DNS הפרטי ל\"אוטומטי\".</string>
+    <string name="dns_steps_title">איך מגדירים (דקה אחת)</string>
+    <string name="dns_s1_title">לוחצים על הכפתור למטה</string>
+    <string name="dns_s1_sub">הכתובת מועתקת אוטומטית, ונפתח מסך ההגדרות של הטלפון.</string>
+    <string name="dns_s2_title">בוחרים \"שם מארח של ספק DNS פרטי\"</string>
+    <string name="dns_s2_sub">אם נפתח מסך ההגדרות הכללי, נכנסים אל \"רשת ואינטרנט\" או \"חיבורים\" ואז \"DNS פרטי\".</string>
+    <string name="dns_s3_title">מדביקים את הכתובת ולוחצים \"שמור\"</string>
+    <string name="dns_s3_sub">אם תרצו לבטל בעתיד, חוזרים לאותו מסך ובוחרים \"אוטומטי\".</string>
+    <string name="dns_action_open">העתקת הכתובת ופתיחת ההגדרות</string>
+    <string name="dns_action_copy">העתקת הכתובת בלבד</string>
+    <string name="dns_copied">הכתובת הועתקה: %1$s</string>
+    <!-- Home, once, right after setup (spec 4.2.6): optional Private DNS offer. -->
+    <string name="home_dns_question">לחסום גם אתרים לא הולמים?</string>
+    <string name="home_dns_sub">הגדרה מובנית בטלפון (DNS פרטי), בלי VPN. אם יש לכם כבר סינון אינטרנט או Wi-Fi מסונן — כדאי לדלג.</string>
+    <string name="home_dns_yes">להגדיר עכשיו</string>
+    <string name="home_dns_no">לא צריך</string>
 </resources>

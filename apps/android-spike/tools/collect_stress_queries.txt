@@ -1,0 +1,10 @@
+# Real phone screen queries targeting the blind spots discovered in stress_test_v1 (2 Jan 2027)
+# Clean public searches only (no private chats, no nudity scraping, portrait locked).
+gi_men_beach_volleyball|https://www.google.com/search?tbm=isch&q=men+beach+volleyball+match|com.android.chrome
+gi_shirtless_men_running|https://www.google.com/search?tbm=isch&q=male+marathon+runner+shirtless|com.android.chrome
+gi_store_mannequins|https://www.google.com/search?tbm=isch&q=clothing+store+mannequin+display|com.android.chrome
+gi_marble_statues|https://www.google.com/search?tbm=isch&q=classical+marble+statue+museum|com.android.chrome
+gi_oil_portrait_painting|https://www.google.com/search?tbm=isch&q=classical+oil+painting+portrait+woman|com.android.chrome
+gi_modest_fashion_israel|https://www.google.com/search?tbm=isch&q=%D7%90%D7%95%D7%A4%D7%A0%D7%94+%D7%A6%D7%A0%D7%95%D7%A2%D7%94+%D7%A9%D7%9E%D7%9C%D7%95%D7%AA+%D7%90%D7%99%D7%A8%D7%95%D7%A2%D7%99%D7%9D|com.android.chrome
+yt_men_swimming_race|https://www.youtube.com/results?search_query=men+swimming+olympics+finals|com.google.android.youtube
+yt_modest_dresses_il|https://www.youtube.com/results?search_query=%D7%A9%D7%9E%D7%9C%D7%95%D7%AA+%D7%A6%D7%A0%D7%95%D7%A2%D7%95%D7%AA|com.google.android.youtube

@@ -1,6 +1,8 @@
 package app.filterspike
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
@@ -72,7 +74,6 @@ class HomeActivity : AppCompatActivity() {
             },
             onBatteryLater = { prefs.batteryStepLater = true; refresh() },
             onLevel = { prefs.modestyLevel = it; refresh() },
-            onLevelAnswered = { prefs.levelChosen = true; refresh() },
             onBlurCovers = { prefs.blurCovers = it; refresh() },
             onRevealButton = { prefs.revealButton = it; refresh() },
             onAutoSkip = { prefs.autoSkip = it; refresh() },
@@ -105,6 +106,9 @@ class HomeActivity : AppCompatActivity() {
             loadIcon = ::loadIcon,
             onAppExcluded = { pkg, exclude -> prefs.setAppExcluded(pkg, exclude); refresh() },
             onExcludedReset = { prefs.resetExcludedApps(); refresh() },
+            onPrivateDnsOpen = { copyPrivateDns(openSettings = true) },
+            onPrivateDnsCopy = { copyPrivateDns(openSettings = false) },
+            onDnsAnswered = { prefs.dnsAsked = true; refresh() },
             onContact = ::writeToUs,
         )
 
@@ -228,19 +232,30 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
+    /** Copies the family Private DNS hostname (spec 4.2.6) and optionally opens system DNS settings. */
+    private fun copyPrivateDns(openSettings: Boolean) {
+        prefs.dnsAsked = true
+        val host = getString(R.string.dns_host)
+        val cm = getSystemService(ClipboardManager::class.java)
+        cm?.setPrimaryClip(ClipData.newPlainText("Private DNS", host))
+        Toast.makeText(this, getString(R.string.dns_copied, "\u2068$host\u2069"), Toast.LENGTH_SHORT).show()
+        if (openSettings) Ui.openPrivateDnsSettings(this)
+    }
+
     /** Reads everything the screen shows; Compose redraws what changed. */
     private fun refresh() {
         val today = Stats.today(this)
+        val streak = Stats.streak(this)
         uiState = HomeUiState(
             status = status(),
             ranBefore = Stats.everActive(this),
             level = prefs.modestyLevel,
-            askLevel = !prefs.levelChosen,
             askNotice = !prefs.noticeAsked && !StopNotice.mayNotify(this),
+            askDns = !prefs.dnsAsked && (today.checked >= DNS_OFFER_MIN_CHECKED || streak >= 2),
             checkedToday = today.checked,
             coveredToday = today.covered,
             lastCheck = HomeStatus.sinceCheck(Stats.lastCheck(this), System.currentTimeMillis(), ZoneId.systemDefault()),
-            streak = Stats.streak(this),
+            streak = streak,
             background = Ui.backgroundStep(this),
             batteryStepLater = prefs.batteryStepLater,
             showWithdraw = BuildConfig.REQUIRE_CONSENT && prefs.consented,
@@ -311,6 +326,9 @@ class HomeActivity : AppCompatActivity() {
     companion object {
         /** How often the open screen is drawn again when nothing happens, for the time of the last check. */
         private const val REDRAW_MS = 60_000L
+
+        /** Wait until the user has seen the filter work before offering the optional Private DNS setup (spec 4.2.6). */
+        private const val DNS_OFFER_MIN_CHECKED = 10
 
         /** Public URL of docs/play/privacy-policy (set once it is hosted). Empty hides the link. */
         const val PRIVACY_POLICY_URL = "https://nitayke.github.io/enay-app/privacy.html"

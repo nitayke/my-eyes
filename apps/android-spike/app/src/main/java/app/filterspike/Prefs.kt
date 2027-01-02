@@ -55,11 +55,6 @@ class Prefs(context: Context) {
         get() = sp.getInt("modestyLevel", 2).coerceIn(1, 3)
         set(v) = sp.edit().putInt("modestyLevel", v).apply()
 
-    /** The user picked a level, or answered home's one-time question about the level the app came with. */
-    var levelChosen: Boolean
-        get() = sp.getBoolean("levelChosen", false) || sp.contains("modestyLevel")
-        set(v) = sp.edit().putBoolean("levelChosen", v).apply()
-
     /**
      * The user accepted the prominent disclosure (spec 8.4.2). Until then the service does
      * nothing. The spike flavor (internal testing) does not ask.
@@ -105,6 +100,11 @@ class Prefs(context: Context) {
     var noticeAsked: Boolean
         get() = sp.getBoolean("noticeAsked", false)
         set(v) = sp.edit().putBoolean("noticeAsked", v).apply()
+
+    /** Home offered once (after setup) to set up the optional family Private DNS (spec 4.2.6). */
+    var dnsAsked: Boolean
+        get() = sp.getBoolean("dnsAsked", false)
+        set(v) = sp.edit().putBoolean("dnsAsked", v).apply()
 
     /** Cover sensitivity (spec 3.3.9.1). BALANCED = the model's default thresholds. */
     var sensitivity: Sensitivity
