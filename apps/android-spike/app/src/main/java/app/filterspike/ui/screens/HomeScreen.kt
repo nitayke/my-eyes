@@ -181,12 +181,16 @@ class HomeActions(
     val loadIcon: suspend (String) -> androidx.compose.ui.graphics.ImageBitmap? = { null },
     val onAppExcluded: (String, Boolean) -> Unit = { _, _ -> },
     val onExcludedReset: () -> Unit = {},
+    /** Copies the Private DNS family hostname and opens system DNS settings (spec 4.2.6). */
+    val onPrivateDnsOpen: () -> Unit = {},
+    /** Copies the Private DNS family hostname only. */
+    val onPrivateDnsCopy: () -> Unit = {},
     /** Opens a mail to us in the phone's mail app. */
     val onContact: () -> Unit = {},
 )
 
-/** The home screen's pages: the calm main page, the two pages its rows open, and "what was sent" under Settings. */
-private enum class HomePage { Main, Settings, Info, Metrics, ExcludedApps }
+/** The home screen's pages: the calm main page, the two pages its rows open, and inner pages under Settings. */
+private enum class HomePage { Main, Settings, Info, Metrics, ExcludedApps, PrivateDns }
 
 private val levelTitles = listOf(R.string.level_1_title, R.string.level_2_title, R.string.level_3_title)
 private val levelDescs = listOf(R.string.level_1_desc, R.string.level_2_desc, R.string.level_3_desc)
@@ -216,7 +220,7 @@ fun HomeScreen(
 ) {
     var page by rememberSaveable { mutableStateOf(HomePage.Main) }
     BackHandler(enabled = page != HomePage.Main) {
-        page = if (page == HomePage.Metrics || page == HomePage.ExcludedApps) HomePage.Settings else HomePage.Main
+        page = if (page == HomePage.Metrics || page == HomePage.ExcludedApps || page == HomePage.PrivateDns) HomePage.Settings else HomePage.Main
     }
 
     // First open: the lens starts paused and lights up a moment later; afterwards it follows the status.
@@ -258,10 +262,12 @@ fun HomeScreen(
                     state, actions,
                     onOpenMetrics = { page = HomePage.Metrics },
                     onOpenExcluded = { page = HomePage.ExcludedApps },
+                    onOpenPrivateDns = { page = HomePage.PrivateDns },
                 ) {
                     page = HomePage.Main
                 }
                 HomePage.ExcludedApps -> ExcludedAppsPage(state, actions) { page = HomePage.Settings }
+                HomePage.PrivateDns -> PrivateDnsPage(actions) { page = HomePage.Settings }
                 HomePage.Metrics -> MetricsPage(state, actions) { page = HomePage.Settings }
                 HomePage.Info -> InfoPage(state, actions) { page = HomePage.Main }
             }
@@ -699,6 +705,7 @@ private fun SettingsPage(
     actions: HomeActions,
     onOpenMetrics: () -> Unit,
     onOpenExcluded: () -> Unit,
+    onOpenPrivateDns: () -> Unit,
     onBack: () -> Unit,
 ) {
     PageColumn(rememberScrollState()) {
@@ -788,6 +795,16 @@ private fun SettingsPage(
                     )
                 }
             }
+            Group(stringResource(R.string.dns_group_title)) {
+                NiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
+                    NiNavRow(
+                        R.drawable.ic_lock,
+                        stringResource(R.string.dns_title),
+                        stringResource(R.string.dns_row_sub),
+                        onOpenPrivateDns,
+                    )
+                }
+            }
             if (state.showMetrics) {
                 Group(stringResource(R.string.home_metrics_title)) {
                     NiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
@@ -807,6 +824,67 @@ private fun SettingsPage(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Optional Private DNS family filter page (spec 4.2.6)
+
+@Composable
+private fun PrivateDnsPage(actions: HomeActions, onBack: () -> Unit) {
+    PageColumn(rememberScrollState()) {
+        NiPageHeader(stringResource(R.string.dns_title), onBack)
+        Spacer(Modifier.height(28.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(NiDimens.SectionGap)) {
+            Text(stringResource(R.string.dns_intro).noOrphan(), style = NiType.Supporting)
+            NiCard(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(NiColors.StatusWarning))
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        stringResource(R.string.dns_warn_title),
+                        style = NiType.BodyStrong,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(stringResource(R.string.dns_warn_body).noOrphan(), style = NiType.Supporting)
+            }
+            Group(stringResource(R.string.dns_steps_title)) {
+                NiCard(Modifier.fillMaxWidth()) {
+                    DnsStepRow(1, stringResource(R.string.dns_s1_title), stringResource(R.string.dns_s1_sub))
+                    Spacer(Modifier.height(20.dp))
+                    DnsStepRow(2, stringResource(R.string.dns_s2_title), stringResource(R.string.dns_s2_sub))
+                    Spacer(Modifier.height(20.dp))
+                    DnsStepRow(3, stringResource(R.string.dns_s3_title), stringResource(R.string.dns_s3_sub))
+                    Spacer(Modifier.height(16.dp))
+                    ReportBox(stringResource(R.string.dns_host))
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                NiPrimaryButton(
+                    text = stringResource(R.string.dns_action_open),
+                    onClick = actions.onPrivateDnsOpen,
+                    strongHaptic = true,
+                )
+                NiSecondaryButton(
+                    text = stringResource(R.string.dns_action_copy),
+                    onClick = actions.onPrivateDnsCopy,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DnsStepRow(n: Int, title: String, sub: String) {
+    Row(verticalAlignment = Alignment.Top) {
+        NiNumberBadge(n, lit = true, accent = false)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = NiType.BodyStrong)
+            Text(sub.noOrphan(), style = NiType.Supporting)
         }
     }
 }

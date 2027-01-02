@@ -1,6 +1,8 @@
 package app.filterspike
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
@@ -105,6 +107,8 @@ class HomeActivity : AppCompatActivity() {
             loadIcon = ::loadIcon,
             onAppExcluded = { pkg, exclude -> prefs.setAppExcluded(pkg, exclude); refresh() },
             onExcludedReset = { prefs.resetExcludedApps(); refresh() },
+            onPrivateDnsOpen = { copyPrivateDns(openSettings = true) },
+            onPrivateDnsCopy = { copyPrivateDns(openSettings = false) },
             onContact = ::writeToUs,
         )
 
@@ -226,6 +230,15 @@ class HomeActivity : AppCompatActivity() {
         runCatching { startActivity(Intent(Intent.ACTION_SENDTO, mail)) }.onFailure {
             Toast.makeText(this, getString(R.string.contact_no_mail_app, address), Toast.LENGTH_LONG).show()
         }
+    }
+
+    /** Copies the family Private DNS hostname (spec 4.2.6) and optionally opens system DNS settings. */
+    private fun copyPrivateDns(openSettings: Boolean) {
+        val host = getString(R.string.dns_host)
+        val cm = getSystemService(ClipboardManager::class.java)
+        cm?.setPrimaryClip(ClipData.newPlainText("Private DNS", host))
+        Toast.makeText(this, getString(R.string.dns_copied, "\u2068$host\u2069"), Toast.LENGTH_SHORT).show()
+        if (openSettings) Ui.openPrivateDnsSettings(this)
     }
 
     /** Reads everything the screen shows; Compose redraws what changed. */
