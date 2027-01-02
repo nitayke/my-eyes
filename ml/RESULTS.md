@@ -3599,3 +3599,14 @@ MobileNetV4 conv small, 112 px, FairFace only (86,744 faces, CC BY 4.0), 6 epoch
 - **Not the bar.** From .43 to .53 loses 10 of 514 level-2 pictures, and the spoon (.55-.57) stays covered.
 - **Not the way the app shrinks a picture.** 2x2 sampling with halving against the smooth resize of the training: locked test unchanged (balanced 500/119/21 against 498/118/22); single pictures at the bar do flip (f104, db69, 7eef). Measured as the app shrinks, both f37n and f38m cover 7 of the 8 reports, not 5; 78 older reports: 6 wrong covers and 1 miss against 5 and 0.
 - **A bigger network asked only when the phone model is unsure** (last resort, the user's condition): the three teachers' clear no on f37n's covers, locked test, balanced: found 500 -> 500, nudity 688 -> 688, needless 21 -> 17. 97 of 140 needless covers and 64 of 1,188 right ones lie within 1.5 log-odds of the bar. Not measured on a phone.
+
+## f39: trained on the phone model's clear mistakes only (1-2 Jan 2027, Modal, about $10 of the $20): better, but less than it first looked; not in the app
+- **Data:** `ml/kaggle_mistakes`, about 8,700 clear or near mistakes of f37n (the teachers clearly do not cover), 1,316 of them held out. Candidates: f39m (bar of `strong` .37) and f39c_m (.48), balanced level 2; app f37n .43.
+- **Held-out mistakes (1,316):** wrong covers f37n 392, chosen blend 211, at about the same nudity found; the best single run 126, with a few more nude pictures missed.
+- **Fresh pictures nobody was trained on** (`modesty-mistakes-new0..2`: 258,000 film posters, places, shop photos and parts of them; balanced, both views), f37n / f39m / f39c_m:
+  - clear wrong covers 119 / 76 / 33
+  - found, of 2,939 that the teachers cover: 2,298 / 2,314 / 1,931
+  - nudity found, of 487 that the teachers put at .5 or more: 434 / 414 / 325
+  - with the bars moved until both kinds of recall are at least f37n's (fitted on these same pictures, so a little kind to the new ones): 119 / 89 (nudity bar .137, strong .43) / 116
+- **So f39c_m's gain is mostly a higher bar**, and f39m's real gain is about a quarter fewer wrong covers.
+- **Reports:** of the 6 recent pictures that should not be covered f37n covers 5 and the new one 4; older reports 6 errors against 5.
