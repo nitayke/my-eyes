@@ -156,9 +156,13 @@ def cat_to_labels(cat):
     return base
 
 
-def cmd_build(force=False):
-    if os.path.exists(MANIFEST) and not force:
-        sys.exit(f"{MANIFEST} already exists. Pass --force to rebuild.")
+PHONE_LABELS = "apps/android-spike/tools/build/stress_phone/labels.jsonl"
+HF_NSFW_ROWS = "ml/data/hf_nsfw_xl/rows.jsonl"
+
+
+def cmd_build(force=False, manifest=MANIFEST, include_v2=False):
+    if os.path.exists(manifest) and not force:
+        sys.exit(f"{manifest} already exists. Pass --force to rebuild.")
 
     rows = [r for r in jsonl(ROOT + "/rows.jsonl") if os.path.exists(r["path"])]
     lab_map = {r["id"]: r for r in jsonl(ROOT + "/labels.jsonl")}
@@ -271,10 +275,60 @@ def cmd_build(force=False):
             )
         )
 
-    with open(MANIFEST, "w", encoding="utf-8", newline="\n") as f:
+    # 5. (v2) Real Redmi 13 blind-spot phone regions (PC-only, never uploaded to training)
+    if include_v2 and os.path.exists(PHONE_LABELS):
+        for r in jsonl(PHONE_LABELS):
+            p = r["path"]
+            if not os.path.exists(p) or r.get("cat") in ("drop", "minor", "borderline", "skip"):
+                continue
+            cat = r["cat"]
+            out.append(
+                dict(
+                    path=p,
+                    sha1=sha1(p),
+                    set="stress_phone",
+                    slice="phone_blindspots",
+                    cat=cat,
+                    labels=cat_to_labels(cat),
+                    query=r.get("query", ""),
+                )
+            )
+
+    # 6. (v2) Child-gated non-Wikimedia HF NSFW test split (clean + simulated phone screens)
+    if include_v2 and os.path.exists(HF_NSFW_ROWS):
+        hf_test = [r for r in jsonl(HF_NSFW_ROWS) if r.get("split") == "test" and os.path.exists(r["path"])]
+        for idx, r in enumerate(hf_test):
+            p = r["path"]
+            out.append(
+                dict(
+                    path=p,
+                    sha1=sha1(p),
+                    set="hf_nsfw_xl",
+                    slice="nude_hf_clean",
+                    cat="nude",
+                    labels=cat_to_labels("nude"),
+                    nude_kind="real",
+                )
+            )
+            dst = f"{DERIVED}/hf_screen/{idx:03d}_{os.path.basename(p)}"
+            if not os.path.exists(dst):
+                make_phone_screen(p, dst, seed=5000 + idx)
+            out.append(
+                dict(
+                    path=dst,
+                    sha1=sha1(dst),
+                    set="stress_derived",
+                    slice="nude_hf_screen",
+                    cat="nude",
+                    labels=cat_to_labels("nude"),
+                    nude_kind="real",
+                )
+            )
+
+    with open(manifest, "w", encoding="utf-8", newline="\n") as f:
         for r in out:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    print(f"Wrote {len(out)} rows -> {MANIFEST}")
+    print(f"Wrote {len(out)} rows -> {manifest}")
     print("By slice:", dict(Counter(r["slice"] for r in out)))
     print("By cat:", dict(Counter(r["cat"] for r in out)))
 
@@ -283,11 +337,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["sheets", "build"])
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--version", choices=["v1", "v2"], default="v1")
     a = ap.parse_args()
     if a.cmd == "sheets":
         cmd_sheets()
     else:
-        cmd_build(a.force)
+        manifest = f"ml/locked_stress_{a.version}.jsonl"
+        cmd_build(a.force, manifest=manifest, include_v2=(a.version == "v2"))
 
 
 if __name__ == "__main__":

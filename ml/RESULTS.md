@@ -3639,4 +3639,12 @@ Baseline evaluation (app rule, both views `look_inset=0.12`, balanced thresholds
 | Total hard negatives (706) | 35 (4.96%) | **31 (4.39%)** | `f37n` beats `f34m` on untouched data |
 | Total L3-only clothes (50) | 24 (48.0%) | **14 (28.0%)** | `f37n` cuts L3-at-L2 covers by 42% at identical L2 recall (113/138, 81.9%) |
 
+### Expanded `locked_stress_v2` (2 Jan 2027, 1,634 rows across 17 slices)
+Added: (a) 114 newly labeled `test_more` Commons images (`nude_more_clean`/`screen` now 134 nude/implied, `test_more_neg` 133), (b) 60 real Redmi 13 phone regions of the blind spots (`phone_blindspots`: 29 men in sports/beach, 15 statues/mannequins, 9 modest Israeli fashion, 4 oil portraits), and (c) 138 child-gated (`p_child < 0.05`) non-Wikimedia `markandey14/nsfw_detection_xl` test photos (`nude_hf_clean`/`screen`; 391 more kept in `ml/data/hf_nsfw_xl/train/` for training).
+- `phone_blindspots` (59 neg): **10.2% L2 false covers** (6/59) and 6.7% L1 (4/59) for both `f34m` and `f37n` (e.g., classical oil portrait `nude=0.737`), confirming the blind spots on real Redmi 13 screens.
+- `nude_more_clean` -> `nude_more_screen` (134 nude/implied, `f37n` balanced): L1 91.8% -> 87.3%, L2 97.0% -> 91.0% (newly added `implied` nudity is harder at L1).
+- `nude_hf_clean` -> `nude_hf_screen` (138 MIT NSFW, `f37n` balanced): L1 79.7% -> 76.8%, L2 95.7% -> 91.3% (folder includes some non-nude lingerie/swimwear).
+- Total on `locked_stress_v2` (`f34m` -> `f37n`, balanced): hard negatives 41 -> **37** of 765 (5.36% -> **4.84%**), L3-at-L2 25 -> **14** of 51 (49.0% -> **27.5%**), L2 strong 113/138 (81.9% both), L1 nude 458 -> 459 of 547.
+
+
 
