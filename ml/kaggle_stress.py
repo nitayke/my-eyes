@@ -1,4 +1,4 @@
-"""Free Kaggle GPU job: the public pictures of ml/locked_stress_v2.jsonl (from R2, prefix stress_v2/) scored by the three teachers and by phone models. Are the teachers right where the phone model is wrong? 2 Jan 2027.
+"""Free Kaggle CPU job (`push gpu` for a T4, which may wait in the queue): the public pictures of ml/locked_stress_v2.jsonl (from R2, prefix stress_v2/) scored by the three teachers and by phone models. Are the teachers right where the phone model is wrong? 2 Jan 2027.
 
     python ml/kaggle_stress.py push      # a read-only key of one hour for that prefix goes into the private job; needs access to the Cloudflare and Kaggle APIs
     python ml/kaggle_stress.py get OUT.npz
@@ -12,7 +12,7 @@ import sys
 import urllib.request
 import zipfile
 
-HERE, SLUG, ACC, BUCKET = os.path.dirname(os.path.abspath(__file__)), "modesty-stress-teachers", "7724e75ac779b49d89e226bd91ed10fe", "my-eyes-ml-us"
+HERE, SLUG, ACC, BUCKET = os.path.dirname(os.path.abspath(__file__)), "modesty-stress-teachers-cpu", "7724e75ac779b49d89e226bd91ed10fe", "my-eyes-ml-us"
 NETS = ["f37n.pt", "f39m.pt"]
 JOB = r'''
 import base64,glob,io,json,os,subprocess,sys,time,zipfile
@@ -33,7 +33,7 @@ import hashlib
 assert all(hashlib.sha1(b).hexdigest()==r["sha1"] for b,r in zip(B,M)),"a picture differs from the manifest"
 I=[Image.open(io.BytesIO(b)).convert("RGB") for b in B]
 one=lambda n:glob.glob(f"/kaggle/input/**/{n}",recursive=True)[0]
-D="cuda"
+D="cuda" if torch.cuda.is_available() else "cpu"
 def cut(im):
     w,h=im.size;x,y=int(w*.12),int(h*.12);return im.crop((x,y,w-x,h-y))
 P=np.zeros((len(I),len(NETS),2,4),np.float32);T=np.zeros((len(I),4),np.float32);E=np.zeros((len(I),3,3),np.float32)
@@ -79,7 +79,7 @@ def push():
             z.write(f"{HERE}/{f}", f)
     s = JOB.replace("__ARGS__", repr((base64.b85encode(b.getvalue()).decode(), key, NETS)))
     compile(s, "run.py", "exec")
-    a = call("https://www.kaggle.com/api/v1/kernels/push", dict(slug=f"nitayke/{SLUG}", newTitle=SLUG, text=s, language="python", kernelType="script", isPrivate=True, enableGpu=True, machineShape="NvidiaTeslaT4", enableInternet=True,
+    a = call("https://www.kaggle.com/api/v1/kernels/push", dict(slug=f"nitayke/{SLUG}", newTitle=SLUG, text=s, language="python", kernelType="script", isPrivate=True, enableGpu="gpu" in sys.argv, enableInternet=True,
                 datasetDataSources=[f"nitayke/modesty-{v}" for v in ("f37-state", "teachers-v9", "f39-try")], competitionDataSources=[], kernelDataSources=[], categoryIds=[]))
     print({k: a.get(k) for k in ("versionNumber", "error", "invalidDatasetSources")})
 
